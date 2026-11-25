@@ -13,7 +13,8 @@
  */
 
 import { demoHooks } from "../lib/demoRegistry";
-import { DEMO_TOKEN } from "./demoData";
+import { YANHEKT_SESSION_KEY } from "../stores/yanhektSession";
+import { DEMO_BADGE, DEMO_TOKEN } from "./demoData";
 import { isolateStorage, resetDemoDatabase } from "./isolateStorage";
 import { demoPlayback } from "./playback";
 import { seedSlides } from "./seedSlides";
@@ -31,7 +32,7 @@ function isGuest(): boolean {
 /** A profile that opens on the interesting settings, not on first-run notices. */
 function demoProfile(): Record<string, string> {
   return {
-    ...(isGuest() ? {} : { "autoslides.token": DEMO_TOKEN }),
+    ...(isGuest() ? {} : { [YANHEKT_SESSION_KEY]: JSON.stringify({ account: DEMO_BADGE, token: DEMO_TOKEN }) }),
     "autoslides.config": JSON.stringify({
       themeMode: "system",
       languageMode: "system",

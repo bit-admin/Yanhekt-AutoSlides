@@ -4,7 +4,7 @@ import { readJSON, writeJSON } from "./storage";
 // Unified reactive config, persisted as a single JSON blob. This is the web
 // analogue of the desktop app's electron-store `AppConfig`: one object holding
 // preferences + saved/pinned state. The auth token deliberately stays in its
-// own `autoslides.token` key (a session secret, mirroring the desktop app's
+// own `autoslides.yanhektSession` key (a session secret, mirroring the desktop app's
 // separate `authToken`).
 
 const STORAGE_KEY = "autoslides.config";

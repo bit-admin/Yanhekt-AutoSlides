@@ -995,6 +995,7 @@ export type SignInReason =
 
 export interface LoginResult {
   success: boolean;
+  yanhe2Session?: import("../../../shared/yanhe2Session").Yanhe2Session;
   token?: string;
   error?: string;
   reason?: SignInReason;

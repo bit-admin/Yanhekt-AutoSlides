@@ -47,10 +47,11 @@ export function createHeaders(token: string): Record<string, string> {
 /** Verify a token against /v1/user; returns validity + extracted user info. */
 export async function verifyToken(
   token: string,
+  signal?: AbortSignal,
 ): Promise<{ valid: boolean; userData: YanhektUserData | null }> {
   try {
     const headers = createHeaders(token);
-    const response = await fetch("https://cbiz.yanhekt.cn/v1/user", { headers });
+    const response = await fetch("https://cbiz.yanhekt.cn/v1/user", { headers, signal });
     const data = (await response.json()) as { code: number | string; data?: any };
 
     const isValid = data.code === 0 || data.code === "0";

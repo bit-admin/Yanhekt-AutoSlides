@@ -2,12 +2,12 @@
  * Password login, in one or two requests.
  *
  *   POST /login      { username, password, deviceKeepsake? }
- *     → 200 { success: true, token, deviceKeepsake? }
+ *     → 200 { success: true, token, deviceKeepsake?, yanhe2Session? }
  *     → 401 { success: false, error, reason? }
  *     → 202 { status: "sms_required", phoneHint, resumeToken, resumeNonce, expiresIn }
  *
  *   POST /login/sms  { resumeToken, resumeNonce, code }
- *     → 200 { success: true, token, deviceKeepsake? }
+ *     → 200 { success: true, token, deviceKeepsake?, yanhe2Session? }
  *     → 401 { success: false, error, reason }
  *
  * The CAS protocol lives in ../lib/campusSso. The reason login is split in two
@@ -21,7 +21,7 @@
  * degrades to the same "sign in with token" error as before this existed —
  * a deployment that never sets the secret keeps working, minus SMS.
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Env } from "../env";
 import {
   CasSignInError,
@@ -38,7 +38,14 @@ import {
 } from "../lib/resumeSeal";
 import { BODY_LIMITS, readRequestLimited } from "../lib/body";
 
-export const loginRouter = new Hono<{ Bindings: Env }>();
+type LoginEnv = { Bindings: Env };
+
+export function createLoginRouter(combinedSso: boolean) {
+  const router = new Hono<LoginEnv>();
+  router.post("/login", c => passwordLogin(c, combinedSso));
+  router.post("/login/sms", c => smsLogin(c, combinedSso));
+  return router;
+}
 
 interface LoginBody {
   username?: unknown;
@@ -52,7 +59,8 @@ interface SmsBody {
   code?: unknown;
 }
 
-loginRouter.post("/login", async (c) => {
+async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
+  c.header("Cache-Control", "no-store");
   const body = await readJsonBody<LoginBody>(c.req.raw);
   if (!body) return c.json({ success: false, error: "Invalid JSON body" }, 400);
 
@@ -65,12 +73,13 @@ loginRouter.post("/login", async (c) => {
   const trustedCookies = await openKeepsake(sealer, body.deviceKeepsake);
 
   try {
-    const outcome = await startPasswordSignIn(username, password, trustedCookies);
+    const outcome = await startPasswordSignIn(username, password, trustedCookies, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
 
     if (outcome.kind === "token") {
       return c.json({
         success: true,
         token: outcome.token,
+        yanhe2Session: outcome.yanhe2Session,
         deviceKeepsake: await sealKeepsake(sealer, outcome.durableCookies),
       });
     }
@@ -109,9 +118,10 @@ loginRouter.post("/login", async (c) => {
   } catch (error) {
     return c.json(failureBody(error), 401);
   }
-});
+}
 
-loginRouter.post("/login/sms", async (c) => {
+async function smsLogin(c: Context<LoginEnv>, combinedSso: boolean) {
+  c.header("Cache-Control", "no-store");
   const body = await readJsonBody<SmsBody>(c.req.raw);
   if (!body) return c.json({ success: false, error: "Invalid JSON body" }, 400);
 
@@ -141,10 +151,9 @@ loginRouter.post("/login/sms", async (c) => {
   // One answer for expired, tampered, replayed-with-the-wrong-nonce, and
   // sealed-under-a-rotated-key: none of them can be distinguished by a client,
   // and all of them require starting over.
-  const context = await sealer.open<SecondFactorContext>(
-    resumeToken,
-    typeof resumeNonce === "string" ? resumeNonce : undefined,
-  );
+  const context = typeof resumeNonce === "string" && resumeNonce
+    ? await sealer.open<SecondFactorContext>(resumeToken, resumeNonce)
+    : null;
   if (!context) {
     return c.json(
       {
@@ -157,16 +166,17 @@ loginRouter.post("/login/sms", async (c) => {
   }
 
   try {
-    const { token, durableCookies } = await finishSecondFactor(context, code);
+    const { token, durableCookies, yanhe2Session } = await finishSecondFactor(context, code, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
     return c.json({
       success: true,
       token,
+      yanhe2Session,
       deviceKeepsake: await sealKeepsake(sealer, durableCookies),
     });
   } catch (error) {
     return c.json(failureBody(error), 401);
   }
-});
+}
 
 async function readJsonBody<T>(request: Request): Promise<T | null> {
   try {

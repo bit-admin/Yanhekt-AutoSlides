@@ -8,12 +8,14 @@ import {
   type UserData,
 } from "../lib/api";
 import { invalidateAll } from "../lib/requestCache";
+import type { Yanhe2Session } from "../../../shared/yanhe2Session";
+import { clearYanhe2Session, readYanhe2Session, saveYanhe2Session } from "./yanhe2Session";
+import { clearYanhektSession, readYanhektToken, saveYanhektSession, type YanhektSession } from "./yanhektSession";
 
 // Module-singleton auth state (mirrors the desktop app's useAuth shared refs).
 // The token persists in localStorage; verification goes through the Worker
 // proxy against /v1/user.
 
-const STORAGE_KEY = "autoslides.token";
 /**
  * Sealed remembered-device state from the Worker. Opaque here, and persisted on
  * purpose: handing it back is what lets campus SSO skip the SMS second factor.
@@ -21,7 +23,7 @@ const STORAGE_KEY = "autoslides.token";
  */
 const KEEPSAKE_KEY = "autoslides.ssoDevice";
 
-const token = ref<string | null>(localStorage.getItem(STORAGE_KEY));
+const token = ref<string | null>(readYanhektToken());
 const userData = ref<UserData | null>(null);
 const isVerifyingToken = ref(false);
 // Bookmarklet return (`?token=`): stash only — LoginPage auto-fills the paste
@@ -81,14 +83,20 @@ function endVerification(): void {
   if (verifications === 0) isVerifyingToken.value = false;
 }
 
-function storeToken(value: string | null) {
+function storeSession(session: YanhektSession | null) {
+  const value = session?.token ?? null;
   const previous = token.value;
   identityGeneration += 1;
   token.value = value;
-  if (value === null) {
-    localStorage.removeItem(STORAGE_KEY);
+  if (session === null) {
+    // A sign-out or failed hydration in an older tab still clears that tab's
+    // state, but not credentials since replaced in storage by another tab.
+    if (readYanhektToken() === previous) {
+      clearYanhe2Session();
+      clearYanhektSession();
+    }
   } else {
-    localStorage.setItem(STORAGE_KEY, value);
+    saveYanhektSession(session);
   }
   // Cached reads are keyed on a token prefix, which is a good enough cache key
   // but not a security boundary. Clearing outright on every identity change
@@ -116,7 +124,14 @@ export function onIdentityReady(listener: () => void): void {
   identityReadyListeners.add(listener);
 }
 
+// Don't let a tab with a superseded Yanhekt token use or replace another
+// tab's Yanhe 2.0 ticket. On reload wait for /v1/user to establish the badge.
+function currentSessionAccount(): string {
+  return token.value && token.value === readYanhektToken() ? userId.value : "";
+}
+
 function notifyIdentityReady(): void {
+  readYanhe2Session(currentSessionAccount()); // discard a stale or different account's ticket
   for (const listener of identityReadyListeners) {
     try {
       listener();
@@ -127,7 +142,7 @@ function notifyIdentityReady(): void {
 }
 
 /** Verify + adopt a token (from paste Verify, or password login). */
-async function adoptToken(candidate: string): Promise<{ success: boolean; error?: string }> {
+async function adoptToken(candidate: string, yanhe2Session?: Yanhe2Session): Promise<{ success: boolean; error?: string }> {
   // The newest sign-in attempt owns the outcome: a later one, or a sign-out,
   // while this is being verified makes it a no-op.
   const attempt = ++adoptAttempts;
@@ -139,8 +154,9 @@ async function adoptToken(candidate: string): Promise<{ success: boolean; error?
       return { success: false, error: "Sign-in was replaced by a newer one" };
     }
     if (result.valid && result.userData) {
-      storeToken(candidate);
+      storeSession({ token: candidate, account: result.userData.badge });
       userData.value = result.userData;
+      if (yanhe2Session) saveYanhe2Session(currentSessionAccount(), yanhe2Session);
       notifyIdentityReady();
       return { success: true };
     }
@@ -204,14 +220,18 @@ async function hydrateStoredSession(): Promise<void> {
       const result = await verifyToken(token.value);
       // Signed out, or signed in as someone else, while the stored token was
       // being checked: this answer is about a token that is no longer the one.
-      if (generation !== identityGeneration) return;
+      if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
       if (result.valid && result.userData) {
+        // Upgrade legacy storage (or refresh its account hint) only after verification.
+        try {
+          saveYanhektSession({ account: result.userData.badge, token: token.value });
+        } catch { /* storage full: keep the verified session and retry migration next visit */ }
         userData.value = result.userData;
         notifyIdentityReady();
       } else if (!result.networkError) {
         // Definitively invalid — clear it. On network errors keep the token
         // so a transient outage doesn't sign the user out.
-        storeToken(null);
+        storeSession(null);
         userData.value = null;
       }
     } finally {
@@ -234,7 +254,13 @@ export interface SignInAttempt {
 }
 
 async function loginWithPassword(username: string, password: string): Promise<SignInAttempt> {
+  const attempt = ++adoptAttempts;
+  const generation = signOuts;
+  smsChallenge.value = null;
   const result = await apiLogin(username, password, localStorage.getItem(KEEPSAKE_KEY));
+  if (attempt !== adoptAttempts || generation !== signOuts) {
+    return { success: false, error: "Sign-in was replaced by a newer one" };
+  }
 
   // Password accepted, but campus SSO wants a texted code first.
   if (result.smsRequired) {
@@ -252,7 +278,7 @@ async function loginWithPassword(username: string, password: string): Promise<Si
   }
 
   storeKeepsake(result.deviceKeepsake);
-  return adoptToken(result.token);
+  return adoptToken(result.token, result.yanhe2Session);
 }
 
 /** Answer the pending second factor. Keeps the challenge on a retryable failure. */
@@ -266,13 +292,17 @@ async function submitSmsCode(code: string): Promise<SignInAttempt> {
     return { success: false, reason: "challenge_expired", error: "Please sign in again" };
   }
 
+  const attempt = ++adoptAttempts;
   const result = await apiSubmitSmsCode(challenge.resumeToken, challenge.resumeNonce, code);
+  if (attempt !== adoptAttempts || challenge !== smsChallenge.value) {
+    return { success: false, error: "Sign-in was replaced by a newer one" };
+  }
 
   if (result.success && result.token) {
     // Drop the resume token the moment it is spent.
     smsChallenge.value = null;
     storeKeepsake(result.deviceKeepsake);
-    return adoptToken(result.token);
+    return adoptToken(result.token, result.yanhe2Session);
   }
 
   // The flow behind an expired/spent resume token is gone, so give up the prompt.
@@ -290,7 +320,7 @@ function signOut() {
   const current = token.value;
   // Counts even with no token to drop: it cancels a sign-in still being verified.
   signOuts += 1;
-  storeToken(null);
+  storeSession(null);
   userData.value = null;
   smsChallenge.value = null;
   // The remembered-device blob deliberately survives sign-out: it is what
@@ -308,6 +338,8 @@ export const authStore = {
   smsChallenge,
   userNickname,
   userId,
+  getYanhe2Session: () => readYanhe2Session(currentSessionAccount()),
+  saveYanhe2Session: (session: Yanhe2Session) => saveYanhe2Session(currentSessionAccount(), session),
   consumeUrlToken,
   ensureStoredSession,
   takePendingToken,

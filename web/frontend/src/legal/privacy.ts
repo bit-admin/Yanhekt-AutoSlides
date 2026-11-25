@@ -25,7 +25,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-11-22",
+  updated: "2026-11-26",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -76,8 +76,8 @@ export const privacyDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**2.1 Sign-in token.** After you sign in, the Platform's access token is kept in your browser's local storage so that you stay signed in between visits. It is not copied into any user-profile database operated by the Service.",
-          zh: "**登入權杖。** 閣下登入後，平台的存取權杖會保存在瀏覽器的本機儲存空間（local storage），使閣下在下次到訪時仍保持登入狀態。該權杖不會被寫入本服務營運的任何用戶檔案資料庫。",
+          en: "**2.1 Sign-in token.** After you sign in, the Platform's access token and your account identifier are kept together in your browser's local storage so that you stay signed in between visits. It is not copied into any user-profile database operated by the Service.",
+          zh: "**登入權杖。** 閣下登入後，平台的存取權杖與閣下的帳戶識別碼會一併保存在瀏覽器的本機儲存空間（local storage），使閣下在下次到訪時仍保持登入狀態。該權杖不會被寫入本服務營運的任何用戶檔案資料庫。",
         },
         {
           en: "**2.2 Remembered device.** After a successful password or SMS sign-in, the Service may return a sealed device keepsake so the school's sign-in system can skip a later SMS check on the same browser. That sealed blob is stored only in local storage on your device. The Service cannot read its contents without the seal key held on the Worker during a login request. It is not removed when you sign out (so the next password sign-in on this device can still skip SMS); clearing this site's data removes it.",
@@ -126,7 +126,11 @@ export const privacyDoc: LegalDoc = {
           zh: "**登出。** 登出會立即從閣下的瀏覽器中刪除已儲存的平台權杖，並請求平台撤銷該權杖。登出本身不會刪除此瀏覽器上已提取的幻燈片、設定或已記住裝置的憑證。",
         },
         {
-          en: "**3.5 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",
+          en: "**3.5 Yanhe 2.0.** After a successful campus sign-in, the Service can use the same campus session to request a separate sign-in for Yanhe 2.0. Your password and SMS code are not sent to Yanhe 2.0. If it accepts the session, this browser stores a sealed ticket with your account identifier and its expiry time. Signing out removes the ticket from this browser; it does not sign you out of the school's sites.",
+          zh: "**延河 2.0。** 校園登入成功後，本服務可透過同一校園工作階段向延河 2.0 申請獨立登入，不會向延河 2.0 傳送閣下的密碼或短訊驗證碼。若登入成功，此瀏覽器會儲存一份密封票證、閣下的帳戶識別碼及票證的到期時間。登出會移除此瀏覽器中的票證，但不會使閣下登出學校網站。",
+        },
+        {
+          en: "**3.6 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",
           zh: "**目的。** 登入資料僅為向平台認證閣下身分（或完成閣下已持有的權杖）而處理，使本服務能作為閣下的客戶端運作。該等資料不用於廣告或出售個人資料。",
         },
       ],
