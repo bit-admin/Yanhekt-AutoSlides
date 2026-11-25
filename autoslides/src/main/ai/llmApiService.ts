@@ -1,3 +1,4 @@
+import { AI_PROXY_ORIGIN } from '@common/serviceUrls';
 import { httpClient, isHttpError } from '@main/infra/http';
 import Bottleneck from 'bottleneck';
 import { ConfigService } from '@main/platform/configService';
@@ -99,7 +100,6 @@ export interface ChatCompletionRequestInput {
   temperature?: number;
 }
 
-const BUILTIN_API_BASE_URL = 'https://openai.ruc.edu.kg';
 const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 
 const QUOTA_EXCEEDED_SIGNATURE = /exceeded today'?s quota for model/i;
@@ -318,7 +318,7 @@ export class LLMApiService {
       };
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const response = await httpClient.get(`${BUILTIN_API_BASE_URL}/model`, {
+      const response = await httpClient.get(`${AI_PROXY_ORIGIN}/model`, {
         headers,
         timeout: 10000
       });

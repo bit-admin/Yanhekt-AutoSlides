@@ -175,6 +175,7 @@
 </template>
 
 <script setup lang="ts">
+import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, SUPPORT_EMAIL, webAppUrl } from '@common/serviceUrls'
 import { vFlyout } from '@shared/ui/flyout'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('UserMenuLinks');
@@ -186,7 +187,7 @@ const emit = defineEmits<{ (e: 'community'): void }>()
 
 const openGitHub = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://github.com/bit-admin/Yanhekt-AutoSlides')
+    await window.electronAPI.shell.openExternal(GITHUB_REPO_URL)
   } catch (error) {
     log.error('Failed to open GitHub repository:', error)
   }
@@ -194,7 +195,7 @@ const openGitHub = async () => {
 
 const openITCenter = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://it.ruc.edu.kg/zh/software')
+    await window.electronAPI.shell.openExternal(IT_CENTER_SOFTWARE_URL)
   } catch (error) {
     log.error('Failed to open Official Website:', error)
   }
@@ -202,7 +203,7 @@ const openITCenter = async () => {
 
 const openPublicIndex = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://share.ruc.edu.kg')
+    await window.electronAPI.shell.openExternal(SHARE_ORIGIN)
   } catch (error) {
     log.error('Failed to open Public Index:', error)
   }
@@ -232,12 +233,7 @@ const openYanhekt = async () => {
 
 const openAutoSlidesWeb = async () => {
   try {
-    const token = tokenManager.getToken()
-    // Web adopts ?token= on load (bookmarklet return shape). Signed out: bare origin.
-    const url = token
-      ? `https://learn.ruc.edu.kg?token=${encodeURIComponent(token)}`
-      : 'https://learn.ruc.edu.kg'
-    await window.electronAPI.shell.openExternal(url)
+    await window.electronAPI.shell.openExternal(webAppUrl(tokenManager.getToken()))
   } catch (error) {
     log.error('Failed to open AutoSlides Web:', error)
   }
@@ -275,7 +271,7 @@ const openFeedbackIssue = async () => {
   const body = `## What happened?\n\n\n## Steps to reproduce\n\n\n## Expected result\n\n\n## Actual result\n\n\n## Additional notes\n\n\n## Environment Snapshot\n\n\`\`\`\n${snapshot}\`\`\`\n`
   const params = new URLSearchParams({ body })
   try {
-    await window.electronAPI.shell.openExternal(`https://github.com/bit-admin/Yanhekt-AutoSlides/issues/new?${params}`)
+    await window.electronAPI.shell.openExternal(`${GITHUB_REPO_URL}/issues/new?${params}`)
   } catch (error) {
     log.error('Failed to open issue page:', error)
   }
@@ -298,7 +294,7 @@ const openFeedbackEmail = async () => {
   )
 
   try {
-    await window.electronAPI.shell.openExternal(`mailto:info@ruc.edu.kg?subject=${subject}&body=${body}`)
+    await window.electronAPI.shell.openExternal(`mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`)
   } catch (error) {
     log.error('Failed to open email client:', error)
   }

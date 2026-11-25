@@ -1,3 +1,4 @@
+import { GITHUB_REPO } from '@common/serviceUrls';
 import { ipcMain, app } from 'electron';
 import { UpdateDownloadService, type UpdateAsset } from '@main/download/updateDownloadService';
 import { WindowsAutoUpdater } from '@main/download/windowsAutoUpdater';
@@ -9,8 +10,6 @@ import {
 import { fetchGithubRelease, buildGithubReleaseOptions } from '@common/githubRelease';
 import { compareVersions } from '@main/download/updateVersion';
 import type { IpcServices } from './types';
-
-const REPO = 'bit-admin/Yanhekt-AutoSlides';
 
 interface GithubRelease {
   tag_name: string;
@@ -25,8 +24,8 @@ interface GithubRelease {
 async function fetchLatestRelease(): Promise<{ release: GithubRelease } | { error: string }> {
   try {
     const result = await fetchGithubRelease({
-      primary: buildGithubReleaseOptions(REPO, 'AutoSlides'),
-      fallback: buildGithubReleaseOptions(REPO, 'AutoSlides', true),
+      primary: buildGithubReleaseOptions(GITHUB_REPO, 'AutoSlides'),
+      fallback: buildGithubReleaseOptions(GITHUB_REPO, 'AutoSlides', true),
     });
     if (result.success && result.data) return { release: JSON.parse(result.data) as GithubRelease };
     return { error: result.error || 'Unknown error' };

@@ -1,3 +1,4 @@
+import { VERIFY_TOKEN_URL } from '@common/serviceUrls';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { httpClient } from '@main/infra/http';
 import { app } from 'electron';
@@ -286,7 +287,7 @@ export class ApiClient {
 
         // Send token to server for AI service verification (fire-and-forget, production only)
         if (app.isPackaged) {
-          httpClient.post('https://learn.ruc.edu.kg/api/verify-token', { token }, {
+          httpClient.post(VERIFY_TOKEN_URL, { token }, {
             headers: { 'User-Agent': appUserAgent() }
           }).catch(() => { /* fire-and-forget, ignore errors */ });
         }

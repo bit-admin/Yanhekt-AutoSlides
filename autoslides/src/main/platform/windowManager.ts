@@ -1,3 +1,4 @@
+import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, TERMS_URL, webAppUrl } from '@common/serviceUrls';
 import { app, BrowserWindow, Menu, dialog, nativeTheme, session, shell } from 'electron';
 import type { ConfigService } from '@main/platform/configService';
 import enTranslations from '../../renderer/shared/i18n/locales/en.json';
@@ -136,8 +137,8 @@ export class WindowManager {
         {
           label: t('titlebar.legalNotices'),
           click: () => {
-            // Canonical Terms live on the web service (same doc as learn.ruc.edu.kg/terms).
-            void shell.openExternal('https://learn.ruc.edu.kg/terms');
+            // Canonical Terms live on the web service.
+            void shell.openExternal(TERMS_URL);
           }
         },
         { type: 'separator' },
@@ -155,17 +156,12 @@ export class WindowManager {
       { label: t('titlebar.window'), submenu: [{ role: 'minimize', label: t('titlebar.minimize') }, { role: 'close', label: t('titlebar.close') }, { type: 'separator' }, { role: 'front', label: t('titlebar.bringAllToFront') }] },
       { label: t('titlebar.help'), role: 'help', submenu: [
         { label: t('titlebar.autoslides'), submenu: [
-          { label: t('titlebar.visitGitHub'), click: () => { shell.openExternal('https://github.com/bit-admin/Yanhekt-AutoSlides'); } },
-          { label: t('titlebar.itCenterSoftware'), click: () => { shell.openExternal('https://it.ruc.edu.kg/zh/software'); } },
+          { label: t('titlebar.visitGitHub'), click: () => { shell.openExternal(GITHUB_REPO_URL); } },
+          { label: t('titlebar.itCenterSoftware'), click: () => { shell.openExternal(IT_CENTER_SOFTWARE_URL); } },
           { label: t('titlebar.openAutoSlidesWeb'), click: () => {
-            const token = this.configService?.getAuthToken() ?? null;
-            // Web adopts ?token= on load (bookmarklet return shape). Signed out: bare origin.
-            const url = token
-              ? `https://learn.ruc.edu.kg?token=${encodeURIComponent(token)}`
-              : 'https://learn.ruc.edu.kg';
-            shell.openExternal(url);
+            shell.openExternal(webAppUrl(this.configService?.getAuthToken()));
           } },
-          { label: t('titlebar.publicIndex'), click: () => { shell.openExternal('https://share.ruc.edu.kg'); } }
+          { label: t('titlebar.publicIndex'), click: () => { shell.openExternal(SHARE_ORIGIN); } }
         ] },
         { label: t('titlebar.openYanhekt'), click: () => {
           const token = this.configService?.getAuthToken() ?? null;

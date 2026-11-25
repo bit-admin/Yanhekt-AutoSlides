@@ -7,7 +7,7 @@ import ko from './locales/ko.json'
 
 // vue-i18n compiles a message the first time it is rendered, so a syntax error
 // (a bare `@` starts a linked message, `{`/`}`/`|` are syntax too) only throws
-// when that one string is shown — `titlebar.aboutDetail`'s `info@ruc.edu.kg`
+// when that one string is shown — `titlebar.aboutDetail`'s literal support address
 // sat broken until someone clicked About on Windows. Literal special
 // characters must be escaped as `{'@'}`. Rendering every key here catches it.
 

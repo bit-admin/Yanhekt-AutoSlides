@@ -87,7 +87,7 @@
       <div class="two-col-row">
         <div class="two-col-item">
           <label class="setting-label" for="current-term-source">{{ $t('advanced.currentTermSource') }}</label>
-          <div class="setting-description">{{ $t(CURRENT_SOURCE_DESCRIPTION[tempCurrentTermSearchSource]) }}</div>
+          <div class="setting-description">{{ $t(CURRENT_SOURCE_DESCRIPTION[tempCurrentTermSearchSource], { host: SHARE_HOST }) }}</div>
           <select id="current-term-source" v-model="tempCurrentTermSearchSource" class="select-field">
             <option value="yanhekt">{{ $t('advanced.searchSourceYanhekt') }}</option>
             <option value="local">{{ $t('advanced.searchSourceLocal') }}</option>
@@ -421,6 +421,7 @@
 </template>
 
 <script setup lang="ts">
+import { SHARE_HOST } from '@common/serviceUrls'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { localeTag } from '@shared/i18n'

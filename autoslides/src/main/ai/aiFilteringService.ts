@@ -1,3 +1,4 @@
+import { AI_PROXY_ORIGIN } from '@common/serviceUrls';
 import { ConfigService, MODELSCOPE_API_BASE_URL } from '@main/platform/configService';
 import { AIPromptsService } from './aiPromptsService';
 import { CopilotService } from './copilotService';
@@ -42,7 +43,6 @@ export interface AIFilteringResult {
 }
 
 // Built-in service configuration
-const BUILTIN_API_BASE_URL = 'https://openai.ruc.edu.kg';
 const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 
 export class AIFilteringService {
@@ -88,7 +88,7 @@ export class AIFilteringService {
     if (config.serviceType === 'builtin') {
       return {
         providerId: 'builtin',
-        baseUrl: BUILTIN_API_BASE_URL,
+        baseUrl: AI_PROXY_ORIGIN,
         // Placeholder — the live model name is resolved per-call in resolveBuiltinModel()
         // (classifySingleImage/classifyMultipleImages), since it requires an async fetch.
         models: [BUILTIN_FALLBACK_MODEL],

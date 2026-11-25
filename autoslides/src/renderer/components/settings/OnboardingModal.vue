@@ -306,6 +306,7 @@
 </template>
 
 <script setup lang="ts">
+import { COPYRIGHT_URL, DISCLOSURE_URL, TERMS_URL } from '@common/serviceUrls'
 import { vDialog } from '@shared/ui/dialog'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('OnboardingModal');
@@ -360,9 +361,9 @@ const configIndex = computed(() => configSteps.value.findIndex(s => s.id === cur
 const LEGAL_ITEMS = ['copyright', 'affiliation'] as const
 // Canonical legal docs live on the web service (same as Help → Legal Notices).
 const LEGAL_LINKS = [
-  { key: 'terms', url: 'https://learn.ruc.edu.kg/terms' },
-  { key: 'copyright', url: 'https://learn.ruc.edu.kg/copyright' },
-  { key: 'disclosure', url: 'https://learn.ruc.edu.kg/disclosure' },
+  { key: 'terms', url: TERMS_URL },
+  { key: 'copyright', url: COPYRIGHT_URL },
+  { key: 'disclosure', url: DISCLOSURE_URL },
 ] as const
 const openLegal = (url: string) => {
   void window.electronAPI.shell.openExternal(url)

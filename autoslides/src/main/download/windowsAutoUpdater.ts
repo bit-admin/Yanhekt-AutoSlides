@@ -17,6 +17,7 @@
 //   runs from (`/D=`). "Restart to Update" quits and starts the new version.
 //   It is started from the `quit` event, after the close guard for running
 //   tasks has had its say, never before the quit.
+import { GITHUB_REPO_URL } from '@common/serviceUrls';
 import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -41,7 +42,7 @@ const UPDATER_CACHE_DIR = 'autoslides-updater';
 // `verifyUpdateCodeSignature`, which checks our own signature instead.
 const UPDATER_CONFIG = [
   'provider: generic',
-  'url: https://github.com/bit-admin/Yanhekt-AutoSlides/releases/latest/download',
+  `url: ${GITHUB_REPO_URL}/releases/latest/download`,
   `updaterCacheDirName: ${UPDATER_CACHE_DIR}`,
   'publisherName:',
   '  - AutoSlides release signature',

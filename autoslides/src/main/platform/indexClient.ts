@@ -4,7 +4,7 @@ import { httpFetch } from '@main/infra/http';
 
 /**
  * The Index API on the share Worker (contract: share/docs/api.md). First-party,
- * so every request carries {@link appUserAgent}, like the other ruc.edu.kg calls,
+ * so every request carries {@link appUserAgent}, like the other first-party calls,
  * and the caller's Yanhekt token as a Bearer: the Index refuses app requests
  * without one (403 `token-required`). The answers are the same for everyone.
  */

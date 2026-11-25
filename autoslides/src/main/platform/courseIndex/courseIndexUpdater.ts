@@ -18,6 +18,7 @@
  * Settings → General → Search → Keep the Course Index Up to Date is on.
  */
 
+import { GITHUB_REPO_URL } from '@common/serviceUrls';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { appUserAgent } from '@main/infra/appUserAgent';
@@ -30,7 +31,7 @@ import { httpFetch } from '@main/infra/http';
 
 const log = createLogger('CourseIndexUpdate');
 
-const RELEASE_BASE = 'https://github.com/bit-admin/Yanhekt-AutoSlides/releases/download/index/';
+const RELEASE_BASE = `${GITHUB_REPO_URL}/releases/download/index/`;
 const PROXY_PREFIX = 'https://gh-proxy.org/';
 const FETCH_TIMEOUT_MS = 60_000;
 /** The release changes once a day; checking every few hours catches it soon after. */

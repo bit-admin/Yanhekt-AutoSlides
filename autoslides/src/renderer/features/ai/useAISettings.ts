@@ -1,3 +1,4 @@
+import { IT_CENTER_DOCS_URL } from '@common/serviceUrls'
 import { computed, reactive, ref, toRaw, toRef, watch } from 'vue'
 import type { TokenManager } from '@shared/services/authService'
 import { coalesce } from '@shared/services/requestCache'
@@ -593,7 +594,7 @@ export function useAISettings(options: UseAISettingsOptions) {
 
   const openCustomServiceDocs = async () => {
     try {
-      await window.electronAPI.shell.openExternal('https://it.ruc.edu.kg/zh/docs')
+      await window.electronAPI.shell.openExternal(IT_CENTER_DOCS_URL)
     } catch (error) {
       log.error('Failed to open custom service docs:', error)
     }

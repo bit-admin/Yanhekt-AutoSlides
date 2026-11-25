@@ -6,7 +6,7 @@
  * courses for most keywords, so "no match" cannot be told from a poor answer.
  *   yanhekt  Yanhekt's own course search (default)
  *   local    the course index on this computer (needs the downloaded current term)
- *   online   the AutoSlides Index (share.ruc.edu.kg)
+ *   online   the AutoSlides Index (the share Worker)
  *
  * Earlier terms, a course's session ids when Yanhekt's lists are empty, and
  * course lookups by id or registrar code:

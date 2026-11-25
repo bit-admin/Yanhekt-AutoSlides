@@ -345,6 +345,7 @@
 </template>
 
 <script setup lang="ts">
+import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, SUPPORT_EMAIL, webAppUrl } from '@common/serviceUrls';
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('TitleBar');
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
@@ -767,7 +768,7 @@ const updateMaximizeIcon = (isMaximized: boolean) => {
 // Link button handlers
 const openGitHub = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://github.com/bit-admin/Yanhekt-AutoSlides');
+    await window.electronAPI.shell.openExternal(GITHUB_REPO_URL);
   } catch (error) {
     log.error('Failed to open GitHub repository:', error);
   }
@@ -775,7 +776,7 @@ const openGitHub = async () => {
 
 const openITCenter = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://it.ruc.edu.kg/zh/software');
+    await window.electronAPI.shell.openExternal(IT_CENTER_SOFTWARE_URL);
   } catch (error) {
     log.error('Failed to open Official Website:', error);
   }
@@ -797,12 +798,7 @@ const openYanhekt = async () => {
 
 const openAutoSlidesWeb = async () => {
   try {
-    const token = tokenManager.getToken();
-    // Web adopts ?token= on load (bookmarklet return shape). Signed out: bare origin.
-    const url = token
-      ? `https://learn.ruc.edu.kg?token=${encodeURIComponent(token)}`
-      : 'https://learn.ruc.edu.kg';
-    await window.electronAPI.shell.openExternal(url);
+    await window.electronAPI.shell.openExternal(webAppUrl(tokenManager.getToken()));
   } catch (error) {
     log.error('Failed to open AutoSlides Web:', error);
   }
@@ -810,7 +806,7 @@ const openAutoSlidesWeb = async () => {
 
 const openPublicIndex = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://share.ruc.edu.kg');
+    await window.electronAPI.shell.openExternal(SHARE_ORIGIN);
   } catch (error) {
     log.error('Failed to open Public Index:', error);
   }
@@ -902,7 +898,7 @@ const showAbout = async () => {
       type: 'info',
       title: $t('titlebar.aboutTitle'),
       message: $t('titlebar.aboutMessage'),
-      detail: $t('titlebar.aboutDetail', { version }),
+      detail: $t('titlebar.aboutDetail', { version, email: SUPPORT_EMAIL }),
       buttons: [$t('titlebar.ok')]
     });
   } catch (error) {
