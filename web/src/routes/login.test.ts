@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import worker from "../index";
 import { createApp } from "../app";
 import { openYanhe2Session } from "../lib/yanhe2Session";
+import { openRememberedSignIn } from "../lib/rememberedSignIn";
 import type { LoginResponse } from "../../shared/login";
 
 const cas = "https://sso.bit.edu.cn/cas/login";
@@ -146,4 +147,55 @@ it("answers a malformed request with a reason", async () => {
   const response = await post("", { username: account });
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ status: "failed", reason: "bad_request", error: expect.any(String) });
+});
+
+it.each(["password", "sms"] as const)("\"Keep me signed in\" returns a sealed sign-in only after a %s sign-in completes", async mode => {
+  fixtures(mode);
+  let response = await post("", { ...credentials, rememberMe: true });
+  if (mode === "sms") {
+    const challenge = await response.json<LoginResponse>();
+    if (challenge.status !== "sms_required") throw new Error("expected a challenge");
+    expect(JSON.stringify(challenge)).not.toContain("rememberedSignIn");
+    expect(JSON.stringify(challenge)).not.toContain(credentials.password);
+    response = await post("/sms", { resumeToken: challenge.sms.resumeToken, resumeNonce: challenge.sms.resumeNonce, code: "123456" });
+  }
+  const body = await response.json<LoginResponse>();
+  if (body.status !== "signed_in" || !body.rememberedSignIn) throw new Error(JSON.stringify(body));
+  expect(body.rememberedSignIn).not.toContain(credentials.password);
+  expect(await openRememberedSignIn(secret, body.rememberedSignIn)).toEqual(credentials);
+});
+
+it("remembers nothing unless asked, or without a seal key", async () => {
+  fixtures("password");
+  for (const response of [
+    await post("", credentials),
+    await post("", { ...credentials, rememberMe: "yes" }),
+    await post("", { ...credentials, rememberMe: true }, ""),
+  ]) {
+    expect(await response.json()).not.toHaveProperty("rememberedSignIn");
+  }
+});
+
+it("signs in again from the sealed copy alone, handing back a fresh one", async () => {
+  const { calls } = fixtures("password");
+  const first = await (await post("", { ...credentials, rememberMe: true })).json<LoginResponse>();
+  if (first.status !== "signed_in" || !first.rememberedSignIn) throw new Error(JSON.stringify(first));
+  const again = await (await post("", { rememberedSignIn: first.rememberedSignIn })).json<LoginResponse>();
+  if (again.status !== "signed_in" || !again.rememberedSignIn) throw new Error(JSON.stringify(again));
+  expect(again.yanhekt.token).toBe(token);
+  expect(again.rememberedSignIn).not.toBe(first.rememberedSignIn);
+  expect(await openRememberedSignIn(secret, again.rememberedSignIn)).toEqual(credentials);
+  expect(calls.passwords).toBe(2);
+});
+
+it("refuses a sealed copy it cannot open, without contacting CAS", async () => {
+  const { calls } = fixtures("password");
+  const first = await (await post("", { ...credentials, rememberMe: true })).json<LoginResponse>();
+  if (first.status !== "signed_in" || !first.rememberedSignIn) throw new Error(JSON.stringify(first));
+  for (const [blob, key] of [[first.rememberedSignIn, "rotated-key"], ["rs1.forged", secret]] as const) {
+    const response = await post("", { rememberedSignIn: blob }, key);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ status: "failed", reason: "remembered_sign_in_expired" });
+  }
+  expect(calls.passwords).toBe(1);
 });

@@ -5,6 +5,7 @@ import type { LegalDoc } from "./types";
 //   - slides in IndexedDB         -> lib/slideStore.ts, lib/idb.ts
 //   - password / SMS / keepsake   -> src/routes/login.ts, src/lib/campusSso.ts,
 //                                    src/lib/resumeSeal.ts, stores/authStore.ts
+//   - Keep Me Signed In           -> src/lib/rememberedSignIn.ts, stores/rememberedSignIn.ts
 //   - API proxy (incl. notes)     -> src/routes/yanhektProxy.ts -> cbiz.yanhekt.cn
 //   - recorded video relay        -> lib/streamUrls.ts (same-origin /playlist or
 //                                    the public relay origin, per /api/config;
@@ -36,8 +37,8 @@ export const privacyDoc: LegalDoc = {
       zh: "在本政策中，「開發者」指本服務的創作者及營運者（聯絡：info@ruc.edu.kg）；「平台」指北京理工大學的延河課堂（Yanhekt）系統；「用戶」指閣下。本政策未定義的大寫用語，在適用情況下具有《條款及細則》所賦予的涵義。",
     },
     {
-      en: "**In short:** the Service has no user accounts of its own and no database of User profiles. Your sign-in token, your settings, and the slides you extract are stored in your own browser by default. AI filtering (changeable in Settings) can send slide images to the AI provider you choose. Notes are saved on the Platform, where images you add to notes are publicly accessible. The Service itself does not keep a server-side archive of your extracted slides or your school password after the login request that needs them completes.",
-      zh: "**簡而言之：** 本服務並無自設的用戶帳戶，亦無用戶檔案資料庫。閣下的登入權杖、設定，以及所提取的幻燈片，預設均儲存在閣下自己的瀏覽器內。AI 篩選（可在設定中更改）可把幻燈片圖像傳送至閣下所選的 AI 服務。筆記儲存於平台，閣下加入筆記的圖像可被公開存取。本服務本身不會在伺服器端歸檔閣下提取的幻燈片，亦不會在完成所需的登入請求後保留閣下的學校密碼。",
+      en: "**In short:** the Service has no user accounts of its own and no database of User profiles. Your sign-in token, your settings, and the slides you extract are stored in your own browser by default. AI filtering (changeable in Settings) can send slide images to the AI provider you choose. Notes are saved on the Platform, where images you add to notes are publicly accessible. The Service itself does not keep a server-side archive of your extracted slides or your school password after the login request that needs them completes. If you choose Keep Me Signed In, a sealed copy of your school sign-in is kept in your browser instead (section 3.2).",
+      zh: "**簡而言之：** 本服務並無自設的用戶帳戶，亦無用戶檔案資料庫。閣下的登入權杖、設定，以及所提取的幻燈片，預設均儲存在閣下自己的瀏覽器內。AI 篩選（可在設定中更改）可把幻燈片圖像傳送至閣下所選的 AI 服務。筆記儲存於平台，閣下加入筆記的圖像可被公開存取。本服務本身不會在伺服器端歸檔閣下提取的幻燈片，亦不會在完成所需的登入請求後保留閣下的學校密碼。如閣下選擇「保持登錄」，學校登入資料的密封副本會改為保存在閣下的瀏覽器內（見第 3.2 段）。",
     },
   ],
   sections: [
@@ -105,32 +106,36 @@ export const privacyDoc: LegalDoc = {
       id: "signing-in",
       heading: { en: "3. Signing in", zh: "登入" },
       summary: {
-        en: "Your password is passed to the school's own sign-in system and is not retained by the Service after that request.",
-        zh: "閣下的密碼會轉交學校自身的登入系統，本服務在該請求完成後不予保留。",
+        en: "Your password is passed to the school's own sign-in system and is not retained by the Service after that request. Keep Me Signed In keeps a sealed copy in your browser, never on the Service.",
+        zh: "閣下的密碼會轉交學校自身的登入系統，本服務在該請求完成後不予保留。「保持登錄」只會把密封副本保存在閣下的瀏覽器內，絕不保存在本服務。",
       },
       paragraphs: [
         {
-          en: "**3.1 Password sign-in.** If you sign in with your school account, your username and password are sent over an encrypted connection to the Service, which uses them once to authenticate against the school's own single sign-on system (sso.bit.edu.cn) and obtain an access token. **Your school password is not stored, logged, or retained by the Service after that authentication request completes.**",
-          zh: "**密碼登入。** 如閣下以學校帳戶登入，閣下的用戶名稱及密碼會經加密連線傳送至本服務；本服務僅使用一次，向學校自身的統一身份認證系統（sso.bit.edu.cn）進行認證並取得存取權杖。**該認證請求完成後，本服務不會儲存、記錄或保留閣下的學校密碼。**",
+          en: "**3.1 Password sign-in.** If you sign in with your school account, your username and password are sent over an encrypted connection to the Service, which uses them once to authenticate against the school's own single sign-on system (sso.bit.edu.cn) and obtain an access token. **Your school password is not stored, logged, or retained by the Service after that authentication request completes.** If you tick Keep Me Signed In, see section 3.2.",
+          zh: "**密碼登入。** 如閣下以學校帳戶登入，閣下的用戶名稱及密碼會經加密連線傳送至本服務；本服務僅使用一次，向學校自身的統一身份認證系統（sso.bit.edu.cn）進行認證並取得存取權杖。**該認證請求完成後，本服務不會儲存、記錄或保留閣下的學校密碼。** 如閣下勾選「保持登錄」，請參閱第 3.2 段。",
         },
         {
-          en: "**3.2 SMS second factor.** If the school requires a one-time SMS code, the Service returns a sealed resume token that holds only the mid-login state needed to finish the flow (cookies and form context for the school system). That resume token is kept in your browser's memory for up to five minutes, never written to local storage, and is lost if you reload or cancel. You send the sealed token back with the SMS code; the Service unseals it for that request only, completes the school sign-in, and discards the transient credentials. The Service does not store SMS codes.",
-          zh: "**短訊雙重驗證。** 如學校要求一次性短訊驗證碼，本服務會回傳一個經密封的續期權杖，僅載有完成登入流程所需的中途狀態（學校系統的 Cookie 及表單上下文）。該續期權杖最多在閣下瀏覽器的記憶體中保留五分鐘，絕不會寫入本機儲存空間，重新載入或取消即會遺失。閣下將密封權杖連同短訊驗證碼一併送回；本服務僅在該次請求中解密、完成學校登入，並丟棄短暫憑證。本服務不會儲存短訊驗證碼。",
+          en: "**3.2 Keep Me Signed In.** This box is off unless you tick it. If you tick it, the Service encrypts (seals) your school username and password with a key held only by the Service, and returns the sealed copy to your browser, which keeps it in local storage for up to 30 days. Your browser cannot read it, and the Service does not keep its own copy. To sign you in again without asking for your password, your browser sends the sealed copy back; the Service opens it only for that sign-in request, signs in to the school's system exactly as in section 3.1, and returns a fresh sealed copy valid for another 30 days. Anyone who obtains the sealed copy from this browser could use the Service to sign in as you until it expires, so do not tick the box on a shared or public computer. Signing out, or signing in again without the box ticked, deletes it from this browser; the Developer can also invalidate every sealed copy at once by changing the key.",
+          zh: "**保持登錄。** 此選項預設不勾選。如閣下勾選，本服務會以只有本服務持有的金鑰加密（密封）閣下的學校用戶名稱及密碼，並把密封副本回傳至閣下的瀏覽器，保存在本機儲存空間最長 30 日。閣下的瀏覽器無法讀取其內容，本服務亦不會自行保留副本。如需在毋須再次輸入密碼的情況下重新為閣下登入，閣下的瀏覽器會把密封副本送回；本服務僅在該次登入請求中開啟副本，按第 3.1 段的相同方式登入學校系統，並回傳一份新的密封副本，有效期再延長 30 日。任何從此瀏覽器取得該密封副本的人，在其失效前均可透過本服務以閣下身分登入，因此請勿在共用或公用電腦上勾選此選項。登出，或在不勾選此選項的情況下再次登入，均會從此瀏覽器刪除該副本；開發者亦可透過更換金鑰，一次令所有密封副本失效。",
         },
         {
-          en: "**3.3 Token sign-in.** Alternatively you may supply a token that already exists in your own browser session on the Platform (including via the optional bookmarklet). In that case your password and SMS code are never sent to the Service.",
+          en: "**3.3 SMS second factor.** If the school requires a one-time SMS code, the Service returns a sealed resume token that holds only the mid-login state needed to finish the flow (cookies and form context for the school system), plus the sealed copy described in section 3.2 if you ticked Keep Me Signed In. That resume token is kept in your browser's memory for up to five minutes, never written to local storage, and is lost if you reload or cancel. You send the sealed token back with the SMS code; the Service unseals it for that request only, completes the school sign-in, and discards the transient credentials. The Service does not store SMS codes.",
+          zh: "**短訊雙重驗證。** 如學校要求一次性短訊驗證碼，本服務會回傳一個經密封的續期權杖，僅載有完成登入流程所需的中途狀態（學校系統的 Cookie 及表單上下文），以及閣下勾選「保持登錄」時第 3.2 段所述的密封副本。該續期權杖最多在閣下瀏覽器的記憶體中保留五分鐘，絕不會寫入本機儲存空間，重新載入或取消即會遺失。閣下將密封權杖連同短訊驗證碼一併送回；本服務僅在該次請求中解密、完成學校登入，並丟棄短暫憑證。本服務不會儲存短訊驗證碼。",
+        },
+        {
+          en: "**3.4 Token sign-in.** Alternatively you may supply a token that already exists in your own browser session on the Platform (including via the optional bookmarklet). In that case your password and SMS code are never sent to the Service.",
           zh: "**權杖登入。** 閣下亦可改為提供已存在於閣下瀏覽器中平台工作階段內的權杖（包括透過可選的書籤小工具）。在此情況下，閣下的密碼及短訊驗證碼絕不會傳送至本服務。",
         },
         {
-          en: "**3.4 Signing out.** Signing out deletes the stored Platform token from your browser immediately and asks the Platform to revoke that token. It does not by itself delete your extracted slides, settings, or remembered-device keepsake on this browser.",
-          zh: "**登出。** 登出會立即從閣下的瀏覽器中刪除已儲存的平台權杖，並請求平台撤銷該權杖。登出本身不會刪除此瀏覽器上已提取的幻燈片、設定或已記住裝置的憑證。",
+          en: "**3.5 Signing out.** Signing out deletes the stored Platform token and any Keep Me Signed In copy from your browser immediately and asks the Platform to revoke that token. It does not by itself delete your extracted slides, settings, or remembered-device keepsake on this browser.",
+          zh: "**登出。** 登出會立即從閣下的瀏覽器中刪除已儲存的平台權杖及任何「保持登錄」副本，並請求平台撤銷該權杖。登出本身不會刪除此瀏覽器上已提取的幻燈片、設定或已記住裝置的憑證。",
         },
         {
-          en: "**3.5 Yanhe 2.0.** After a successful campus sign-in, the Service can use the same campus session to request a separate sign-in for Yanhe 2.0. Your password and SMS code are not sent to Yanhe 2.0. If it accepts the session, this browser stores a sealed ticket with your account identifier, your name as Yanhe 2.0 shows it, the ticket's expiry time and the time it was issued. Only the Service can open the ticket; it holds the Yanhe 2.0 session and the account details the Service needs to act for you there. Signing out removes the ticket from this browser; it does not sign you out of the school's sites.",
+          en: "**3.6 Yanhe 2.0.** After a successful campus sign-in, the Service can use the same campus session to request a separate sign-in for Yanhe 2.0. Your password and SMS code are not sent to Yanhe 2.0. If it accepts the session, this browser stores a sealed ticket with your account identifier, your name as Yanhe 2.0 shows it, the ticket's expiry time and the time it was issued. Only the Service can open the ticket; it holds the Yanhe 2.0 session and the account details the Service needs to act for you there. Signing out removes the ticket from this browser; it does not sign you out of the school's sites.",
           zh: "**延河 2.0。** 校園登入成功後，本服務可透過同一校園工作階段向延河 2.0 申請獨立登入，不會向延河 2.0 傳送閣下的密碼或短訊驗證碼。若登入成功，此瀏覽器會儲存一份密封票證、閣下的帳戶識別碼、延河 2.0 顯示的姓名、票證的到期時間及簽發時間。只有本服務能開啟該票證；票證內含延河 2.0 工作階段，以及本服務代閣下在該平台操作所需的帳戶資料。登出會移除此瀏覽器中的票證，但不會使閣下登出學校網站。",
         },
         {
-          en: "**3.6 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",
+          en: "**3.7 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",
           zh: "**目的。** 登入資料僅為向平台認證閣下身分（或完成閣下已持有的權杖）而處理，使本服務能作為閣下的客戶端運作。該等資料不用於廣告或出售個人資料。",
         },
       ],
@@ -152,8 +157,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。視乎本服務的設定，閣下的瀏覽器或會直接向中轉主機發出該等請求，而非經由本網站；兩者的中轉均由開發者營運，且其存取或僅限於特定網絡。閣下可在設定中改用其他中轉端點。任何產生的串流網址均應視作敏感資料。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
         },
         {
-          en: "**4.3 No server-side user archive.** The Service is designed as a **stateless relay**: it does not operate a Developer database of your account, your viewing history, or the Content you access, and it does not retain school passwords after the login request completes (section 3). Mid-login state for SMS is sealed and held only by your browser for a few minutes. Ordinary request handling may involve ephemeral processing in memory on the edge in order to forward traffic; that is not a persistent archive of your activity for the Developer to browse later.",
-          zh: "**並無伺服器端用戶歸檔。** 本服務設計為**無狀態中轉**：並不營運載有閣下帳戶、觀看記錄或所存取內容的開發者資料庫，亦不會在登入請求完成後保留學校密碼（見第 3 節）。短訊登入的中途狀態經密封後僅由閣下的瀏覽器持有數分鐘。一般請求處理或會在邊緣以記憶體進行短暫處理以便轉送流量；此並非供開發者其後瀏覽的持久活動歸檔。",
+          en: "**4.3 No server-side user archive.** The Service is designed as a **stateless relay**: it does not operate a Developer database of your account, your viewing history, or the Content you access, and it does not retain school passwords after the login request completes (section 3; a Keep Me Signed In copy is held sealed by your browser, not by the Service). Mid-login state for SMS is sealed and held only by your browser for a few minutes. Ordinary request handling may involve ephemeral processing in memory on the edge in order to forward traffic; that is not a persistent archive of your activity for the Developer to browse later.",
+          zh: "**並無伺服器端用戶歸檔。** 本服務設計為**無狀態中轉**：並不營運載有閣下帳戶、觀看記錄或所存取內容的開發者資料庫，亦不會在登入請求完成後保留學校密碼（見第 3 節；「保持登錄」副本經密封後由閣下的瀏覽器持有，而非本服務）。短訊登入的中途狀態經密封後僅由閣下的瀏覽器持有數分鐘。一般請求處理或會在邊緣以記憶體進行短暫處理以便轉送流量；此並非供開發者其後瀏覽的持久活動歸檔。",
         },
         {
           en: "**4.4 Hosting and network infrastructure.** Requests are carried over the Developer's hosting and edge provider (Cloudflare). That provider processes network-level data (for example IP address, timestamps, and security signals) as needed to deliver, protect, and operate the Service, under its own terms and infrastructure policies. The Developer does not use that infrastructure to sell your personal information or to serve third-party advertising.",
@@ -259,8 +264,8 @@ export const privacyDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**8.1 Measures.** The Service is delivered over HTTPS. School passwords are used only for the authentication request described in section 3 and are not retained afterwards. SMS mid-login state is sealed for a short period and held in your browser. Platform tokens and AI keys that you store stay in your browser's local storage under your control.",
-          zh: "**措施。** 本服務經 HTTPS 提供。學校密碼僅用於第 3 節所述的認證請求，其後不予保留。短訊登入中途狀態經密封並短暫保存在閣下的瀏覽器中。閣下儲存的平台權杖及 AI 金鑰留在閣下控制下的瀏覽器本機儲存空間。",
+          en: "**8.1 Measures.** The Service is delivered over HTTPS. School passwords are used only for the authentication request described in section 3 and are not retained by the Service afterwards; a Keep Me Signed In copy is sealed and held in your browser. SMS mid-login state is sealed for a short period and held in your browser. Platform tokens and AI keys that you store stay in your browser's local storage under your control.",
+          zh: "**措施。** 本服務經 HTTPS 提供。學校密碼僅用於第 3 節所述的認證請求，其後本服務不予保留；「保持登錄」副本經密封後保存在閣下的瀏覽器中。短訊登入中途狀態經密封並短暫保存在閣下的瀏覽器中。閣下儲存的平台權杖及 AI 金鑰留在閣下控制下的瀏覽器本機儲存空間。",
         },
         {
           en: "**8.2 No perfect security.** No method of transmission or storage is completely secure. The User remains responsible for the physical and account security of their own device, for not sharing tokens or passwords, and for what they choose to upload to the Platform (including note images subject to the Public Storage Disclosure).",

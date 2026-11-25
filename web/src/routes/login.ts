@@ -1,8 +1,9 @@
 /**
  * Password login, in one or two requests.
  *
- *   POST /login      { username, password, deviceKeepsake? }
- *     → 200 { status: "signed_in", yanhekt: { token, user? }, yanhe2, deviceKeepsake? }
+ *   POST /login      { username, password, deviceKeepsake?, rememberMe? }
+ *                    or { rememberedSignIn, deviceKeepsake? } (Keep Me Signed In)
+ *     → 200 { status: "signed_in", yanhekt: { token, user? }, yanhe2, deviceKeepsake?, rememberedSignIn? }
  *     → 202 { status: "sms_required", sms: { phoneHint, resumeToken, resumeNonce, expiresIn } }
  *     → 400/401 { status: "failed", reason, error }
  *
@@ -38,6 +39,7 @@ import {
   randomNonce,
 } from "../lib/resumeSeal";
 import { BODY_LIMITS, readRequestLimited } from "../lib/body";
+import { openRememberedSignIn, sealRememberedSignIn } from "../lib/rememberedSignIn";
 import type { LoginResponse, SignInReason } from "../../shared/login";
 
 type LoginEnv = { Bindings: Env };
@@ -53,6 +55,20 @@ interface LoginBody {
   username?: unknown;
   password?: unknown;
   deviceKeepsake?: unknown;
+  /** "Keep me signed in": answer a completed sign-in with `rememberedSignIn`. */
+  rememberMe?: unknown;
+  /** In place of username + password: a sealed sign-in this Worker issued. */
+  rememberedSignIn?: unknown;
+}
+
+/**
+ * What the 202's resume token seals. The remembered sign-in is sealed again
+ * on its own key before it goes in, so the password never sits in the resume
+ * state in clear even inside the seal, and it is handed out only once the SMS
+ * code completes the sign-in.
+ */
+interface ResumeState extends SecondFactorContext {
+  rememberedSignIn?: string;
 }
 
 interface SmsBody {
@@ -66,18 +82,33 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   const body = await readJsonBody<LoginBody>(c.req.raw);
   if (!body) return c.json(failed("bad_request", "Invalid JSON body"), 400);
 
-  const { username, password } = body;
+  let { username, password } = body;
+  let rememberMe = body.rememberMe === true;
+  // Keep Me Signed In: the same sign-in, with the credentials opened here from
+  // the sealed copy. The browser never holds them in clear. A completed sign-in
+  // hands back a fresh copy, so each use restarts its 30 days.
+  if (username === undefined && password === undefined && typeof body.rememberedSignIn === "string") {
+    const remembered = await openRememberedSignIn(c.env.SSO_RESUME_KEY, body.rememberedSignIn);
+    if (!remembered) {
+      return c.json(failed("remembered_sign_in_expired", "Your saved sign-in has expired. Please sign in again."), 401);
+    }
+    ({ username, password } = remembered);
+    rememberMe = true;
+  }
   if (typeof username !== "string" || typeof password !== "string" || !username || !password) {
     return c.json(failed("bad_request", "username and password are required"), 400);
   }
 
   const sealer = await Sealer.from(c.env.SSO_RESUME_KEY);
   const trustedCookies = await openKeepsake(sealer, body.deviceKeepsake);
+  const rememberedSignIn = rememberMe
+    ? await sealRememberedSignIn(c.env.SSO_RESUME_KEY, username, password)
+    : undefined;
 
   try {
     const outcome = await startPasswordSignIn(username, password, trustedCookies, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
 
-    if (outcome.kind === "token") return c.json(await signedIn(sealer, outcome));
+    if (outcome.kind === "token") return c.json(await signedIn(sealer, outcome, rememberedSignIn));
 
     // The credentials were fine and the code was sent, but with no secret bound
     // there is nothing to seal the flow with, so it cannot be resumed. Distinct
@@ -97,7 +128,7 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
       status: "sms_required",
       sms: {
         phoneHint: outcome.phoneHint,
-        resumeToken: await sealer.seal(outcome.context, RESUME_TTL_SECONDS, resumeNonce),
+        resumeToken: await sealer.seal<ResumeState>({ ...outcome.context, rememberedSignIn }, RESUME_TTL_SECONDS, resumeNonce),
         resumeNonce,
         expiresIn: RESUME_TTL_SECONDS,
       },
@@ -128,15 +159,16 @@ async function smsLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   // sealed-under-a-rotated-key: none of them can be distinguished by a client,
   // and all of them require starting over.
   const context = typeof resumeNonce === "string" && resumeNonce
-    ? await sealer.open<SecondFactorContext>(resumeToken, resumeNonce)
+    ? await sealer.open<ResumeState>(resumeToken, resumeNonce)
     : null;
   if (!context) {
     return c.json(failed("challenge_expired", "This verification request has expired. Please sign in again."), 401);
   }
 
   try {
-    const outcome = await finishSecondFactor(context, code, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
-    return c.json(await signedIn(sealer, outcome));
+    const { rememberedSignIn, ...flow } = context;
+    const outcome = await finishSecondFactor(flow, code, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
+    return c.json(await signedIn(sealer, outcome, rememberedSignIn));
   } catch (error) {
     return c.json(failureBody(error), 401);
   }
@@ -184,12 +216,14 @@ function failed(reason: SignInReason, error: string): LoginResponse {
 async function signedIn(
   sealer: Sealer | null,
   outcome: Awaited<ReturnType<typeof finishSecondFactor>>,
+  rememberedSignIn: string | undefined,
 ): Promise<LoginResponse> {
   return {
     status: "signed_in",
     yanhekt: { token: outcome.token, user: outcome.user },
     yanhe2: outcome.yanhe2,
     deviceKeepsake: await sealKeepsake(sealer, outcome.durableCookies),
+    rememberedSignIn,
   };
 }
 

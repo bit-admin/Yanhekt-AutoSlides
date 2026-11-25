@@ -994,17 +994,36 @@ const NETWORK_FAILURE: LoginResponse = { status: "failed", reason: "network", er
  * submitSmsCode(). Its resume token is a short-lived session secret, so keep
  * it in memory only. `deviceKeepsake` on success is opaque here; handing it
  * back next time is what lets campus SSO skip the SMS second factor.
+ * `rememberMe` asks for `rememberedSignIn` on success ("Keep me signed in").
  */
 export async function loginWithPassword(
   username: string,
   password: string,
+  deviceKeepsake?: string | null,
+  rememberMe = false,
+): Promise<LoginResponse> {
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, deviceKeepsake: deviceKeepsake ?? undefined, rememberMe }),
+    });
+    return await readLoginResponse(response);
+  } catch {
+    return NETWORK_FAILURE;
+  }
+}
+
+/** The same sign-in, from a Keep Me Signed In copy the Worker sealed earlier. */
+export async function loginWithRememberedSignIn(
+  rememberedSignIn: string,
   deviceKeepsake?: string | null,
 ): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password, deviceKeepsake: deviceKeepsake ?? undefined }),
+      body: JSON.stringify({ rememberedSignIn, deviceKeepsake: deviceKeepsake ?? undefined }),
     });
     return await readLoginResponse(response);
   } catch {

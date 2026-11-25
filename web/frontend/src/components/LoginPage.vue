@@ -92,7 +92,10 @@
                     :placeholder="$t('webAuth.passwordPlaceholder')"
                     autocomplete="current-password"
                   />
-                  <p class="login-note">{{ $t('webAuth.passwordDisclaimer') }}</p>
+                  <label class="login-remember">
+                    <input v-model="keepSignedIn" type="checkbox" />
+                    <span>{{ $t('webAuth.keepSignedIn') }}</span>
+                  </label>
                   <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
                 </div>
                 <div class="login-actions">
@@ -314,6 +317,8 @@ const step = ref<Step>('choose')
 const logoKind = computed(() => (step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
 const username = ref('')
 const password = ref('')
+// Off by default: storing the sealed sign-in is an explicit choice.
+const keepSignedIn = ref(false)
 const tokenInput = ref('')
 const errorMessage = ref('')
 const isSubmitting = ref(false)
@@ -403,7 +408,7 @@ const submitPassword = async () => {
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.loginWithPassword(username.value.trim(), password.value)
+    const result = await authStore.loginWithPassword(username.value.trim(), password.value, keepSignedIn.value)
     if (result.success) {
       leaveLogin()
     } else if (result.smsRequired) {
@@ -816,6 +821,22 @@ html[data-theme='dark'] .login-input {
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--text-muted);
+}
+
+.login-remember {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-remember input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .login-note--lead {

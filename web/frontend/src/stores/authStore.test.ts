@@ -7,6 +7,7 @@ vi.mock("../lib/api", () => ({
   verifyToken: (token: string) => new Promise<Result>((resolve) => pending.push({ token, answer: resolve })),
   revokeToken: async () => {},
   loginWithPassword: vi.fn(),
+  loginWithRememberedSignIn: vi.fn(),
   submitSmsCode: vi.fn(),
 }));
 vi.mock("../lib/requestCache", () => ({ invalidateAll: () => {} }));
@@ -304,5 +305,90 @@ describe("identity across overlapping verifications", () => {
     pending[1].answer(user("B"));
     await adopt;
     expect(authStore.isVerifyingToken.value).toBe(false);
+  });
+});
+
+describe("Keep me signed in", () => {
+  const key = "autoslides.rememberedSignIn";
+  const signedIn = (rememberedSignIn?: string) => ({
+    status: "signed_in" as const,
+    yanhekt: { token: TOKEN_A, user: { badge: "A", nickname: "A" } },
+    yanhe2: { status: "skipped" as const },
+    ...(rememberedSignIn && { rememberedSignIn }),
+  });
+
+  it("asks the Worker only when ticked, keeps the sealed sign-in for the account, and drops it on sign-out", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(signedIn("rs1.fixture"));
+    expect(await authStore.loginWithPassword("A", "fixture", true)).toEqual({ success: true });
+    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[3]).toBe(true);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", sealed: "rs1.fixture", savedAt: expect.any(Number) });
+    authStore.signOut();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("a sign-in without it forgets an earlier one", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    localStorage.setItem(key, JSON.stringify({ v: 1, account: "A", sealed: "rs1.old", savedAt: 1 }));
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(signedIn());
+    expect(await authStore.loginWithPassword("A", "fixture")).toEqual({ success: true });
+    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[3]).toBe(false);
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("switching to another account drops the first account's sign-in", async () => {
+    const { authStore } = await freshStore(TOKEN_A);
+    localStorage.setItem(key, JSON.stringify({ v: 1, account: "A", sealed: "rs1.old", savedAt: 1 }));
+    const hydration = authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await hydration;
+    expect(localStorage.getItem(key)).not.toBeNull();
+    const adopt = authStore.adoptToken(TOKEN_B);
+    pending[1].answer(user("B"));
+    await adopt;
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+});
+
+describe("Signing in again from Keep me signed in", () => {
+  const key = "autoslides.rememberedSignIn";
+  async function signedInWithCopy() {
+    const store = await freshStore(TOKEN_A);
+    localStorage.setItem(key, JSON.stringify({ v: 1, account: "A", sealed: "rs1.old", savedAt: 1 }));
+    const hydration = store.authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await hydration;
+    return { ...store, api: await import("../lib/api") };
+  }
+
+  it("sends the stored copy through the login and keeps the fresh one", async () => {
+    const { authStore, api } = await signedInWithCopy();
+    vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+      status: "signed_in",
+      yanhekt: { token: TOKEN_B, user: { badge: "A", nickname: "A" } },
+      yanhe2: { status: "skipped" },
+      rememberedSignIn: "rs1.fresh",
+    });
+    expect(await authStore.renewSignIn()).toEqual({ success: true });
+    expect(vi.mocked(api.loginWithRememberedSignIn).mock.lastCall?.[0]).toBe("rs1.old");
+    expect(authStore.token.value).toBe(TOKEN_B);
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
+  });
+
+  it("forgets a copy the Worker refuses", async () => {
+    const { authStore, api } = await signedInWithCopy();
+    vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+      status: "failed", reason: "remembered_sign_in_expired", error: "expired",
+    });
+    expect(await authStore.renewSignIn()).toMatchObject({ success: false, reason: "remembered_sign_in_expired" });
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(authStore.token.value).toBe(TOKEN_A);
+  });
+
+  it("does nothing without a copy for the account signed in", async () => {
+    const { authStore } = await freshStore(null);
+    expect(await authStore.renewSignIn()).toMatchObject({ success: false, reason: "remembered_sign_in_expired" });
   });
 });

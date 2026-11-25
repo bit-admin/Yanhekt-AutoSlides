@@ -13,6 +13,8 @@ export type SignInReason =
   | "captcha_required"
   | "risk_rejected"
   | "challenge_expired"
+  /** The Keep Me Signed In copy is expired, tampered with, or sealed under an old key. */
+  | "remembered_sign_in_expired"
   | "sms_unavailable"
   | "sms_send_failed"
   | "unsupported_page"
@@ -59,6 +61,8 @@ export type LoginResponse =
       yanhekt: { token: string; user?: YanhektUser };
       yanhe2: Yanhe2SignIn;
       deviceKeepsake?: string;
+      /** Only when the request asked `rememberMe`; opaque, opened only by the Worker. */
+      rememberedSignIn?: string;
     }
   | { status: "sms_required"; sms: SmsChallenge }
   | { status: "failed"; reason: SignInReason; error: string };

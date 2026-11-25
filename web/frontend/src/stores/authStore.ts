@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import {
   loginWithPassword as apiLogin,
+  loginWithRememberedSignIn as apiLoginRemembered,
   submitSmsCode as apiSubmitSmsCode,
   verifyToken,
   revokeToken,
@@ -11,6 +12,7 @@ import {
 import { invalidateAll } from "../lib/requestCache";
 import type { Yanhe2Session } from "../../../shared/yanhe2Session";
 import { clearYanhe2Session, readYanhe2Session, saveYanhe2Session } from "./yanhe2Session";
+import { clearRememberedSignIn, readRememberedSignIn, saveRememberedSignIn } from "./rememberedSignIn";
 import { clearYanhektSession, readYanhektToken, saveYanhektSession, type YanhektSession } from "./yanhektSession";
 
 // Module-singleton auth state (mirrors the desktop app's useAuth shared refs).
@@ -95,6 +97,7 @@ function storeSession(session: YanhektSession | null) {
     // state, but not credentials since replaced in storage by another tab.
     if (readYanhektToken() === previous) {
       clearYanhe2Session();
+      clearRememberedSignIn();
       clearYanhektSession();
     }
   } else {
@@ -133,7 +136,9 @@ function currentSessionAccount(): string {
 }
 
 function notifyIdentityReady(): void {
-  readYanhe2Session(currentSessionAccount()); // discard a stale or different account's ticket
+  // Discard a stale or different account's ticket and remembered sign-in.
+  readYanhe2Session(currentSessionAccount());
+  readRememberedSignIn(currentSessionAccount());
   for (const listener of identityReadyListeners) {
     try {
       listener();
@@ -272,17 +277,46 @@ async function finishSignIn(
   storeKeepsake(result.deviceKeepsake);
   const { token: candidate, user } = result.yanhekt;
   const yanhe2Session = result.yanhe2.status === "signed_in" ? result.yanhe2.session : undefined;
-  if (!user?.badge) return adoptToken(candidate, yanhe2Session);
-  if (attempt !== adoptAttempts) return { success: false, error: "Sign-in was replaced by a newer one" };
-  commitSignIn(candidate, user, yanhe2Session);
-  return { success: true };
+  let outcome: SignInAttempt;
+  if (!user?.badge) {
+    outcome = await adoptToken(candidate, yanhe2Session);
+  } else if (attempt !== adoptAttempts) {
+    return { success: false, error: "Sign-in was replaced by a newer one" };
+  } else {
+    commitSignIn(candidate, user, yanhe2Session);
+    outcome = { success: true };
+  }
+  // A sign-in without "Keep me signed in" also forgets an earlier one.
+  if (outcome.success) {
+    if (result.rememberedSignIn) saveRememberedSignIn(currentSessionAccount(), result.rememberedSignIn);
+    else clearRememberedSignIn();
+  }
+  return outcome;
 }
 
-async function loginWithPassword(username: string, password: string): Promise<SignInAttempt> {
+async function loginWithPassword(username: string, password: string, keepSignedIn = false): Promise<SignInAttempt> {
+  return runSignIn(keepsake => apiLogin(username, password, keepsake, keepSignedIn));
+}
+
+/**
+ * Sign in again from the Keep Me Signed In copy of the account signed in now,
+ * through the same /api/login. Nothing calls it yet. May end in an SMS
+ * challenge like a typed sign-in; an expired copy is forgotten.
+ */
+async function renewSignIn(): Promise<SignInAttempt> {
+  const sealed = readRememberedSignIn(currentSessionAccount());
+  if (!sealed) return { success: false, reason: "remembered_sign_in_expired", error: "No saved sign-in" };
+  const outcome = await runSignIn(keepsake => apiLoginRemembered(sealed, keepsake));
+  if (outcome.reason === "remembered_sign_in_expired") clearRememberedSignIn();
+  return outcome;
+}
+
+/** One /api/login round, typed or remembered. The newest attempt owns the outcome. */
+async function runSignIn(request: (keepsake: string | null) => Promise<LoginResponse>): Promise<SignInAttempt> {
   const attempt = ++adoptAttempts;
   const generation = signOuts;
   smsChallenge.value = null;
-  const result = await apiLogin(username, password, localStorage.getItem(KEEPSAKE_KEY));
+  const result = await request(localStorage.getItem(KEEPSAKE_KEY));
   if (attempt !== adoptAttempts || generation !== signOuts) {
     return { success: false, error: "Sign-in was replaced by a newer one" };
   }
@@ -370,6 +404,7 @@ export const authStore = {
   takePendingToken,
   adoptToken,
   loginWithPassword,
+  renewSignIn,
   submitSmsCode,
   cancelSmsChallenge,
   signOut,
