@@ -21,9 +21,11 @@
 import { constants, publicEncrypt } from "node:crypto";
 import CryptoJS from "crypto-js";
 import { BODY_LIMITS, readTextLimited } from "./body";
-import { sealVerifiedYanhe2Session } from "./yanhe2Session";
+import { decodeYanhe2Claims, parseInfoSimple, sealYanhe2Session, type Yanhe2Profile } from "./yanhe2Session";
 import { verifyToken } from "./yanhekt";
-import type { Yanhe2Session } from "../../shared/yanhe2Session";
+import type { SignInReason, Yanhe2SignIn, YanhektUser } from "../../shared/login";
+
+export type { SignInReason };
 
 const CAS_ORIGIN = "https://sso.bit.edu.cn";
 const CAS_LOGIN_URL = `${CAS_ORIGIN}/cas/login`;
@@ -69,20 +71,6 @@ const CLIENT_HEADERS: Record<string, string> = {
 const GUARD_KEY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const ECB_PKCS7 = { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 } as const;
 
-export type SignInReason =
-  | "bad_credentials"
-  | "account_locked"
-  | "account_inactive"
-  | "account_dormant"
-  | "code_rejected"
-  | "captcha_required"
-  | "risk_rejected"
-  | "challenge_expired"
-  | "sms_unavailable"
-  | "sms_send_failed"
-  | "unsupported_page"
-  | "network"
-  | "unknown";
 
 /**
  * A CAS page or answer, read to at most `BODY_LIMITS.ssoPage`. A real one is a
@@ -129,7 +117,9 @@ interface CompletedSignIn {
   kind: "token";
   token: string;
   durableCookies: DurableCookie[];
-  yanhe2Session?: Yanhe2Session;
+  /** Yanhekt `/v1/user` for the token; missing when that read failed. */
+  user?: YanhektUser;
+  yanhe2: Yanhe2SignIn;
 }
 
 export type PasswordSignInOutcome =
@@ -732,33 +722,33 @@ export async function finishSecondFactor(
 
 async function completeSignIn(transport: CasTransport, response: Response, sealKey?: string): Promise<CompletedSignIn> {
   const token = await exchangeTicketForToken(transport, response.headers.get("Location"));
-  const result: CompletedSignIn = { kind: "token", token, durableCookies: transport.jar.exportDurable() };
-  if (sealKey) {
-    try {
-      result.yanhe2Session = await mintYanhe2Session(transport, token, sealKey);
-    } catch {
-      // CAS may ask for a fresh sign-in, or the other platform may be down.
-      // Neither should fail a completed Yanhekt login or prompt for another SMS.
-    }
-  }
-  return result;
+  const durableCookies = transport.jar.exportDurable();
+  // Both reads are optional and run at once: the SPA needs the profile anyway,
+  // and the badge is what a Yanhe 2.0 session gets bound to.
+  const signal = AbortSignal.timeout(OPTIONAL_READS_TIMEOUT_MS);
+  const [user, leg] = await Promise.all([
+    verifyToken(token, signal).then(result => (result.valid && result.userData) || undefined),
+    sealKey
+      ? reuseCampusSession(transport, signal).catch((): Yanhe2Leg => ({ status: "unavailable" }))
+      : Promise.resolve<Yanhe2Leg>({ status: "skipped" }),
+  ]);
+  return { kind: "token", token, durableCookies, user, yanhe2: await bindYanhe2(leg, user, sealKey) };
 }
 
-/** Total budget for the optional Yanhe 2.0 leg; the sign-in response waits on it. */
-const YANHE2_LEG_TIMEOUT_MS = 5000;
+/** Budget for the optional reads after the token; the sign-in response waits on them. */
+const OPTIONAL_READS_TIMEOUT_MS = 5000;
 
-/**
- * Bind the ticket to the badge Yanhekt reports for the new token, not to the
- * username as typed. Both upstreams are asked at once so the check adds no
- * extra round trip to the leg.
- */
-async function mintYanhe2Session(campus: CasTransport, token: string, sealKey: string): Promise<Yanhe2Session | undefined> {
-  const signal = AbortSignal.timeout(YANHE2_LEG_TIMEOUT_MS);
-  const [user, jwt] = await Promise.all([verifyToken(token, signal), reuseCampusSession(campus, signal)]);
-  // Exactly the badge the SPA's own /v1/user check will report as its account.
-  const badge = user.userData?.badge;
-  if (!jwt || !user.valid || !badge) return;
-  return (await sealVerifiedYanhe2Session(sealKey, jwt, badge)) ?? undefined;
+type Yanhe2Leg = { status: "verified"; jwt: string; profile: Yanhe2Profile } | Exclude<Yanhe2SignIn, { status: "signed_in" }>;
+
+/** Seal the leg's JWT for the badge Yanhekt reported, never the username as typed. */
+async function bindYanhe2(leg: Yanhe2Leg, user: YanhektUser | undefined, sealKey: string | undefined): Promise<Yanhe2SignIn> {
+  if (leg.status !== "verified") return leg;
+  if (!user?.badge) return { status: "unavailable" };
+  const claims = decodeYanhe2Claims(leg.jwt);
+  if (!claims) return { status: "rejected" };
+  if (claims.account !== user.badge) return { status: "account_mismatch" };
+  const session = await sealYanhe2Session(sealKey, { jwt: leg.jwt, ...claims, ...leg.profile });
+  return session ? { status: "signed_in", session } : { status: "rejected" };
 }
 
 const AITA = "https://aita.yanhekt.cn";
@@ -775,8 +765,9 @@ function redirectTarget(response: Response, base: string): URL | null {
 
 /** The aita JWT for the CAS session in `campus`, once infosimple accepts it.
  * Separate cookie jars: only campus CAS gets the authenticated CAS session;
- * only casapi gets its PHP session. No Yanhe 2.0 cookie enters a device keepsake. */
-async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Promise<string | undefined> {
+ * only casapi gets its PHP session. No Yanhe 2.0 cookie enters a device keepsake.
+ * Throws on a network failure or timeout. */
+async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Promise<Yanhe2Leg> {
   async function hop(transport: CasTransport, url: string) {
     const res = await transport.request(url, { signal });
     await res.body?.cancel(); // only headers matter; release the upstream connection
@@ -788,12 +779,14 @@ async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Pr
   await hop(aita, `${CASAPI}?r=auth/login&auType=&tenant_code=21&forward=${forward}`);
   const discovery = await hop(aita, `${CASAPI}?forward=${forward}&r=auth/login&auType=cas&tenant_code=21`);
   const service = redirectTarget(discovery, CASAPI)?.searchParams.get("service");
-  if (!service || !isCasapi(new URL(service))) return;
+  if (!service || !isCasapi(new URL(service))) return { status: "rejected" };
 
   const loginUrl = `${CAS_LOGIN_URL}?service=${encodeURIComponent(service)}`;
   campus.setReferer(`${CAS_ORIGIN}/`);
   let next = redirectTarget(await hop(campus, loginUrl), loginUrl);
-  if (!next?.searchParams.get("ticket")) return; // CAS showed a form, don't resubmit credentials
+  // CAS showed a form: there is no session to reuse, and credentials are never resubmitted.
+  if (!next?.searchParams.get("ticket")) return { status: "no_session" };
+  if (!isCasapi(next)) return { status: "rejected" };
   aita.setReferer(`${CAS_ORIGIN}/`);
   for (let i = 0; next && isCasapi(next) && i < 4; i++) {
     const response = await hop(aita, next.href);
@@ -801,21 +794,20 @@ async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Pr
     if (cookie) {
       const value = decodeURIComponent(cookie.split(";", 1)[0]);
       const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/.exec(value)?.[0];
-      if (!jwt) return;
+      if (!jwt) return { status: "rejected" };
       const verified = await fetch(`${AITA}/userapi/v1/infosimple`, {
         headers: { Authorization: `Bearer ${jwt}`, Accept: "application/json", "tenant-id": "21" },
         // workerd only supports follow/manual. Reject redirects below without
         // sending the upstream bearer to the redirect target.
         redirect: "manual", cache: "no-store", signal,
       });
-      if (!verified.ok) return;
-      const body = tryParseJson(await readPage(verified));
-      if (!isRecord(body) || body.code !== 200 || !isRecord(body.params) ||
-          !(Number(body.params.id) > 0) || Number(body.params.tenant_id) !== 21) return;
-      return jwt;
+      if (!verified.ok) return { status: "rejected" };
+      const profile = parseInfoSimple(tryParseJson(await readPage(verified)));
+      return profile ? { status: "verified", jwt, profile } : { status: "rejected" };
     }
     next = redirectTarget(response, next.href);
   }
+  return { status: "rejected" };
 }
 
 /** Resolve the bound phone, ask CAS to text a code, and package the resume state. */

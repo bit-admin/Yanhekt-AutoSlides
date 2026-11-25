@@ -476,7 +476,7 @@ npm run deploy              # build + wrangler deploy
 |---|---|---|
 | `GET /api/config` | `routes/config.ts` | `{ relay, network: { asn, onAllowlist } }`, `Cache-Control: no-store` |
 | `/api/yanhekt/*` | `routes/yanhektProxy.ts` | Allowlisted proxy to `cbiz.yanhekt.cn` |
-| `POST /api/login` | `routes/login.ts` | Password CAS. 200 token, or **202** `sms_required` |
+| `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN`; `User-Agent: AutoSlides/web`. Unset → 503 |
 | `GET /api/share/get?id=` | `routes/shareProxy.ts` | `SHARE` service binding. Unset → 503 |

@@ -4,6 +4,7 @@ import {
   submitSmsCode as apiSubmitSmsCode,
   verifyToken,
   revokeToken,
+  type LoginResponse,
   type SignInReason,
   type UserData,
 } from "../lib/api";
@@ -14,7 +15,8 @@ import { clearYanhektSession, readYanhektToken, saveYanhektSession, type Yanhekt
 
 // Module-singleton auth state (mirrors the desktop app's useAuth shared refs).
 // The token persists in localStorage; verification goes through the Worker
-// proxy against /v1/user.
+// proxy against /v1/user, or comes with a password sign-in, which the Worker
+// has already checked against /v1/user.
 
 /**
  * Sealed remembered-device state from the Worker. Opaque here, and persisted on
@@ -141,7 +143,15 @@ function notifyIdentityReady(): void {
   }
 }
 
-/** Verify + adopt a token (from paste Verify, or password login). */
+/** Store a token whose /v1/user answer is in hand, as a new sign-in. */
+function commitSignIn(candidate: string, user: UserData, yanhe2Session?: Yanhe2Session): void {
+  storeSession({ token: candidate, account: user.badge, name: user.nickname, signedInAt: Date.now() });
+  userData.value = user;
+  if (yanhe2Session) saveYanhe2Session(currentSessionAccount(), yanhe2Session);
+  notifyIdentityReady();
+}
+
+/** Verify + adopt a token (from paste Verify, or a sign-in without a profile). */
 async function adoptToken(candidate: string, yanhe2Session?: Yanhe2Session): Promise<{ success: boolean; error?: string }> {
   // The newest sign-in attempt owns the outcome: a later one, or a sign-out,
   // while this is being verified makes it a no-op.
@@ -154,10 +164,7 @@ async function adoptToken(candidate: string, yanhe2Session?: Yanhe2Session): Pro
       return { success: false, error: "Sign-in was replaced by a newer one" };
     }
     if (result.valid && result.userData) {
-      storeSession({ token: candidate, account: result.userData.badge });
-      userData.value = result.userData;
-      if (yanhe2Session) saveYanhe2Session(currentSessionAccount(), yanhe2Session);
-      notifyIdentityReady();
+      commitSignIn(candidate, result.userData, yanhe2Session);
       return { success: true };
     }
     return {
@@ -222,9 +229,9 @@ async function hydrateStoredSession(): Promise<void> {
       // being checked: this answer is about a token that is no longer the one.
       if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
       if (result.valid && result.userData) {
-        // Upgrade legacy storage (or refresh its account hint) only after verification.
+        // Upgrade legacy storage (or refresh its account and name) only after verification.
         try {
-          saveYanhektSession({ account: result.userData.badge, token: token.value });
+          saveYanhektSession({ account: result.userData.badge, token: token.value, name: result.userData.nickname });
         } catch { /* storage full: keep the verified session and retry migration next visit */ }
         userData.value = result.userData;
         notifyIdentityReady();
@@ -253,6 +260,24 @@ export interface SignInAttempt {
   smsRequired?: boolean;
 }
 
+/**
+ * Finish a completed password or SMS sign-in. The Worker's own /v1/user read
+ * is as good as ours, so the token is verified again only when it is missing.
+ * Call only while `attempt` is still the newest sign-in.
+ */
+async function finishSignIn(
+  result: Extract<LoginResponse, { status: "signed_in" }>,
+  attempt: number,
+): Promise<SignInAttempt> {
+  storeKeepsake(result.deviceKeepsake);
+  const { token: candidate, user } = result.yanhekt;
+  const yanhe2Session = result.yanhe2.status === "signed_in" ? result.yanhe2.session : undefined;
+  if (!user?.badge) return adoptToken(candidate, yanhe2Session);
+  if (attempt !== adoptAttempts) return { success: false, error: "Sign-in was replaced by a newer one" };
+  commitSignIn(candidate, user, yanhe2Session);
+  return { success: true };
+}
+
 async function loginWithPassword(username: string, password: string): Promise<SignInAttempt> {
   const attempt = ++adoptAttempts;
   const generation = signOuts;
@@ -263,22 +288,20 @@ async function loginWithPassword(username: string, password: string): Promise<Si
   }
 
   // Password accepted, but campus SSO wants a texted code first.
-  if (result.smsRequired) {
+  if (result.status === "sms_required") {
     smsChallenge.value = {
-      phoneHint: result.smsRequired.phoneHint,
-      resumeToken: result.smsRequired.resumeToken,
-      resumeNonce: result.smsRequired.resumeNonce,
-      expiresAt: Date.now() + result.smsRequired.expiresIn * 1000,
+      phoneHint: result.sms.phoneHint,
+      resumeToken: result.sms.resumeToken,
+      resumeNonce: result.sms.resumeNonce,
+      expiresAt: Date.now() + result.sms.expiresIn * 1000,
     };
     return { success: false, smsRequired: true };
   }
 
-  if (!result.success || !result.token) {
+  if (result.status !== "signed_in") {
     return { success: false, error: result.error || "Login failed", reason: result.reason };
   }
-
-  storeKeepsake(result.deviceKeepsake);
-  return adoptToken(result.token, result.yanhe2Session);
+  return finishSignIn(result, attempt);
 }
 
 /** Answer the pending second factor. Keeps the challenge on a retryable failure. */
@@ -298,13 +321,15 @@ async function submitSmsCode(code: string): Promise<SignInAttempt> {
     return { success: false, error: "Sign-in was replaced by a newer one" };
   }
 
-  if (result.success && result.token) {
+  if (result.status === "signed_in") {
     // Drop the resume token the moment it is spent.
     smsChallenge.value = null;
-    storeKeepsake(result.deviceKeepsake);
-    return adoptToken(result.token, result.yanhe2Session);
+    return finishSignIn(result, attempt);
   }
 
+  if (result.status === "sms_required") {
+    return { success: false, reason: "unknown", error: "Verification failed" };
+  }
   // The flow behind an expired/spent resume token is gone, so give up the prompt.
   if (result.reason === "challenge_expired") smsChallenge.value = null;
 

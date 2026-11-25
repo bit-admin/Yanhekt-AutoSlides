@@ -4,18 +4,14 @@
  * this site's Worker proxy (/api/yanhekt/*), which injects the signature
  * headers and forwards to cbiz.yanhekt.cn.
  */
+import type { LoginResponse, YanhektUser } from "../../../shared/login";
 import { parseUserProgress, progressBucket, resumePositionFor } from "./watchProgress";
 import { cached, invalidate } from "./requestCache";
 import { indexSessionIds } from "./indexApi";
 import { identityKey } from "./identityKey";
 
 
-export interface UserData {
-  badge: string;
-  nickname: string;
-  gender?: number;
-  phone?: string;
-}
+export type UserData = YanhektUser;
 
 export interface TokenVerificationResult {
   valid: boolean;
@@ -977,90 +973,42 @@ export async function getAvailableSemesters(token: string): Promise<SemesterOpti
   return termsThrough({ schoolYear, semester }, Number(tag.id));
 }
 
-/** Why a sign-in did not produce a token. Mirrors SignInReason in the Worker. */
-export type SignInReason =
-  | "bad_credentials"
-  | "account_locked"
-  | "account_inactive"
-  | "account_dormant"
-  | "code_rejected"
-  | "captcha_required"
-  | "risk_rejected"
-  | "challenge_expired"
-  | "sms_unavailable"
-  | "sms_send_failed"
-  | "unsupported_page"
-  | "network"
-  | "unknown";
+export type { LoginResponse, SignInReason, Yanhe2SignIn } from "../../../shared/login";
 
-export interface LoginResult {
-  success: boolean;
-  yanhe2Session?: import("../../../shared/yanhe2Session").Yanhe2Session;
-  token?: string;
-  error?: string;
-  reason?: SignInReason;
-  /**
-   * Sealed remembered-device state. Opaque to us; handing it back on the next
-   * sign-in is what lets campus SSO skip the SMS second factor.
-   */
-  deviceKeepsake?: string;
-  /**
-   * Set instead of token/error when campus SSO demands a texted code. Finish
-   * with submitSmsCode(); the resume token is a short-lived session secret, so
-   * keep it in memory only.
-   */
-  smsRequired?: {
-    phoneHint: string;
-    resumeToken: string;
-    resumeNonce: string;
-    expiresIn: number;
-  };
+const LOGIN_STATUSES = new Set(["signed_in", "sms_required", "failed"]);
+
+/** Take the Worker's answer at its word only when it has a known `status`. */
+async function readLoginResponse(response: Response): Promise<LoginResponse> {
+  const body: unknown = await response.json();
+  if (body && typeof body === "object" && LOGIN_STATUSES.has((body as { status?: string }).status ?? "")) {
+    return body as LoginResponse;
+  }
+  return { status: "failed", reason: "unknown", error: "The sign-in service answered unexpectedly" };
 }
 
-/** Shape the Worker returns on 202. */
-interface SmsRequiredBody {
-  status?: string;
-  phoneHint?: string;
-  resumeToken?: string;
-  resumeNonce?: string;
-  expiresIn?: number;
-}
+const NETWORK_FAILURE: LoginResponse = { status: "failed", reason: "network", error: "Network error, please try again" };
 
 /**
- * Password login through the Worker's CAS route. A 202 means the password was
- * accepted but an SMS code is still needed.
+ * Password login through the Worker's CAS route. `sms_required` means the
+ * password was accepted but a texted code is still needed: finish with
+ * submitSmsCode(). Its resume token is a short-lived session secret, so keep
+ * it in memory only. `deviceKeepsake` on success is opaque here; handing it
+ * back next time is what lets campus SSO skip the SMS second factor.
  */
 export async function loginWithPassword(
   username: string,
   password: string,
   deviceKeepsake?: string | null,
-): Promise<LoginResult> {
+): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password, deviceKeepsake: deviceKeepsake ?? undefined }),
     });
-
-    if (response.status === 202) {
-      const body = (await response.json()) as SmsRequiredBody;
-      if (body.resumeToken) {
-        return {
-          success: false,
-          smsRequired: {
-            phoneHint: body.phoneHint ?? "",
-            resumeToken: body.resumeToken,
-            resumeNonce: body.resumeNonce ?? "",
-            expiresIn: body.expiresIn ?? 300,
-          },
-        };
-      }
-      return { success: false, reason: "unknown", error: "Verification could not be started" };
-    }
-
-    return (await response.json()) as LoginResult;
+    return await readLoginResponse(response);
   } catch {
-    return { success: false, reason: "network", error: "Network error, please try again" };
+    return NETWORK_FAILURE;
   }
 }
 
@@ -1069,15 +1017,15 @@ export async function submitSmsCode(
   resumeToken: string,
   resumeNonce: string,
   code: string,
-): Promise<LoginResult> {
+): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login/sms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ resumeToken, resumeNonce, code }),
     });
-    return (await response.json()) as LoginResult;
+    return await readLoginResponse(response);
   } catch {
-    return { success: false, reason: "network", error: "Network error, please try again" };
+    return NETWORK_FAILURE;
   }
 }

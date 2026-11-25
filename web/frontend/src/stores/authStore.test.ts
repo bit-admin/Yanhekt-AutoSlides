@@ -43,7 +43,8 @@ describe("Yanhekt session persistence", () => {
     expect(pending[0].token).toBe(TOKEN_A);
     pending[0].answer(user("A"));
     await hydration;
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ account: "A", token: TOKEN_A });
+    // An upgraded legacy token has no known sign-in time.
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", token: TOKEN_A, name: "A" });
     expect(localStorage.getItem(legacy)).toBeNull();
     authStore.signOut();
     expect(localStorage.getItem(key)).toBeNull();
@@ -56,8 +57,23 @@ describe("Yanhekt session persistence", () => {
     expect(pending[0].token).toBe(TOKEN_A);
     pending[0].answer(user("A"));
     await hydration;
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ account: "A", token: TOKEN_A });
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", token: TOKEN_A, name: "A" });
     expect(localStorage.getItem(legacy)).toBeNull();
+  });
+
+  it("keeps the sign-in time across reloads and leaves a newer build's record alone", async () => {
+    const stored = JSON.stringify({ v: 1, account: "A", token: TOKEN_A, signedInAt: 123 });
+    const { authStore } = await freshStore(null, stored);
+    const hydration = authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await hydration;
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", token: TOKEN_A, name: "A", signedInAt: 123 });
+
+    const future = JSON.stringify({ v: 2, account: "A", token: TOKEN_A });
+    const next = await freshStore(TOKEN_B, future);
+    await next.authStore.ensureStoredSession();
+    expect(pending).toHaveLength(0);
+    expect(localStorage.getItem(key)).toBe(future);
   });
 
   it.each(["invalid JSON", JSON.stringify({ account: "A", token: "bad" })])("ignores a malformed record without resurrecting an old credential", async raw => {
@@ -83,21 +99,42 @@ describe("Yanhekt session persistence", () => {
 
 describe("Yanhe 2.0 session persistence", () => {
   const key = "autoslides.yanhe2Session";
-  const ticket = () => ({ account: "A", expiresAt: Date.now() + 60_000, ticket: "yh2v1.fixture" });
+  const ticket = () => ({ account: "A", name: "Name A", expiresAt: Date.now() + 60_000, ticket: "yh2v1.fixture" });
+  const stored = (session: object) => JSON.stringify({ v: 1, signedInAt: 1, ...session });
+  const signedIn = (session: object, profile?: object) => ({
+    status: "signed_in" as const,
+    yanhekt: { token: TOKEN_A, ...(profile && { user: profile as { badge: string; nickname: string } }) },
+    yanhe2: { status: "signed_in" as const, session: session as ReturnType<typeof ticket> },
+  });
 
-  it.each(["password", "sms"])("saves the %s result only after primary identity verification", async mode => {
-    const { authStore } = await freshStore(null);
+  it.each(["password", "sms"])("a %s result with the Worker's profile signs in without another /v1/user", async mode => {
+    const { authStore, ready } = await freshStore(null);
     const api = await import("../lib/api");
     const session = ticket();
-    const result = { success: true, token: TOKEN_A, yanhe2Session: session };
+    const result = signedIn(session, { badge: "A", nickname: "A" });
     if (mode === "sms") {
-      vi.mocked(api.loginWithPassword).mockResolvedValueOnce({ success: false, smsRequired: {
+      vi.mocked(api.loginWithPassword).mockResolvedValueOnce({ status: "sms_required", sms: {
         phoneHint: "", resumeToken: "fixture", resumeNonce: "fixture", expiresIn: 300,
       } });
       await authStore.loginWithPassword("A", "fixture");
       vi.mocked(api.submitSmsCode).mockResolvedValueOnce(result);
     } else vi.mocked(api.loginWithPassword).mockResolvedValueOnce(result);
-    const signingIn = mode === "sms" ? authStore.submitSmsCode("123456") : authStore.loginWithPassword("A", "fixture");
+    const outcome = mode === "sms" ? await authStore.submitSmsCode("123456") : await authStore.loginWithPassword("A", "fixture");
+    expect(outcome).toEqual({ success: true });
+    expect(pending).toHaveLength(0);
+    expect(ready).toEqual(["A"]);
+    expect(authStore.getYanhe2Session()).toEqual(session);
+    expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({
+      v: 1, account: "A", token: TOKEN_A, name: "A", signedInAt: expect.any(Number),
+    });
+  });
+
+  it("without the Worker's profile, saves the ticket only after verifying the token", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    const session = ticket();
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(signedIn(session));
+    const signingIn = authStore.loginWithPassword("A", "fixture");
     await vi.waitFor(() => expect(pending).toHaveLength(1));
     expect(localStorage.getItem(key)).toBeNull();
     pending[0].answer(user("A"));
@@ -108,7 +145,7 @@ describe("Yanhe 2.0 session persistence", () => {
   it("a password response arriving after sign-out cannot restore either session", async () => {
     const { authStore } = await freshStore(null);
     const api = await import("../lib/api");
-    vi.mocked(api.loginWithPassword).mockResolvedValueOnce({ success: true, token: TOKEN_A, yanhe2Session: ticket() });
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(signedIn(ticket(), { badge: "A", nickname: "A" }));
     const result = authStore.loginWithPassword("A", "fixture");
     authStore.signOut();
     expect((await result).success).toBe(false);
@@ -119,7 +156,7 @@ describe("Yanhe 2.0 session persistence", () => {
   it("restores only after the matching primary sign-in and forgets on account switch", async () => {
     const { authStore } = await freshStore(TOKEN_A);
     const session = ticket();
-    localStorage.setItem(key, JSON.stringify(session));
+    localStorage.setItem(key, stored(session));
     expect(authStore.getYanhe2Session()).toBeNull();
     const hydration = authStore.ensureStoredSession();
     pending[0].answer(user("A"));
@@ -141,7 +178,7 @@ describe("Yanhe 2.0 session persistence", () => {
     const response = { ...session, resumeToken: "never-store" };
     expect(authStore.saveYanhe2Session(response)).toBe(true);
     expect(authStore.saveYanhe2Session({ ...session, ticket: "header.payload.signature" })).toBe(false);
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(session);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, ...session, signedInAt: expect.any(Number) });
     authStore.signOut();
     expect(localStorage.getItem(key)).toBeNull();
     expect(authStore.saveYanhe2Session(session)).toBe(false);
@@ -152,18 +189,18 @@ describe("Yanhe 2.0 session persistence", () => {
     const hydration = authStore.ensureStoredSession();
     pending[0].answer(user("A"));
     await hydration;
-    const newer = { ...ticket(), account: "B" };
-    localStorage.setItem("autoslides.yanhektSession", JSON.stringify({ account: "B", token: TOKEN_B }));
+    const newer = { v: 1, ...ticket(), account: "B", signedInAt: 1 };
+    localStorage.setItem("autoslides.yanhektSession", JSON.stringify({ v: 1, account: "B", token: TOKEN_B }));
     localStorage.setItem(key, JSON.stringify(newer));
     expect(authStore.getYanhe2Session()).toBeNull();
     expect(authStore.saveYanhe2Session(ticket())).toBe(false);
     authStore.signOut();
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(newer);
-    expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({ account: "B", token: TOKEN_B });
+    expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({ v: 1, account: "B", token: TOKEN_B });
     expect(localStorage.getItem("autoslides.token")).toBeNull();
   });
 
-  it.each(["not JSON", JSON.stringify({ ...ticket(), expiresAt: 1 })])("discards an unreadable or expired record", async raw => {
+  it.each(["not JSON", stored({ ...ticket(), expiresAt: 1 }), JSON.stringify(ticket())])("discards an unreadable, expired or unversioned record", async raw => {
     const { authStore } = await freshStore(TOKEN_A);
     localStorage.setItem(key, raw);
     const hydration = authStore.ensureStoredSession();
@@ -199,7 +236,7 @@ describe("identity across overlapping verifications", () => {
     await hydration;
     expect(authStore.token.value).toBe(TOKEN_B);
     expect(authStore.userId.value).toBe("B");
-    expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({ account: "B", token: TOKEN_B });
+    expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({ v: 1, account: "B", token: TOKEN_B, name: "B", signedInAt: expect.any(Number) });
     expect(localStorage.getItem("autoslides.token")).toBeNull();
   });
 

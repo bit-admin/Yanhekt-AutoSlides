@@ -135,8 +135,8 @@ function siteRoutes(path: string, params: URLSearchParams): Response | null {
     // flow, and the demo's whole point is showing what sign-in looks like.
     return json(
       {
-        success: false,
-        smsRequired: {
+        status: "sms_required",
+        sms: {
           phoneHint: "138****0137",
           resumeToken: "demo-resume-token",
           resumeNonce: "demo-nonce",
@@ -148,7 +148,12 @@ function siteRoutes(path: string, params: URLSearchParams): Response | null {
   }
 
   if (path === "/api/login/sms") {
-    return json({ success: true, token: demo.DEMO_TOKEN, deviceKeepsake: "demo-keepsake" });
+    return json({
+      status: "signed_in",
+      yanhekt: { token: demo.DEMO_TOKEN, user: demo.demoUser() },
+      yanhe2: { status: "skipped" },
+      deviceKeepsake: "demo-keepsake",
+    });
   }
 
   if (path.startsWith("/api/ai/")) return aiCompletion();

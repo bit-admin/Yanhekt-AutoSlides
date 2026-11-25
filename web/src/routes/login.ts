@@ -2,13 +2,14 @@
  * Password login, in one or two requests.
  *
  *   POST /login      { username, password, deviceKeepsake? }
- *     → 200 { success: true, token, deviceKeepsake?, yanhe2Session? }
- *     → 401 { success: false, error, reason? }
- *     → 202 { status: "sms_required", phoneHint, resumeToken, resumeNonce, expiresIn }
+ *     → 200 { status: "signed_in", yanhekt: { token, user? }, yanhe2, deviceKeepsake? }
+ *     → 202 { status: "sms_required", sms: { phoneHint, resumeToken, resumeNonce, expiresIn } }
+ *     → 400/401 { status: "failed", reason, error }
  *
  *   POST /login/sms  { resumeToken, resumeNonce, code }
- *     → 200 { success: true, token, deviceKeepsake?, yanhe2Session? }
- *     → 401 { success: false, error, reason }
+ *     → 200 signed_in, or 400/401 failed, as above
+ *
+ * The body types are `LoginResponse` in ../../shared/login.
  *
  * The CAS protocol lives in ../lib/campusSso. The reason login is split in two
  * is that campus SSO frequently demands an SMS code, and a Worker cannot hold a
@@ -37,6 +38,7 @@ import {
   randomNonce,
 } from "../lib/resumeSeal";
 import { BODY_LIMITS, readRequestLimited } from "../lib/body";
+import type { LoginResponse, SignInReason } from "../../shared/login";
 
 type LoginEnv = { Bindings: Env };
 
@@ -62,11 +64,11 @@ interface SmsBody {
 async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   c.header("Cache-Control", "no-store");
   const body = await readJsonBody<LoginBody>(c.req.raw);
-  if (!body) return c.json({ success: false, error: "Invalid JSON body" }, 400);
+  if (!body) return c.json(failed("bad_request", "Invalid JSON body"), 400);
 
   const { username, password } = body;
   if (typeof username !== "string" || typeof password !== "string" || !username || !password) {
-    return c.json({ success: false, error: "username and password are required" }, 400);
+    return c.json(failed("bad_request", "username and password are required"), 400);
   }
 
   const sealer = await Sealer.from(c.env.SSO_RESUME_KEY);
@@ -75,14 +77,7 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   try {
     const outcome = await startPasswordSignIn(username, password, trustedCookies, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
 
-    if (outcome.kind === "token") {
-      return c.json({
-        success: true,
-        token: outcome.token,
-        yanhe2Session: outcome.yanhe2Session,
-        deviceKeepsake: await sealKeepsake(sealer, outcome.durableCookies),
-      });
-    }
+    if (outcome.kind === "token") return c.json(await signedIn(sealer, outcome));
 
     // The credentials were fine and the code was sent, but with no secret bound
     // there is nothing to seal the flow with, so it cannot be resumed. Distinct
@@ -93,28 +88,21 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
         "SSO_RESUME_KEY is not bound: an SMS second factor was reached but cannot be completed. " +
           "Set it with `wrangler secret put SSO_RESUME_KEY`, or add it to .dev.vars for local dev.",
       );
-      return c.json(
-        {
-          success: false,
-          error: "Verification by SMS is unavailable here. Please sign in with token instead.",
-          reason: "sms_unavailable",
-        },
-        401,
-      );
+      return c.json(failed("sms_unavailable", SMS_UNAVAILABLE), 401);
     }
 
     // 202: the credentials were accepted, but the sign-in is not done yet.
     const resumeNonce = randomNonce();
-    return c.json(
-      {
-        status: "sms_required",
+    const challenge: LoginResponse = {
+      status: "sms_required",
+      sms: {
         phoneHint: outcome.phoneHint,
         resumeToken: await sealer.seal(outcome.context, RESUME_TTL_SECONDS, resumeNonce),
         resumeNonce,
         expiresIn: RESUME_TTL_SECONDS,
       },
-      202,
-    );
+    };
+    return c.json(challenge, 202);
   } catch (error) {
     return c.json(failureBody(error), 401);
   }
@@ -123,30 +111,18 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
 async function smsLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   c.header("Cache-Control", "no-store");
   const body = await readJsonBody<SmsBody>(c.req.raw);
-  if (!body) return c.json({ success: false, error: "Invalid JSON body" }, 400);
+  if (!body) return c.json(failed("bad_request", "Invalid JSON body"), 400);
 
   const { resumeToken, resumeNonce, code } = body;
   if (typeof resumeToken !== "string" || typeof code !== "string" || !resumeToken || !code) {
-    return c.json({ success: false, error: "resumeToken and code are required" }, 400);
+    return c.json(failed("bad_request", "resumeToken and code are required"), 400);
   }
   if (!/^\d{4,8}$/.test(code)) {
-    return c.json(
-      { success: false, error: "Enter the code from the message.", reason: "code_rejected" },
-      401,
-    );
+    return c.json(failed("code_rejected", "Enter the code from the message."), 401);
   }
 
   const sealer = await Sealer.from(c.env.SSO_RESUME_KEY);
-  if (!sealer) {
-    return c.json(
-      {
-        success: false,
-        error: "Verification by SMS is unavailable here. Please sign in with token instead.",
-        reason: "sms_unavailable",
-      },
-      401,
-    );
-  }
+  if (!sealer) return c.json(failed("sms_unavailable", SMS_UNAVAILABLE), 401);
 
   // One answer for expired, tampered, replayed-with-the-wrong-nonce, and
   // sealed-under-a-rotated-key: none of them can be distinguished by a client,
@@ -155,24 +131,12 @@ async function smsLogin(c: Context<LoginEnv>, combinedSso: boolean) {
     ? await sealer.open<SecondFactorContext>(resumeToken, resumeNonce)
     : null;
   if (!context) {
-    return c.json(
-      {
-        success: false,
-        error: "This verification request has expired. Please sign in again.",
-        reason: "challenge_expired",
-      },
-      401,
-    );
+    return c.json(failed("challenge_expired", "This verification request has expired. Please sign in again."), 401);
   }
 
   try {
-    const { token, durableCookies, yanhe2Session } = await finishSecondFactor(context, code, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
-    return c.json({
-      success: true,
-      token,
-      yanhe2Session,
-      deviceKeepsake: await sealKeepsake(sealer, durableCookies),
-    });
+    const outcome = await finishSecondFactor(context, code, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
+    return c.json(await signedIn(sealer, outcome));
   } catch (error) {
     return c.json(failureBody(error), 401);
   }
@@ -211,15 +175,27 @@ async function sealKeepsake(
   return sealer.seal(cookies, KEEPSAKE_TTL_SECONDS);
 }
 
-function failureBody(error: unknown): { success: false; error: string; reason: string } {
-  if (error instanceof CasSignInError) {
-    return { success: false, error: error.message, reason: error.reason };
-  }
+const SMS_UNAVAILABLE = "Verification by SMS is unavailable here. Please sign in with token instead.";
+
+function failed(reason: SignInReason, error: string): LoginResponse {
+  return { status: "failed", reason, error };
+}
+
+async function signedIn(
+  sealer: Sealer | null,
+  outcome: Awaited<ReturnType<typeof finishSecondFactor>>,
+): Promise<LoginResponse> {
+  return {
+    status: "signed_in",
+    yanhekt: { token: outcome.token, user: outcome.user },
+    yanhe2: outcome.yanhe2,
+    deviceKeepsake: await sealKeepsake(sealer, outcome.durableCookies),
+  };
+}
+
+function failureBody(error: unknown): LoginResponse {
+  if (error instanceof CasSignInError) return failed(error.reason, error.message);
   // Deliberately not the raw error: a fetch failure can carry request detail,
   // and this string goes to the client.
-  return {
-    success: false,
-    error: "Network error or server exception. If this persists, please sign in with token.",
-    reason: "network",
-  };
+  return failed("network", "Network error or server exception. If this persists, please sign in with token.");
 }

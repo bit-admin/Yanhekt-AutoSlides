@@ -6,6 +6,7 @@
  * autoslides/src/main/platform/apiClient.ts.
  */
 import { getClientSignature } from "./yanhektSignature";
+import type { YanhektUser } from "../../shared/login";
 
 const BASE_HEADERS: Record<string, string> = {
   Origin: "https://www.yanhekt.cn",
@@ -17,12 +18,7 @@ const BASE_HEADERS: Record<string, string> = {
   "Xclient-Version": "v1",
 };
 
-export interface YanhektUserData {
-  badge: string;
-  nickname: string;
-  gender: number;
-  phone: string;
-}
+export type YanhektUserData = YanhektUser;
 
 /**
  * Headers for an upstream cbiz.yanhekt.cn request. Pass `null` to omit the

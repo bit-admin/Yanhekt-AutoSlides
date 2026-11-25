@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import worker from "../index";
 import { createApp } from "../app";
 import { openYanhe2Session } from "../lib/yanhe2Session";
+import type { LoginResponse } from "../../shared/login";
 
 const cas = "https://sso.bit.edu.cn/cas/login";
 const cbiz = "https://cbiz.yanhekt.cn/v1/cas/callback";
@@ -17,7 +18,7 @@ const redirect = (location: string, cookie?: string) => new Response(null, {
 afterEach(() => vi.unstubAllGlobals());
 
 // All upstreams are fixtures. No credentials, SMS or requests leave the test.
-function fixtures(mode: "password" | "sms" | "new form" | "offsite" | "wrong account" | "other badge" | "rejected" | "profile redirect") {
+function fixtures(mode: "password" | "sms" | "new form" | "offsite" | "wrong account" | "other badge" | "no badge" | "rejected" | "profile redirect") {
   const payload = Buffer.from(JSON.stringify({ account: mode === "wrong account" ? "other" : account, exp: Date.now() / 1000 + 600 })).toString("base64url");
   const jwt = `eyJhbGciOiJIUzI1NiJ9.${payload}.fixture`;
   const calls = { passwords: 0, sends: 0, secondary: 0, profile: 0, unexpected: [] as string[] };
@@ -33,7 +34,7 @@ function fixtures(mode: "password" | "sms" | "new form" | "offsite" | "wrong acc
         expect(headers.has("Cookie")).toBe(false);
         expect(init.redirect).toBe("manual");
         if (mode === "profile redirect") return redirect("https://example.invalid/profile");
-        return Response.json({ code: mode === "rejected" ? 403 : 200, params: { id: 1, tenant_id: 21 } });
+        return Response.json({ code: mode === "rejected" ? 403 : 200, params: { id: 1, tenant_id: 21, phone: "fixture-phone", realname: "Fixture Name" } });
       }
       expect(init.redirect).toBe("manual");
       if (!url.searchParams.get("auType")) {
@@ -50,7 +51,8 @@ function fixtures(mode: "password" | "sms" | "new form" | "offsite" | "wrong acc
       calls.profile++;
       expect(headers.get("Authorization")).toBe(`Bearer ${token}`);
       // The ticket is bound to this badge, not the typed username.
-      return Response.json({ code: 0, data: { badge: mode === "other badge" ? "other" : account } });
+      if (mode === "no badge") return Response.json({ code: 401 });
+      return Response.json({ code: 0, data: { badge: mode === "other badge" ? "other" : account, nickname: "Fixture" } });
     }
     if (url.origin === new URL(cas).origin) {
       if (url.pathname.includes("findCaptchaCount")) return Response.json({});
@@ -83,29 +85,49 @@ function post(path: string, body: unknown, key: string | undefined = secret, app
 }
 const credentials = { username: account, password: "fixture-password" };
 
-it.each(["password", "sms"] as const)("one %s sign-in obtains both sessions", async mode => {
+const user = { badge: account, nickname: "Fixture", gender: 3, phone: "" };
+
+it.each(["password", "sms"] as const)("one %s sign-in obtains both sessions and the profile", async mode => {
   const { calls, jwt } = fixtures(mode);
   let response = await post("", credentials);
   if (mode === "sms") {
     expect(response.status).toBe(202);
     expect(calls.secondary).toBe(0);
-    const { resumeToken, resumeNonce } = await response.json<{ resumeToken: string; resumeNonce: string }>();
-    expect((await post("/sms", { resumeToken, code: "123456" })).status).toBe(401);
+    const challenge = await response.json<LoginResponse>();
+    if (challenge.status !== "sms_required") throw new Error("expected a challenge");
+    expect(challenge.sms).toEqual({ phoneHint: expect.any(String), resumeToken: expect.any(String), resumeNonce: expect.any(String), expiresIn: 300 });
+    const { resumeToken, resumeNonce } = challenge.sms;
+    const noNonce = await post("/sms", { resumeToken, code: "123456" });
+    expect(noNonce.status).toBe(401);
+    expect(await noNonce.json()).toMatchObject({ status: "failed", reason: "challenge_expired" });
     response = await post("/sms", { resumeToken, resumeNonce, code: "123456" });
   }
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  const body = await response.json<{ token: string; deviceKeepsake?: string; yanhe2Session: { ticket: string } }>();
-  expect(body.token).toBe(token);
+  const body = await response.json<LoginResponse>();
+  if (body.status !== "signed_in" || body.yanhe2.status !== "signed_in") throw new Error(JSON.stringify(body));
+  expect(body.yanhekt).toEqual({ token, user });
   expect(body.deviceKeepsake).toBeUndefined(); // no durable aita cookie included
   expect(JSON.stringify(body)).not.toContain(jwt);
-  expect(await openYanhe2Session(secret, body.yanhe2Session.ticket, account)).toBe(jwt);
+  expect(JSON.stringify(body)).not.toContain("fixture-phone");
+  expect(body.yanhe2.session).toMatchObject({ account, name: "Fixture Name" });
+  expect(await openYanhe2Session(secret, body.yanhe2.session.ticket, account)).toMatchObject({
+    jwt, account, userId: 1, tenantId: 21, playSigningPhone: "fixture-phone",
+  });
   expect(calls).toEqual({ passwords: 1, sends: mode === "sms" ? 1 : 0, secondary: 5, profile: 1, unexpected: [] });
 });
 
-it.each(["new form", "offsite", "wrong account", "other badge", "rejected", "profile redirect"] as const)("keeps Yanhekt signed in on %s", async mode => {
+it.each([
+  ["new form", "no_session", user],
+  ["offsite", "rejected", user],
+  ["wrong account", "account_mismatch", user],
+  ["other badge", "account_mismatch", { ...user, badge: "other" }],
+  ["no badge", "unavailable", undefined],
+  ["rejected", "rejected", user],
+  ["profile redirect", "rejected", user],
+] as const)("keeps Yanhekt signed in on %s", async (mode, yanhe2, profile) => {
   const { calls } = fixtures(mode);
-  expect(await (await post("", credentials)).json()).toEqual({ success: true, token });
+  expect(await (await post("", credentials)).json()).toEqual({ status: "signed_in", yanhekt: { token, user: profile }, yanhe2: { status: yanhe2 } });
   expect(calls.passwords).toBe(1);
   expect(calls.sends).toBe(0);
   expect(calls.unexpected).toEqual([]);
@@ -114,8 +136,14 @@ it.each(["new form", "offsite", "wrong account", "other badge", "rejected", "pro
 it("does not contact aita without a seal key or when mounted for Yanhekt alone", async () => {
   const { calls } = fixtures("password");
   for (const response of [await post("", credentials, ""), await post("", credentials, secret, createApp())]) {
-    expect(await response.json()).toEqual({ success: true, token });
+    expect(await response.json()).toEqual({ status: "signed_in", yanhekt: { token, user }, yanhe2: { status: "skipped" } });
   }
   expect(calls.secondary).toBe(0);
-  expect(calls.profile).toBe(0);
+  expect(calls.profile).toBe(2);
+});
+
+it("answers a malformed request with a reason", async () => {
+  const response = await post("", { username: account });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ status: "failed", reason: "bad_request", error: expect.any(String) });
 });
