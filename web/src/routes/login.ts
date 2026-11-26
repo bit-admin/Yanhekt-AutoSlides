@@ -106,7 +106,7 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
     : undefined;
 
   try {
-    const outcome = await startPasswordSignIn(username, password, trustedCookies, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
+    const outcome = await startPasswordSignIn(username, password, trustedCookies, combinedSso);
 
     if (outcome.kind === "token") return c.json(await signedIn(sealer, outcome, rememberedSignIn));
 
@@ -167,7 +167,7 @@ async function smsLogin(c: Context<LoginEnv>, combinedSso: boolean) {
 
   try {
     const { rememberedSignIn, ...flow } = context;
-    const outcome = await finishSecondFactor(flow, code, combinedSso ? c.env.SSO_RESUME_KEY : undefined);
+    const outcome = await finishSecondFactor(flow, code, combinedSso);
     return c.json(await signedIn(sealer, outcome, rememberedSignIn));
   } catch (error) {
     return c.json(failureBody(error), 401);

@@ -21,7 +21,7 @@
 import { constants, publicEncrypt } from "node:crypto";
 import CryptoJS from "crypto-js";
 import { BODY_LIMITS, readTextLimited } from "./body";
-import { decodeYanhe2Claims, parseInfoSimple, sealYanhe2Session, type Yanhe2Profile } from "./yanhe2Session";
+import { buildYanhe2Session, decodeYanhe2Claims, parseInfoSimple, type Yanhe2Profile } from "./yanhe2Session";
 import { verifyToken } from "./yanhekt";
 import type { SignInReason, Yanhe2SignIn, YanhektUser } from "../../shared/login";
 
@@ -593,7 +593,7 @@ export async function startPasswordSignIn(
   username: string,
   password: string,
   trustedCookies: readonly DurableCookie[] = [],
-  yanhe2SealKey?: string,
+  alsoYanhe2 = false,
 ): Promise<PasswordSignInOutcome> {
   const transport = new CasTransport();
   // Remembered-device cookies go in before the first hop, while CAS is still
@@ -634,7 +634,7 @@ export async function startPasswordSignIn(
   }
 
   if (response.status === 302) {
-    return completeSignIn(transport, response, yanhe2SealKey);
+    return completeSignIn(transport, response, alsoYanhe2);
   }
 
   const html = await readPage(response);
@@ -673,7 +673,7 @@ export async function startPasswordSignIn(
 export async function finishSecondFactor(
   context: SecondFactorContext,
   code: string,
-  yanhe2SealKey?: string,
+  alsoYanhe2 = false,
 ): Promise<CompletedSignIn> {
   const transport = new CasTransport();
   // Session cookies are the point of the resume bag, so restore them as such
@@ -717,10 +717,10 @@ export async function finishSecondFactor(
     throw new CasSignInError(failure.message, failure.reason);
   }
 
-  return completeSignIn(transport, response, yanhe2SealKey);
+  return completeSignIn(transport, response, alsoYanhe2);
 }
 
-async function completeSignIn(transport: CasTransport, response: Response, sealKey?: string): Promise<CompletedSignIn> {
+async function completeSignIn(transport: CasTransport, response: Response, alsoYanhe2: boolean): Promise<CompletedSignIn> {
   const token = await exchangeTicketForToken(transport, response.headers.get("Location"));
   const durableCookies = transport.jar.exportDurable();
   // Both reads are optional and run at once: the SPA needs the profile anyway,
@@ -728,11 +728,11 @@ async function completeSignIn(transport: CasTransport, response: Response, sealK
   const signal = AbortSignal.timeout(OPTIONAL_READS_TIMEOUT_MS);
   const [user, leg] = await Promise.all([
     verifyToken(token, signal).then(result => (result.valid && result.userData) || undefined),
-    sealKey
+    alsoYanhe2
       ? reuseCampusSession(transport, signal).catch((): Yanhe2Leg => ({ status: "unavailable" }))
       : Promise.resolve<Yanhe2Leg>({ status: "skipped" }),
   ]);
-  return { kind: "token", token, durableCookies, user, yanhe2: await bindYanhe2(leg, user, sealKey) };
+  return { kind: "token", token, durableCookies, user, yanhe2: bindYanhe2(leg, user) };
 }
 
 /** Budget for the optional reads after the token; the sign-in response waits on them. */
@@ -740,14 +740,14 @@ const OPTIONAL_READS_TIMEOUT_MS = 5000;
 
 type Yanhe2Leg = { status: "verified"; jwt: string; profile: Yanhe2Profile } | Exclude<Yanhe2SignIn, { status: "signed_in" }>;
 
-/** Seal the leg's JWT for the badge Yanhekt reported, never the username as typed. */
-async function bindYanhe2(leg: Yanhe2Leg, user: YanhektUser | undefined, sealKey: string | undefined): Promise<Yanhe2SignIn> {
+/** Bind the leg's JWT to the badge Yanhekt reported, never the username as typed. */
+function bindYanhe2(leg: Yanhe2Leg, user: YanhektUser | undefined): Yanhe2SignIn {
   if (leg.status !== "verified") return leg;
   if (!user?.badge) return { status: "unavailable" };
   const claims = decodeYanhe2Claims(leg.jwt);
   if (!claims) return { status: "rejected" };
   if (claims.account !== user.badge) return { status: "account_mismatch" };
-  const session = await sealYanhe2Session(sealKey, { jwt: leg.jwt, ...claims, ...leg.profile });
+  const session = buildYanhe2Session(leg.jwt, claims.account, claims.expiresAt, leg.profile);
   return session ? { status: "signed_in", session } : { status: "rejected" };
 }
 

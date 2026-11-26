@@ -26,7 +26,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-11-26",
+  updated: "2026-11-27",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -131,8 +131,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**登出。** 登出會立即從閣下的瀏覽器中刪除已儲存的平台權杖及任何「保持登錄」副本，並請求平台撤銷該權杖。登出本身不會刪除此瀏覽器上已提取的幻燈片、設定或已記住裝置的憑證。",
         },
         {
-          en: "**3.6 Yanhe 2.0.** After a successful campus sign-in, the Service can use the same campus session to request a separate sign-in for Yanhe 2.0. Your password and SMS code are not sent to Yanhe 2.0. If it accepts the session, this browser stores a sealed ticket with your account identifier, your name as Yanhe 2.0 shows it, the ticket's expiry time and the time it was issued. Only the Service can open the ticket; it holds the Yanhe 2.0 session and the account details the Service needs to act for you there. Signing out removes the ticket from this browser; it does not sign you out of the school's sites.",
-          zh: "**延河 2.0。** 校園登入成功後，本服務可透過同一校園工作階段向延河 2.0 申請獨立登入，不會向延河 2.0 傳送閣下的密碼或短訊驗證碼。若登入成功，此瀏覽器會儲存一份密封票證、閣下的帳戶識別碼、延河 2.0 顯示的姓名、票證的到期時間及簽發時間。只有本服務能開啟該票證；票證內含延河 2.0 工作階段，以及本服務代閣下在該平台操作所需的帳戶資料。登出會移除此瀏覽器中的票證，但不會使閣下登出學校網站。",
+          en: "**3.6 Yanhe 2.0.** After a successful campus sign-in, the Service can use the same campus session to request a separate sign-in for Yanhe 2.0. Your password and SMS code are not sent to Yanhe 2.0. If it accepts the session, this browser stores the Yanhe 2.0 session token, together with your account identifier, your name as Yanhe 2.0 shows it, your Yanhe 2.0 user and school identifiers, the phone number Yanhe 2.0 uses to sign video addresses, the session's expiry time and the time it was issued. The Service does not keep a copy. Signing out removes the session from this browser; it does not sign you out of the school's sites.",
+          zh: "**延河 2.0。** 校園登入成功後，本服務可透過同一校園工作階段向延河 2.0 申請獨立登入，不會向延河 2.0 傳送閣下的密碼或短訊驗證碼。若登入成功，此瀏覽器會儲存延河 2.0 工作階段權杖，以及閣下的帳戶識別碼、延河 2.0 顯示的姓名、延河 2.0 使用者及學校識別碼、延河 2.0 用於簽署影片地址的電話號碼、工作階段的到期時間及簽發時間。本服務不會保留副本。登出會移除此瀏覽器中的工作階段，但不會使閣下登出學校網站。",
         },
         {
           en: "**3.7 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",

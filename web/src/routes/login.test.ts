@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import worker from "../index";
 import { createApp } from "../app";
-import { openYanhe2Session } from "../lib/yanhe2Session";
 import { openRememberedSignIn } from "../lib/rememberedSignIn";
 import type { LoginResponse } from "../../shared/login";
 
@@ -109,11 +108,8 @@ it.each(["password", "sms"] as const)("one %s sign-in obtains both sessions and 
   if (body.status !== "signed_in" || body.yanhe2.status !== "signed_in") throw new Error(JSON.stringify(body));
   expect(body.yanhekt).toEqual({ token, user });
   expect(body.deviceKeepsake).toBeUndefined(); // no durable aita cookie included
-  expect(JSON.stringify(body)).not.toContain(jwt);
-  expect(JSON.stringify(body)).not.toContain("fixture-phone");
-  expect(body.yanhe2.session).toMatchObject({ account, name: "Fixture Name" });
-  expect(await openYanhe2Session(secret, body.yanhe2.session.ticket, account)).toMatchObject({
-    jwt, account, userId: 1, tenantId: 21, playSigningPhone: "fixture-phone",
+  expect(body.yanhe2.session).toEqual({
+    account, name: "Fixture Name", expiresAt: expect.any(Number), jwt, userId: 1, tenantId: 21, playSigningPhone: "fixture-phone",
   });
   expect(calls).toEqual({ passwords: 1, sends: mode === "sms" ? 1 : 0, secondary: 5, profile: 1, unexpected: [] });
 });
@@ -134,13 +130,18 @@ it.each([
   expect(calls.unexpected).toEqual([]);
 });
 
-it("does not contact aita without a seal key or when mounted for Yanhekt alone", async () => {
+it("obtains the Yanhe 2.0 session without SSO_RESUME_KEY", async () => {
+  const { jwt } = fixtures("password");
+  const body = await (await post("", credentials, "")).json<LoginResponse>();
+  expect(body).toMatchObject({ status: "signed_in", yanhe2: { status: "signed_in", session: { account, jwt } } });
+});
+
+it("does not contact aita when mounted for Yanhekt alone", async () => {
   const { calls } = fixtures("password");
-  for (const response of [await post("", credentials, ""), await post("", credentials, secret, createApp())]) {
-    expect(await response.json()).toEqual({ status: "signed_in", yanhekt: { token, user }, yanhe2: { status: "skipped" } });
-  }
+  const response = await post("", credentials, secret, createApp());
+  expect(await response.json()).toEqual({ status: "signed_in", yanhekt: { token, user }, yanhe2: { status: "skipped" } });
   expect(calls.secondary).toBe(0);
-  expect(calls.profile).toBe(2);
+  expect(calls.profile).toBe(1);
 });
 
 it("answers a malformed request with a reason", async () => {

@@ -139,8 +139,8 @@ export class Yanhe2Service {
 
   /**
    * The stored JWT, for the Settings field only. Empty when this account has no
-   * session. Not part of AppConfig: a broadcast would hand the real name and
-   * password hash to every window on every settings change.
+   * session. Not part of AppConfig: a broadcast would hand the bearer
+   * credential and real name to every window on every settings change.
    */
   getJwt(account: string): string {
     return this.configService.getYanhe2Session(account)?.jwt ?? '';

@@ -5,7 +5,7 @@ import { Sealer } from "./resumeSeal";
  * Worker for the browser to hold. The browser cannot read it; only a Worker
  * with the same SSO_RESUME_KEY can open it, and rotating that secret revokes
  * every remembered sign-in at once. Its own derived key keeps it from being
- * swapped with a resume token, device keepsake or Yanhe 2.0 ticket.
+ * swapped with a resume token or device keepsake.
  *
  * Nothing opens it yet: a later sign-in renewal will, through openRememberedSignIn.
  */

@@ -130,13 +130,13 @@ export function onIdentityReady(listener: () => void): void {
 }
 
 // Don't let a tab with a superseded Yanhekt token use or replace another
-// tab's Yanhe 2.0 ticket. On reload wait for /v1/user to establish the badge.
+// tab's Yanhe 2.0 session. On reload wait for /v1/user to establish the badge.
 function currentSessionAccount(): string {
   return token.value && token.value === readYanhektToken() ? userId.value : "";
 }
 
 function notifyIdentityReady(): void {
-  // Discard a stale or different account's ticket and remembered sign-in.
+  // Discard a stale or different account's Yanhe 2.0 session and remembered sign-in.
   readYanhe2Session(currentSessionAccount());
   readRememberedSignIn(currentSessionAccount());
   for (const listener of identityReadyListeners) {

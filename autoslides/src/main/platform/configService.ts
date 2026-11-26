@@ -101,8 +101,8 @@ export interface StoredSsoCookie {
 }
 
 /**
- * One account's Yanhe 2.0 (aita) session. Main-process only — the JWT carries
- * the student's real name and a password hash. Keyed by student id (the JWT's
+ * One account's Yanhe 2.0 (aita) session. Main-process only — the JWT is a bearer
+ * credential and carries the student's real name. Keyed by student id (the JWT's
  * `account`) in the standalone `yanhe2Sessions` store key.
  *
  * An expired or rejected session is kept with `jwt: ''` and `expiresAt: 0`:
