@@ -1,6 +1,8 @@
 import { BrowserWindow, ipcMain, shell } from 'electron';
 import { CommunityWindow } from '@main/platform/communityWindow';
 import { createLogger } from '@main/infra/logger';
+import { webAppSignInUrl } from '@main/platform/webAppLink';
+import type { IpcServices } from './types';
 const log = createLogger('ShellIpc');
 
 // Schemes the renderer legitimately opens: web links (release notes, GitHub,
@@ -19,7 +21,7 @@ function isUrlLike(value: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-zA-Z]:[\\/]/.test(value);
 }
 
-export function registerShellIpcHandlers(): void {
+export function registerShellIpcHandlers({ configService }: Pick<IpcServices, 'configService'>): void {
   const community = new CommunityWindow();
   ipcMain.handle('shell:openCommunity', async (event) => {
     try {
@@ -44,6 +46,17 @@ export function registerShellIpcHandlers(): void {
       return { success: true };
     } catch (error) {
       log.error('Failed to open external URL:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  });
+
+  // Built here, not in the renderer: the link may carry the Yanhe 2.0 JWT.
+  ipcMain.handle('shell:openAutoSlidesWeb', async () => {
+    try {
+      await shell.openExternal(webAppSignInUrl(configService));
+      return { success: true };
+    } catch (error) {
+      log.error('Failed to open AutoSlides Web:', error);
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
     }
   });

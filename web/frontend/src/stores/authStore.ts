@@ -10,6 +10,7 @@ import {
   type UserData,
 } from "../lib/api";
 import { invalidateAll } from "../lib/requestCache";
+import { parseBookmarkletReturn, RETURN_PARAMS, type BookmarkletReturn } from "../lib/bookmarkletReturn";
 import type { Yanhe2Session } from "../../../shared/yanhe2Session";
 import { clearYanhe2Session, readYanhe2Session, saveYanhe2Session } from "./yanhe2Session";
 import { clearRememberedSignIn, readRememberedSignIn, saveRememberedSignIn } from "./rememberedSignIn";
@@ -30,9 +31,10 @@ const KEEPSAKE_KEY = "autoslides.ssoDevice";
 const token = ref<string | null>(readYanhektToken());
 const userData = ref<UserData | null>(null);
 const isVerifyingToken = ref(false);
-// Bookmarklet return (`?token=`): stash only — LoginPage auto-fills the paste
-// field so the user can review and hit Verify. Never auto-adopt.
-const pendingToken = ref<string | null>(null);
+// Sign-in link return (bookmarklet or desktop, `lib/bookmarkletReturn.ts`):
+// stash only — LoginPage fills the paste fields so the user can review and hit
+// Verify. Never auto-adopt.
+const pendingSignIn = ref<BookmarkletReturn | null>(null);
 
 /**
  * An SMS second factor awaiting a code.
@@ -181,27 +183,26 @@ async function adoptToken(candidate: string, yanhe2Session?: Yanhe2Session): Pro
   }
 }
 
-/** Read + clear a one-shot bookmarklet token for the login paste field. */
-function takePendingToken(): string | null {
-  const value = pendingToken.value;
-  pendingToken.value = null;
+/** Read + clear a one-shot sign-in link return for the login paste fields. */
+function takePendingSignIn(): BookmarkletReturn | null {
+  const value = pendingSignIn.value;
+  pendingSignIn.value = null;
   return value;
 }
 
 /**
- * Startup, synchronous: a ?token= query param (bookmarklet return) is stashed
- * for the login form to auto-fill — it is never adopted here. The URL is
- * cleaned so the token never sits in the address bar or history.
+ * Startup, synchronous: a sign-in link (`?token=`, or `?v=2&token=…` with the
+ * Yanhe 2.0 fields) is stashed for the login form to fill in — never adopted
+ * here. Its parameters are removed so no session sits in the address bar or
+ * history.
  */
 function consumeUrlToken(): void {
   const url = new URL(window.location.href);
-  const urlToken = url.searchParams.get("token");
-
-  if (urlToken) {
-    url.searchParams.delete("token");
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-    pendingToken.value = urlToken;
-  }
+  if (!url.searchParams.has("token")) return;
+  const parsed = parseBookmarkletReturn(url.searchParams);
+  for (const key of RETURN_PARAMS) url.searchParams.delete(key);
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  if (parsed) pendingSignIn.value = parsed;
 }
 
 let storedSessionHydration: Promise<void> | null = null;
@@ -225,7 +226,7 @@ async function hydrateStoredSession(): Promise<void> {
   // A bookmarklet token waiting for review owns the login UI — skip hydrating
   // the stored session so we don't flash the verifying overlay over the form.
   // adoptToken (on Verify) or a later visit will hydrate as usual.
-  if (token.value && !pendingToken.value) {
+  if (token.value && !pendingSignIn.value) {
     const generation = identityGeneration;
     beginVerification();
     try {
@@ -393,7 +394,7 @@ export const authStore = {
   userData,
   isLoggedIn,
   isVerifyingToken,
-  pendingToken,
+  pendingSignIn,
   smsChallenge,
   userNickname,
   userId,
@@ -401,7 +402,7 @@ export const authStore = {
   saveYanhe2Session: (session: Yanhe2Session) => saveYanhe2Session(currentSessionAccount(), session),
   consumeUrlToken,
   ensureStoredSession,
-  takePendingToken,
+  takePendingSignIn,
   adoptToken,
   loginWithPassword,
   renewSignIn,

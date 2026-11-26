@@ -15,9 +15,10 @@ import "./styles/index.css";
 // Apply persisted theme + language and start following the OS scheme.
 initSettings();
 
-// The ?token= strip (bookmarklet return) is synchronous and runs before the
-// router is installed — stashed as pendingToken for the login form to
-// auto-fill, never auto-adopted — so the router never sees the secret in the URL.
+// The sign-in link strip (?token=, or ?v=2 from the bookmarklet and desktop) is
+// synchronous and runs before the router is installed — stashed as
+// pendingSignIn for the login form to fill in, never auto-adopted — so the
+// router never sees a session in the URL.
 authStore.consumeUrlToken();
 
 // A stored session is verified on the first navigation that can show it, not
@@ -36,10 +37,10 @@ const app = createApp(App).use(i18n).use(router);
 // Mount after the initial navigation resolves so the first render already
 // shows the deep-linked route (keeps KeepAlive caching deterministic). If the
 // bookmarklet returned to a non-login path, bounce to /login so the paste
-// step can pick up the pending token.
+// step can pick up the pending sign-in.
 void router.isReady().then(async () => {
   const current = router.currentRoute.value;
-  if (authStore.pendingToken.value && current.name !== "login") {
+  if (authStore.pendingSignIn.value && current.name !== "login") {
     // Carry the origin path so paste-confirm returns the user there (e.g. Notes).
     await router.replace({
       name: "login",

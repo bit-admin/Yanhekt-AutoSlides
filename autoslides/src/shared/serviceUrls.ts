@@ -45,9 +45,15 @@ export const IT_CENTER_DOCS_URL = `${IT_CENTER_ORIGIN}/zh/docs`;
 export const SHARE_HOST = new URL(SHARE_ORIGIN).host;
 
 /**
- * AutoSlides Web, signed in when a Yanhekt token is given: the web adopts
- * `?token=` on load (the bookmarklet return shape). Signed out: bare origin.
+ * AutoSlides Web, signed in when a Yanhekt token is given: the web fills its
+ * token sign-in from `?v=2&token=` on load, plus `&jwt=` with a Yanhe 2.0 JWT
+ * (the bookmarklet's version 2 shape). A bare `?token=` still works there but
+ * shows an outdated notice. No Yanhe 2.0 JWT: no Yanhe 2.0 field at all, which
+ * the web reads as "nothing to say", not "not found". Signed out: bare origin.
+ * Build it in main (`platform/webAppLink.ts`): the JWT never reaches a renderer.
  */
-export function webAppUrl(token?: string | null): string {
-  return token ? `${WEB_ORIGIN}?token=${encodeURIComponent(token)}` : WEB_ORIGIN;
+export function webAppUrl(token?: string | null, yanhe2Jwt?: string | null): string {
+  if (!token) return WEB_ORIGIN;
+  const jwt = yanhe2Jwt ? `&jwt=${encodeURIComponent(yanhe2Jwt)}` : '';
+  return `${WEB_ORIGIN}?v=2&token=${encodeURIComponent(token)}${jwt}`;
 }

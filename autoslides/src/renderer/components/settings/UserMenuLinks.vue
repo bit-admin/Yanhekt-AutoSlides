@@ -175,7 +175,7 @@
 </template>
 
 <script setup lang="ts">
-import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, SUPPORT_EMAIL, webAppUrl } from '@common/serviceUrls'
+import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, SUPPORT_EMAIL } from '@common/serviceUrls'
 import { vFlyout } from '@shared/ui/flyout'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('UserMenuLinks');
@@ -233,7 +233,7 @@ const openYanhekt = async () => {
 
 const openAutoSlidesWeb = async () => {
   try {
-    await window.electronAPI.shell.openExternal(webAppUrl(tokenManager.getToken()))
+    await window.electronAPI.shell.openAutoSlidesWeb()
   } catch (error) {
     log.error('Failed to open AutoSlides Web:', error)
   }

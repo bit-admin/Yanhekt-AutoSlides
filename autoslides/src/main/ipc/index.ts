@@ -55,7 +55,7 @@ export function registerAllIpcHandlers(services: IpcServices): void {
   registerSlideExtractionIpcHandlers(services);
   registerDialogIpcHandlers();
   registerWindowIpcHandlers(services);
-  registerShellIpcHandlers();
+  registerShellIpcHandlers(services);
   registerMenuIpcHandlers();
   registerPowerIpcHandlers(services);
   registerCacheIpcHandlers(services);

@@ -225,7 +225,15 @@
                     </svg>
                   </div>
                   <div class="login-note-group">
-                    <p class="login-note login-note--center">{{ $t('webAuth.tokenHint') }}</p>
+                    <!-- Sign in on aita first, then click the bookmark on www (it reads both there). -->
+                    <i18n-t keypath="webAuth.tokenHint" tag="p" class="login-note login-note--center">
+                      <template #yanhekt>
+                        <a class="login-inline-link" href="https://www.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhekt') }}</a>
+                      </template>
+                      <template #yanhe2>
+                        <a class="login-inline-link" href="https://aita.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhe2') }}</a>
+                      </template>
+                    </i18n-t>
                     <p class="login-note login-note--faint">
                       {{ $t('webAuth.bookmarksBarHint', { key: bookmarksBarShortcut }) }}
                     </p>
@@ -239,19 +247,37 @@
                 </div>
               </div>
 
-              <!-- Finish token sign-in by pasting or verifying the returned token. -->
+              <!-- Finish token sign-in by pasting or verifying the returned sign-ins.
+                   Yanhekt is required; Yanhe 2.0 is optional. -->
               <form v-else class="login-form" @submit.prevent="submitToken">
                 <div class="login-fields">
-                  <input
-                    v-model="tokenInput"
-                    type="text"
-                    class="login-input"
-                    :placeholder="$t('webAuth.tokenPlaceholder')"
-                    :aria-label="$t('webAuth.tokenPlaceholder')"
-                    autocomplete="off"
-                    spellcheck="false"
-                    data-step-focus
-                  />
+                  <div class="login-field">
+                    <input
+                      v-model="tokenInput"
+                      type="text"
+                      class="login-input"
+                      :placeholder="$t('webAuth.tokenPlaceholder')"
+                      :aria-label="$t('webAuth.tokenPlaceholder')"
+                      autocomplete="off"
+                      spellcheck="false"
+                      data-step-focus
+                    />
+                    <p v-if="legacyReturn" class="login-note">{{ $t('webAuth.returnOutdated') }}</p>
+                  </div>
+                  <div class="login-field">
+                    <input
+                      v-model="yanhe2Input"
+                      type="text"
+                      class="login-input"
+                      :placeholder="$t('webAuth.yanhe2Placeholder')"
+                      :aria-label="$t('webAuth.yanhe2Placeholder')"
+                      autocomplete="off"
+                      spellcheck="false"
+                      @input="yanhe2Error = ''"
+                    />
+                    <p v-if="yanhe2Error" class="login-error" role="alert">{{ yanhe2Error }}</p>
+                    <p v-else-if="yanhe2ReturnNote" class="login-note">{{ yanhe2ReturnNote }}</p>
+                  </div>
                   <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                 </div>
                 <div class="login-actions">
@@ -318,6 +344,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../stores/authStore'
 import { generateBookmarklet } from '../lib/bookmarklet'
+import { checkYanhe2Paste, type Yanhe2ReturnState } from '../lib/bookmarkletReturn'
 import TokenBookmarkletDemo from './TokenBookmarkletDemo.vue'
 import { setLanguageMode } from '../stores/settingsStore'
 import { getCurrentLocale } from '../i18n'
@@ -348,6 +375,8 @@ const password = ref('')
 // Off by default: storing the sealed sign-in is an explicit choice.
 const keepSignedIn = ref(false)
 const tokenInput = ref('')
+const yanhe2Input = ref('')
+const yanhe2Error = ref('')
 const errorMessage = ref('')
 const isSubmitting = ref(false)
 
@@ -364,15 +393,32 @@ const smsDigits = computed(() => {
 // Session-scoped: closing the tutorial keeps it closed until the next page load.
 const demoDismissed = ref(false)
 
-// Bookmarklet return: pre-fill the paste step so the user reviews + verifies.
-// Don't auto-bounce home for an existing session while this form is up.
+// Sign-in link return (bookmarklet or desktop): pre-fill the paste step so the
+// user reviews + verifies. Don't auto-bounce home for an existing session while
+// this form is up.
 const filledFromBookmarklet = ref(false)
-const pending = authStore.takePendingToken()
+// A bare ?token= link: an old bookmark or an old desktop build.
+const legacyReturn = ref(false)
+// What the bookmarklet found on aita; null when the link said nothing.
+const yanhe2ReturnState = ref<Yanhe2ReturnState | null>(null)
+const pending = authStore.takePendingSignIn()
 if (pending) {
-  tokenInput.value = pending
+  tokenInput.value = pending.token
+  yanhe2Input.value = pending.yanhe2
+  legacyReturn.value = pending.legacy
+  yanhe2ReturnState.value = pending.yanhe2State
   step.value = 'token-paste'
   filledFromBookmarklet.value = true
 }
+
+// How to add Yanhe 2.0 when the bookmarklet came back without it; gone once
+// something is pasted in the field.
+const yanhe2ReturnNote = computed(() => {
+  if (yanhe2Input.value.trim()) return ''
+  if (yanhe2ReturnState.value === 'missing') return t('webAuth.yanhe2Missing')
+  if (yanhe2ReturnState.value === 'expired') return t('webAuth.yanhe2Expired')
+  return ''
+})
 
 const bookmarkletHref = computed(() =>
   generateBookmarklet(locale.value.startsWith('zh') ? 'zh' : 'en'),
@@ -587,6 +633,15 @@ const cancelSms = () => {
 
 const submitToken = async () => {
   if (isSubmitting.value) return
+  // The optional Yanhe 2.0 field is checked for shape and expiry only.
+  // Verifying it (infosimple + the badge match) and storing the session are
+  // not wired yet, so a valid value is not used on Verify.
+  const yanhe2 = checkYanhe2Paste(yanhe2Input.value)
+  if (yanhe2 === 'unreadable' || yanhe2 === 'expired') {
+    yanhe2Error.value = t(yanhe2 === 'expired' ? 'webAuth.yanhe2PasteExpired' : 'webAuth.yanhe2PasteUnreadable')
+    return
+  }
+  yanhe2Error.value = ''
   isSubmitting.value = true
   errorMessage.value = ''
   try {
@@ -935,6 +990,13 @@ html[data-theme='dark'] .login-input {
   outline: none;
 }
 
+/* An input with the notes that belong to it. */
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
 .login-note {
   margin: 0;
   font-size: 0.8125rem;
@@ -1000,6 +1062,16 @@ html[data-theme='dark'] .login-input {
   font-size: 0.9375rem;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.login-inline-link {
+  color: var(--accent-deep);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.login-inline-link:hover {
+  text-decoration: underline;
 }
 
 .login-error {

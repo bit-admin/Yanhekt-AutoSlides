@@ -642,6 +642,14 @@ export class ConfigService {
     this.store.set('enrolledSync', { ...all, [badge]: sync });
   }
 
+  /** The badge of the account signed in now (the one holding `authToken`), or null. */
+  getCurrentAccountBadge(): string | null {
+    const token = this.getAuthToken();
+    if (!token) return null;
+    const accounts = (this.store.get('accounts') ?? []) as StoredAccount[];
+    return accounts.find((a) => a.token === token && a.badge)?.badge ?? null;
+  }
+
   /** The saved Yanhekt token of one account, or null. */
   getAccountToken(badge: string): string | null {
     if (!badge) return null;
