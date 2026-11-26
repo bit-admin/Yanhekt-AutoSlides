@@ -18,10 +18,10 @@
         />
       </Transition>
 
-      <div class="login-card">
-        <Transition name="login-fade" mode="out-in">
-          <div :key="step" class="login-grid">
-            <!-- Left column: brand + heading (identical frame on every step) -->
+      <div ref="cardRef" class="login-card">
+        <Transition name="login-fade" mode="out-in" @enter="focusStep">
+          <div :key="step" class="login-grid" :class="{ 'login-grid--guided': isGuidedStep }">
+            <!-- Left column: brand and heading -->
             <div class="login-head">
               <div class="login-logo">
                 <span v-if="logoKind === 'bit'" class="login-logo-bit">
@@ -29,89 +29,114 @@
                 </span>
                 <span v-else class="login-logo-yanhekt" aria-hidden="true" />
               </div>
-              <h1 class="login-title">
-                {{ step === 'sms' ? $t('webAuth.smsTitle') : $t('webAuth.formTitle') }}
+              <h1 class="login-title" tabindex="-1">
+                {{ step === 'sms' ? $t('webAuth.smsTitle') : showAccountPill ? $t('webAuth.welcomeTitle') : $t('webAuth.formTitle') }}
               </h1>
-              <p class="login-subtitle">
+              <!-- Once the ID is entered, it shows as a pill; clicking it changes the account. -->
+              <button
+                v-if="showAccountPill"
+                type="button"
+                class="login-account"
+                :disabled="isSubmitting"
+                :aria-label="$t('webAuth.changeAccount', { account: username })"
+                @click="changeAccount"
+              >
+                <svg class="login-account-avatar" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.75" />
+                  <circle cx="12" cy="9.5" r="3.25" fill="currentColor" />
+                  <path d="M5.6 18.4a7.5 7.5 0 0 1 12.8 0" fill="currentColor" />
+                </svg>
+                <span class="login-account-name">{{ username }}</span>
+                <svg class="login-account-caret" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 10l5 5 5-5z" fill="currentColor" />
+                </svg>
+              </button>
+              <p v-else class="login-subtitle">
                 {{ step === 'sms' ? $t('webAuth.smsSubtitle') : $t('webAuth.continueSubtitle') }}
               </p>
             </div>
 
             <!-- Right column -->
             <div class="login-body">
-              <!-- Step 1: choose a method -->
-              <div v-if="step === 'choose'" class="login-rows">
-                <button type="button" class="login-row" @click="selectMode('password')">
-                  <span class="login-row-icon">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <!-- Step 1: enter the account before choosing a method. -->
+              <form v-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
+                <div class="login-fields">
+                  <input
+                    v-model="username"
+                    name="username"
+                    type="text"
+                    class="login-input"
+                    :placeholder="$t('webAuth.usernamePlaceholder')"
+                    :aria-label="$t('webAuth.usernamePlaceholder')"
+                    aria-describedby="login-combined-sign-in-note"
+                    autocomplete="username"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    data-step-focus
+                  />
+                  <p id="login-combined-sign-in-note" class="login-note login-note--account">{{ $t('webAuth.combinedSignInNote') }}</p>
+                </div>
+                <div class="login-actions">
+                  <button type="submit" class="login-next" :disabled="!username.trim()">{{ $t('webAuth.next') }}</button>
+                </div>
+              </form>
+
+              <!-- Step 2: choose a method. -->
+              <div v-else-if="step === 'choose'" class="login-form">
+                <div class="login-rows">
+                  <h2 class="login-method-title" tabindex="-1" data-step-focus>{{ $t('webAuth.chooseMethod') }}</h2>
+                  <button type="button" class="login-row" @click="goStep('password')">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5" />
                       <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
                       <circle cx="12" cy="15.5" r="1.25" fill="currentColor" stroke="none" />
                     </svg>
-                  </span>
-                  <span class="login-row-text">
-                    <span class="login-row-label">{{ $t('webAuth.signInWithPassword') }}</span>
-                    <span class="login-row-desc">{{ $t('webAuth.passwordOptionDesc') }}</span>
-                  </span>
-                  <svg class="login-row-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
+                    <span>{{ $t('webAuth.signInWithPassword') }}</span>
+                  </button>
 
-                <button type="button" class="login-row" @click="selectMode('token')">
-                  <span class="login-row-icon">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <button type="button" class="login-row" @click="goStep('token-get')">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
                     </svg>
-                  </span>
-                  <span class="login-row-text">
-                    <span class="login-row-label">{{ $t('webAuth.signInWithToken') }}</span>
-                    <span class="login-row-desc">{{ $t('webAuth.tokenOptionDesc') }}</span>
-                  </span>
-                  <svg class="login-row-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
+                    <span>{{ $t('webAuth.signInWithToken') }}</span>
+                  </button>
+                </div>
               </div>
 
-              <!-- Step 2a: password -->
+              <!-- Step 3a: campus password. -->
               <form v-else-if="step === 'password'" class="login-form" @submit.prevent="submitPassword">
                 <div class="login-fields">
-                  <input
-                    v-model="username"
-                    type="text"
-                    class="login-input"
-                    :placeholder="$t('webAuth.usernamePlaceholder')"
-                    autocomplete="username"
-                    autofocus
-                  />
+                  <!-- Pair the password with its account for browser password managers. -->
+                  <input :value="username" name="username" type="text" autocomplete="username" hidden />
                   <input
                     v-model="password"
+                    name="password"
                     type="password"
                     class="login-input"
                     :placeholder="$t('webAuth.passwordPlaceholder')"
+                    :aria-label="$t('webAuth.passwordPlaceholder')"
                     autocomplete="current-password"
+                    data-step-focus
                   />
                   <label class="login-remember">
                     <input v-model="keepSignedIn" type="checkbox" />
                     <span>{{ $t('webAuth.keepSignedIn') }}</span>
                   </label>
-                  <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
+                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                 </div>
                 <div class="login-actions">
-                  <button type="button" class="login-link-btn" @click="backToChoose">{{ $t('webAuth.back') }}</button>
+                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="backToChoose">{{ $t('webAuth.tryAnotherWay') }}</button>
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || !username.trim() || !password"
+                    :disabled="isSubmitting || !password"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.signIn') }}
                   </button>
                 </div>
               </form>
 
-              <!-- Step 2a-ii: campus SSO wants a texted code before it will
-                   issue a ticket. Same card, one more step. -->
+              <!-- Campus SSO may require an SMS code before issuing a ticket. -->
               <form v-else-if="step === 'sms'" class="login-form" @submit.prevent="submitSms">
                 <div class="login-fields">
                   <p class="login-note login-note--lead">
@@ -134,11 +159,12 @@
                       :class="{ 'sms-digit--error': Boolean(errorMessage) }"
                       :disabled="isSubmitting"
                       :aria-label="$t('webAuth.smsDigitLabel', { index: index + 1 })"
+                      :data-step-focus="index === 0 ? '' : undefined"
                       @input="onSmsInput(index, $event)"
                       @keydown="onSmsKeydown(index, $event)"
                     />
                   </div>
-                  <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
+                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                   <p class="login-note">{{ $t('webAuth.smsPrivacyNote') }}</p>
                 </div>
                 <div class="login-actions">
@@ -155,7 +181,7 @@
                 </div>
               </form>
 
-              <!-- Step 2b: token — the draggable, SVG-drawn bookmarklet button -->
+              <!-- Step 3b: token — the draggable, SVG-drawn bookmarklet button -->
               <div v-else-if="step === 'token-get'" class="login-form">
                 <div class="login-fields login-fields--center">
                   <div class="bm-stage">
@@ -213,7 +239,7 @@
                 </div>
               </div>
 
-              <!-- Step 2c: token — paste it -->
+              <!-- Finish token sign-in by pasting or verifying the returned token. -->
               <form v-else class="login-form" @submit.prevent="submitToken">
                 <div class="login-fields">
                   <input
@@ -221,11 +247,12 @@
                     type="text"
                     class="login-input"
                     :placeholder="$t('webAuth.tokenPlaceholder')"
+                    :aria-label="$t('webAuth.tokenPlaceholder')"
                     autocomplete="off"
                     spellcheck="false"
-                    autofocus
+                    data-step-focus
                   />
-                  <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
+                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" @click="goStep('token-get')">{{ $t('webAuth.back') }}</button>
@@ -312,8 +339,9 @@ function isSafeRedirect(value: unknown): value is string {
   )
 }
 
-type Step = 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste'
-const step = ref<Step>('choose')
+type Step = 'username' | 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste'
+const step = ref<Step>('username')
+const isGuidedStep = computed(() => step.value === 'username' || step.value === 'choose' || step.value === 'password')
 const logoKind = computed(() => (step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
 const username = ref('')
 const password = ref('')
@@ -383,6 +411,12 @@ const onDocClick = (e: MouseEvent) => {
   }
 }
 onMounted(() => document.addEventListener('click', onDocClick))
+
+// The step transition's enter hook does not run on first render.
+const cardRef = ref<HTMLElement | null>(null)
+onMounted(() => {
+  if (cardRef.value) focusStep(cardRef.value)
+})
 onUnmounted(() => document.removeEventListener('click', onDocClick))
 
 /** Leave login: honor a safe `redirect` query, else home. */
@@ -392,29 +426,64 @@ const leaveLogin = () => {
   void router.push(isSafeRedirect(target) ? target : { name: 'home' })
 }
 
+const focusStep = (el: Element) => {
+  // The out-in transition mounts the new form after the previous one leaves.
+  const target = el.querySelector<HTMLElement>('[data-step-focus]') ?? el.querySelector('h1')
+  target?.focus()
+}
+
 const goStep = (s: Step) => {
   errorMessage.value = ''
   step.value = s
 }
 
-const selectMode = (mode: 'password' | 'token') => {
-  goStep(mode === 'token' ? 'token-get' : 'password')
+const submitUsername = () => {
+  const account = username.value.trim()
+  if (!account) return
+  username.value = account
+  goStep('choose')
 }
 
-const backToChoose = () => goStep('choose')
+const editUsername = () => {
+  // A changed account confirms Keep Me Signed In again; Try Another Way keeps it.
+  keepSignedIn.value = false
+  goStep('username')
+}
+
+// Token sign-in never uses the ID, so the pill shows only on the campus steps.
+const showAccountPill = computed(
+  () => Boolean(username.value) && (step.value === 'choose' || step.value === 'password' || step.value === 'sms'),
+)
+
+const changeAccount = () => {
+  if (isSubmitting.value) return
+  if (step.value === 'sms') {
+    authStore.cancelSmsChallenge()
+    smsCode.value = ''
+  }
+  password.value = ''
+  editUsername()
+}
+
+const backToChoose = () => {
+  password.value = ''
+  // Bookmarklet returns can reach the token screens without entering an ID.
+  if (username.value) goStep('choose')
+  else editUsername()
+}
 
 const submitPassword = async () => {
-  if (isSubmitting.value) return
+  if (isSubmitting.value || !username.value || !password.value) return
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.loginWithPassword(username.value.trim(), password.value, keepSignedIn.value)
+    const result = await authStore.loginWithPassword(username.value, password.value, keepSignedIn.value)
     if (result.success) {
       leaveLogin()
     } else if (result.smsRequired) {
+      password.value = ''
       smsCode.value = ''
       goStep('sms')
-      focusSmsDigit(0)
     } else {
       errorMessage.value = result.error || t('webAuth.invalidToken')
     }
@@ -633,13 +702,27 @@ html[data-theme='dark'] .login-card {
   opacity: 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .login-fade-enter-active,
+  .login-fade-leave-active {
+    transition: none;
+  }
+}
+
 /* ===== Two-column grid ===== */
 .login-grid {
+  --login-logo-height: 2.25rem;
+  --login-logo-gap: 1.75rem;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4rem;
   min-height: 24rem;
   padding: 3.5rem 4rem;
+}
+
+.login-grid--guided {
+  min-height: 23rem;
+  padding-block: 2.75rem;
 }
 
 /* Left column */
@@ -649,13 +732,13 @@ html[data-theme='dark'] .login-card {
 }
 
 .login-logo {
-  margin-bottom: 1.75rem;
+  margin-bottom: var(--login-logo-gap);
 }
 
 .login-logo-yanhekt {
   display: block;
-  width: calc(2.25rem * 95 / 40);
-  height: 2.25rem;
+  width: calc(var(--login-logo-height) * 95 / 40);
+  height: var(--login-logo-height);
   background-color: var(--text-primary);
   -webkit-mask: url('../assets/yanhekt-wordmark.svg') center / contain no-repeat;
   mask: url('../assets/yanhekt-wordmark.svg') center / contain no-repeat;
@@ -663,13 +746,13 @@ html[data-theme='dark'] .login-card {
 
 .login-logo-bit {
   display: block;
-  height: 2.25rem;
+  height: var(--login-logo-height);
   overflow: hidden;
 }
 
 .login-logo-bit img {
   display: block;
-  height: 2.25rem;
+  height: var(--login-logo-height);
   width: auto;
   filter: brightness(0.18);
 }
@@ -694,6 +777,52 @@ html[data-theme='dark'] .login-card {
   color: var(--text-primary);
 }
 
+/* Account pill (stands in for the subtitle once the ID is known) */
+.login-account {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin-top: 1rem;
+  padding: 0.3125rem 0.625rem 0.3125rem 0.375rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 6.25rem;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.login-account:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.login-account:disabled {
+  cursor: default;
+}
+
+.login-account:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+
+.login-account-avatar,
+.login-account-caret {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.login-account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Right column */
 .login-body {
   display: flex;
@@ -701,23 +830,36 @@ html[data-theme='dark'] .login-card {
   min-width: 0;
 }
 
+.login-grid--guided .login-body {
+  /* Start the entry fields and method heading on the Sign In title line. */
+  padding-top: calc(var(--login-logo-height) + var(--login-logo-gap));
+}
+
 /* ---- Method rows ---- */
 .login-rows {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: center;
+}
+
+.login-method-title {
+  margin: 0 0 0.5rem;
+  color: var(--text-primary);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .login-row {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1rem;
   width: 100%;
-  padding: 1.25rem 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.75rem 0.25rem;
   border: none;
   border-bottom: 1px solid var(--border-color);
   background: transparent;
+  color: var(--text-primary);
+  font-size: 1rem;
   cursor: pointer;
   text-align: left;
   transition: background-color 0.15s;
@@ -728,44 +870,8 @@ html[data-theme='dark'] .login-card {
 }
 
 .login-row-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
   flex-shrink: 0;
-  color: var(--text-secondary);
-}
-
-.login-row-text {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.login-row-label {
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.login-row-desc {
-  margin-top: 0.1875rem;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
-.login-row-chevron {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  opacity: 0;
-  transform: translateX(-0.25rem);
-  transition: opacity 0.15s, transform 0.15s;
-}
-
-.login-row:hover .login-row-chevron {
-  opacity: 1;
-  transform: translateX(0);
+  color: var(--accent-deep);
 }
 
 /* ---- Forms ---- */
@@ -781,6 +887,11 @@ html[data-theme='dark'] .login-card {
   flex-direction: column;
   justify-content: center;
   gap: 1.25rem;
+}
+
+.login-grid--guided .login-fields {
+  justify-content: flex-start;
+  gap: 0.625rem;
 }
 
 .login-fields--center {
@@ -810,6 +921,14 @@ html[data-theme='dark'] .login-input {
   color: var(--text-muted);
 }
 
+.login-grid--guided .login-input:not(:focus) {
+  border-color: var(--text-muted);
+}
+
+.login-grid--guided .login-input::placeholder {
+  color: var(--text-secondary);
+}
+
 .login-input:focus {
   border-color: var(--accent-deep);
   box-shadow: 0 0 0 1px var(--accent-deep);
@@ -823,20 +942,35 @@ html[data-theme='dark'] .login-input {
   color: var(--text-muted);
 }
 
+.login-note--account {
+  margin-top: 1.25rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .login-remember {
   display: flex;
+  align-self: flex-start;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
+  gap: 0.625rem;
+  min-height: 2rem;
+  font-size: 0.9375rem;
   line-height: 1.45;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   cursor: pointer;
   user-select: none;
 }
 
 .login-remember input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
   margin: 0;
-  accent-color: var(--accent);
+  /* Align the native box with the visible text, not the line box. */
+  transform: translateY(1px);
+  accent-color: var(--accent-deep);
+  cursor: inherit;
 }
 
 .login-note--lead {
@@ -923,8 +1057,14 @@ html[data-theme='dark'] .sms-digit {
   margin-top: 0.95rem;
 }
 
+.login-grid--guided .login-actions {
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
 .login-link-btn {
-  padding: 0.5rem 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.5rem;
   border: none;
   background: transparent;
   color: var(--accent-deep);
@@ -935,8 +1075,13 @@ html[data-theme='dark'] .sms-digit {
   transition: background-color 0.15s;
 }
 
-.login-link-btn:hover {
+.login-link-btn:hover:not(:disabled) {
   background-color: var(--badge-active-bg);
+}
+
+.login-link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .login-next {
@@ -945,7 +1090,7 @@ html[data-theme='dark'] .sms-digit {
   border: none;
   border-radius: 6.25rem;
   background-color: var(--accent-deep);
-  color: #ffffff;
+  color: var(--text-on-accent-deep);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
@@ -960,6 +1105,15 @@ html[data-theme='dark'] .sms-digit {
 .login-next:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+:is(.login-row, .login-link-btn, .login-next, .login-remember input):focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+
+.login-row:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ---- SVG-drawn bookmarklet art; only .bm-link (the button) is draggable ---- */
@@ -1226,6 +1380,10 @@ html[data-theme='dark'] .login-lang-menu {
     gap: 2rem;
     min-height: 0;
     padding: 2rem 0 0;
+  }
+
+  .login-grid--guided .login-body {
+    padding-top: 0;
   }
 
   .login-title {
