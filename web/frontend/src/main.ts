@@ -1,4 +1,4 @@
-import { createApp } from "vue";
+import { createApp, watch } from "vue";
 import App from "./App.vue";
 import { i18n } from "./i18n";
 import { router } from "./router";
@@ -48,4 +48,12 @@ void router.isReady().then(async () => {
     });
   }
   app.mount("#app");
+});
+
+// Keep Me Signed In renewing a dead session can stop at an SMS code, already
+// texted: take the user to the login page to enter it.
+watch(authStore.smsChallenge, (challenge) => {
+  const current = router.currentRoute.value;
+  if (challenge?.purpose.kind !== "renew" || current.name === "login") return;
+  void router.replace({ name: "login", query: { redirect: current.fullPath } });
 });

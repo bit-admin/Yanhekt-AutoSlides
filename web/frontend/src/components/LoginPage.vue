@@ -757,6 +757,12 @@ void authStore.ensureStoredSession().then(() => {
   if (!mounted) return
   if (!isLoggedIn.value) {
     modeDecided.value = true
+    // Keep Me Signed In renewed a dead session up to its SMS step.
+    const purpose = smsChallenge.value?.purpose
+    if (purpose?.kind === 'renew' && !filledFromBookmarklet.value) {
+      username.value = purpose.account
+      goStep('sms')
+    }
     return
   }
   if (!filledFromBookmarklet.value && authStore.yanhe2Session.value) {

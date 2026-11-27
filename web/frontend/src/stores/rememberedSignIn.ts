@@ -1,6 +1,7 @@
 // "Keep me signed in": the Worker-sealed school sign-in for one account. The
-// browser cannot open it; only the Worker that sealed it can. Nothing uses it
-// yet: it is kept for a later sign-in renewal.
+// browser cannot open it; only the Worker that sealed it can. authStore sends
+// it back once per page load when the Yanhekt token or the Yanhe 2.0 session
+// has died.
 
 const KEY = "autoslides.rememberedSignIn";
 /** Bump when the record changes shape. */

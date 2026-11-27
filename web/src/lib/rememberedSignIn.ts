@@ -7,7 +7,8 @@ import { Sealer } from "./resumeSeal";
  * every remembered sign-in at once. Its own derived key keeps it from being
  * swapped with a resume token or device keepsake.
  *
- * Nothing opens it yet: a later sign-in renewal will, through openRememberedSignIn.
+ * /api/login opens it, through openRememberedSignIn, when the SPA renews a
+ * dead Yanhekt token or Yanhe 2.0 session.
  */
 const PREFIX = "rs1.";
 export const REMEMBERED_SIGN_IN_TTL_SECONDS = 30 * 24 * 60 * 60;

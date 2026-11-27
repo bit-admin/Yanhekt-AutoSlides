@@ -29,18 +29,41 @@ export function clearYanhe2Session(): void {
   localStorage.removeItem(KEY);
 }
 
-/** Like the web's primary sign-in, remember only the current account. */
-export function readYanhe2Session(account: string): Yanhe2Session | null {
-  if (!account) return null; // primary identity hasn't hydrated yet
+function readRecord(): Partial<StoredRecord> | null {
   const raw = localStorage.getItem(KEY);
   if (raw === null) return null;
   try {
     const record: unknown = JSON.parse(raw);
-    if (isCurrentYanhe2Session(record) && (record as Partial<StoredRecord>).v === VERSION && record.account === account) {
-      return pick(record);
-    }
-  } catch { /* corrupt storage is a signed-out session */ }
-  clearYanhe2Session();
+    return record && typeof record === "object" ? (record as Partial<StoredRecord>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `account`'s stored session has run out. Such a record is kept, not
+ * read, so the next page load knows to renew it from Keep Me Signed In.
+ */
+export function hasLapsedYanhe2Session(account: string): boolean {
+  if (!account) return false;
+  const record = readRecord();
+  return record?.v === VERSION && record.account === account
+    && typeof record.expiresAt === "number" && record.expiresAt <= Date.now();
+}
+
+/** Forget `account`'s run-out session once a renewal has been tried. */
+export function clearLapsedYanhe2Session(account: string): void {
+  if (hasLapsedYanhe2Session(account)) clearYanhe2Session();
+}
+
+/** Like the web's primary sign-in, remember only the current account. */
+export function readYanhe2Session(account: string): Yanhe2Session | null {
+  if (!account) return null; // primary identity hasn't hydrated yet
+  if (localStorage.getItem(KEY) === null) return null;
+  const record = readRecord();
+  if (record?.v === VERSION && isCurrentYanhe2Session(record) && record.account === account) return pick(record);
+  // Corrupt, another account's, or another version: a signed-out session.
+  if (!hasLapsedYanhe2Session(account)) clearYanhe2Session();
   return null;
 }
 

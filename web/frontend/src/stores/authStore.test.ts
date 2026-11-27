@@ -519,41 +519,152 @@ describe("Keep me signed in", () => {
 
 describe("Signing in again from Keep me signed in", () => {
   const key = "autoslides.rememberedSignIn";
-  async function signedInWithCopy() {
-    const store = await freshStore(TOKEN_A);
-    localStorage.setItem(key, JSON.stringify({ v: 1, account: "A", sealed: "rs1.old", savedAt: 1 }));
-    const hydration = store.authStore.ensureStoredSession();
-    pending[0].answer(user("A"));
-    await hydration;
-    return { ...store, api: await import("../lib/api") };
+  const yanhe2Key = "autoslides.yanhe2Session";
+  const expiresAt = Date.now() + 3_600_000;
+  const session = (account = "A", expires = expiresAt) => ({
+    account, name: "Name", expiresAt: expires,
+    jwt: "header.payload.signature", userId: 1, tenantId: 21, playSigningPhone: "fixture-phone",
+  });
+  const campus = (badge: string, yanhe2: object = { status: "skipped" }) => ({
+    status: "signed_in" as const,
+    yanhekt: { token: TOKEN_B, user: { badge, nickname: badge } },
+    yanhe2: yanhe2 as { status: "skipped" },
+    rememberedSignIn: "rs1.fresh",
+  });
+  const sms = { status: "sms_required" as const, sms: {
+    phoneHint: "", resumeToken: "fixture", resumeNonce: "fixture", expiresIn: 300,
+  } };
+
+  /** A stored sign-in of A with its Keep Me Signed In copy, checked once with `answer`. */
+  async function load(answer: Result, extra: { yanhe2?: object; copy?: boolean } = {}) {
+    const store = await freshStore(null, JSON.stringify({ v: 1, account: "A", token: TOKEN_A }));
+    if (extra.copy !== false) localStorage.setItem(key, JSON.stringify({ v: 1, account: "A", sealed: "rs1.old", savedAt: 1 }));
+    if (extra.yanhe2) localStorage.setItem(yanhe2Key, JSON.stringify({ v: 1, signedInAt: 1, ...extra.yanhe2 }));
+    const api = await import("../lib/api");
+    const yanhe2Api = await import("../lib/yanhe2Api");
+    vi.mocked(api.loginWithRememberedSignIn).mockReset();
+    const hydrate = async () => {
+      const hydration = store.authStore.ensureStoredSession();
+      pending[0].answer(answer);
+      await hydration;
+    };
+    return { ...store, api, yanhe2Api, hydrate };
   }
 
-  it("sends the stored copy through the login and keeps the fresh one", async () => {
-    const { authStore, api } = await signedInWithCopy();
-    vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
-      status: "signed_in",
-      yanhekt: { token: TOKEN_B, user: { badge: "A", nickname: "A" } },
-      yanhe2: { status: "skipped" },
-      rememberedSignIn: "rs1.fresh",
+  describe("when the Yanhekt token is refused", () => {
+    const refused: Result = { valid: false };
+
+    it("signs the same account in again before the page goes on", async () => {
+      const { authStore, api, ready, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("A", { status: "signed_in", session: session() }));
+      await hydrate();
+      expect(vi.mocked(api.loginWithRememberedSignIn).mock.lastCall?.[0]).toBe("rs1.old");
+      expect(authStore.isLoggedIn.value).toBe(true);
+      expect(authStore.token.value).toBe(TOKEN_B);
+      expect(authStore.yanhe2Session.value).toEqual(session());
+      expect(ready).toEqual(["A"]);
+      expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
     });
-    expect(await authStore.renewSignIn()).toEqual({ success: true });
-    expect(vi.mocked(api.loginWithRememberedSignIn).mock.lastCall?.[0]).toBe("rs1.old");
-    expect(authStore.token.value).toBe(TOKEN_B);
-    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
+
+    it("refuses a different account and signs out", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("B"));
+      await hydrate();
+      expect(authStore.token.value).toBeNull();
+      expect(authStore.isLoggedIn.value).toBe(false);
+      expect(localStorage.getItem("autoslides.yanhektSession")).toBeNull();
+      expect(localStorage.getItem(key)).toBeNull();
+    });
+
+    it("forgets a copy the Worker cannot open and signs out", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+        status: "failed", reason: "remembered_sign_in_expired", error: "expired",
+      });
+      await hydrate();
+      expect(authStore.token.value).toBeNull();
+      expect(localStorage.getItem(key)).toBeNull();
+    });
+
+    it("signs out as before without a copy", async () => {
+      const { authStore, api, hydrate } = await load(refused, { copy: false });
+      await hydrate();
+      expect(api.loginWithRememberedSignIn).not.toHaveBeenCalled();
+      expect(authStore.token.value).toBeNull();
+    });
+
+    it("leaves an SMS step for the login page, which finishes the same account", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
+      await hydrate();
+      expect(authStore.token.value).toBeNull();
+      expect(authStore.smsChallenge.value?.purpose).toEqual({ kind: "renew", account: "A" });
+      vi.mocked(api.submitSmsCode).mockResolvedValueOnce(campus("A"));
+      expect(await authStore.submitSmsCode("123456")).toEqual({ success: true });
+      expect(authStore.token.value).toBe(TOKEN_B);
+      expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
+    });
+
+    it("keeps the token on a network error without trying", async () => {
+      const { authStore, api, hydrate } = await load({ valid: false, networkError: true });
+      await hydrate();
+      expect(api.loginWithRememberedSignIn).not.toHaveBeenCalled();
+      expect(authStore.token.value).toBe(TOKEN_A);
+    });
   });
 
-  it("forgets a copy the Worker refuses", async () => {
-    const { authStore, api } = await signedInWithCopy();
-    vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
-      status: "failed", reason: "remembered_sign_in_expired", error: "expired",
+  describe("when the Yanhe 2.0 session has died", () => {
+    it("adds a run-out session again for the account signed in", async () => {
+      const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("A", { status: "signed_in", session: session() }));
+      await hydrate();
+      await vi.waitFor(() => expect(authStore.yanhe2Session.value).toEqual(session()));
+      expect(authStore.token.value).toBe(TOKEN_B);
+      expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
     });
-    expect(await authStore.renewSignIn()).toMatchObject({ success: false, reason: "remembered_sign_in_expired" });
-    expect(localStorage.getItem(key)).toBeNull();
-    expect(authStore.token.value).toBe(TOKEN_A);
-  });
 
-  it("does nothing without a copy for the account signed in", async () => {
-    const { authStore } = await freshStore(null);
-    expect(await authStore.renewSignIn()).toMatchObject({ success: false, reason: "remembered_sign_in_expired" });
+    it("adds one aita refuses again", async () => {
+      const { authStore, api, yanhe2Api, hydrate } = await load(user("A"), { yanhe2: session() });
+      vi.mocked(yanhe2Api.getYanhe2Profile).mockResolvedValueOnce({ kind: "rejected" } as never);
+      const renewed = { ...session(), jwt: "header.payload.renewed" };
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("A", { status: "signed_in", session: renewed }));
+      await hydrate();
+      await vi.waitFor(() => expect(authStore.yanhe2Session.value).toEqual(renewed));
+    });
+
+    it("leaves a sign-in that never had Yanhe 2.0 alone", async () => {
+      const { authStore, api, hydrate } = await load(user("A"));
+      await hydrate();
+      await Promise.resolve();
+      expect(api.loginWithRememberedSignIn).not.toHaveBeenCalled();
+      expect(authStore.token.value).toBe(TOKEN_A);
+    });
+
+    it("forgets the run-out session when the renewal does not bring it, so the next load does not retry", async () => {
+      const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("A"));
+      await hydrate();
+      await vi.waitFor(() => expect(localStorage.getItem(yanhe2Key)).toBeNull());
+      expect(authStore.token.value).toBe(TOKEN_B);
+    });
+
+    it("drops an SMS step instead of interrupting the page", async () => {
+      const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
+      await hydrate();
+      await vi.waitFor(() => expect(localStorage.getItem(yanhe2Key)).toBeNull());
+      expect(authStore.smsChallenge.value).toBeNull();
+      expect(authStore.token.value).toBe(TOKEN_A);
+    });
+
+    it("does not cut in on a sign-in already started", async () => {
+      const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
+      vi.mocked(api.loginWithPassword).mockResolvedValueOnce(sms);
+      await authStore.loginWithPassword("A", "fixture");
+      await hydrate();
+      await vi.waitFor(() => expect(localStorage.getItem(yanhe2Key)).toBeNull());
+      expect(api.loginWithRememberedSignIn).not.toHaveBeenCalled();
+      expect(authStore.smsChallenge.value?.purpose).toEqual({ kind: "full" });
+    });
   });
 });

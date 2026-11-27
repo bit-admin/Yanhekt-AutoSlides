@@ -44,6 +44,18 @@ export function readYanhektToken(): string | null {
   return null;
 }
 
+/**
+ * The account hint on disk, never identity: it only picks the Keep Me Signed
+ * In copy to renew a dead token with, and the renewed /v1/user badge must
+ * match it.
+ */
+export function readYanhektAccount(): string {
+  const raw = localStorage.getItem(YANHEKT_SESSION_KEY);
+  const record = raw === null ? null : parseRecord(raw);
+  if (!record || (record.v !== undefined && record.v !== VERSION)) return "";
+  return typeof record.account === "string" ? record.account : "";
+}
+
 /** Without `signedInAt`, keep the one already stored for the same token. */
 export function saveYanhektSession({ account, token, name, signedInAt }: YanhektSession): void {
   const current = localStorage.getItem(YANHEKT_SESSION_KEY);
