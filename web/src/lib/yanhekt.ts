@@ -63,8 +63,7 @@ export async function verifyToken(
       };
     }
     return { valid: false, userData: null };
-  } catch (error) {
-    console.error("`Token verification failed`:", error);
+  } catch {
     return { valid: false, userData: null };
   }
 }

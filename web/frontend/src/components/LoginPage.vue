@@ -18,7 +18,22 @@
         />
       </Transition>
 
-      <div ref="cardRef" class="login-card" :class="{ 'login-card--waiting': !modeDecided }">
+      <div
+        ref="cardRef"
+        class="login-card"
+        :class="{ 'login-card--waiting': !modeDecided }"
+        :aria-busy="showProgress"
+      >
+        <!-- A sign-in can take several seconds (the Worker waits on Yanhekt and
+             Yanhe 2.0 from Hong Kong), so the card says it is working. -->
+        <Transition name="login-progress">
+          <div
+            v-if="showProgress"
+            class="login-progress"
+            role="progressbar"
+            :aria-label="$t('webAuth.signingIn')"
+          />
+        </Transition>
         <Transition name="login-fade" mode="out-in" @enter="focusStep">
           <div v-if="modeDecided" :key="step" class="login-grid" :class="{ 'login-grid--guided': isGuidedStep }">
             <!-- Left column: brand and heading -->
@@ -30,7 +45,7 @@
                 <span v-else class="login-logo-yanhekt" aria-hidden="true" />
               </div>
               <h1 class="login-title" tabindex="-1">
-                {{ step === 'sms' ? $t('webAuth.smsTitle') : yanhe2Only ? $t('webAuth.yanhe2OnlyTitle') : showAccountPill ? $t('webAuth.welcomeTitle') : $t('webAuth.formTitle') }}
+                {{ step === 'sms' ? $t('webAuth.smsTitle') : step === 'yanhe2-missed' ? $t('webAuth.yanhe2MissedTitle') : yanhe2Only ? $t('webAuth.yanhe2OnlyTitle') : showAccountPill ? $t('webAuth.welcomeTitle') : $t('webAuth.formTitle') }}
               </h1>
               <!-- Sign In to Yanhe 2.0: the account signed in now, which Yanhe 2.0 must match. -->
               <div v-if="yanhe2Only" class="login-account login-account--locked">
@@ -61,7 +76,7 @@
                 </svg>
               </button>
               <p v-else class="login-subtitle">
-                {{ step === 'sms' ? $t('webAuth.smsSubtitle') : $t('webAuth.continueSubtitle') }}
+                {{ step === 'sms' ? $t('webAuth.smsSubtitle') : step === 'yanhe2-missed' ? $t('webAuth.yanhe2MissedSubtitle') : $t('webAuth.continueSubtitle') }}
               </p>
             </div>
 
@@ -109,6 +124,19 @@
                     </svg>
                     <span>{{ yanhe2Only ? $t('webAuth.yanhe2OnlyWithToken') : $t('webAuth.signInWithToken') }}</span>
                   </button>
+                </div>
+              </div>
+
+              <!-- Signed in, but the Yanhe 2.0 half of the sign-in did not come along. -->
+              <div v-else-if="step === 'yanhe2-missed'" class="login-form">
+                <div class="login-fields">
+                  <p class="login-note login-note--body" role="status" tabindex="-1" data-step-focus>
+                    {{ yanhe2Missed === 'account_mismatch' ? $t('webAuth.yanhe2MissedMismatch') : $t('webAuth.yanhe2MissedNote') }}
+                  </p>
+                </div>
+                <div class="login-actions">
+                  <button type="button" class="login-link-btn" @click="retryYanhe2">{{ $t('webAuth.yanhe2MissedRetry') }}</button>
+                  <button type="button" class="login-next" @click="leaveLogin">{{ $t('webAuth.yanhe2MissedContinue') }}</button>
                 </div>
               </div>
 
@@ -356,7 +384,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../stores/authStore'
 import { generateBookmarklet } from '../lib/bookmarklet'
 import { extractYanhe2Jwt, type Yanhe2ReturnState } from '../lib/bookmarkletReturn'
-import type { Yanhe2AdoptError } from '../stores/authStore'
+import type { SignInAttempt, Yanhe2AdoptError } from '../stores/authStore'
 import TokenBookmarkletDemo from './TokenBookmarkletDemo.vue'
 import { setLanguageMode } from '../stores/settingsStore'
 import { getCurrentLocale } from '../i18n'
@@ -378,7 +406,7 @@ function isSafeRedirect(value: unknown): value is string {
   )
 }
 
-type Step = 'username' | 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste'
+type Step = 'username' | 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
 const step = ref<Step>('username')
 const isGuidedStep = computed(() => step.value === 'username' || step.value === 'choose' || step.value === 'password')
 const logoKind = computed(() => (step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
@@ -391,6 +419,10 @@ const yanhe2Input = ref('')
 const yanhe2Error = ref('')
 const errorMessage = ref('')
 const isSubmitting = ref(false)
+/** Why the last full sign-in came without Yanhe 2.0, for the `yanhe2-missed` step. */
+const yanhe2Missed = ref<SignInAttempt['yanhe2Missed']>()
+/** Submitting, or still checking (and maybe renewing) the stored session. */
+const showProgress = computed(() => isSubmitting.value || !modeDecided.value)
 
 /** Campus SSO accepts 4–8 digits but only ever issues six. */
 const SMS_CODE_LENGTH = 6
@@ -506,6 +538,24 @@ const leaveLogin = () => {
   void router.push(isSafeRedirect(target) ? target : { name: 'home' })
 }
 
+/** Leave, unless Yanhe 2.0 was tried and missed: then say so first. */
+const finishSignedIn = (result: SignInAttempt) => {
+  if (!result.yanhe2Missed) {
+    leaveLogin()
+    return
+  }
+  password.value = ''
+  yanhe2Missed.value = result.yanhe2Missed
+  goStep('yanhe2-missed')
+}
+
+/** On to Sign In to Yanhe 2.0, the same flow this page offers a signed-in user without it. */
+const retryYanhe2 = () => {
+  yanhe2Only.value = true
+  username.value = authStore.userId.value
+  goStep('choose')
+}
+
 const focusStep = (el: Element) => {
   // The out-in transition mounts the new form after the previous one leaves.
   const target = el.querySelector<HTMLElement>('[data-step-focus]') ?? el.querySelector('h1')
@@ -564,7 +614,7 @@ const submitPassword = async () => {
       yanhe2Only.value ? 'yanhe2' : 'full',
     )
     if (result.success) {
-      leaveLogin()
+      finishSignedIn(result)
     } else if (result.yanhe2Error) {
       errorMessage.value = yanhe2CampusError(result.yanhe2Error)
     } else if (result.smsRequired) {
@@ -645,7 +695,8 @@ const submitSms = async () => {
   try {
     const result = await authStore.submitSmsCode(smsCode.value)
     if (result.success) {
-      leaveLogin()
+      smsCode.value = ''
+      finishSignedIn(result)
       return
     }
 
@@ -856,6 +907,53 @@ void authStore.ensureStoredSession().then(() => {
 html[data-theme='dark'] .login-card {
   background-color: var(--bg-elevated);
   box-shadow: none;
+}
+
+/* Indeterminate bar along the card's top edge; the card's radius and
+   overflow clip it to the curve. */
+.login-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.25rem;
+  overflow: hidden;
+  background-color: var(--focus-ring);
+  pointer-events: none;
+}
+
+.login-progress::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background-color: var(--accent-deep);
+  animation: login-progress-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes login-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* Delayed in, so a quick answer never flashes the bar. */
+.login-progress-enter-active {
+  transition: opacity 0.2s ease 0.2s;
+}
+
+.login-progress-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.login-progress-enter-from,
+.login-progress-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-progress::before {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
 }
 
 /* Holds the card's size while the stored session is checked. */
@@ -1154,6 +1252,13 @@ html[data-theme='dark'] .login-input {
   transform: translateY(1px);
   accent-color: var(--accent-deep);
   cursor: inherit;
+}
+
+/* A step whose message is its whole content reads as body text, not a hint. */
+.login-note--body {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-primary);
 }
 
 .login-note--lead {

@@ -726,18 +726,27 @@ async function completeSignIn(transport: CasTransport, response: Response, alsoY
   const durableCookies = transport.jar.exportDurable();
   // Both reads are optional and run at once: the SPA needs the profile anyway,
   // and the badge is what a Yanhe 2.0 session gets bound to.
-  const signal = AbortSignal.timeout(OPTIONAL_READS_TIMEOUT_MS);
   const [user, leg] = await Promise.all([
-    verifyToken(token, signal).then(result => (result.valid && result.userData) || undefined),
+    verifyToken(token, AbortSignal.timeout(PROFILE_READ_TIMEOUT_MS))
+      .then(result => (result.valid && result.userData) || undefined),
     alsoYanhe2
-      ? reuseCampusSession(transport, signal).catch((): Yanhe2Leg => ({ status: "unavailable" }))
+      ? reuseCampusSession(transport, AbortSignal.timeout(YANHE2_LEG_TIMEOUT_MS))
+        .catch((): Yanhe2Leg => ({ status: "unavailable" }))
       : Promise.resolve<Yanhe2Leg>({ status: "skipped" }),
   ]);
   return { kind: "token", token, durableCookies, user, yanhe2: bindYanhe2(leg, user) };
 }
 
-/** Budget for the optional reads after the token; the sign-in response waits on them. */
-const OPTIONAL_READS_TIMEOUT_MS = 5000;
+/** Budgets for the optional reads after the token; the sign-in response waits on
+ * them. Generous on purpose: the Worker is pinned to Hong Kong, so every hop to
+ * the mainland pays a slow cross-border round trip, and a timed-out read costs a
+ * sign-in its profile or its Yanhe 2.0 session with no error to the user. */
+/** cbiz `/v1/user`; the desktop app allows 15 s per campus request. */
+const PROFILE_READ_TIMEOUT_MS = 15_000;
+/** The whole Yanhe 2.0 leg, about six hops. casapi's last hop, the one that mints
+ * the JWT, took about 7 s on its own in a sign-in measured from the campus
+ * network (2026-11-28) while every other hop took under 0.6 s. */
+const YANHE2_LEG_TIMEOUT_MS = 30_000;
 
 type Yanhe2Leg = { status: "verified"; jwt: string; profile: Yanhe2Profile } | Exclude<Yanhe2SignIn, { status: "signed_in" }>;
 

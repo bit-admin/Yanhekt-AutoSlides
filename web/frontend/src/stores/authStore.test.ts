@@ -137,6 +137,33 @@ describe("Yanhe 2.0 session persistence", () => {
     });
   });
 
+  it.each([
+    ["no_session", "unavailable"],
+    ["rejected", "unavailable"],
+    ["unavailable", "unavailable"],
+    ["account_mismatch", "account_mismatch"],
+  ] as const)("a sign-in whose Yanhe 2.0 half came back %s still signs in, and says so", async (status, missed) => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce({
+      ...signedIn(yanhe2Fixture(), { badge: "A", nickname: "A" }),
+      yanhe2: { status },
+    });
+    expect(await authStore.loginWithPassword("A", "fixture")).toEqual({ success: true, yanhe2Missed: missed });
+    expect(authStore.userId.value).toBe("A");
+    expect(authStore.getYanhe2Session()).toBeNull();
+  });
+
+  it("a Worker that did not try Yanhe 2.0 reports nothing missed", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce({
+      ...signedIn(yanhe2Fixture(), { badge: "A", nickname: "A" }),
+      yanhe2: { status: "skipped" },
+    });
+    expect(await authStore.loginWithPassword("A", "fixture")).toEqual({ success: true });
+  });
+
   it("without the Worker's profile, saves the Yanhe 2.0 session only after verifying the token", async () => {
     const { authStore } = await freshStore(null);
     const api = await import("../lib/api");

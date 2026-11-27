@@ -505,7 +505,13 @@
     "yanhe2OnlyRejected": "延河 2.0 未接受此登录凭据。请重新登录 aita.yanhekt.cn 后再试。",
     "yanhe2OnlyMismatch": "此登录属于其他账号。请以 {account} 登录延河 2.0。",
     "yanhe2OnlyUnavailable": "无法连接延河 2.0 以验证此登录凭据，请重试。",
-    "yanhe2OnlyCampusFailed": "密码已通过，但延河 2.0 未能登录。请重试，或使用登录书签。"
+    "yanhe2OnlyCampusFailed": "密码已通过，但延河 2.0 未能登录。请重试，或使用登录书签。",
+    "yanhe2MissedTitle": "已登录延河课堂",
+    "yanhe2MissedSubtitle": "但未能登录延河 2.0",
+    "yanhe2MissedNote": "登录延河 2.0 时出了点问题。你可以现在重试，或仅使用延河课堂继续。之后也可以在账号菜单中选择“登录延河 2.0”。",
+    "yanhe2MissedMismatch": "延河 2.0 登录的是另一个账号，因此未连接。你可以现在重试，或仅使用延河课堂继续。",
+    "yanhe2MissedRetry": "重试",
+    "yanhe2MissedContinue": "继续"
   },
   "cloudNotes": {
     "notSignedIn": "请登录后使用笔记。",

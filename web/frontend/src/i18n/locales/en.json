@@ -505,7 +505,13 @@
     "yanhe2OnlyRejected": "Yanhe 2.0 didn’t accept this session. Sign in again on aita.yanhekt.cn, then try again.",
     "yanhe2OnlyMismatch": "This sign-in belongs to another account. Sign in to Yanhe 2.0 as {account}.",
     "yanhe2OnlyUnavailable": "Couldn’t reach Yanhe 2.0 to check this session. Please try again.",
-    "yanhe2OnlyCampusFailed": "Your password was accepted, but Yanhe 2.0 didn’t sign you in. Try again, or use the sign-in bookmark."
+    "yanhe2OnlyCampusFailed": "Your password was accepted, but Yanhe 2.0 didn’t sign you in. Try again, or use the sign-in bookmark.",
+    "yanhe2MissedTitle": "Signed in to Yanhekt",
+    "yanhe2MissedSubtitle": "but not to Yanhe 2.0",
+    "yanhe2MissedNote": "Something went wrong while signing in to Yanhe 2.0. Try again now, or continue with Yanhekt only. You can also do it later with Sign In to Yanhe 2.0 in the account menu.",
+    "yanhe2MissedMismatch": "Yanhe 2.0 signed in a different account, so it was left out. Try again now, or continue with Yanhekt only.",
+    "yanhe2MissedRetry": "Try Again",
+    "yanhe2MissedContinue": "Continue"
   },
   "cloudNotes": {
     "notSignedIn": "Sign in to use Notes.",

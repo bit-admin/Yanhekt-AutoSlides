@@ -385,6 +385,11 @@ export interface SignInAttempt {
   error?: string;
   /** Sign In to Yanhe 2.0 only: the campus sign-in did not add Yanhe 2.0. */
   yanhe2Error?: Yanhe2AdoptError;
+  /**
+   * A full campus sign-in that succeeded without Yanhe 2.0, though the Worker
+   * tried it. The login page says so instead of leaving silently.
+   */
+  yanhe2Missed?: "account_mismatch" | "unavailable";
   reason?: SignInReason;
   /** True when an SMS code is now required; see `smsChallenge`. */
   smsRequired?: boolean;
@@ -417,8 +422,11 @@ async function finishSignIn(
     commitSignIn(candidate, user, yanhe2Session);
     outcome = { success: true };
   }
-  if (outcome.success) keepRememberedSignIn(result.rememberedSignIn);
-  return outcome;
+  if (!outcome.success) return outcome;
+  keepRememberedSignIn(result.rememberedSignIn);
+  const missed = result.yanhe2.status;
+  if (missed === "signed_in" || missed === "skipped") return outcome;
+  return { ...outcome, yanhe2Missed: missed === "account_mismatch" ? "account_mismatch" : "unavailable" };
 }
 
 /** A sign-in without "Keep me signed in" also forgets an earlier one. */
