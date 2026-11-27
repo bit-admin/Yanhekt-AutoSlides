@@ -11,6 +11,7 @@ import {
 } from "../lib/api";
 import { invalidateAll } from "../lib/requestCache";
 import { parseBookmarkletReturn, RETURN_PARAMS, type BookmarkletReturn } from "../lib/bookmarkletReturn";
+import { getYanhe2Profile, verifyYanhe2, type Yanhe2Verification } from "../lib/yanhe2Api";
 import type { Yanhe2Session } from "../../../shared/yanhe2Session";
 import { clearYanhe2Session, readYanhe2Session, saveYanhe2Session } from "./yanhe2Session";
 import { clearRememberedSignIn, readRememberedSignIn, saveRememberedSignIn } from "./rememberedSignIn";
@@ -54,6 +55,14 @@ export interface SmsChallengeState {
 
 const smsChallenge = ref<SmsChallengeState | null>(null);
 
+/**
+ * The current account's Yanhe 2.0 session, for the user menu's badge. A copy
+ * of what `stores/yanhe2Session.ts` keeps in localStorage, refreshed whenever
+ * the identity changes, a session is saved, or `refreshYanhe2Session` runs
+ * (the menu calls it on opening, which drops one that has since expired).
+ */
+const yanhe2Session = ref<Yanhe2Session | null>(null);
+
 const isLoggedIn = computed(() => token.value !== null && userData.value !== null);
 const userNickname = computed(() => userData.value?.nickname ?? "");
 const userId = computed(() => userData.value?.badge ?? "");
@@ -95,6 +104,7 @@ function storeSession(session: YanhektSession | null) {
   identityGeneration += 1;
   token.value = value;
   if (session === null) {
+    yanhe2Session.value = null;
     // A sign-out or failed hydration in an older tab still clears that tab's
     // state, but not credentials since replaced in storage by another tab.
     if (readYanhektToken() === previous) {
@@ -137,9 +147,14 @@ function currentSessionAccount(): string {
   return token.value && token.value === readYanhektToken() ? userId.value : "";
 }
 
+/** Re-read the stored Yanhe 2.0 session; a stale, expired or other account's one is dropped. */
+function refreshYanhe2Session(): void {
+  yanhe2Session.value = readYanhe2Session(currentSessionAccount());
+}
+
 function notifyIdentityReady(): void {
   // Discard a stale or different account's Yanhe 2.0 session and remembered sign-in.
-  readYanhe2Session(currentSessionAccount());
+  refreshYanhe2Session();
   readRememberedSignIn(currentSessionAccount());
   for (const listener of identityReadyListeners) {
     try {
@@ -158,29 +173,73 @@ function commitSignIn(candidate: string, user: UserData, yanhe2Session?: Yanhe2S
   notifyIdentityReady();
 }
 
-/** Verify + adopt a token (from paste Verify, or a sign-in without a profile). */
-async function adoptToken(candidate: string, yanhe2Session?: Yanhe2Session): Promise<{ success: boolean; error?: string }> {
+export type Yanhe2AdoptError = Exclude<Yanhe2Verification["status"], "verified">;
+
+export interface AdoptResult {
+  success: boolean;
+  error?: string;
+  /** The pasted Yanhe 2.0 session failed; nothing was signed in. */
+  yanhe2Error?: Yanhe2AdoptError;
+}
+
+/**
+ * Verify + adopt a token (from paste Verify, or a sign-in without a profile).
+ *
+ * `yanhe2` is either a session the Worker already verified (password sign-in)
+ * or a pasted JWT, checked here with infosimple at the same time as the
+ * Yanhekt token and matched to its badge. A pasted one that fails blocks the
+ * whole sign-in: the user asked for it, so a silent half sign-in would hide
+ * the problem. Leaving the field empty signs in with Yanhekt alone.
+ */
+async function adoptToken(
+  candidate: string,
+  yanhe2?: { session: Yanhe2Session } | { jwt: string },
+): Promise<AdoptResult> {
   // The newest sign-in attempt owns the outcome: a later one, or a sign-out,
   // while this is being verified makes it a no-op.
   const attempt = ++adoptAttempts;
   const signOutsBefore = signOuts;
   beginVerification();
   try {
-    const result = await verifyToken(candidate);
+    const yanhekt = verifyToken(candidate);
+    const pasted = yanhe2 && "jwt" in yanhe2
+      ? verifyYanhe2(yanhe2.jwt, yanhekt.then(r => r.userData?.badge ?? ""))
+      : null;
+    const [result, yanhe2Result] = await Promise.all([yanhekt, pasted]);
     if (attempt !== adoptAttempts || signOutsBefore !== signOuts) {
       return { success: false, error: "Sign-in was replaced by a newer one" };
     }
-    if (result.valid && result.userData) {
-      commitSignIn(candidate, result.userData, yanhe2Session);
-      return { success: true };
+    if (!result.valid || !result.userData) {
+      return {
+        success: false,
+        error: result.networkError ? "Network error, please try again" : "Invalid token",
+      };
     }
-    return {
-      success: false,
-      error: result.networkError ? "Network error, please try again" : "Invalid token",
-    };
+    if (yanhe2Result && yanhe2Result.status !== "verified") {
+      return { success: false, yanhe2Error: yanhe2Result.status };
+    }
+    const session = yanhe2Result?.session ?? (yanhe2 && "session" in yanhe2 ? yanhe2.session : undefined);
+    commitSignIn(candidate, result.userData, session);
+    return { success: true };
   } finally {
     endVerification();
   }
+}
+
+/**
+ * Ask aita whether the stored Yanhe 2.0 session still holds, once per page
+ * load after the Yanhekt session hydrates. A refusal forgets it (the badge
+ * goes muted); no answer keeps it, like a Yanhekt network error.
+ */
+async function recheckYanhe2Session(): Promise<void> {
+  const session = yanhe2Session.value;
+  if (!session) return;
+  const generation = identityGeneration;
+  const result = await getYanhe2Profile(session.jwt);
+  if (result.kind !== "rejected" || generation !== identityGeneration) return;
+  // Only the record that was checked: another tab may have stored a new one since.
+  if (readYanhe2Session(currentSessionAccount())?.jwt === session.jwt) clearYanhe2Session();
+  refreshYanhe2Session();
 }
 
 /** Read + clear a one-shot sign-in link return for the login paste fields. */
@@ -241,6 +300,7 @@ async function hydrateStoredSession(): Promise<void> {
         } catch { /* storage full: keep the verified session and retry migration next visit */ }
         userData.value = result.userData;
         notifyIdentityReady();
+        void recheckYanhe2Session();
       } else if (!result.networkError) {
         // Definitively invalid — clear it. On network errors keep the token
         // so a transient outage doesn't sign the user out.
@@ -280,7 +340,7 @@ async function finishSignIn(
   const yanhe2Session = result.yanhe2.status === "signed_in" ? result.yanhe2.session : undefined;
   let outcome: SignInAttempt;
   if (!user?.badge) {
-    outcome = await adoptToken(candidate, yanhe2Session);
+    outcome = await adoptToken(candidate, yanhe2Session && { session: yanhe2Session });
   } else if (attempt !== adoptAttempts) {
     return { success: false, error: "Sign-in was replaced by a newer one" };
   } else {
@@ -398,8 +458,14 @@ export const authStore = {
   smsChallenge,
   userNickname,
   userId,
+  yanhe2Session,
+  refreshYanhe2Session,
   getYanhe2Session: () => readYanhe2Session(currentSessionAccount()),
-  saveYanhe2Session: (session: Yanhe2Session) => saveYanhe2Session(currentSessionAccount(), session),
+  saveYanhe2Session: (session: Yanhe2Session) => {
+    const saved = saveYanhe2Session(currentSessionAccount(), session);
+    refreshYanhe2Session();
+    return saved;
+  },
   consumeUrlToken,
   ensureStoredSession,
   takePendingSignIn,

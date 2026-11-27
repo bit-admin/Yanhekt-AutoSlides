@@ -476,6 +476,7 @@ npm run deploy              # build + wrangler deploy
 |---|---|---|
 | `GET /api/config` | `routes/config.ts` | `{ relay, network: { asn, onAllowlist } }`, `Cache-Control: no-store` |
 | `/api/yanhekt/*` | `routes/yanhektProxy.ts` | Allowlisted proxy to `cbiz.yanhekt.cn` |
+| `GET /api/yanhe2/*` | `routes/yanhe2Proxy.ts` | Allowlisted proxy to `aita.yanhekt.cn` (Yanhe 2.0), table in `lib/yanhe2Endpoints.ts` (exact paths, each marked read or write). The browser's aita JWT is the Bearer (JWT shape checked, else 403 before upstream) and always forwarded; redirects are not followed (a 3xx becomes 502), no cookies |
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN`; `User-Agent: AutoSlides/web`. Unset → 503 |

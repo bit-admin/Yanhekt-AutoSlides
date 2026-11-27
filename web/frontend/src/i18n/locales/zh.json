@@ -57,7 +57,11 @@
   },
   "auth": {
     "signIn": "登录",
-    "signOut": "退出登录"
+    "signOut": "退出登录",
+    "platformYanhekt": "延河课堂",
+    "platformYanhe2": "延河 2.0",
+    "platformSignedIn": "{platform}：已登录",
+    "platformSignedOut": "{platform}：未登录"
   },
   "courses": {
     "loading": "加载课程中…",
@@ -476,6 +480,9 @@
     "yanhe2Expired": "延河 2.0 登录已过期。请重新登录 aita.yanhekt.cn，然后在 www.yanhekt.cn 上再次点击书签。你也可以仅使用延河课堂继续。",
     "yanhe2PasteUnreadable": "这不像是延河 2.0 登录凭据。清空此栏即可仅使用延河课堂继续。",
     "yanhe2PasteExpired": "此延河 2.0 登录凭据已过期。清空此栏即可仅使用延河课堂继续。",
+    "yanhe2PasteRejected": "延河 2.0 未接受此登录凭据。请重新登录 aita.yanhekt.cn，或清空此栏仅使用延河课堂继续。",
+    "yanhe2PasteMismatch": "此延河 2.0 登录凭据与延河课堂登录不属于同一账号。清空此栏即可仅使用延河课堂继续。",
+    "yanhe2PasteUnavailable": "无法连接延河 2.0 检查此登录凭据。请重试，或清空此栏仅使用延河课堂继续。",
     "usernamePlaceholder": "学号",
     "smsTitle": "确认是你本人",
     "smsSubtitle": "还差一步即可继续使用 AutoSlides",

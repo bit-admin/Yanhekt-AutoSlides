@@ -344,7 +344,8 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../stores/authStore'
 import { generateBookmarklet } from '../lib/bookmarklet'
-import { checkYanhe2Paste, type Yanhe2ReturnState } from '../lib/bookmarkletReturn'
+import { extractYanhe2Jwt, type Yanhe2ReturnState } from '../lib/bookmarkletReturn'
+import type { Yanhe2AdoptError } from '../stores/authStore'
 import TokenBookmarkletDemo from './TokenBookmarkletDemo.vue'
 import { setLanguageMode } from '../stores/settingsStore'
 import { getCurrentLocale } from '../i18n'
@@ -631,23 +632,33 @@ const cancelSms = () => {
   goStep('password')
 }
 
+const YANHE2_ERROR_KEYS: Record<Yanhe2AdoptError, string> = {
+  unreadable: 'webAuth.yanhe2PasteUnreadable',
+  expired: 'webAuth.yanhe2PasteExpired',
+  rejected: 'webAuth.yanhe2PasteRejected',
+  account_mismatch: 'webAuth.yanhe2PasteMismatch',
+  unavailable: 'webAuth.yanhe2PasteUnavailable',
+}
+
 const submitToken = async () => {
   if (isSubmitting.value) return
-  // The optional Yanhe 2.0 field is checked for shape and expiry only.
-  // Verifying it (infosimple + the badge match) and storing the session are
-  // not wired yet, so a valid value is not used on Verify.
-  const yanhe2 = checkYanhe2Paste(yanhe2Input.value)
-  if (yanhe2 === 'unreadable' || yanhe2 === 'expired') {
-    yanhe2Error.value = t(yanhe2 === 'expired' ? 'webAuth.yanhe2PasteExpired' : 'webAuth.yanhe2PasteUnreadable')
+  // The optional Yanhe 2.0 field: checked with aita alongside the Yanhekt
+  // token, and a failure blocks the sign-in (clear the field to skip it).
+  const pasted = yanhe2Input.value.trim()
+  const jwt = pasted ? extractYanhe2Jwt(pasted) : ''
+  if (pasted && !jwt) {
+    yanhe2Error.value = t(YANHE2_ERROR_KEYS.unreadable)
     return
   }
   yanhe2Error.value = ''
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.adoptToken(tokenInput.value.trim())
+    const result = await authStore.adoptToken(tokenInput.value.trim(), jwt ? { jwt } : undefined)
     if (result.success) {
       leaveLogin()
+    } else if (result.yanhe2Error) {
+      yanhe2Error.value = t(YANHE2_ERROR_KEYS[result.yanhe2Error])
     } else {
       errorMessage.value = result.error || t('webAuth.invalidToken')
     }

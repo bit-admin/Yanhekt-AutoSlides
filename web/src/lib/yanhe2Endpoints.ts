@@ -1,0 +1,33 @@
+// Every Yanhe 2.0 (aita.yanhekt.cn) endpoint the web app may reach through
+// /api/yanhe2, in one table, like `yanhektEndpoints.ts` for Yanhekt.
+//
+// Two differences from the Yanhekt table:
+// - Paths match exactly. aita's are flat endpoints that take a query, not
+//   trees with ids in the path, so no row allows anything below itself.
+// - Each row says whether it reads or changes the account. On aita a GET can
+//   be a write (`course-collect/down` adds a bookmark), so the method alone
+//   does not tell; the desktop app keeps the same split
+//   (`YANHE2_READ_PATHS` / `YANHE2_WRITE_PATHS` in its `yanhe2Http.ts`).
+//
+// The caller's Bearer (the aita JWT) always goes upstream: aita answers
+// nothing without it. yanhe2Endpoints.test.ts fails when the frontend names a
+// path the table lacks; add a row here for a new client call.
+
+export type Yanhe2Effect = "read" | "write";
+
+export interface Yanhe2Endpoint {
+  method: "GET";
+  path: string;
+  effect: Yanhe2Effect;
+  /** Why it is here, or what it is for. */
+  note: string;
+}
+
+export const YANHE2_ENDPOINTS: readonly Yanhe2Endpoint[] = [
+  { method: "GET", path: "/userapi/v1/infosimple", effect: "read", note: "the session's account: checks the JWT and gives the ids later requests need" },
+];
+
+/** The row a request falls under, or null when the proxy must refuse it. */
+export function yanhe2EndpointFor(method: string, path: string): Yanhe2Endpoint | null {
+  return YANHE2_ENDPOINTS.find((e) => e.method === method && e.path === path) ?? null;
+}

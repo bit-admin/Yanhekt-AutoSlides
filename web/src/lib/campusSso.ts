@@ -21,7 +21,8 @@
 import { constants, publicEncrypt } from "node:crypto";
 import CryptoJS from "crypto-js";
 import { BODY_LIMITS, readTextLimited } from "./body";
-import { buildYanhe2Session, decodeYanhe2Claims, parseInfoSimple, type Yanhe2Profile } from "./yanhe2Session";
+import { buildYanhe2Session, decodeYanhe2Claims, parseInfoSimple, type Yanhe2Profile } from "../../shared/yanhe2Session";
+import { AITA_ORIGIN, aitaHeaders } from "./yanhe2";
 import { verifyToken } from "./yanhekt";
 import type { SignInReason, Yanhe2SignIn, YanhektUser } from "../../shared/login";
 
@@ -751,7 +752,7 @@ function bindYanhe2(leg: Yanhe2Leg, user: YanhektUser | undefined): Yanhe2SignIn
   return session ? { status: "signed_in", session } : { status: "rejected" };
 }
 
-const AITA = "https://aita.yanhekt.cn";
+const AITA = AITA_ORIGIN;
 const CASAPI = `${AITA}/casapi/index.php`;
 
 function isCasapi(url: URL): boolean {
@@ -796,7 +797,7 @@ async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Pr
       const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/.exec(value)?.[0];
       if (!jwt) return { status: "rejected" };
       const verified = await fetch(`${AITA}/userapi/v1/infosimple`, {
-        headers: { Authorization: `Bearer ${jwt}`, Accept: "application/json", "tenant-id": "21" },
+        headers: aitaHeaders(jwt),
         // workerd only supports follow/manual. Reject redirects below without
         // sending the upstream bearer to the redirect target.
         redirect: "manual", cache: "no-store", signal,

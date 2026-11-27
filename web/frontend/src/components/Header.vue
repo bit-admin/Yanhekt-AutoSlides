@@ -160,8 +160,11 @@
 
           <div v-if="showUserMenu" class="dropdown-menu user-dropdown">
             <div class="user-profile-header">
-              <div class="user-name">{{ userNickname }}</div>
-              <div class="user-id">@{{ userId }}</div>
+              <div class="user-identity">
+                <div class="user-name">{{ userNickname }}</div>
+                <div class="user-id">@{{ userId }}</div>
+              </div>
+              <PlatformBadges />
             </div>
             <div class="dropdown-divider"></div>
             <button class="dropdown-item" type="button" @click="openSettings">
@@ -193,6 +196,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { navigationStore } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
+import PlatformBadges from './PlatformBadges.vue'
 import { useSearchPage } from '../composables/useSearchPage'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
@@ -256,6 +260,7 @@ const checkMobile = () => {
 const toggleUserMenu = () => {
   showUserMenu.value = !showUserMenu.value
 }
+
 
 const closeUserMenu = () => {
   showUserMenu.value = false
@@ -575,7 +580,15 @@ onUnmounted(() => {
 }
 
 .user-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.75rem 1rem;
+}
+
+.user-identity {
+  flex: 1;
+  min-width: 0;
 }
 
 .user-name {

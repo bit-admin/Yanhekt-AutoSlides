@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { buildYanhe2Session, decodeYanhe2Claims, parseInfoSimple } from "./yanhe2Session";
-import { isCurrentYanhe2Session } from "../../shared/yanhe2Session";
+import { buildYanhe2Session, decodeYanhe2Claims, isCurrentYanhe2Session, parseInfoSimple } from "./yanhe2Session";
 
 function fixture(exp: number, account: unknown = "fixture") {
   const claims = Buffer.from(JSON.stringify({ account, exp })).toString("base64url");

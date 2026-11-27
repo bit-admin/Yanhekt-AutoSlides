@@ -11,6 +11,10 @@ vi.mock("../lib/api", () => ({
   submitSmsCode: vi.fn(),
 }));
 vi.mock("../lib/requestCache", () => ({ invalidateAll: () => {} }));
+vi.mock("../lib/yanhe2Api", () => ({
+  verifyYanhe2: vi.fn(),
+  getYanhe2Profile: vi.fn(async () => ({ kind: "network" })),
+}));
 
 const user = (badge: string): Result => ({ valid: true, userData: { badge, nickname: badge } });
 const TOKEN_A = "a".repeat(32);
@@ -217,6 +221,61 @@ describe("Yanhe 2.0 session persistence", () => {
     expect(authStore.getYanhe2Session()).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
     expect(authStore.isLoggedIn.value).toBe(true);
+  });
+});
+
+describe("Yanhe 2.0 pasted on the token step", () => {
+  const key = "autoslides.yanhe2Session";
+  const session = () => ({
+    account: "A", name: "Name A", expiresAt: Date.now() + 60_000,
+    jwt: "header.payload.signature", userId: 1, tenantId: 21, playSigningPhone: "fixture-phone",
+  });
+
+  it("checks it with the Yanhekt badge and signs in with both", async () => {
+    const { authStore } = await freshStore(null);
+    const yanhe2Api = await import("../lib/yanhe2Api");
+    const verified = session();
+    let badge: Promise<string> | undefined;
+    vi.mocked(yanhe2Api.verifyYanhe2).mockImplementationOnce(async (_jwt, account) => {
+      badge = account;
+      return { status: "verified", session: verified };
+    });
+    const adopt = authStore.adoptToken(TOKEN_A, { jwt: verified.jwt });
+    expect(vi.mocked(yanhe2Api.verifyYanhe2).mock.lastCall?.[0]).toBe(verified.jwt);
+    pending[0].answer(user("A"));
+    expect(await adopt).toEqual({ success: true });
+    expect(await badge).toBe("A");
+    expect(authStore.yanhe2Session.value).toEqual(verified);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, ...verified, signedInAt: expect.any(Number) });
+    authStore.signOut();
+    expect(authStore.yanhe2Session.value).toBeNull();
+  });
+
+  it.each(["rejected", "account_mismatch", "unavailable"] as const)("a %s session blocks the whole sign-in", async status => {
+    const { authStore } = await freshStore(null);
+    const yanhe2Api = await import("../lib/yanhe2Api");
+    vi.mocked(yanhe2Api.verifyYanhe2).mockResolvedValueOnce({ status });
+    const adopt = authStore.adoptToken(TOKEN_A, { jwt: "header.payload.signature" });
+    pending[0].answer(user("A"));
+    expect(await adopt).toEqual({ success: false, yanhe2Error: status });
+    expect(authStore.isLoggedIn.value).toBe(false);
+    expect(localStorage.getItem("autoslides.yanhektSession")).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("forgets a stored session aita refuses on reload, and keeps it when aita is unreachable", async () => {
+    for (const [kind, kept] of [["rejected", false], ["network", true]] as const) {
+      const { authStore } = await freshStore(TOKEN_A);
+      const yanhe2Api = await import("../lib/yanhe2Api");
+      localStorage.setItem(key, JSON.stringify({ v: 1, signedInAt: 1, ...session() }));
+      vi.mocked(yanhe2Api.getYanhe2Profile).mockResolvedValueOnce({ kind });
+      const hydration = authStore.ensureStoredSession();
+      pending[0].answer(user("A"));
+      await hydration;
+      await vi.waitFor(() => expect(vi.mocked(yanhe2Api.getYanhe2Profile)).toHaveBeenCalled());
+      await vi.waitFor(() => expect(authStore.yanhe2Session.value !== null, kind).toBe(kept));
+      expect(localStorage.getItem(key) !== null).toBe(kept);
+    }
   });
 });
 

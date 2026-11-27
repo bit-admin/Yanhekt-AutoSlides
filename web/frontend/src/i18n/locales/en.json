@@ -57,7 +57,11 @@
   },
   "auth": {
     "signIn": "Sign In",
-    "signOut": "Sign Out"
+    "signOut": "Sign Out",
+    "platformYanhekt": "Yanhekt",
+    "platformYanhe2": "Yanhe 2.0",
+    "platformSignedIn": "{platform}: signed in",
+    "platformSignedOut": "{platform}: not signed in"
   },
   "courses": {
     "loading": "Loading courses…",
@@ -476,6 +480,9 @@
     "yanhe2Expired": "Your Yanhe 2.0 sign-in has expired. Sign in again on aita.yanhekt.cn, then click the bookmark on www.yanhekt.cn again. You can also continue with Yanhekt only.",
     "yanhe2PasteUnreadable": "This doesn’t look like a Yanhe 2.0 session. Clear the field to continue with Yanhekt only.",
     "yanhe2PasteExpired": "This Yanhe 2.0 session has expired. Clear the field to continue with Yanhekt only.",
+    "yanhe2PasteRejected": "Yanhe 2.0 didn’t accept this session. Sign in again on aita.yanhekt.cn, or clear the field to continue with Yanhekt only.",
+    "yanhe2PasteMismatch": "This Yanhe 2.0 session belongs to another account than your Yanhekt sign-in. Clear the field to continue with Yanhekt only.",
+    "yanhe2PasteUnavailable": "Couldn’t reach Yanhe 2.0 to check this session. Try again, or clear the field to continue with Yanhekt only.",
     "usernamePlaceholder": "Student ID",
     "smsTitle": "Verify it's you",
     "smsSubtitle": "one more step to continue to AutoSlides",

@@ -20,8 +20,11 @@
     <div v-else class="num-user" :class="{ open: showMenu }">
       <div v-if="showMenu" class="num-dropup" role="menu">
         <div class="num-header">
-          <div class="num-header-name">{{ userNickname }}</div>
-          <div v-if="userId" class="num-header-id">@{{ userId }}</div>
+          <div class="num-header-identity">
+            <div class="num-header-name">{{ userNickname }}</div>
+            <div v-if="userId" class="num-header-id">@{{ userId }}</div>
+          </div>
+          <PlatformBadges />
         </div>
         <div class="num-divider" />
         <a
@@ -82,6 +85,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../../stores/authStore'
+import PlatformBadges from '../PlatformBadges.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -231,7 +235,15 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
 }
 
 .num-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 6px 10px 8px;
+}
+
+.num-header-identity {
+  flex: 1;
+  min-width: 0;
 }
 
 .num-header-name {

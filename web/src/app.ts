@@ -12,6 +12,7 @@ import { cors } from "hono/cors";
 import type { Env } from "./env";
 import { createLoginRouter } from "./routes/login";
 import { yanhektProxyRouter } from "./routes/yanhektProxy";
+import { yanhe2ProxyRouter } from "./routes/yanhe2Proxy";
 import { relayProxyRouter } from "./routes/relayProxy";
 import { configRouter } from "./routes/config";
 import { shareProxyRouter } from "./routes/shareProxy";
@@ -34,6 +35,7 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
 
   app.route("/api/config", configRouter);
   app.route("/api/yanhekt", yanhektProxyRouter);
+  app.route("/api/yanhe2", yanhe2ProxyRouter);
   app.route("/api/ai", aiProxyRouter);
   app.route("/api/copilot", copilotProxyRouter);
   app.route("/api/share", shareProxyRouter);

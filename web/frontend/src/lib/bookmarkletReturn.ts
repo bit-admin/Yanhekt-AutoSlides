@@ -53,27 +53,3 @@ export function extractYanhe2Jwt(text: string): string {
   }
   return /eyJ[\w-]+\.[\w-]+\.[\w-]+/.exec(decoded)?.[0] ?? "";
 }
-
-/** The JWT's `exp` in epoch ms. Decoding is not verification. */
-export function yanhe2JwtExpiry(jwt: string): number | null {
-  try {
-    const payload = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const claims: unknown = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "=")));
-    const exp = (claims as { exp?: unknown } | null)?.exp;
-    return typeof exp === "number" && Number.isFinite(exp) ? exp * 1000 : null;
-  } catch {
-    return null;
-  }
-}
-
-export type Yanhe2PasteCheck = "empty" | "ok" | "unreadable" | "expired";
-
-/** A shape-and-expiry check of the optional Yanhe 2.0 field, before any request. */
-export function checkYanhe2Paste(text: string, now = Date.now()): Yanhe2PasteCheck {
-  if (!text.trim()) return "empty";
-  const jwt = extractYanhe2Jwt(text.trim());
-  if (!jwt) return "unreadable";
-  const expiresAt = yanhe2JwtExpiry(jwt);
-  if (expiresAt === null) return "unreadable";
-  return expiresAt > now ? "ok" : "expired";
-}

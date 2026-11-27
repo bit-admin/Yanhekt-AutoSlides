@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkYanhe2Paste, extractYanhe2Jwt, parseBookmarkletReturn } from "./bookmarkletReturn";
+import { extractYanhe2Jwt, parseBookmarkletReturn } from "./bookmarkletReturn";
 
 const TOKEN = "a".repeat(32);
 const NOW = 1_800_000_000_000;
@@ -43,13 +43,5 @@ describe("Yanhe 2.0 paste", () => {
     expect(extractYanhe2Jwt(live)).toBe(live);
     expect(extractYanhe2Jwt(encodeURIComponent(`abc:2:{i:1;s:9:"${live}";}`))).toBe(live);
     expect(extractYanhe2Jwt("%E0%A4%A")).toBe("");
-  });
-
-  it("checks shape and expiry only", () => {
-    expect(checkYanhe2Paste("  ", NOW)).toBe("empty");
-    expect(checkYanhe2Paste(live, NOW)).toBe("ok");
-    expect(checkYanhe2Paste(jwt(NOW / 1000 - 1), NOW)).toBe("expired");
-    expect(checkYanhe2Paste("not a session", NOW)).toBe("unreadable");
-    expect(checkYanhe2Paste("eyJhbGciOiJIUzI1NiJ9.bm90IGpzb24.c2ln", NOW)).toBe("unreadable");
   });
 });

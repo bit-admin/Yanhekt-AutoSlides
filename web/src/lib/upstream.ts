@@ -12,6 +12,7 @@ export type UpstreamFailure = "timeout" | "cancelled" | "unreachable";
 /** How long each upstream may take to start answering. */
 export const UPSTREAM_TIMEOUTS_MS = {
   yanhekt: 30_000,
+  yanhe2: 20_000,
   ai: 120_000,
   index: 15_000,
   relay: 30_000,
