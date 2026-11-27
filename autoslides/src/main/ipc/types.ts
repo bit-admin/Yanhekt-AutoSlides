@@ -23,7 +23,7 @@ import type { UpdateDownloadService } from '@main/download/updateDownloadService
 import type { WindowsAutoUpdater } from '@main/download/windowsAutoUpdater';
 import type { MacSparkleUpdater } from '@main/download/macSparkleUpdater';
 import type { QtExtractorService } from '@main/extraction/qtExtractorService';
-import type { ExtractorInstallerService } from '@main/download/extractorInstallerService';
+import type { ExtractorHelperService } from '@main/extraction/extractorHelper/extractorHelperService';
 import type { AutoCropModelService } from '@main/ai/autoCropModelService';
 import type { MlClassifierModelService } from '@main/ai/mlClassifierModelService';
 import type { SlideVideoService } from '@main/video/slideVideoService';
@@ -84,7 +84,7 @@ export interface IpcServices {
   windowsAutoUpdater: WindowsAutoUpdater;
   macSparkleUpdater: MacSparkleUpdater;
   qtExtractorService: QtExtractorService;
-  extractorInstallerService: ExtractorInstallerService;
+  extractorHelperService: ExtractorHelperService;
   autoCropModelService: AutoCropModelService;
   mlClassifierModelService: MlClassifierModelService;
   slideVideoService: SlideVideoService;

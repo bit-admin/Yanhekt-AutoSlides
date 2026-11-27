@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron';
 import { invoke } from './invoke';
-import type { ElectronAPI } from './electronApi';
+import type { ElectronAPI, ExtractorHelperProgress } from './electronApi';
 
 export const update: ElectronAPI['update'] = {
   checkForUpdates: () => invoke('update:checkForUpdates'),
@@ -46,28 +46,13 @@ export const update: ElectronAPI['update'] = {
   deleteOldUpdates: (filenames: string[]) => invoke('update:deleteOldUpdates', filenames),
 };
 
-export const extractorInstaller: ElectronAPI['extractorInstaller'] = {
-  checkLatest: () => invoke('extractorInstaller:checkLatest'),
-  download: (url: string, filename: string) => invoke('extractorInstaller:download', url, filename),
-  cancel: () => invoke('extractorInstaller:cancel'),
-  isDownloading: () => invoke('extractorInstaller:isDownloading'),
-  install: (filename: string) => invoke('extractorInstaller:install', filename),
-  openDownloadFolder: () => invoke('extractorInstaller:openDownloadFolder'),
-  revealInstalled: () => invoke('extractorInstaller:revealInstalled'),
-  openRepo: () => invoke('extractorInstaller:openRepo'),
-  onProgress: (callback: (progress: { downloaded: number; total: number; percent: number }) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, progress: { downloaded: number; total: number; percent: number }) => callback(progress);
-    ipcRenderer.on('extractorInstaller:progress', handler);
-    return () => ipcRenderer.removeListener('extractorInstaller:progress', handler);
-  },
-  onComplete: (callback: (filename: string) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, filename: string) => callback(filename);
-    ipcRenderer.on('extractorInstaller:complete', handler);
-    return () => ipcRenderer.removeListener('extractorInstaller:complete', handler);
-  },
-  onError: (callback: (error: string) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, error: string) => callback(error);
-    ipcRenderer.on('extractorInstaller:error', handler);
-    return () => ipcRenderer.removeListener('extractorInstaller:error', handler);
+export const extractorHelper: ElectronAPI['extractorHelper'] = {
+  checkLatest: () => invoke('extractorHelper:checkLatest'),
+  install: (viaProxy: boolean) => invoke('extractorHelper:install', viaProxy),
+  cancel: () => invoke('extractorHelper:cancel'),
+  onProgress: (callback) => {
+    const handler = (_e: Electron.IpcRendererEvent, progress: ExtractorHelperProgress) => callback(progress);
+    ipcRenderer.on('extractorHelper:progress', handler);
+    return () => ipcRenderer.removeListener('extractorHelper:progress', handler);
   },
 };

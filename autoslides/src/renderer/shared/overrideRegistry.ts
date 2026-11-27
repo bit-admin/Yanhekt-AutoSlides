@@ -64,6 +64,7 @@ export interface QtExtractorStatusOverride {
   version: string
   path?: string
   resolvedPath?: string
+  source?: 'helper' | 'app' | 'custom'
 }
 
 export interface RuntimeOverrides {

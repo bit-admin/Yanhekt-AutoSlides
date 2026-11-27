@@ -29,6 +29,10 @@ export const SUPPORT_EMAIL = 'info@ruc.edu.kg';
 /** GitHub `owner/name`: releases (app updates, course index) and issues. */
 export const GITHUB_REPO = 'bit-admin/Yanhekt-AutoSlides';
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
+/** AutoSlides Extractor (the C++ app) and AutoSlides Extractor Helper, built from one repository. */
+export const EXTRACTOR_REPO = 'bit-admin/AutoSlides-Extractor';
+export const EXTRACTOR_REPO_URL = `https://github.com/${EXTRACTOR_REPO}`;
+export const EXTRACTOR_RELEASES_URL = `${EXTRACTOR_REPO_URL}/releases`;
 
 /** Canonical legal documents on the web service. */
 export const TERMS_URL = `${WEB_ORIGIN}/terms`;

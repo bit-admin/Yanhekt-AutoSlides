@@ -6,7 +6,7 @@ import { slideExtraction, trash, crop, slideMetadata, slideTimeline, autoCrop, m
 import { ai, copilot } from './ai';
 import { pdfmaker, yuketang } from './export';
 import { api, enrolled, pins } from './course';
-import { update, extractorInstaller } from './update';
+import { update, extractorHelper } from './update';
 import { guestView } from './guestView';
 import { intranet } from './intranet';
 import { localRelay } from './localRelay';
@@ -55,7 +55,7 @@ const electronAPI: ElectronAPI = {
   autoCrop,
   mlClassifier,
   qtExtractor,
-  extractorInstaller,
+  extractorHelper,
   update,
   cloudNotes,
   obsidianNotes,

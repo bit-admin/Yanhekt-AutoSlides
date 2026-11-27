@@ -247,6 +247,11 @@
   color: var(--success);
 }
 
+/* Alone in the box (nothing to click after an in-app install): no gap for actions below. */
+.installer-modal .complete-badge:last-child {
+  margin-bottom: 0;
+}
+
 .installer-modal .complete-badge svg {
   color: var(--success);
 }

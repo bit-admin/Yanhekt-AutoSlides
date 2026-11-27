@@ -125,6 +125,7 @@ export function installDemo(): void {
     version: '2.0.0',
     path: '/Applications/AutoSlides Extractor.app',
     resolvedPath: '/Applications/AutoSlides Extractor.app',
+    source: 'app',
   }
   overrides.suppressRealWork = true
 

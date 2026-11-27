@@ -31,7 +31,7 @@ import { registerObsidianNotesIpcHandlers } from './obsidianNotesIpc';
 import { registerNotionNotesIpcHandlers } from './notionNotesIpc';
 import { registerUpdateIpcHandlers } from './updateIpc';
 import { registerQtExtractorIpcHandlers } from './qtExtractorIpc';
-import { registerExtractorInstallerIpcHandlers } from './extractorInstallerIpc';
+import { registerExtractorHelperIpcHandlers } from './extractorHelperIpc';
 import { registerLocalRelayIpcHandlers } from './localRelayIpc';
 import { registerCliIpcHandlers } from './cliIpc';
 import { registerDeepLinkIpcHandlers } from './deepLinkIpc';
@@ -72,7 +72,7 @@ export function registerAllIpcHandlers(services: IpcServices): void {
   registerNotionNotesIpcHandlers(services);
   registerUpdateIpcHandlers(services);
   registerQtExtractorIpcHandlers(services);
-  registerExtractorInstallerIpcHandlers(services);
+  registerExtractorHelperIpcHandlers(services);
   registerCliIpcHandlers(services);
   registerDeepLinkIpcHandlers(services);
 }

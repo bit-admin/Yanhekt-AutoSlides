@@ -310,7 +310,7 @@
     <!-- Extractor Install Modal -->
     <ExtractorInstallModal
       :visible="showExtractorInstallModal"
-      :installed="qtExtractorInstalled"
+      :source="qtExtractorSource"
       :current-version="qtExtractorStatusVersion"
       @close="closeExtractorInstallModal"
     />
@@ -483,7 +483,7 @@ const handleDocumentClick = (event: MouseEvent) => {
 const {
   showExtractorInstallModal,
   closeExtractorInstallModal,
-  qtExtractorInstalled,
+  qtExtractorSource,
   qtExtractorStatusVersion,
 } = advancedSettings.extractor
 const {

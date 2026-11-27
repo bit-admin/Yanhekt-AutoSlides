@@ -94,6 +94,23 @@ import type {
   LiveDetailIds,
 } from '../shared/apiTypes';
 
+/** `qtExtractor:getStatus` / `detect` / `verify`; `source` is set whenever `resolvedPath` is. */
+export interface QtExtractorStatusPayload {
+  ok: boolean;
+  path: string;
+  resolvedPath: string;
+  version?: string;
+  error?: string;
+  source?: 'helper' | 'app' | 'custom';
+}
+
+export interface ExtractorHelperProgress {
+  phase: 'download' | 'install';
+  downloaded: number;
+  total: number;
+  percent: number;
+}
+
 export interface AutoCropModelInfo {
   active: 'builtin' | 'custom';
   builtinVersion: string;
@@ -792,9 +809,9 @@ export interface ElectronAPI {
   };
 
   qtExtractor: {
-    getStatus: () => Promise<{ ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }>;
-    detect: () => Promise<{ ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }>;
-    verify: (binaryPath?: string) => Promise<{ ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }>;
+    getStatus: () => Promise<QtExtractorStatusPayload>;
+    detect: () => Promise<QtExtractorStatusPayload>;
+    verify: (binaryPath?: string) => Promise<QtExtractorStatusPayload>;
     selectBinary: () => Promise<string | null>;
     setBinaryPath: (binaryPath: string) => Promise<void>;
     setAutoRun: (enabled: boolean) => Promise<void>;
@@ -864,37 +881,31 @@ export interface ElectronAPI {
     deleteOldUpdates: (filenames: string[]) => Promise<{ success: boolean; errors?: string[] }>;
   };
 
-  extractorInstaller: {
+  /** AutoSlides Extractor Helper: the extraction-only build this app installs and updates. */
+  extractorHelper: {
+    /**
+     * The newest published helper. `supported: false` = that release has no
+     * build for this platform (`version` is still set).
+     */
     checkLatest: () => Promise<{
       success: boolean;
-      tagName?: string;
-      name?: string;
+      supported?: boolean;
+      version?: string;
+      tag?: string;
+      releaseUrl?: string;
+      size?: number;
+      formattedSize?: string;
+      /** Release notes of that tag from the GitHub API; empty when it could not be read. */
       body?: string;
       bodyHtml?: string;
-      htmlUrl?: string;
       publishedAt?: string;
-      assets?: Array<{ name: string; url: string; size: number; formattedSize: string; proxyUrl: string }>;
-      repoUrl?: string;
       error?: string;
     }>;
-    download: (url: string, filename: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;
+    /** Downloads, checks and switches to the offered build; clears a picked executable path. */
+    install: (viaProxy: boolean) => Promise<{ success: boolean; version?: string; executablePath?: string; error?: string }>;
+    /** Cancels the download (the unpack step that follows is not cancellable). */
     cancel: () => Promise<{ success: boolean }>;
-    isDownloading: () => Promise<{ isDownloading: boolean }>;
-    /** `kind: 'appImage'` = copied to `installedPath` and set as the extractor path (Linux). */
-    install: (filename: string) => Promise<{
-      success: boolean;
-      kind?: 'opened' | 'appImage';
-      filePath?: string;
-      installedPath?: string;
-      error?: string;
-    }>;
-    openDownloadFolder: () => Promise<{ success: boolean; error?: string }>;
-    /** Linux: shows the installed AppImage in the file manager. */
-    revealInstalled: () => Promise<void>;
-    openRepo: () => Promise<void>;
-    onProgress: (callback: (progress: { downloaded: number; total: number; percent: number }) => void) => () => void;
-    onComplete: (callback: (filename: string) => void) => () => void;
-    onError: (callback: (error: string) => void) => () => void;
+    onProgress: (callback: (progress: ExtractorHelperProgress) => void) => () => void;
   };
 
   slideExtraction: {
