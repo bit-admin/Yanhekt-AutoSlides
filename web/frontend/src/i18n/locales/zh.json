@@ -61,7 +61,8 @@
     "platformYanhekt": "延河课堂",
     "platformYanhe2": "延河 2.0",
     "platformSignedIn": "{platform}：已登录",
-    "platformSignedOut": "{platform}：未登录"
+    "platformSignedOut": "{platform}：未登录",
+    "signInYanhe2": "登录延河 2.0"
   },
   "courses": {
     "loading": "加载课程中…",
@@ -493,7 +494,18 @@
     "smsPrivacyNote": "验证码仅用于完成本次登录，请勿告知任何人。",
     "smsRejected": "验证码错误或已失效，请重试。",
     "smsExpired": "本次验证已过期，请重新登录。",
-    "smsFailed": "验证失败，请重试或使用 Token 登录。"
+    "smsFailed": "验证失败，请重试或使用 Token 登录。",
+    "yanhe2OnlyTitle": "登录延河 2.0",
+    "yanhe2OnlyWithToken": "使用登录书签",
+    "yanhe2OnlyTokenHint": "将它拖到书签栏。先登录{yanhe2}，再在已登录{yanhekt}时点击书签。",
+    "yanhe2OnlyPlaceholder": "在此粘贴延河 2.0 登录凭据",
+    "yanhe2OnlyMissing": "未带回延河 2.0 登录信息。请先登录 aita.yanhekt.cn，然后再次在 www.yanhekt.cn 上点击书签。",
+    "yanhe2OnlyExpired": "延河 2.0 登录已过期。请重新登录 aita.yanhekt.cn，然后再次在 www.yanhekt.cn 上点击书签。",
+    "yanhe2OnlyUnreadable": "这看起来不是延河 2.0 登录凭据。",
+    "yanhe2OnlyRejected": "延河 2.0 未接受此登录凭据。请重新登录 aita.yanhekt.cn 后再试。",
+    "yanhe2OnlyMismatch": "此登录属于其他账号。请以 {account} 登录延河 2.0。",
+    "yanhe2OnlyUnavailable": "无法连接延河 2.0 以验证此登录凭据，请重试。",
+    "yanhe2OnlyCampusFailed": "密码已通过，但延河 2.0 未能登录。请重试，或使用登录书签。"
   },
   "cloudNotes": {
     "notSignedIn": "请登录后使用笔记。",

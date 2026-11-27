@@ -48,6 +48,14 @@
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
           </svg>
         </a>
+        <button v-if="!yanhe2Session" type="button" class="num-item" role="menuitem" @click="onSignInYanhe2">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+            <polyline points="10 17 15 12 10 7" />
+            <line x1="15" y1="12" x2="3" y2="12" />
+          </svg>
+          <span class="num-item-label">{{ $t('auth.signInYanhe2') }}</span>
+        </button>
         <button type="button" class="num-item num-item--danger" role="menuitem" @click="onSignOut">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -90,7 +98,7 @@ import PlatformBadges from '../PlatformBadges.vue'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { isLoggedIn, userNickname, userId, signOut } = authStore
+const { isLoggedIn, userNickname, userId, yanhe2Session, signOut } = authStore
 
 /** Platform's own notes UI — opens in a new tab (not the AutoSlides Notes SPA). */
 const YANHEKT_MY_NOTES_URL = 'https://www.yanhekt.cn/profile/myNotes'
@@ -112,6 +120,12 @@ const workspaceLabel = computed(() =>
 
 function goToLogin(): void {
   void router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
+
+// The login page sees someone is signed in and only adds Yanhe 2.0.
+function onSignInYanhe2(): void {
+  showMenu.value = false
+  goToLogin()
 }
 
 function onSignOut(): void {

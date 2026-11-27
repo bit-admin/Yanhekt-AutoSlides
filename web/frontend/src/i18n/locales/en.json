@@ -61,7 +61,8 @@
     "platformYanhekt": "Yanhekt",
     "platformYanhe2": "Yanhe 2.0",
     "platformSignedIn": "{platform}: signed in",
-    "platformSignedOut": "{platform}: not signed in"
+    "platformSignedOut": "{platform}: not signed in",
+    "signInYanhe2": "Sign In to Yanhe 2.0"
   },
   "courses": {
     "loading": "Loading courses…",
@@ -493,7 +494,18 @@
     "smsPrivacyNote": "This code is only used for this sign-in. Never share it with anyone.",
     "smsRejected": "That code is incorrect or has expired. Please try again.",
     "smsExpired": "This verification request has expired. Please sign in again.",
-    "smsFailed": "Verification failed. Please try again, or sign in with a token."
+    "smsFailed": "Verification failed. Please try again, or sign in with a token.",
+    "yanhe2OnlyTitle": "Sign In to Yanhe 2.0",
+    "yanhe2OnlyWithToken": "Use the Sign-In Bookmark",
+    "yanhe2OnlyTokenHint": "Drag it to your bookmarks bar. Sign in to {yanhe2} first, then click the bookmark while signed in to {yanhekt}.",
+    "yanhe2OnlyPlaceholder": "Paste your Yanhe 2.0 session here",
+    "yanhe2OnlyMissing": "No Yanhe 2.0 sign-in came back. Sign in on aita.yanhekt.cn, then click the bookmark on www.yanhekt.cn again.",
+    "yanhe2OnlyExpired": "Your Yanhe 2.0 sign-in has expired. Sign in again on aita.yanhekt.cn, then click the bookmark on www.yanhekt.cn again.",
+    "yanhe2OnlyUnreadable": "This doesn’t look like a Yanhe 2.0 session.",
+    "yanhe2OnlyRejected": "Yanhe 2.0 didn’t accept this session. Sign in again on aita.yanhekt.cn, then try again.",
+    "yanhe2OnlyMismatch": "This sign-in belongs to another account. Sign in to Yanhe 2.0 as {account}.",
+    "yanhe2OnlyUnavailable": "Couldn’t reach Yanhe 2.0 to check this session. Please try again.",
+    "yanhe2OnlyCampusFailed": "Your password was accepted, but Yanhe 2.0 didn’t sign you in. Try again, or use the sign-in bookmark."
   },
   "cloudNotes": {
     "notSignedIn": "Sign in to use Notes.",

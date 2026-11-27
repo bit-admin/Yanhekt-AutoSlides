@@ -175,6 +175,14 @@
               <span>{{ $t('settings.settings') }}</span>
             </button>
             <div class="dropdown-divider"></div>
+            <button v-if="!yanhe2Session" class="dropdown-item" type="button" @click="signInYanhe2">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                <polyline points="10 17 15 12 10 7" />
+                <line x1="15" y1="12" x2="3" y2="12" />
+              </svg>
+              <span>{{ $t('auth.signInYanhe2') }}</span>
+            </button>
             <button class="dropdown-item dropdown-item--danger" type="button" @click="handleSignOut">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -211,7 +219,7 @@ const onHamburger = () => {
   toggleSidebar()
 }
 const { keyword: searchKeyword, handleSidebarFocus, executeSearch, submitSearch } = useSearchPage()
-const { isLoggedIn, userNickname, userId, isVerifyingToken, signOut } = authStore
+const { isLoggedIn, userNickname, userId, isVerifyingToken, yanhe2Session, signOut } = authStore
 
 // User initials
 const userInitial = computed(() => {
@@ -269,6 +277,12 @@ const closeUserMenu = () => {
 const openSettings = () => {
   closeUserMenu()
   navigate('settings')
+}
+
+// The login page sees someone is signed in and only adds Yanhe 2.0.
+const signInYanhe2 = () => {
+  closeUserMenu()
+  goToLogin()
 }
 
 const handleSignOut = () => {

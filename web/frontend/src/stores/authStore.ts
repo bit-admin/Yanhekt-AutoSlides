@@ -226,6 +226,35 @@ async function adoptToken(
   }
 }
 
+export interface Yanhe2SignInResult {
+  success: boolean;
+  error?: string;
+  yanhe2Error?: Yanhe2AdoptError;
+}
+
+/**
+ * Add Yanhe 2.0 to the account signed in now (the login page's Sign In to
+ * Yanhe 2.0 mode), from a pasted or bookmarked JWT. It must belong to that
+ * account; the Yanhekt sign-in is left as it is (the bookmark's Yanhekt token
+ * is not looked at).
+ */
+async function signInYanhe2WithJwt(jwt: string): Promise<Yanhe2SignInResult> {
+  const account = currentSessionAccount();
+  if (!account) return { success: false, error: "Not signed in" };
+  const generation = identityGeneration;
+  const result = await verifyYanhe2(jwt, Promise.resolve(account));
+  if (generation !== identityGeneration) return { success: false, error: "Signed-in account changed" };
+  if (result.status !== "verified") return { success: false, yanhe2Error: result.status };
+  return keepYanhe2Session(account, result.session);
+}
+
+function keepYanhe2Session(account: string, session: Yanhe2Session): Yanhe2SignInResult {
+  if (session.account !== account) return { success: false, yanhe2Error: "account_mismatch" };
+  saveYanhe2Session(account, session);
+  refreshYanhe2Session();
+  return { success: true };
+}
+
 /**
  * Ask aita whether the stored Yanhe 2.0 session still holds, once per page
  * load after the Yanhekt session hydrates. A refusal forgets it (the badge
@@ -282,10 +311,10 @@ function ensureStoredSession(): Promise<void> {
 }
 
 async function hydrateStoredSession(): Promise<void> {
-  // A bookmarklet token waiting for review owns the login UI — skip hydrating
-  // the stored session so we don't flash the verifying overlay over the form.
-  // adoptToken (on Verify) or a later visit will hydrate as usual.
-  if (token.value && !pendingSignIn.value) {
+  // Also with a sign-in link waiting for review: the login page needs to know
+  // whether someone is signed in to choose between a sign-in and Sign In to
+  // Yanhe 2.0.
+  if (token.value) {
     const generation = identityGeneration;
     beginVerification();
     try {
@@ -321,6 +350,8 @@ function storeKeepsake(keepsake: string | undefined) {
 export interface SignInAttempt {
   success: boolean;
   error?: string;
+  /** Sign In to Yanhe 2.0 only: the campus sign-in did not add Yanhe 2.0. */
+  yanhe2Error?: Yanhe2AdoptError;
   reason?: SignInReason;
   /** True when an SMS code is now required; see `smsChallenge`. */
   smsRequired?: boolean;
@@ -336,6 +367,7 @@ async function finishSignIn(
   attempt: number,
 ): Promise<SignInAttempt> {
   storeKeepsake(result.deviceKeepsake);
+  if (signInPurpose === "yanhe2") return finishYanhe2SignIn(result, attempt);
   const { token: candidate, user } = result.yanhekt;
   const yanhe2Session = result.yanhe2.status === "signed_in" ? result.yanhe2.session : undefined;
   let outcome: SignInAttempt;
@@ -347,15 +379,56 @@ async function finishSignIn(
     commitSignIn(candidate, user, yanhe2Session);
     outcome = { success: true };
   }
-  // A sign-in without "Keep me signed in" also forgets an earlier one.
-  if (outcome.success) {
-    if (result.rememberedSignIn) saveRememberedSignIn(currentSessionAccount(), result.rememberedSignIn);
-    else clearRememberedSignIn();
-  }
+  if (outcome.success) keepRememberedSignIn(result.rememberedSignIn);
   return outcome;
 }
 
-async function loginWithPassword(username: string, password: string, keepSignedIn = false): Promise<SignInAttempt> {
+/** A sign-in without "Keep me signed in" also forgets an earlier one. */
+function keepRememberedSignIn(sealed: string | undefined): void {
+  if (sealed) saveRememberedSignIn(currentSessionAccount(), sealed);
+  else clearRememberedSignIn();
+}
+
+/**
+ * A campus sign-in made to add Yanhe 2.0 to the account signed in now. It must
+ * sign in that same account; its fresh Yanhekt token then replaces the current
+ * one, even when Yanhe 2.0 did not come along, so no token goes unused, and
+ * Keep Me Signed In is handled as in any sign-in.
+ */
+async function finishYanhe2SignIn(
+  result: Extract<LoginResponse, { status: "signed_in" }>,
+  attempt: number,
+): Promise<SignInAttempt> {
+  const account = currentSessionAccount();
+  const generation = identityGeneration;
+  const { token: candidate } = result.yanhekt;
+  const user = result.yanhekt.user?.badge ? result.yanhekt.user : (await verifyToken(candidate)).userData;
+  if (attempt !== adoptAttempts || generation !== identityGeneration) {
+    return { success: false, error: "Sign-in was replaced by a newer one" };
+  }
+  if (!account || !user || user.badge !== account) return { success: false, yanhe2Error: "account_mismatch" };
+  const yanhe2 = result.yanhe2.status === "signed_in" && result.yanhe2.session.account === account
+    ? result.yanhe2.session
+    : undefined;
+  commitSignIn(candidate, user, yanhe2);
+  keepRememberedSignIn(result.rememberedSignIn);
+  if (yanhe2) return { success: true };
+  return { success: false, yanhe2Error: result.yanhe2.status === "account_mismatch" ? "account_mismatch" : "unavailable" };
+}
+
+/**
+ * What the campus sign-in in progress is for, kept across its SMS step:
+ * a full sign-in, or only adding Yanhe 2.0 to the account signed in now.
+ */
+let signInPurpose: "full" | "yanhe2" = "full";
+
+async function loginWithPassword(
+  username: string,
+  password: string,
+  keepSignedIn = false,
+  purpose: "full" | "yanhe2" = "full",
+): Promise<SignInAttempt> {
+  signInPurpose = purpose;
   return runSignIn(keepsake => apiLogin(username, password, keepsake, keepSignedIn));
 }
 
@@ -367,6 +440,7 @@ async function loginWithPassword(username: string, password: string, keepSignedI
 async function renewSignIn(): Promise<SignInAttempt> {
   const sealed = readRememberedSignIn(currentSessionAccount());
   if (!sealed) return { success: false, reason: "remembered_sign_in_expired", error: "No saved sign-in" };
+  signInPurpose = "full";
   const outcome = await runSignIn(keepsake => apiLoginRemembered(sealed, keepsake));
   if (outcome.reason === "remembered_sign_in_expired") clearRememberedSignIn();
   return outcome;
@@ -470,6 +544,7 @@ export const authStore = {
   ensureStoredSession,
   takePendingSignIn,
   adoptToken,
+  signInYanhe2WithJwt,
   loginWithPassword,
   renewSignIn,
   submitSmsCode,

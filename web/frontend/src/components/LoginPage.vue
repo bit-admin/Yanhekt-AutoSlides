@@ -18,9 +18,9 @@
         />
       </Transition>
 
-      <div ref="cardRef" class="login-card">
+      <div ref="cardRef" class="login-card" :class="{ 'login-card--waiting': !modeDecided }">
         <Transition name="login-fade" mode="out-in" @enter="focusStep">
-          <div :key="step" class="login-grid" :class="{ 'login-grid--guided': isGuidedStep }">
+          <div v-if="modeDecided" :key="step" class="login-grid" :class="{ 'login-grid--guided': isGuidedStep }">
             <!-- Left column: brand and heading -->
             <div class="login-head">
               <div class="login-logo">
@@ -30,11 +30,20 @@
                 <span v-else class="login-logo-yanhekt" aria-hidden="true" />
               </div>
               <h1 class="login-title" tabindex="-1">
-                {{ step === 'sms' ? $t('webAuth.smsTitle') : showAccountPill ? $t('webAuth.welcomeTitle') : $t('webAuth.formTitle') }}
+                {{ step === 'sms' ? $t('webAuth.smsTitle') : yanhe2Only ? $t('webAuth.yanhe2OnlyTitle') : showAccountPill ? $t('webAuth.welcomeTitle') : $t('webAuth.formTitle') }}
               </h1>
+              <!-- Sign In to Yanhe 2.0: the account signed in now, which Yanhe 2.0 must match. -->
+              <div v-if="yanhe2Only" class="login-account login-account--locked">
+                <svg class="login-account-avatar" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.75" />
+                  <circle cx="12" cy="9.5" r="3.25" fill="currentColor" />
+                  <path d="M5.6 18.4a7.5 7.5 0 0 1 12.8 0" fill="currentColor" />
+                </svg>
+                <span class="login-account-name">{{ account }}</span>
+              </div>
               <!-- Once the ID is entered, it shows as a pill; clicking it changes the account. -->
               <button
-                v-if="showAccountPill"
+                v-else-if="showAccountPill"
                 type="button"
                 class="login-account"
                 :disabled="isSubmitting"
@@ -98,7 +107,7 @@
                     <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
                     </svg>
-                    <span>{{ $t('webAuth.signInWithToken') }}</span>
+                    <span>{{ yanhe2Only ? $t('webAuth.yanhe2OnlyWithToken') : $t('webAuth.signInWithToken') }}</span>
                   </button>
                 </div>
               </div>
@@ -107,7 +116,7 @@
               <form v-else-if="step === 'password'" class="login-form" @submit.prevent="submitPassword">
                 <div class="login-fields">
                   <!-- Pair the password with its account for browser password managers. -->
-                  <input :value="username" name="username" type="text" autocomplete="username" hidden />
+                  <input :value="account" name="username" type="text" autocomplete="username" hidden />
                   <input
                     v-model="password"
                     name="password"
@@ -226,7 +235,7 @@
                   </div>
                   <div class="login-note-group">
                     <!-- Sign in on aita first, then click the bookmark on www (it reads both there). -->
-                    <i18n-t keypath="webAuth.tokenHint" tag="p" class="login-note login-note--center">
+                    <i18n-t :keypath="yanhe2Only ? 'webAuth.yanhe2OnlyTokenHint' : 'webAuth.tokenHint'" tag="p" class="login-note login-note--center">
                       <template #yanhekt>
                         <a class="login-inline-link" href="https://www.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhekt') }}</a>
                       </template>
@@ -251,7 +260,7 @@
                    Yanhekt is required; Yanhe 2.0 is optional. -->
               <form v-else class="login-form" @submit.prevent="submitToken">
                 <div class="login-fields">
-                  <div class="login-field">
+                  <div v-if="!yanhe2Only" class="login-field">
                     <input
                       v-model="tokenInput"
                       type="text"
@@ -269,14 +278,16 @@
                       v-model="yanhe2Input"
                       type="text"
                       class="login-input"
-                      :placeholder="$t('webAuth.yanhe2Placeholder')"
-                      :aria-label="$t('webAuth.yanhe2Placeholder')"
+                      :placeholder="yanhe2Placeholder"
+                      :aria-label="yanhe2Placeholder"
                       autocomplete="off"
                       spellcheck="false"
+                      :data-step-focus="yanhe2Only ? '' : undefined"
                       @input="yanhe2Error = ''"
                     />
                     <p v-if="yanhe2Error" class="login-error" role="alert">{{ yanhe2Error }}</p>
                     <p v-else-if="yanhe2ReturnNote" class="login-note">{{ yanhe2ReturnNote }}</p>
+                    <p v-else-if="yanhe2Only && legacyReturn" class="login-note">{{ $t('webAuth.returnOutdated') }}</p>
                   </div>
                   <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                 </div>
@@ -285,7 +296,7 @@
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || !tokenInput.trim()"
+                    :disabled="isSubmitting || !(yanhe2Only ? yanhe2Input : tokenInput).trim()"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.tokenConfirm') }}
                   </button>
@@ -339,7 +350,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../stores/authStore'
@@ -398,6 +409,23 @@ const demoDismissed = ref(false)
 // user reviews + verifies. Don't auto-bounce home for an existing session while
 // this form is up.
 const filledFromBookmarklet = ref(false)
+/**
+ * Sign In to Yanhe 2.0: someone is signed in, so the page adds Yanhe 2.0 to
+ * that account instead of signing in. Decided here, once the stored session
+ * has been checked, and not from the URL: the bookmark comes back without
+ * saying which it was for.
+ */
+const yanhe2Only = ref(false)
+/**
+ * Hold the form back until the stored session has been checked, so the ID
+ * step never shows (and is never autofilled) before Sign In to Yanhe 2.0.
+ */
+const modeDecided = ref(authStore.token.value === null)
+/**
+ * The account being signed in. In Sign In to Yanhe 2.0 it is always the one
+ * signed in now, never the ID field, which browser autofill can still write.
+ */
+const account = computed(() => (yanhe2Only.value ? authStore.userId.value : username.value))
 // A bare ?token= link: an old bookmark or an old desktop build.
 const legacyReturn = ref(false)
 // What the bookmarklet found on aita; null when the link said nothing.
@@ -416,10 +444,15 @@ if (pending) {
 // something is pasted in the field.
 const yanhe2ReturnNote = computed(() => {
   if (yanhe2Input.value.trim()) return ''
-  if (yanhe2ReturnState.value === 'missing') return t('webAuth.yanhe2Missing')
-  if (yanhe2ReturnState.value === 'expired') return t('webAuth.yanhe2Expired')
+  const only = yanhe2Only.value
+  if (yanhe2ReturnState.value === 'missing') return t(only ? 'webAuth.yanhe2OnlyMissing' : 'webAuth.yanhe2Missing')
+  if (yanhe2ReturnState.value === 'expired') return t(only ? 'webAuth.yanhe2OnlyExpired' : 'webAuth.yanhe2Expired')
   return ''
 })
+
+const yanhe2Placeholder = computed(() =>
+  t(yanhe2Only.value ? 'webAuth.yanhe2OnlyPlaceholder' : 'webAuth.yanhe2Placeholder'),
+)
 
 const bookmarkletHref = computed(() =>
   generateBookmarklet(locale.value.startsWith('zh') ? 'zh' : 'en'),
@@ -515,18 +548,25 @@ const changeAccount = () => {
 const backToChoose = () => {
   password.value = ''
   // Bookmarklet returns can reach the token screens without entering an ID.
-  if (username.value) goStep('choose')
+  if (yanhe2Only.value || username.value) goStep('choose')
   else editUsername()
 }
 
 const submitPassword = async () => {
-  if (isSubmitting.value || !username.value || !password.value) return
+  if (isSubmitting.value || !account.value || !password.value) return
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.loginWithPassword(username.value, password.value, keepSignedIn.value)
+    const result = await authStore.loginWithPassword(
+      account.value,
+      password.value,
+      keepSignedIn.value,
+      yanhe2Only.value ? 'yanhe2' : 'full',
+    )
     if (result.success) {
       leaveLogin()
+    } else if (result.yanhe2Error) {
+      errorMessage.value = yanhe2CampusError(result.yanhe2Error)
     } else if (result.smsRequired) {
       password.value = ''
       smsCode.value = ''
@@ -616,6 +656,12 @@ const submitSms = async () => {
       return
     }
 
+    if (result.yanhe2Error) {
+      cancelSms()
+      errorMessage.value = yanhe2CampusError(result.yanhe2Error)
+      return
+    }
+
     smsCode.value = ''
     errorMessage.value =
       result.reason === 'code_rejected' ? t('webAuth.smsRejected') : result.error || t('webAuth.smsFailed')
@@ -640,8 +686,42 @@ const YANHE2_ERROR_KEYS: Record<Yanhe2AdoptError, string> = {
   unavailable: 'webAuth.yanhe2PasteUnavailable',
 }
 
+/** The paste step in Sign In to Yanhe 2.0, where there is nothing to clear and continue without. */
+const YANHE2_ONLY_ERROR_KEYS: Record<Yanhe2AdoptError, string> = {
+  unreadable: 'webAuth.yanhe2OnlyUnreadable',
+  expired: 'webAuth.yanhe2OnlyExpired',
+  rejected: 'webAuth.yanhe2OnlyRejected',
+  account_mismatch: 'webAuth.yanhe2OnlyMismatch',
+  unavailable: 'webAuth.yanhe2OnlyUnavailable',
+}
+
+/** A campus sign-in made for Yanhe 2.0 that did not bring it. */
+const yanhe2CampusError = (error: Yanhe2AdoptError) =>
+  t(error === 'account_mismatch' ? 'webAuth.yanhe2OnlyMismatch' : 'webAuth.yanhe2OnlyCampusFailed', { account: account.value })
+
+const submitYanhe2Only = async () => {
+  const jwt = extractYanhe2Jwt(yanhe2Input.value.trim())
+  const message = (error: Yanhe2AdoptError) => t(YANHE2_ONLY_ERROR_KEYS[error], { account: account.value })
+  if (!jwt) {
+    yanhe2Error.value = message('unreadable')
+    return
+  }
+  yanhe2Error.value = ''
+  isSubmitting.value = true
+  errorMessage.value = ''
+  try {
+    const result = await authStore.signInYanhe2WithJwt(jwt)
+    if (result.success) leaveLogin()
+    else if (result.yanhe2Error) yanhe2Error.value = message(result.yanhe2Error)
+    else errorMessage.value = result.error || t('webAuth.invalidToken')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
 const submitToken = async () => {
   if (isSubmitting.value) return
+  if (yanhe2Only.value) return submitYanhe2Only()
   // The optional Yanhe 2.0 field: checked with aita alongside the Yanhekt
   // token, and a failure blocks the sign-in (clear the field to skip it).
   const pasted = yanhe2Input.value.trim()
@@ -667,15 +747,29 @@ const submitToken = async () => {
   }
 }
 
-// Arriving already signed in (unless a bookmarklet token is waiting for
-// review on the paste step — submitToken/leaveLogin handles that path).
-watch(
-  isLoggedIn,
-  (loggedIn) => {
-    if (loggedIn && !filledFromBookmarklet.value) leaveLogin()
-  },
-  { immediate: true },
-)
+// Arriving signed in: Sign In to Yanhe 2.0 when that account has no Yanhe
+// 2.0 session or a sign-in link came back; otherwise there is nothing to do.
+let mounted = true
+onUnmounted(() => {
+  mounted = false
+})
+void authStore.ensureStoredSession().then(() => {
+  if (!mounted) return
+  if (!isLoggedIn.value) {
+    modeDecided.value = true
+    return
+  }
+  if (!filledFromBookmarklet.value && authStore.yanhe2Session.value) {
+    leaveLogin()
+    return
+  }
+  modeDecided.value = true
+  yanhe2Only.value = true
+  username.value = authStore.userId.value
+  if (!filledFromBookmarklet.value) goStep('choose')
+  // A sign-in link stays on the paste step, which loses its first field.
+  else void nextTick(() => cardRef.value && focusStep(cardRef.value))
+})
 </script>
 
 <style scoped>
@@ -756,6 +850,11 @@ watch(
 html[data-theme='dark'] .login-card {
   background-color: var(--bg-elevated);
   box-shadow: none;
+}
+
+/* Holds the card's size while the stored session is checked. */
+.login-card--waiting {
+  min-height: 20rem;
 }
 
 .login-fade-enter-active,
@@ -867,8 +966,13 @@ html[data-theme='dark'] .login-card {
   background-color: var(--bg-hover);
 }
 
-.login-account:disabled {
+.login-account:disabled,
+.login-account--locked {
   cursor: default;
+}
+
+.login-account--locked {
+  padding-right: 0.75rem;
 }
 
 .login-account:focus-visible {
