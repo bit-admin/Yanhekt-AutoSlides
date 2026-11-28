@@ -24,6 +24,16 @@ describe('courseCloud titles', () => {
   it('ignores notes it did not write', () => {
     for (const t of ['我的笔记', 'AS1|x|y|z|n|t', 'AS1|||||t', 'AS2|1|2|3|4|5']) expect(decodeCourseTitle(t)).toBeNull();
   });
+  it('marks a site searched without a match, and reads the mark back', () => {
+    const none = cloudCourseOf({ id: '1001', title: 'T', yanhe2MissingAt: 5 });
+    const text = encodeCourseTitle(none) as string;
+    expect(text.startsWith('AS1|1001|-|')).toBe(true);
+    expect(decodeCourseTitle(text)).toMatchObject({ yanhektId: '1001', yanhe2Id: '', noYanhe2: true });
+    expect(decodeCourseTitle('AS1|-|2002|||T')).toMatchObject({ yanhektId: '', yanhe2Id: '2002', noYanhekt: true });
+    expect(decodeCourseTitle('AS1|-|-|||T')).toBeNull();
+    // A known id wins over a stale mark.
+    expect(cloudCourseOf({ id: '1001', yanhe2Id: '2002', title: 'T', yanhe2MissingAt: 5 }).noYanhe2).toBeUndefined();
+  });
   it('reads a Yanhe 2.0-only pin key', () => {
     expect(cloudCourseOf({ id: 'yanhe2:77', title: 'T' })).toMatchObject({ yanhektId: '', yanhe2Id: '77' });
   });

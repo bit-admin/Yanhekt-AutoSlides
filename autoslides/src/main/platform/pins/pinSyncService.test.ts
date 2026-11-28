@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 
+import type { CloudCourse } from '@common/courseCloud';
 import type { PinnedCourse } from '@common/types';
 import type { PinSyncBase } from '../configService';
 import { PinSyncService } from './pinSyncService';
@@ -23,6 +24,8 @@ interface World {
   aitaCourses: Record<string, { title: string; courseCode: string; schoolYear: string; semester: string }>;
   /** Registrar number → aita id. */
   aitaByNumber: Record<string, string>;
+  /** The `subscribed` notes; null = Course notes not used. */
+  notes: CloudCourse[] | null;
   calls: string[];
 }
 
@@ -37,6 +40,7 @@ function world(partial: Partial<World> = {}): World {
     yanhektRows: {},
     aitaCourses: {},
     aitaByNumber: {},
+    notes: null,
     calls: [],
     ...partial,
   };
@@ -87,12 +91,22 @@ function service(w: World) {
       return id ? { id, professors: [], classrooms: [], college_name: '', participant_count: 0, ...w.yanhektRows[id] } : null;
     }),
   };
+  const courseCloud = w.notes
+    ? {
+      enabled: () => true,
+      read: vi.fn(async () => ({ groupId: 1, notes: (w.notes ?? []).map((course, i) => ({ id: i + 1, rawTitle: '', course })) })),
+      reconcile: vi.fn(async (_t: string, _k: string, wanted: CloudCourse[]) => {
+        w.notes = wanted;
+        return wanted.map((c) => c.yanhektId || `yanhe2:${c.yanhe2Id}`);
+      }),
+    }
+    : undefined;
   const onChange = vi.fn();
   const svc = new PinSyncService(
     configService as never, apiClient as never, yanhe2Service as never,
-    twinResolver as never, courseLookup as never, onChange,
+    twinResolver as never, courseLookup as never, onChange, courseCloud as never,
   );
-  return { svc, onChange };
+  return { svc, onChange, apiClient, yanhe2Service };
 }
 
 const NOW_TERM = { school_year: '2026-2027', semester: '1' };
@@ -195,5 +209,51 @@ describe('PinSyncService', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     svc.upgrade(ME, { id: '101', title: '泛函分析', number: 'N-101' });
     expect(onChange).toHaveBeenCalledTimes(1); // nothing changed, nothing written
+  });
+
+  it('a toggle sends only its own change, without reading either list', async () => {
+    const w = world({
+      pins: [{ id: '101', yanhe2Id: '9101', title: '泛函分析', ...NOW_TERM, owner: ME }],
+      subscriptions: new Set(['101']),
+      bookmarks: new Set(['9101']),
+      base: { [ME]: { yanhekt: ['101'], yanhe2: ['9101'] } },
+      aitaByNumber: { 'N-102': '9102' },
+    });
+    const { svc, apiClient, yanhe2Service } = service(w);
+    svc.toggle(ME, { id: '102', title: '实变函数', number: 'N-102', ...NOW_TERM });
+    svc.remove(ME, '101');
+    await svc.settle(ME);
+
+    expect(apiClient.getSubscriptionList).not.toHaveBeenCalled();
+    expect(yanhe2Service.getBookmarks).not.toHaveBeenCalled();
+    expect(w.calls.sort()).toEqual(['yanhe2+9102', 'yanhe2-9101', 'yanhekt+102', 'yanhekt-101']);
+    expect(w.pins.map((p) => `${p.id}/${p.yanhe2Id}`)).toEqual(['102/9102']);
+    expect(w.base[ME]).toMatchObject({ yanhekt: ['102'], yanhe2: ['9102'] });
+  });
+
+  it('a light sync sends nothing to a site never synced, and the next full sync does', async () => {
+    const w = world({ yanhe2SignedIn: false });
+    const { svc } = service(w);
+    svc.toggle(ME, { id: '101', title: '泛函分析', ...NOW_TERM });
+    await svc.settle(ME);
+    expect(w.calls).toEqual([]);
+    await svc.sync(ME);
+    expect(w.calls).toEqual(['yanhekt+101']);
+  });
+
+  it('takes "no twin" from the notes, and writes it there after a search found none', async () => {
+    const w = world({
+      notes: [{ yanhektId: '101', yanhe2Id: '', school_year: '2026-2027', semester: '1', number: 'N-101', title: '泛函分析', noYanhe2: true }],
+      subscriptions: new Set(['101', '102']),
+      yanhektRows: {
+        '101': { name_zh: '泛函分析', number: 'N-101', ...NOW_TERM },
+        '102': { name_zh: '实变函数', number: 'N-102', ...NOW_TERM },
+      },
+    });
+    const { svc, yanhe2Service } = service(w);
+    await svc.sync(ME);
+    // 101 is known to have no twin; only 102 is searched for, and found nowhere.
+    expect(yanhe2Service.findCourseByCode).toHaveBeenCalledTimes(1);
+    expect(w.notes?.map((n) => `${n.yanhektId}/${n.noYanhe2 ? '-' : n.yanhe2Id}`).sort()).toEqual(['101/-', '102/-']);
   });
 });

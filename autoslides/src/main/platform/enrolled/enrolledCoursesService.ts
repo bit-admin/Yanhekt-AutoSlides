@@ -292,6 +292,7 @@ export class EnrolledCoursesService {
         semester: c.semester,
         number: c.courseCode,
         title: c.title,
+        noYanhekt: true,
       })));
     if (queue.length) log.info(`Enrolled list: ${queue.length} looked up, ${unknown} unanswered`);
   }
