@@ -1,6 +1,6 @@
 // AI-filtering provider resolution + response parsing.
-// Web analogue of autoslides/src/main/ai/aiFilteringService.ts, LLM-only and
-// single-image-only. Three service types:
+// Web analogue of autoslides/src/main/ai/aiFilteringService.ts, LLM-only:
+// one image per request, or a batch in one request. Three service types:
 //  - builtin: same-origin `/api/ai` (this host forwards to the AI origin),
 //    keyed by the user's own login token (same gate as desktop: configured
 //    iff signed in);
@@ -11,8 +11,8 @@
 
 import { configStore, type AIServiceType } from '../../stores/configStore';
 import { authStore } from '../../stores/authStore';
-import type { ClassificationValue, ClassifierCallbacks, SingleClassificationResult } from '../postProcessing/types';
-import { DISTINGUISH_LIVE_PROMPT } from './prompt';
+import type { ClassificationValue, ClassifierCallbacks, SingleClassificationResult, UnifiedClassificationResult } from '../postProcessing/types';
+import { DISTINGUISH_BATCH_PROMPT, DISTINGUISH_LIVE_PROMPT } from './prompt';
 import { chatCompletionWithImage, BUILTIN_API_BASE_URL, BUILTIN_MODEL } from './llmClient';
 import { COPILOT_PROXY_BASE_URL } from './copilotAuth';
 import { createLogger } from '../logger';
@@ -54,6 +54,25 @@ export function parseClassificationResult(content: string): ClassificationValue 
     const parsed = JSON.parse(match[0]) as { classification?: string };
     const value = parsed.classification as ClassificationValue | undefined;
     return value && VALID_CLASSIFICATIONS.includes(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read `{"image_0": …, "image_1": …}`. Keys with an unknown value are left
+ * out (phase 3 keeps a slide it has no verdict for); null when nothing usable.
+ */
+export function parseBatchClassificationResult(content: string): Record<string, ClassificationValue> | null {
+  const match = content.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[0]) as Record<string, unknown>;
+    const result: Record<string, ClassificationValue> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (VALID_CLASSIFICATIONS.includes(value as ClassificationValue)) result[key] = value as ClassificationValue;
+    }
+    return Object.keys(result).length > 0 ? result : null;
   } catch {
     return null;
   }
@@ -112,7 +131,7 @@ export function createClassifier(): ClassifierCallbacks {
         apiKey: ctx.apiKey,
         model: ctx.model,
         prompt: DISTINGUISH_LIVE_PROMPT,
-        base64Image,
+        base64Images: [base64Image],
         serviceType: ctx.serviceType,
       });
       if (!result.ok) {
@@ -129,6 +148,39 @@ export function createClassifier(): ClassifierCallbacks {
         };
       }
       return { success: true, result: { classification } };
+    },
+
+    async classifyMultipleImages(base64Images, token): Promise<UnifiedClassificationResult> {
+      let ctx: RequestContext;
+      try {
+        ctx = resolveRequestContext(token);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { success: false, error: message, errorKind: 'unknown' };
+      }
+
+      const result = await chatCompletionWithImage({
+        baseUrl: ctx.baseUrl,
+        apiKey: ctx.apiKey,
+        model: ctx.model,
+        prompt: DISTINGUISH_BATCH_PROMPT,
+        base64Images,
+        serviceType: ctx.serviceType,
+      });
+      if (!result.ok) {
+        return { success: false, error: result.error.message, errorKind: result.error.kind };
+      }
+
+      const classifications = parseBatchClassificationResult(result.content);
+      if (!classifications) {
+        log.warn('Failed to parse batch classification from response:', result.content.slice(0, 200));
+        return {
+          success: false,
+          error: `Could not parse batch classification from response: ${result.content.slice(0, 120)}`,
+          errorKind: 'parse_failed',
+        };
+      }
+      return { success: true, result: classifications };
     },
   };
 }

@@ -18,6 +18,14 @@ export interface Yanhe2Course {
   courseCode: string;
 }
 
+/** A Yanhe 2.0 session, as far as finding a Yanhekt lecture's twin needs it. */
+export interface Yanhe2SessionTime {
+  /** aita session id (`sub_id`). */
+  subId: string;
+  /** Scheduled start, epoch seconds; 0 when upstream gave none. */
+  startAt: number;
+}
+
 export interface Yanhe2CoursePage {
   courses: Yanhe2Course[];
   /** How many rows the page held, parsed or not, so paging can tell the last page. */
@@ -91,4 +99,41 @@ export function parseCourseDetail(body: unknown): Yanhe2Course | null {
     // `course_code` on this call is a shortened form; `kcwybm` is the real key.
     courseCode: text(data.kcwybm) || info.courseCode,
   };
+}
+
+const seconds = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
+
+/**
+ * `sub_list[year][month][week of that month] = [session, …]`, and `[]` for a
+ * course with no sessions. Walked without trusting the depth: anything with a
+ * session's `id` and `class_begin` is a session.
+ */
+function collectSessions(node: unknown, out: Row[], depth = 0): void {
+  if (depth > 6) return;
+  if (Array.isArray(node)) {
+    for (const entry of node) collectSessions(entry, out, depth + 1);
+  } else if (isRow(node)) {
+    if ("class_begin" in node && "id" in node) out.push(node);
+    else for (const entry of Object.values(node)) collectSessions(entry, out, depth + 1);
+  }
+}
+
+/**
+ * The sessions of a `get-course-detail` answer, oldest first. An empty
+ * `sub_list` is a real answer (no meetings attached), not a failure.
+ */
+export function parseCourseSessions(body: unknown): Yanhe2SessionTime[] | null {
+  if (!isRow(body) || body.code !== 0 || !isRow(body.data)) return null;
+  const rows: Row[] = [];
+  collectSessions(body.data.sub_list, rows);
+  const sessions: Yanhe2SessionTime[] = [];
+  for (const row of rows) {
+    const subId = text(row.id);
+    if (!/^\d{1,12}$/.test(subId)) continue;
+    sessions.push({ subId, startAt: seconds(row.class_begin) });
+  }
+  return sessions.sort((a, b) => a.startAt - b.startAt || a.subId.localeCompare(b.subId));
 }

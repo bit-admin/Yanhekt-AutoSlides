@@ -305,6 +305,12 @@ export const getSubscribedCourse = (id: string): Course | null => {
   } as Course;
 };
 
+/** What the stored subscription knows of a course's Yanhe 2.0 twin, for the viewer. */
+export const storedSubscribedTwin = (id: string): { yanhe2Id?: string; yanhe2MissingAt?: number; number?: string } | null => {
+  const row = ownRows(viewer()).find((c) => c.id === String(id));
+  return row ? { yanhe2Id: row.yanhe2Id, yanhe2MissingAt: row.yanhe2MissingAt, number: row.number } : null;
+};
+
 export const openSubscribedCourse = (course: SubscribedCourse): void => {
   const full = getSubscribedCourse(course.id);
   if (full) openCourse("recorded", full);

@@ -1,7 +1,8 @@
 // Top-level orchestrator for the post-processing pipeline.
 // Ported from autoslides/src/renderer/shared/postProcessing/pipeline.ts.
 //
-// Web changes: phase 3 (AI classification) is single-image LLM only, gated on
+// Web changes: phase 3 (AI classification) is LLM only (one image per request,
+// batches for saved server slides), gated on
 // `enableAIFiltering` plus an injected ctx.classifier; `phase3ExcludeFiles`
 // lets callers skip files that already carry a persisted verdict. Phases 1 + 2
 // (duplicate + exclusion pHash) are unchanged. Phase 3 may auto-crop

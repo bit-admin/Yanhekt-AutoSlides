@@ -26,9 +26,10 @@ export interface Yanhe2Endpoint {
 export const YANHE2_ENDPOINTS: readonly Yanhe2Endpoint[] = [
   { method: "GET", path: "/userapi/v1/infosimple", effect: "read", note: "the session's account: checks the JWT and gives the ids later requests need" },
   { method: "GET", path: "/vlabpassportapi/v1/account-profile/course", effect: "read", note: "My Courses (with force_mycourse=1): the enrolled courses of every term, for the Recorded list's earlier terms" },
-  { method: "GET", path: "/courseapi/v3/multi-search/get-course-detail", effect: "read", note: "one course; its registrar number (kcwybm) when My Courses leaves it out" },
+  { method: "GET", path: "/courseapi/v3/multi-search/get-course-detail", effect: "read", note: "one course: its registrar number (kcwybm) when My Courses leaves it out, and its sessions, for the one a Yanhekt lecture is" },
   { method: "GET", path: "/courseapi/v2/schedule/search-term", effect: "read", note: "the terms aita knows, to narrow a course search to one term" },
   { method: "GET", path: "/courseapi/v3/multi-search/get-course-list", effect: "read", note: "the course catalogue by name, to find a Yanhekt course's Yanhe 2.0 twin by registrar number (kcwybm)" },
+  { method: "GET", path: "/pptnote/v1/schedule/search-ppt", effect: "read", note: "the slides aita detected on one session's screen recording, shown under the Yanhekt player as Server Slides" },
   { method: "GET", path: "/courseapi/v3/course-collect/lists", effect: "read", note: "「我的收藏」, the account's course bookmarks (every term), which Subscribed syncs with" },
   { method: "GET", path: "/courseapi/v3/course-collect/down", effect: "write", note: "adds a bookmark, or with cancel=1 removes it: a subscription made or ended on this site" },
 ];

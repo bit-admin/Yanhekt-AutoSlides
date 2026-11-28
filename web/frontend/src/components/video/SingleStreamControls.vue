@@ -239,7 +239,7 @@
 <script setup lang="ts">
 import SlideChapterStrip from './SlideChapterStrip.vue'
 import SlideChapterTrigger from './SlideChapterTrigger.vue'
-import type { SlideChapterCard } from '../../composables/video/useShareSlideOverlay'
+import type { SlideChapterCard } from '../../lib/slideChapters'
 
 withDefaults(defineProps<{
   mode: 'live' | 'recorded'

@@ -117,6 +117,39 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
     )}`
   }
 
+  /**
+   * The recorded lecture's folder and metadata source, without starting an
+   * extraction: where saved server slides go (the folder extraction of this
+   * lecture writes).
+   */
+  const recordedLecture = () => ({
+    folder: buildFolderName(),
+    courseId: course.value?.id === undefined || course.value?.id === null ? '' : String(course.value.id),
+    source: {
+      courseId: course.value?.id,
+      courseTitle: course.value?.title,
+      sessionId: session.value?.session_id ? String(session.value.session_id) : undefined,
+      sessionTitle: session.value?.title,
+      instructor: course.value?.instructor,
+      professors: course.value?.professors,
+      semester: course.value?.semester,
+      schoolYear: course.value?.school_year,
+      college: course.value?.college_name,
+      classrooms: course.value?.classrooms?.map((c) => c.name),
+      weekNumber: session.value?.week_number,
+      day: session.value?.day,
+    },
+  })
+
+  /** Drop the strip's slides when their folder was replaced by something else. */
+  const forgetSlidesOf = (folder: string) => {
+    if (currentFolder.value !== folder) return
+    for (const slide of extractedSlides.value) {
+      if (slide.dataUrl?.startsWith('blob:')) URL.revokeObjectURL(slide.dataUrl)
+    }
+    extractedSlides.value = []
+  }
+
   // The player holds the course id but not its registrar number, which every
   // folder keeps. Written after the metadata, so a slow or failed lookup never
   // holds it up. Same rule as the desktop's slideMetadataIpc.
@@ -343,6 +376,9 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
     // Methods
     toggleSlideExtraction,
     executePostProcessing,
+    recordedLecture,
+    forgetSlidesOf,
+    addCourseNumber,
     forceStopSlideExtraction,
     updateSlideExtractionStatus,
     cleanupSlideExtraction,

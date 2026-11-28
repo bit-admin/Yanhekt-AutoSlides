@@ -15,7 +15,8 @@ import {
   type Yanhe2Profile,
   type Yanhe2Session,
 } from "../../../shared/yanhe2Session";
-import { parseCourseDetail, parseCourseList, type Yanhe2Course } from "./yanhe2Courses";
+import { parseCourseDetail, parseCourseList, parseCourseSessions, type Yanhe2Course, type Yanhe2SessionTime } from "./yanhe2Courses";
+import { parseYanhe2Slides, type Yanhe2Slide } from "./yanhe2Slides";
 import { parseBookmarkPage, parseBookmarkWrite, type Yanhe2Bookmark } from "./yanhe2Bookmarks";
 import { identityKey } from "./identityKey";
 import {
@@ -133,6 +134,22 @@ export async function getYanhe2Course(jwt: string, courseId: string): Promise<Ya
   if (fetched.kind !== "ok") return fetched;
   const course = parseCourseDetail(fetched.data);
   return course ? { kind: "ok", data: course } : { kind: "failed" };
+}
+
+/** One course's sessions, for the one a Yanhekt lecture is. Same call as `getYanhe2Course`. */
+export async function getYanhe2CourseSessions(jwt: string, courseId: string): Promise<Yanhe2Fetched<Yanhe2SessionTime[]>> {
+  const fetched = await getYanhe2(jwt, "/courseapi/v3/multi-search/get-course-detail", { course_id: courseId });
+  if (fetched.kind !== "ok") return fetched;
+  const sessions = parseCourseSessions(fetched.data);
+  return sessions ? { kind: "ok", data: sessions } : { kind: "failed" };
+}
+
+/** The slides aita detected on one session's screen recording; empty when it has none. One call, every row. */
+export async function getYanhe2Slides(jwt: string, courseId: string, subId: string): Promise<Yanhe2Fetched<Yanhe2Slide[]>> {
+  const fetched = await getYanhe2(jwt, "/pptnote/v1/schedule/search-ppt", { course_id: courseId, sub_id: subId });
+  if (fetched.kind !== "ok") return fetched;
+  const slides = parseYanhe2Slides(fetched.data);
+  return slides ? { kind: "ok", data: slides } : { kind: "failed" };
 }
 
 const BOOKMARK_PAGE_SIZE = 50;

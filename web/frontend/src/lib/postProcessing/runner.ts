@@ -87,7 +87,11 @@ async function runOnePass(
     const cropper = aiActive ? createInPlaceAutoCropper(folder) : null
 
     // Phase-1 pHash matches are confirmed with the threshold this folder was extracted with.
-    const extractionThreshold = (await getFolderMetadata(folder).catch(() => null))?.extraction?.ssimThreshold
+    const extraction = (await getFolderMetadata(folder).catch(() => null))?.extraction
+    const extractionThreshold = extraction?.ssimThreshold
+    // One slide per AI request, except a folder of saved Yanhe 2.0 server
+    // slides, which goes in batches (owner, 2026-11-29) — from any caller.
+    const aiBatchSize = extraction?.extractor === 'yanhe2' ? AI_FILTERING_DEFAULTS.serverSlidesBatchSize : 1
 
     try {
       const result = await PostProcessingPipeline.run(
@@ -103,6 +107,7 @@ async function runOnePass(
             exclusionList: filterEnabledExclusionItems(POST_PROCESSING_DEFAULTS.pHashExclusionList).map(
               (item) => ({ name: item.name, pHash: item.pHash }),
             ),
+            aiBatchSize,
             aiImageResizeWidth: AI_FILTERING_DEFAULTS.imageResizeWidth,
             aiImageResizeHeight: AI_FILTERING_DEFAULTS.imageResizeHeight,
           },

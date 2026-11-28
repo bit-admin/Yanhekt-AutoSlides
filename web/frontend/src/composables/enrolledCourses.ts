@@ -109,6 +109,12 @@ export function storedEnrolledCourses(owner: string): Course[] {
   return owner ? readOwn(owner).map(toCourse) : [];
 }
 
+/** What the stored enrolled list knows of a course's Yanhe 2.0 twin. */
+export function storedEnrolledTwin(owner: string, id: string): { yanhe2Id?: string; number?: string } | null {
+  const row = owner ? readOwn(owner).find((c) => c.id === String(id)) : undefined;
+  return row ? { yanhe2Id: row.yanhe2Id, number: row.number } : null;
+}
+
 async function fetchCurrent(token: string, owner: string): Promise<EnrolledCourse[] | null> {
   try {
     const rows: EnrolledCourse[] = [];

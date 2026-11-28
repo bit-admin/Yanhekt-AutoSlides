@@ -1,6 +1,6 @@
 // Fetch-based LLM chat-completions transport for AI filtering.
 // Ported from autoslides/src/main/ai/llmApiService.ts, simplified for the web:
-// single-image requests only, one provider request shape (OpenAI-compatible),
+// one or more images per request, one provider request shape (OpenAI-compatible),
 // no model-chain fallback and no Bottleneck — a module-level promise chain
 // serializes requests with a fixed spacing instead.
 //
@@ -42,8 +42,8 @@ export interface ChatImageRequest {
   apiKey: string;
   model: string;
   prompt: string;
-  /** Raw base64 PNG (no data: prefix). */
-  base64Image: string;
+  /** Raw base64 PNGs (no data: prefix), in the order the prompt numbers them. */
+  base64Images: string[];
   /** Extra headers merged over the defaults (e.g. builtin User-Agent). */
   extraHeaders?: Record<string, string>;
   /**
@@ -155,10 +155,10 @@ async function attemptChatCompletion(req: ChatImageRequest): Promise<LLMResult> 
             role: 'user',
             content: [
               { type: 'text', text: req.prompt },
-              {
+              ...req.base64Images.map((image) => ({
                 type: 'image_url',
-                image_url: { url: `data:image/png;base64,${req.base64Image}`, detail: 'low' },
-              },
+                image_url: { url: `data:image/png;base64,${image}`, detail: 'low' },
+              })),
             ],
           },
         ],

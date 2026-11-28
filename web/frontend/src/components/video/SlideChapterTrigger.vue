@@ -26,7 +26,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { chapterOrdinal, type SlideChapterCard } from '../../composables/video/useShareSlideOverlay'
+import { chapterOrdinal, type SlideChapterCard } from '../../lib/slideChapters'
 
 const props = withDefaults(defineProps<{
   chapters: SlideChapterCard[]

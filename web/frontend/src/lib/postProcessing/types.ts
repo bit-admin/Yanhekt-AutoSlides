@@ -2,10 +2,9 @@
 // Ported from autoslides/src/renderer/shared/postProcessing/types.ts.
 //
 // Web changes: `TrashReason` comes from the slideStore's canonical union
-// (which includes 'manual'), and the AI phase is single-image only — the
-// classifier contract carries no batch endpoint and no batch-size config
-// (desktop's multi-image dispatch, 413 split, and prompt-type plumbing are
-// not ported).
+// (which includes 'manual'); the batch size is fixed (AI_FILTERING_DEFAULTS),
+// and there is no prompt-type plumbing (the web always uses the three-class
+// prompts).
 
 import type { TrashReason } from '../slideStore';
 import type { AIErrorKind } from '../ai/llmClient';
@@ -79,6 +78,8 @@ export interface PostProcessingConfig {
   enableExclusionList: boolean
   enableAIFiltering: boolean
   exclusionList: ExclusionItem[]
+  // Images per AI request; 1 sends each image on its own.
+  aiBatchSize: number
   // Fit-inside target for images sent to the AI classifier.
   aiImageResizeWidth: number
   aiImageResizeHeight: number
@@ -116,9 +117,18 @@ export interface SingleClassificationResult {
   errorKind?: AIErrorKind
 }
 
+// A batch answer: `{ image_0: …, image_1: … }` in the order the images went out.
+export interface UnifiedClassificationResult {
+  success: boolean
+  result?: Record<string, ClassificationValue>
+  error?: string
+  errorKind?: AIErrorKind
+}
+
 // Injected by the runner; implemented by lib/ai/aiFilteringClient.
 export interface ClassifierCallbacks {
   classifySingleImage(base64Image: string, token?: string): Promise<SingleClassificationResult>
+  classifyMultipleImages(base64Images: string[], token?: string): Promise<UnifiedClassificationResult>
 }
 
 export interface PostProcessingFailure {
