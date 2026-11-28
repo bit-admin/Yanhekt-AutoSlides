@@ -1,11 +1,17 @@
-import { courseTermKey, getCourseDetailIfAvailable } from "../lib/api";
+import { courseTermKey, getCourseDetailIfAvailable, getCourseList } from "../lib/api";
 import { plainEnrolled } from "../lib/enrolledList";
 import type { TwinLookup } from "../lib/enrolledRefresh";
 import { IndexError, searchIndex } from "../lib/indexApi";
+import { findYanhe2CourseByCode } from "../lib/yanhe2Api";
+import type { Yanhe2Course } from "../lib/yanhe2Courses";
+import type { Yanhe2CourseKey } from "../lib/yanhe2Search";
 
-// Shared by the enrolled list and Subscribed: a Yanhe 2.0 course's Yanhekt
-// twin, by registrar number through the Index, and a thin row filled from
-// Yanhekt's course detail.
+// Shared by the enrolled list and Subscribed: a course's twin on the other
+// site, both ways, and a thin row filled from Yanhekt's course detail.
+//
+// - Yanhe 2.0 → Yanhekt (`findTwin`): by registrar number through the Index.
+// - Yanhekt → Yanhe 2.0 (`findYanhe2Twin`): by registrar number through aita's
+//   course search, like the desktop app's `Yanhe2TwinResolver.findYanhe2Course`.
 
 /** The card fields `fillDetail` fills. */
 interface DetailRow {
@@ -62,3 +68,74 @@ export async function findTwin(number: string, term: string, token: string, owne
   }
 }
 
+
+/** What a Yanhekt course row may already know of itself. */
+export interface Yanhe2TwinSource {
+  id: string;
+  title?: string;
+  number?: string | number | null;
+  professors?: string[];
+  school_year?: string | number | null;
+  semester?: string | number | null;
+}
+
+export type Yanhe2TwinLookup = { kind: "found"; course: Yanhe2Course } | { kind: "missing" } | { kind: "unknown" };
+
+const numberOf = (value: unknown): string => (value === undefined || value === null ? "" : String(value).trim());
+
+/**
+ * The number, name, teachers and term aita is searched by. From the row when
+ * it has them all; else the Index by id (every term, no sign-in), then
+ * Yanhekt's list by id (current term). Null when none of them has a number for
+ * it; `unknown` when neither could be asked.
+ */
+async function yanhe2KeyOf(row: Yanhe2TwinSource, token: string): Promise<Yanhe2CourseKey | null | "unknown"> {
+  const term = courseTermKey(row);
+  const number = numberOf(row.number);
+  if (number && row.title && term) {
+    return { courseCode: number, title: row.title, teachers: row.professors ?? [], termName: term };
+  }
+  const id = String(row.id);
+  let asked = false;
+  try {
+    const { results } = await searchIndex(id, null);
+    asked = true;
+    const hit = results.find((r) => String(r.id) === id);
+    if (hit?.number) return { courseCode: hit.number.trim(), title: hit.name, teachers: [...hit.teachers], termName: hit.term ?? term ?? "" };
+  } catch (error) {
+    // An Index refusal is an answer (not there); only no answer at all is not.
+    if (error instanceof IndexError && error.code !== "network") asked = true;
+  }
+  try {
+    const listed = await getCourseList(token, { keyword: id, semesters: [], page: 1, pageSize: 16 });
+    asked = true;
+    const hit = (listed.data ?? []).find((r) => String(r.id) === id);
+    const code = numberOf(hit?.number);
+    if (hit && code) {
+      return {
+        courseCode: code,
+        title: hit.name_zh,
+        teachers: hit.professors ?? [],
+        termName: courseTermKey(hit) ?? "",
+      };
+    }
+  } catch {
+    // Counted below.
+  }
+  return asked ? null : "unknown";
+}
+
+/**
+ * Yanhekt → Yanhe 2.0: the Yanhe 2.0 course with this Yanhekt course's
+ * registrar number. `missing` is an answer (no number, or aita has no such
+ * course); `unknown` is no answer, to ask again later. A refused aita session
+ * is `unknown` too: the caller decides whether the session is still good.
+ */
+export async function findYanhe2Twin(row: Yanhe2TwinSource, token: string, jwt: string): Promise<Yanhe2TwinLookup> {
+  const key = await yanhe2KeyOf(row, token);
+  if (key === "unknown") return { kind: "unknown" };
+  if (!key) return { kind: "missing" };
+  const found = await findYanhe2CourseByCode(jwt, key);
+  if (found.kind !== "ok") return { kind: "unknown" };
+  return found.data ? { kind: "found", course: found.data } : { kind: "missing" };
+}

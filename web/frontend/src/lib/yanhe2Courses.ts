@@ -50,7 +50,7 @@ function parseInformation(value: unknown): { schoolYear: string; semester: strin
  * most rows, but every 2025-2026-1 course carries only `{"zhiyuan_id"}` there,
  * so the term's own name (`2025-2026-1`) fills in what is missing.
  */
-function termFieldsOf(information: unknown, termName: unknown): ReturnType<typeof parseInformation> {
+export function termFieldsOf(information: unknown, termName: unknown): ReturnType<typeof parseInformation> {
   const info = parseInformation(information);
   if (info.schoolYear && info.semester) return info;
   const named = /^(\d{4}-\d{4})-([12])$/.exec(text(termName));

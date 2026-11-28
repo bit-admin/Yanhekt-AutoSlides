@@ -17,6 +17,16 @@ import {
 } from "../../../shared/yanhe2Session";
 import { parseCourseDetail, parseCourseList, type Yanhe2Course } from "./yanhe2Courses";
 import { parseBookmarkPage, parseBookmarkWrite, type Yanhe2Bookmark } from "./yanhe2Bookmarks";
+import { identityKey } from "./identityKey";
+import {
+  findCourseByCode,
+  parseCourseSearch,
+  parseTerms,
+  type Yanhe2CourseKey,
+  type Yanhe2CourseSearchPage,
+  type Yanhe2CourseSearchQuery,
+  type Yanhe2Term,
+} from "./yanhe2Search";
 
 const PROXY_BASE = "/api/yanhe2";
 
@@ -155,4 +165,60 @@ export async function setYanhe2Bookmark(jwt: string, courseId: string, on: boole
   const fetched = await getYanhe2(jwt, "/courseapi/v3/course-collect/down", params);
   if (fetched.kind !== "ok") return fetched;
   return parseBookmarkWrite(fetched.data) ? { kind: "ok", data: true } : { kind: "failed" };
+}
+
+/** aita's tenant, as a query parameter; the Worker sends the same one as the `tenant-id` header. */
+const AITA_TENANT = "21";
+/** The term list changes twice a year; one read serves a whole sync. */
+const TERMS_TTL_MS = 10 * 60 * 1000;
+const termsRead = new Map<string, { at: number; data: Yanhe2Term[] }>();
+
+/** The terms aita knows (fall and spring only). Kept for a while per session; failures are not kept. */
+export async function getYanhe2Terms(jwt: string, now = Date.now()): Promise<Yanhe2Fetched<Yanhe2Term[]>> {
+  const key = identityKey(jwt);
+  const kept = termsRead.get(key);
+  if (kept && now - kept.at < TERMS_TTL_MS) return { kind: "ok", data: kept.data };
+  const fetched = await getYanhe2(jwt, "/courseapi/v2/schedule/search-term", { tenant: AITA_TENANT });
+  if (fetched.kind !== "ok") return fetched;
+  const data = parseTerms(fetched.data);
+  if (!data) return { kind: "failed" };
+  termsRead.set(key, { at: now, data });
+  return { kind: "ok", data };
+}
+
+/** One page of aita's catalogue by course or teacher name, in one term or every term. */
+export async function searchYanhe2Courses(
+  jwt: string,
+  query: Yanhe2CourseSearchQuery,
+  pageSize: number,
+): Promise<Yanhe2Fetched<Yanhe2CourseSearchPage>> {
+  const params: Record<string, string> = {
+    tenant: AITA_TENANT,
+    // Matches course names and teacher names; empty lists everything.
+    title: query.keyword,
+    page: String(query.page),
+    per_page: String(pageSize),
+  };
+  // The bare id. The `_42_` form a course row stores matches nothing.
+  if (query.termId !== null) params.term = String(query.termId);
+  const fetched = await getYanhe2(jwt, "/courseapi/v3/multi-search/get-course-list", params);
+  if (fetched.kind !== "ok") return fetched;
+  const data = parseCourseSearch(fetched.data);
+  return data ? { kind: "ok", data } : { kind: "failed" };
+}
+
+/** The Yanhe 2.0 course with this registrar number (null: aita has none). See `findCourseByCode`. */
+export function findYanhe2CourseByCode(jwt: string, key: Yanhe2CourseKey): Promise<Yanhe2Fetched<Yanhe2Course | null>> {
+  return findCourseByCode(
+    {
+      terms: () => getYanhe2Terms(jwt),
+      search: (query, pageSize) => searchYanhe2Courses(jwt, query, pageSize),
+    },
+    key,
+  );
+}
+
+/** Test hook: forget the kept term lists. */
+export function clearYanhe2TermsForTests(): void {
+  termsRead.clear();
 }

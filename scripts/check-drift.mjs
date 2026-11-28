@@ -72,6 +72,7 @@ const GROUPS = [
   pair('pinSync', 'autoslides/src/main/platform/pins/pinSyncService.ts', 'web/frontend/src/lib/subscriptionRefresh.ts'),
   pair('pinSnapshots', 'autoslides/src/main/platform/pins/pinSnapshots.ts', 'web/frontend/src/lib/subscribedList.ts'),
   pair('yanhe2Bookmarks', 'autoslides/src/main/platform/yanhe2/yanhe2Bookmarks.ts', 'web/frontend/src/lib/yanhe2Bookmarks.ts'),
+  pair('yanhe2Search', 'autoslides/src/main/platform/yanhe2/yanhe2Search.ts', 'web/frontend/src/lib/yanhe2Search.ts'),
   pair('yanhe2CourseParse', 'autoslides/src/main/platform/yanhe2/yanhe2Curriculum.ts', 'web/frontend/src/lib/yanhe2Courses.ts'),
   pair('sanitizeFileName', 'autoslides/src/shared/sanitizeFileName.ts', 'web/frontend/src/lib/sanitizeFileName.ts'),
   // The desktop's slideMetadataTypes.ts is only a re-export of this file.

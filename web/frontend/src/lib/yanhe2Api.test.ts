@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getYanhe2Profile, verifyYanhe2 } from "./yanhe2Api";
+import { clearYanhe2TermsForTests, findYanhe2CourseByCode, getYanhe2Profile, getYanhe2Terms, verifyYanhe2 } from "./yanhe2Api";
 
 const NOW = 1_800_000_000_000;
 
@@ -75,5 +75,41 @@ describe("verifyYanhe2", () => {
     expect((await verifyYanhe2(live, badge(), NOW)).status).toBe("rejected");
     answer(504, {});
     expect((await verifyYanhe2(live, badge(), NOW)).status).toBe("unavailable");
+  });
+});
+
+describe("Yanhe 2.0 course search", () => {
+  afterEach(() => clearYanhe2TermsForTests());
+
+  const TERMS = { code: 0, list: [{ id: 42, term_name: "2026-2027-1", year: "2026-2027", season: "1", current: true }] };
+  const COURSES = { code: 0, data: { total: "1", list: [{ id: 8, title: "大学物理实验", kcwybm: "K-1", term_name: "2026-2027-1" }] } };
+
+  function serve() {
+    const fetchSpy = vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.includes("/search-term") ? TERMS : COURSES), { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    return () => fetchSpy.mock.calls.map(([url]) => new URL(url as string, "https://learn.example"));
+  }
+
+  it("searches by name in the term, through the Worker, and reads the terms once", async () => {
+    const urls = serve();
+    const key = { courseCode: "K-1", title: "大学物理实验", teachers: [], termName: "2026-2027-1" };
+    expect(await findYanhe2CourseByCode(live, key)).toMatchObject({ kind: "ok", data: { courseId: "8" } });
+    await findYanhe2CourseByCode(live, key);
+    const [terms, search, again] = urls();
+    expect(terms.pathname).toBe("/api/yanhe2/courseapi/v2/schedule/search-term");
+    expect(Object.fromEntries(terms.searchParams)).toEqual({ tenant: "21" });
+    expect(search.pathname).toBe("/api/yanhe2/courseapi/v3/multi-search/get-course-list");
+    expect(Object.fromEntries(search.searchParams)).toEqual({ tenant: "21", title: "大学物理实验", page: "1", per_page: "200", term: "42" });
+    expect(again.pathname).toBe(search.pathname);
+    expect(urls()).toHaveLength(3);
+  });
+
+  it("does not keep a failed term list", async () => {
+    answer(502, {});
+    expect((await getYanhe2Terms(live)).kind).toBe("network");
+    const urls = serve();
+    expect((await getYanhe2Terms(live)).kind).toBe("ok");
+    expect(urls()).toHaveLength(1);
   });
 });
