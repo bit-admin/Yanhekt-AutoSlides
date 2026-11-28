@@ -4,8 +4,9 @@
  * General → Search).
  *
  * The index knows a course's id, Chinese name, teachers, registrar code and
- * term, so each card starts from those and is then filled from Yanhekt's
- * `/v1/course` (English name, cover, college, teachers). Opening a card goes
+ * term, so each card starts from those. A current-term card is then filled
+ * from Yanhekt's `/v1/course` (English name, cover, college, teachers); an
+ * earlier term's is not, as Yanhekt refuses its detail. Opening a card goes
  * through the usual course page, which loads the session list by id
  * (Yanhekt's lists, then the index's session ids).
  */

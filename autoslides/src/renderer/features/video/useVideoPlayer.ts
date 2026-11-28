@@ -580,7 +580,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // so resolve it here and hand it to the proxy alongside the streams.
         // ApiClient memoises, so re-opening the same lecture costs nothing.
         // Live has no mic track at all (the live list has no audio field).
-        const resolvedMicUrl = await apiClient.getMicAudioUrl(serializableSession.video_id, token)
+        const resolvedMicUrl = await apiClient.getMicAudioUrl(serializableSession.video_id, token, options.courseId?.())
         result = await window.electronAPI.video.getVideoPlaybackUrls(
           { ...serializableSession, audio_url: resolvedMicUrl },
           token,

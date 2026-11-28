@@ -53,3 +53,31 @@ describe('getAvailableSemesters', () => {
     expect(store.tag).toBe(OLD);
   });
 });
+
+describe('currentTermKey', () => {
+  it('uses a saved term under an hour old without asking', async () => {
+    const { client } = clientWith(new Error('must not be asked'), { ...OLD, savedAt: Date.now() - 60_000 });
+    await expect(client.currentTermKey()).resolves.toBe('2025-2026-2');
+  });
+
+  it('asks when the saved term is older, and keeps the answer', async () => {
+    const { client } = clientWith(CURRENT, OLD);
+    const ask = vi.spyOn(client, 'getAvailableSemesters');
+    await expect(client.currentTermKey()).resolves.toBe('2026-2027-1');
+    await expect(client.currentTermKey()).resolves.toBe('2026-2027-1');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to an old saved term when the request fails', async () => {
+    const { client } = clientWith(new Error('network down'), OLD);
+    await expect(client.currentTermKey()).resolves.toBe('2025-2026-2');
+  });
+
+  it('is null, and not kept, when nothing answers', async () => {
+    const { client } = clientWith(new Error('network down'));
+    await expect(client.currentTermKey()).resolves.toBeNull();
+    const ask = vi.spyOn(client, 'getAvailableSemesters');
+    await client.currentTermKey();
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARE_ORIGIN } from '@common/serviceUrls';
 
 vi.mock('electron', () => ({ app: { getName: () => 'AutoSlides', getVersion: () => '0.0.0', isPackaged: false } }));
@@ -11,6 +11,13 @@ vi.mock('@main/infra/http', async (importOriginal) => ({
 
 import { ApiClient } from './apiClient';
 import { clearIndexMemo } from './indexClient';
+
+// The current term, so no test asks Yanhekt for it.
+const CURRENT_TERM = '2026-2027-1';
+beforeEach(() => {
+  vi.spyOn(ApiClient.prototype, 'currentTermKey').mockResolvedValue(CURRENT_TERM);
+});
+afterEach(() => vi.restoreAllMocks());
 
 const ROW = {
   id: 850101,
@@ -118,16 +125,16 @@ describe('getCourseInfo expired metadata', () => {
     expect(info.videos).toEqual([
       expect.objectContaining({ session_id: 850101, video_id: 450101, main_url: 'm.m3u8', vga_url: 'v.m3u8' }),
     ]);
+    // The expiry answer marks the course as an earlier term's: `/v2` is not asked.
     expect(makeRequest.mock.calls.map(([, url]) => new URL(url).pathname)).toEqual([
-      '/v1/course', '/v2/course/session/list', '/v1/course/session/list',
+      '/v1/course', '/v1/course/session/list',
     ]);
     expect(makeRequest).toHaveBeenNthCalledWith(2, 'GET', expect.any(String), 'tok');
-    expect(makeRequest).toHaveBeenNthCalledWith(3, 'GET', expect.any(String), 'tok');
   });
 
-  it.each([12121028, '12121028'])('loads /v1 recordings when metadata AND /v2 return expiry code %s', async (code) => {
+  it.each([12121028, '12121028'])('loads /v1 recordings when only /v2 returns expiry code %s', async (code) => {
     const expired = { code, message: '课程已过期', data: null };
-    const { client, makeRequest } = setup(expired, { code: 0, data: [ROW] }, expired);
+    const { client, makeRequest } = setup({ code: 0, data: { name_zh: '测试课程', professors: [] } }, { code: 0, data: [ROW] }, expired);
     const info = await client.getCourseInfo('70101', 'tok');
     expect(info.videos[0]).toMatchObject({ main_url: 'm.m3u8', vga_url: 'v.m3u8' });
     expect(makeRequest.mock.calls.map(([, url]) => new URL(url).pathname)).toEqual([
@@ -315,7 +322,9 @@ describe('expired courses skip the by-id Index fallback', () => {
 describe('getSessionDownloadInfo for an expired course', () => {
   const EXPIRED = { code: 12121028, message: '课程已过期' };
   const LIST_ROW = { ...ROW, videos: [{ ...ROW.videos[0], audio: 'a.aac' }] };
-  const HINT = { id: '70101', name: '示例课程', number: 'C123', teachers: ['某老师'], term: '2024-2025-1' };
+  const HINT = { id: '70101', name: '示例课程', number: 'C123', teachers: ['某老师'], term: '2024-2025-1' as string | null };
+  /** The same course with no term: the session is asked by id first. */
+  const UNDATED = { ...HINT, term: null };
 
   function client(answer: (url: string, token: string) => unknown) {
     const c = new ApiClient();
@@ -331,11 +340,21 @@ describe('getSessionDownloadInfo for an expired course', () => {
   const expiredUpstream = (url: string) =>
     url.includes('/v1/course/session/list') ? { code: 0, data: [{ ...LIST_ROW, id: 850100 }, LIST_ROW] } : EXPIRED;
 
-  it('finds the course in the local index and the session in its signed-in /v1 list', async () => {
+  it('reads an earlier term\'s session from its course\'s signed-in /v1 list without asking by id', async () => {
     const { c, calls, facts } = client(expiredUpstream);
     const listToken = vi.fn(() => 'tok');
     const info = await c.getSessionDownloadInfo('850101', '', listToken);
     expect(facts.courseOfSession).toHaveBeenCalledWith('850101');
+    expect(calls).toEqual([{ url: 'https://cbiz.yanhekt.cn/v1/course/session/list?course_id=70101', token: 'tok' }]);
+    expect(info.session).toMatchObject({ session_id: '850101', video_id: '450101', main_url: 'm.m3u8', vga_url: 'v.m3u8', duration: 5936 });
+    expect(info.course).toEqual({ id: '70101', title: '示例课程', number: 'C123', school_year: '2024-2025', semester: 1 });
+    expect(info.audioUrl).toBe('a.aac');
+  });
+
+  it('asks by id first when the index has no term, then the list on expiry', async () => {
+    const { c, calls, facts } = client(expiredUpstream);
+    facts.courseOfSession.mockResolvedValue(UNDATED);
+    const info = await c.getSessionDownloadInfo('850101', '', () => 'tok');
     expect(calls.map((x) => x.url)).toEqual([
       'https://cbiz.yanhekt.cn/v1/course/session?session_id=850101&with_video=true',
       'https://cbiz.yanhekt.cn/v1/course/session/list?course_id=70101',
@@ -343,23 +362,25 @@ describe('getSessionDownloadInfo for an expired course', () => {
     expect(calls[0].token).toBe('');
     expect(calls[1].token).toBe('tok');
     expect(info.session).toMatchObject({ session_id: '850101', video_id: '450101', main_url: 'm.m3u8', vga_url: 'v.m3u8', duration: 5936 });
-    expect(info.course).toEqual({ id: '70101', title: '示例课程', number: 'C123', school_year: '2024-2025', semester: 1 });
+    expect(info.course).toEqual({ id: '70101', title: '示例课程', number: 'C123' });
     expect(info.audioUrl).toBe('a.aac');
   });
 
   it('does not ask for a token for a current-term session', async () => {
-    const { c } = client((url) => url.includes('/v1/video')
+    const { c, facts } = client((url) => url.includes('/v1/video')
       ? { code: 0, data: { id: 450101, main: 'm', vga: 'v' } }
       : { code: 0, data: { id: 850101, course_id: 70101, title: 't', video_ids: [450101] } });
+    facts.courseOfSession.mockResolvedValue({ ...HINT, term: CURRENT_TERM });
     const listToken = vi.fn(() => 'tok');
     await c.getSessionDownloadInfo('850101', '', listToken);
     expect(listToken).not.toHaveBeenCalled();
   });
 
   it('uses the course id from session detail when only /v1/video expired', async () => {
-    const { c, calls } = client((url) => url.includes('/v1/course/session?')
+    const { c, calls, facts } = client((url) => url.includes('/v1/course/session?')
       ? { code: 0, data: { id: 850101, course_id: 70109, title: 't', video_ids: [450101] } }
       : expiredUpstream(url));
+    facts.courseOfSession.mockResolvedValue(UNDATED);
     const info = await c.getSessionDownloadInfo('850101', 'tok');
     expect(calls.at(-1)?.url).toBe('https://cbiz.yanhekt.cn/v1/course/session/list?course_id=70109');
     // The index hint names another course, so its facts are not used.
@@ -375,7 +396,7 @@ describe('getSessionDownloadInfo for an expired course', () => {
   it('is `auth_required` without a token, before asking the list', async () => {
     const { c, calls } = client(expiredUpstream);
     await expect(c.getSessionDownloadInfo('850101', '')).rejects.toMatchObject({ kind: 'auth_required' });
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(0);
   });
 
   it('is `expired` when the course list does not give the session', async () => {
@@ -389,7 +410,8 @@ describe('getSessionDownloadInfo for an expired course', () => {
   });
 
   it('still reports a wrong id as not found', async () => {
-    const { c } = client(() => ({ code: 12121010, message: '课时不存在' }));
+    const { c, facts } = client(() => ({ code: 12121010, message: '课时不存在' }));
+    facts.courseOfSession.mockResolvedValue(null);
     await expect(c.getSessionDownloadInfo('850101', 'tok')).rejects.toMatchObject({ kind: 'not_found' });
   });
 });
@@ -497,5 +519,57 @@ describe('getLectureTitles', () => {
     const { c, calls } = client(() => EXPIRED, { name: '示例课程' });
     expect(await c.getLectureTitles('70101', undefined, 'tok')).toEqual({ courseTitle: '示例课程', sessionTitle: '' });
     expect(calls.some((url) => url.includes('/session/list'))).toBe(false);
+  });
+});
+
+describe('earlier-term courses skip what Yanhekt refuses', () => {
+  const INDEXED = { id: '70101', name: '示例课程', number: null, teachers: ['甲'], term: '2025-2026-2' };
+  const LIST_ROW = { ...ROW, user_progress: { progress_overall: '5936', progress_current: '2300' }, videos: [{ ...ROW.videos[0], audio: 'a.aac' }] };
+
+  function client(term: string | null = INDEXED.term) {
+    const c = new ApiClient();
+    const calls: string[] = [];
+    (c as unknown as { makeRequest: unknown }).makeRequest = vi.fn(async (_m: string, url: string) => {
+      calls.push(new URL(url).pathname);
+      if (url.includes('/v1/course/session/list')) return { code: 0, data: [{ ...LIST_ROW, videos: [{ ...LIST_ROW.videos[0], id: 450100 }], id: 850100 }, LIST_ROW] };
+      return { code: 12121028, message: '课程已过期' };
+    });
+    c.setLocalCourseFacts({ courseOfSession: async () => null, course: async () => ({ ...INDEXED, term }) });
+    return { c, calls };
+  }
+
+  it('reads only the /v1 list for a course the index places in an earlier term', async () => {
+    const { c, calls } = client();
+    const info = await c.getCourseInfo('70101', 'tok');
+    expect(info).toMatchObject({ title: '示例课程', school_year: '2025-2026', semester: 2 });
+    expect(info.videos).toHaveLength(2);
+    expect(calls).toEqual(['/v1/course/session/list']);
+  });
+
+  it('takes the position and the mic from that list, never asking by id', async () => {
+    const { c, calls } = client();
+    await expect(c.getSessionProgress('850101', 'tok', '70101')).resolves.toEqual(LIST_ROW.user_progress);
+    await expect(c.getVideoAssets('450101', 'tok', '70101')).resolves.toEqual({ audioUrl: 'a.aac' });
+    // A video of that list without a mic is answered too.
+    await expect(c.getVideoAssets('450100', 'tok')).resolves.toEqual({ audioUrl: 'a.aac' });
+    expect(calls.every((p) => p === '/v1/course/session/list')).toBe(true);
+  });
+
+  it('answers names from the index and refuses the detail without asking', async () => {
+    const { c, calls } = client();
+    await expect(c.getCourseNames('70101', 'tok')).resolves.toEqual({ nameZh: '示例课程' });
+    await expect(c.getCourseDetailIfAvailable('70101', 'tok')).resolves.toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps /v2 first for a current-term course', async () => {
+    const { c } = client(CURRENT_TERM);
+    expect(await c.isEarlierTermCourse('70101')).toBe(false);
+  });
+
+  it('keeps the usual order when the current term is unknown', async () => {
+    vi.spyOn(ApiClient.prototype, 'currentTermKey').mockResolvedValue(null);
+    const { c } = client();
+    expect(await c.isEarlierTermCourse('70101')).toBe(false);
   });
 });

@@ -358,7 +358,11 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
    * of the session, so the queue's own later lookup is free.
    */
   const downloadAudio = async (session: Session): Promise<void> => {
-    const audioUrl = await apiClient.getMicAudioUrl(session.video_id, tokenManager.getToken() || '')
+    const audioUrl = await apiClient.getMicAudioUrl(
+      session.video_id,
+      tokenManager.getToken() || '',
+      course.value?.id != null ? String(course.value.id) : undefined,
+    )
     if (!audioUrl) {
       notify(t('sessions.noMicAudio'))
       return
@@ -429,6 +433,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
    */
   const downloadAllAudio = async (): Promise<void> => {
     const token = tokenManager.getToken() || ''
+    const courseId = course.value?.id != null ? String(course.value.id) : undefined
     const all = [...sessions.value]
     const withAudio: Session[] = []
 
@@ -437,7 +442,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     const worker = async (): Promise<void> => {
       while (cursor < all.length) {
         const session = all[cursor++]
-        if (await apiClient.getMicAudioUrl(session.video_id, token)) {
+        if (await apiClient.getMicAudioUrl(session.video_id, token, courseId)) {
           withAudio.push(session)
         }
       }

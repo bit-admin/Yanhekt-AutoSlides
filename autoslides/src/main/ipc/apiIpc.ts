@@ -63,8 +63,8 @@ export function registerApiIpcHandlers(services: IpcServices): void {
     return await apiClient.getCourseInfo(courseId, token);
   });
 
-  ipcMain.handle('api:getVideoAssets', async (_event, videoId: string, token: string) => {
-    return apiClient.getVideoAssets(videoId, token);
+  ipcMain.handle('api:getVideoAssets', async (_event, videoId: string, token: string, courseId?: string) => {
+    return apiClient.getVideoAssets(videoId, token, typeof courseId === 'string' && courseId ? courseId : undefined);
   });
 
   ipcMain.handle('api:getSessionDownloadInfo', async (_event, sessionId: string, token: string) => {

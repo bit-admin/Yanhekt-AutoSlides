@@ -700,7 +700,8 @@ export interface ElectronAPI {
     updateCourseIndex: () => Promise<CourseIndexStatus>;
     getCourseInfo: (courseId: string, token: string) => Promise<CourseInfoResponse>;
     /** Mic-audio URL for one video id (GET /v1/video). Absent when the room recorded no mic. */
-    getVideoAssets: (videoId: string, token: string) => Promise<{ audioUrl?: string }>;
+    /** `courseId` lets an earlier term's video answer from its course's session list. */
+    getVideoAssets: (videoId: string, token: string, courseId?: string) => Promise<{ audioUrl?: string }>;
     /** Download-by-session-id: session detail + VOD/mic URLs from two anonymous-ok hops. */
     getSessionDownloadInfo: (sessionId: string, token: string) => Promise<SessionDownloadInfo>;
     /**

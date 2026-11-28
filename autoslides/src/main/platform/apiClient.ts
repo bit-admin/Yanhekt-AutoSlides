@@ -10,10 +10,15 @@ import { indexSessionIds } from '@main/platform/indexClient';
 import { cbizEnvelopeError, isCbizOk } from '@main/platform/cbizEnvelope';
 import type { ConfigService } from '@main/platform/configService';
 import type { YanhektCatalogSink } from '@main/platform/yanhektCatalog';
+import { termKeyOf } from '@common/searchSources';
 const log = createLogger('PlatformApiClient');
 
 /** Parallel session reads when the list comes from the Index. */
 const INDEX_SESSION_CONCURRENCY = 6;
+/** How long a known current term is used before Yanhekt is asked again. */
+const CURRENT_TERM_TTL_MS = 60 * 60 * 1000;
+/** Mic answers kept from earlier terms' session lists (oldest dropped first). */
+const LIST_AUDIO_LIMIT = 5000;
 
 import type { UserData, TokenVerificationResult, LiveListResponse, CourseListResponse, SubscriptionListResponse, SessionData, CourseInfoResponse, SemesterOption, SessionDownloadInfo, CourseDetailResponse, LiveDetailIds } from '@common/apiTypes';
 export type { UserData, TokenVerificationResult, LiveStream, LiveListResponse, CourseData, CourseListResponse, SubscriptionCourseRow, SubscriptionListResponse, SessionData, CourseInfoResponse, SemesterOption } from '@common/apiTypes';
@@ -157,9 +162,11 @@ export class YanhektLookupError extends Error {
 
 /**
  * `12121028` 课程已过期 (since 2026-11-02, number or string): earlier terms'
- * course detail, session detail, `/v1/video` and `/v2` session list refuse
- * with it, with or without a token. The signed-in `/v1` session list still
- * answers, with playback URLs.
+ * course detail (`/v1/course`), session detail (`/v1/course/session`),
+ * `/v1/video` and `/v2` session list refuse with it, with or without a token.
+ * The signed-in `/v1` session list still answers, with playback URLs, mic
+ * URLs and watch positions. So for a course known to be from an earlier term
+ * ({@link ApiClient.isEarlierTermCourse}) those four are not asked at all.
  */
 function isExpiredCode(code: unknown): boolean {
   return String(code) === '12121028';
@@ -221,6 +228,18 @@ export class ApiClient {
   private localCourseFacts: LocalCourseFacts = { courseOfSession: async () => null, course: async () => null };
   /** Whether a fetched current term is saved for later fallback (off for command-line runs). */
   private saveSemesterCache = true;
+  /** The current term key, kept for {@link CURRENT_TERM_TTL_MS}. */
+  private currentTerm: { at: number; value: Promise<string | null> } | null = null;
+  /**
+   * Courses known to be from an earlier term in this run: a term before the
+   * current one (the caller's or the course index's), or an expiry answer.
+   */
+  private readonly earlierTermCourses = new Set<string>();
+  /**
+   * Mic URLs from earlier terms' `/v1` session lists, by video id; undefined
+   * = the row has none. `/v1/video` refuses those videos, so this is the answer.
+   */
+  private readonly listAudio = new Map<string, string | undefined>();
 
   constructor(private configService?: ConfigService, cbiz: IntranetApiTransport = new IntranetApiTransport()) {
     this.cbiz = cbiz;
@@ -255,6 +274,68 @@ export class ApiClient {
     }
 
     return { headers, timestamp };
+  }
+
+  /**
+   * The current term's key (`2026-2027-1`). The term saved by
+   * {@link getAvailableSemesters} is used while it is under an hour old;
+   * otherwise Yanhekt is asked (and that falls back to the saved term).
+   * Null when neither answers.
+   */
+  currentTermKey(): Promise<string | null> {
+    const now = Date.now();
+    if (this.currentTerm && now - this.currentTerm.at < CURRENT_TERM_TTL_MS) return this.currentTerm.value;
+    const saved = this.configService?.getCachedCurrentSemester() ?? null;
+    let value: Promise<string | null>;
+    if (saved && now - saved.savedAt < CURRENT_TERM_TTL_MS) {
+      const { schoolYear, semester } = ApiClient.parseSemesterName(saved.name);
+      value = Promise.resolve(termKeyOf(schoolYear, semester));
+    } else {
+      value = this.getAvailableSemesters()
+        .then(([option]) => (option ? termKeyOf(option.schoolYear, option.semester) : null))
+        .catch(() => null);
+    }
+    this.currentTerm = { at: now, value };
+    void value.then((term) => {
+      if (term === null) this.currentTerm = null;
+    });
+    return value;
+  }
+
+  /**
+   * Whether a course is from a term before the current one, so Yanhekt
+   * refuses its detail, its `/v2` list, its sessions by id and their
+   * `/v1/video` (`12121028`). Its term is `term` when the caller knows it,
+   * else the course index on this computer's. Unknown term or current term:
+   * false, and the usual order runs (an expiry answer then marks it).
+   */
+  async isEarlierTermCourse(courseId: string, term?: string | null): Promise<boolean> {
+    const id = String(courseId);
+    if (this.earlierTermCourses.has(id)) return true;
+    const known = term ?? (await this.localCourseFacts.course(id).catch(() => null))?.term ?? null;
+    if (!known) return false;
+    const current = await this.currentTermKey();
+    if (current === null || known >= current) return false;
+    this.earlierTermCourses.add(id);
+    return true;
+  }
+
+  private noteExpired(courseId: string | null | undefined, error: unknown): void {
+    if (courseId && error instanceof CourseExpiredError) this.earlierTermCourses.add(String(courseId));
+  }
+
+  /** Keep an earlier term's list rows' mic answers (see {@link listAudio}). */
+  private rememberListAudio(rows: SessionListApiResponse['data']): void {
+    for (const row of rows) {
+      const video = row.videos?.[0];
+      if (video?.id == null || String(video.id) === '') continue;
+      const key = String(video.id);
+      this.listAudio.delete(key);
+      this.listAudio.set(key, video.audio?.trim() || undefined);
+    }
+    while (this.listAudio.size > LIST_AUDIO_LIMIT) {
+      this.listAudio.delete(this.listAudio.keys().next().value as string);
+    }
   }
 
   async verifyToken(token: string): Promise<TokenVerificationResult> {
@@ -560,9 +641,15 @@ export class ApiClient {
     token: string,
   ): Promise<{ nameZh: string; nameEn?: string } | null> {
     try {
+      // Refused for an earlier term: the course index has the Chinese name.
+      if (await this.isEarlierTermCourse(courseId)) {
+        const row = await this.localCourseFacts.course(String(courseId)).catch(() => null);
+        return row?.name ? { nameZh: row.name } : null;
+      }
       const url = `https://cbiz.yanhekt.cn/v1/course?id=${encodeURIComponent(courseId)}`;
       const response = await this.makeRequest('GET', url, token, undefined, { allowAnonymous: true });
       const payload = response as CourseInfoApiResponse;
+      if (isExpiredCode(payload.code)) this.earlierTermCourses.add(String(courseId));
       if (payload.code !== 0 && payload.code !== '0') return null;
       const nameZh = payload.data?.name_zh?.trim() ?? '';
       const nameEn = payload.data?.name_en?.trim() || undefined;
@@ -590,31 +677,50 @@ export class ApiClient {
   }
 
   /**
+   * A course's raw session-list rows. An earlier term's course
+   * ({@link isEarlierTermCourse}) reads its signed-in `/v1` list alone, and
+   * its rows' mic URLs are kept. Otherwise `/v2` first; when it is empty or
+   * reports course expiry, the `/v1` twin (same bare-array shape), which still
+   * carries embedded playback URLs when `/v2` refuses an expired course. Other
+   * failures are not suppressed. `earlier` says which case it was.
+   */
+  private async listSessionRows(
+    courseId: string,
+    token: string,
+    term?: string | null,
+  ): Promise<{ rows: SessionListApiResponse['data']; earlier: boolean }> {
+    let earlier = await this.isEarlierTermCourse(courseId, term);
+    let rows: SessionListApiResponse['data'] = [];
+    if (!earlier) {
+      try {
+        rows = await this.fetchSessionRows('v2', courseId, token);
+      } catch (error: unknown) {
+        if (!(error instanceof CourseExpiredError)) throw error;
+        this.noteExpired(courseId, error);
+        earlier = true;
+      }
+    }
+    if (rows.length === 0) rows = await this.fetchSessionRows('v1', courseId, token);
+    if (earlier) this.rememberListAudio(rows);
+    return { rows, earlier };
+  }
+
+  /**
    * One course's sessions, oldest first as the server lists them. Needs the
    * login token: an anonymous request answers `code: 0` with an empty list, so
    * an empty result is either "no sessions" or "not signed in".
    *
-   * `/v2` first; when it is empty or reports course expiry, the `/v1` twin
-   * (same bare-array shape). `/v1` can still carry embedded playback URLs when
-   * `/v2` refuses an expired course. Other failures are not suppressed.
-   * Last, the Index's session ids, each read by id ({@link sessionsFromIndex}):
-   * both lists are empty for a course this account may not list, but its
-   * sessions still play by id. Not for an expired course: its sessions refuse
-   * by id too, so that would only be one failed request per session.
+   * The lists as {@link listSessionRows} reads them (`term` is the course's
+   * term key when the caller knows it). Last, the Index's session ids, each
+   * read by id ({@link sessionsFromIndex}): both lists are empty for a course
+   * this account may not list, but its sessions still play by id. Not for an
+   * earlier term's course: its sessions refuse by id too, so that would only
+   * be one failed request per session.
    */
-  async getCourseSessions(courseId: string, token: string): Promise<SessionData[]> {
+  async getCourseSessions(courseId: string, token: string, term?: string | null): Promise<SessionData[]> {
     // Session *detail by id* is a different endpoint — see getSessionById.
-    let rows: SessionListApiResponse['data'];
-    let expired = false;
-    try {
-      rows = await this.fetchSessionRows('v2', courseId, token);
-    } catch (error: unknown) {
-      if (!(error instanceof CourseExpiredError)) throw error;
-      rows = [];
-      expired = true;
-    }
-    if (rows.length === 0) rows = await this.fetchSessionRows('v1', courseId, token);
-    if (rows.length === 0) return expired ? [] : this.sessionsFromIndex(String(courseId), token);
+    const { rows, earlier } = await this.listSessionRows(courseId, token, term);
+    if (rows.length === 0) return earlier ? [] : this.sessionsFromIndex(String(courseId), token);
 
     return rows.map((video) => {
       const realVideoId = video.videos && video.videos.length > 0 ? video.videos[0].id : '';
@@ -754,12 +860,19 @@ export class ApiClient {
    * the course.
    */
   async getCourseDetail(courseId: string, token: string): Promise<CourseDetailResponse> {
+    // Refused for an earlier term's course: fail as Yanhekt would, without asking.
+    if (await this.isEarlierTermCourse(courseId)) {
+      throw new CourseExpiredError(`Course ID: ${courseId} is from an earlier term`);
+    }
     const courseApiUrl = `https://cbiz.yanhekt.cn/v1/course?id=${courseId}&with_professor_badges=true`;
     const courseResponse = await this.makeRequest('GET', courseApiUrl, token, undefined, { allowAnonymous: true });
     const courseData = courseResponse as CourseInfoApiResponse;
 
     if (courseData.code !== 0 && courseData.code !== "0") {
-      if (isExpiredCode(courseData.code)) throw new CourseExpiredError(`Course ID: ${courseId}, ${courseData.message}`);
+      if (isExpiredCode(courseData.code)) {
+        this.earlierTermCourses.add(String(courseId));
+        throw new CourseExpiredError(`Course ID: ${courseId}, ${courseData.message}`);
+      }
       switch (courseData.code) {
         case 12111010:
           throw new YanhektLookupError("Course not found, please check if course ID is correct", 'not_found');
@@ -831,8 +944,7 @@ export class ApiClient {
   /**
    * Canonical course and session titles of one lecture, for naming a folder
    * cloned from a share link. Session titles come from the session lists
-   * (`/v2`, then the signed-in `/v1` twin, which still answers for an expired
-   * course); course titles from {@link getCourseDetailOrIndex}. Never reads
+   * ({@link listSessionRows}); course titles from {@link getCourseDetailOrIndex}. Never reads
    * sessions by id or the online Index. Each title is '' when unknown, and a
    * failed request only leaves its title empty.
    */
@@ -841,15 +953,8 @@ export class ApiClient {
     sessionId: string | undefined,
     token: string,
   ): Promise<{ courseTitle: string; sessionTitle: string }> {
-    const listRows = async (): Promise<SessionListApiResponse['data']> => {
-      let rows: SessionListApiResponse['data'] = [];
-      try {
-        rows = await this.fetchSessionRows('v2', courseId, token);
-      } catch (error: unknown) {
-        if (!(error instanceof CourseExpiredError)) throw error;
-      }
-      return rows.length > 0 ? rows : this.fetchSessionRows('v1', courseId, token);
-    };
+    const listRows = async (): Promise<SessionListApiResponse['data']> =>
+      (await this.listSessionRows(courseId, token)).rows;
     const [detail, rows] = await Promise.all([
       this.getCourseDetailOrIndex(courseId, token).catch((error: unknown) => {
         log.debug('Course title unavailable for', courseId, error instanceof Error ? error.message : error);
@@ -878,7 +983,11 @@ export class ApiClient {
       // watch (its own site says 暂无当前课程权限): the list carries no permission
       // code, so the two cannot be told apart here. A wrong id or a bad token is
       // a non-zero `code`, thrown above and in getCourseSessions.
-      const formattedVideos = await this.getCourseSessions(courseId, token);
+      const formattedVideos = await this.getCourseSessions(
+        courseId,
+        token,
+        detail.school_year && detail.semester != null ? termKeyOf(detail.school_year, detail.semester) : null,
+      );
 
       return { ...detail, videos: formattedVideos };
     } catch (error: unknown) {
@@ -895,8 +1004,8 @@ export class ApiClient {
   /**
    * Unused by the Electron app. Documented so the two session endpoints stay distinct.
    *
-   * Playback / course pages enumerate via `GET /v2/course/session/list?course_id=`
-   * (falling back to its `/v1` twin when empty) inside {@link getCourseInfo} (auth-required; anonymous response is `data: []`).
+   * Playback / course pages enumerate via the session list
+   * ({@link listSessionRows}) inside {@link getCourseInfo} (auth-required; anonymous response is `data: []`).
    *
    * This method is `GET /v1/course/session?session_id=&with_video=true` — session
    * detail *by id*. Proved anonymous-ok (2026-08-13): title, schedule, location,
@@ -924,20 +1033,30 @@ export class ApiClient {
    * A session of an expired course (earlier terms) refuses both hops with
    * `12121028`. Then the course comes from the course index on this computer
    * and the session from that course's signed-in `/v1` list
-   * ({@link expiredSessionDownloadInfo}). `listToken` is asked only then, so a
-   * caller that is anonymous by design (yhdl) reads credentials only for an
-   * old session; it defaults to `token`.
+   * ({@link expiredSessionDownloadInfo}). When the course index already places
+   * the session in an earlier term's course, the two hops are not asked at
+   * all. `listToken` is asked only for such a session, so a caller that is
+   * anonymous by design (yhdl) reads credentials only for an old session; it
+   * defaults to `token`.
    */
   async getSessionDownloadInfo(
     sessionId: string,
     token: string,
     listToken: () => string = () => token,
   ): Promise<SessionDownloadInfo> {
+    const hint = await this.localCourseFacts.courseOfSession(sessionId).catch((error: unknown) => {
+      log.warn('Course index lookup failed for session', sessionId, error);
+      return null;
+    });
+    if (hint && (await this.isEarlierTermCourse(hint.id, hint.term))) {
+      return this.expiredSessionDownloadInfo(sessionId, hint.id, listToken, hint);
+    }
+
     const detail = await this.makeRequest('GET', this.sessionDetailUrl(sessionId), token, undefined, {
       allowAnonymous: true,
     }) as SessionDetailApiResponse;
 
-    if (isExpiredCode(detail.code)) return this.expiredSessionDownloadInfo(sessionId, null, listToken);
+    if (isExpiredCode(detail.code)) return this.expiredSessionDownloadInfo(sessionId, null, listToken, hint);
     if ((detail.code !== 0 && detail.code !== "0") || !detail.data || Array.isArray(detail.data) || !detail.data.id) {
       throw new YanhektLookupError(`Session ${sessionId} not found`, 'not_found');
     }
@@ -953,7 +1072,10 @@ export class ApiClient {
     }) as VideoDetailApiResponse;
 
     const courseId = String(s.course?.id ?? s.course_id);
-    if (isExpiredCode(video.code)) return this.expiredSessionDownloadInfo(sessionId, courseId, listToken);
+    if (isExpiredCode(video.code)) {
+      this.earlierTermCourses.add(courseId);
+      return this.expiredSessionDownloadInfo(sessionId, courseId, listToken, hint);
+    }
     if (video.code !== 0 && video.code !== "0") {
       throw new Error(`Failed to get video for session ${sessionId}: ${video.message}`);
     }
@@ -998,11 +1120,8 @@ export class ApiClient {
     sessionId: string,
     knownCourseId: string | null,
     listToken: () => string,
+    hint: IndexedCourseHint | null,
   ): Promise<SessionDownloadInfo> {
-    const hint = await this.localCourseFacts.courseOfSession(sessionId).catch((error: unknown) => {
-      log.warn('Course index lookup failed for session', sessionId, error);
-      return null;
-    });
     const courseId = knownCourseId ?? hint?.id ?? null;
     if (!courseId) {
       throw new YanhektLookupError(
@@ -1018,6 +1137,7 @@ export class ApiClient {
       );
     }
 
+    this.earlierTermCourses.add(courseId);
     let rows: SessionListApiResponse['data'];
     try {
       rows = await this.fetchSessionRows('v1', courseId, token);
@@ -1025,6 +1145,7 @@ export class ApiClient {
       if (!(error instanceof CourseExpiredError)) throw error;
       rows = [];
     }
+    this.rememberListAudio(rows);
     const row = rows.find((r) => String(r.id) === sessionId);
     if (!row) {
       throw new YanhektLookupError(
@@ -1075,15 +1196,22 @@ export class ApiClient {
    * A session of an expired course refuses by id (`12121028`), but the
    * signed-in `/v1` session list still carries the same `user_progress` on
    * each row. So on expiry: course id (the caller's, else the course index on
-   * this computer) → that list → the row with this id. Never cached: it is the
-   * live playhead.
+   * this computer) → that list → the row with this id. A course already known
+   * to be from an earlier term goes to that list without asking by id. Never
+   * cached: it is the live playhead.
    */
   async getSessionProgress(sessionId: string, token: string, courseId?: string): Promise<unknown> {
+    if (courseId?.trim() && (await this.isEarlierTermCourse(courseId.trim()))) {
+      return this.expiredSessionProgress(String(sessionId), token, courseId);
+    }
     const response = await this.makeRequest('GET', this.sessionDetailUrl(sessionId), token) as BaseApiResponse & {
       data?: { user_progress?: unknown };
     };
 
-    if (isExpiredCode(response.code)) return this.expiredSessionProgress(String(sessionId), token, courseId);
+    if (isExpiredCode(response.code)) {
+      if (courseId?.trim()) this.earlierTermCourses.add(courseId.trim());
+      return this.expiredSessionProgress(String(sessionId), token, courseId);
+    }
     if (response.code !== 0 && response.code !== "0") {
       throw new Error(`Failed to get session progress: ${response.message}`);
     }
@@ -1138,11 +1266,28 @@ export class ApiClient {
    * Proved anonymous-ok (2026-09-09), hence `allowAnonymous`. Yanhekt only
    * populates `audio` when the room recorded a Bluetooth mic, so an empty
    * string is the normal "this lecture has none" answer, not an error.
+   *
+   * An earlier term's video refuses `/v1/video`; its course's `/v1` list
+   * carries the mic URL instead. So a video whose list was already read
+   * answers from it, and with `courseId` an earlier term's course (or an
+   * expiry answer) reads that list.
    */
-  async getVideoAssets(videoId: string, token: string): Promise<{ audioUrl?: string }> {
+  async getVideoAssets(videoId: string, token: string, courseId?: string): Promise<{ audioUrl?: string }> {
+    const key = String(videoId);
+    if (this.listAudio.has(key)) return { audioUrl: this.listAudio.get(key) };
+    const fromList = async (): Promise<{ audioUrl?: string }> => {
+      await this.listSessionRows(String(courseId), token);
+      return { audioUrl: this.listAudio.get(key) };
+    };
+    if (courseId && (await this.isEarlierTermCourse(courseId))) return fromList();
+
     const url = `https://cbiz.yanhekt.cn/v1/video?id=${encodeURIComponent(videoId)}`;
     const response = await this.makeRequest('GET', url, token, undefined, { allowAnonymous: true }) as VideoDetailApiResponse;
 
+    if (isExpiredCode(response.code) && courseId) {
+      this.earlierTermCourses.add(String(courseId));
+      return fromList();
+    }
     if (response.code !== 0 && response.code !== "0") {
       throw new Error(`Failed to get video assets: ${response.message}`);
     }
