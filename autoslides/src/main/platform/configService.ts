@@ -161,6 +161,8 @@ export interface EnrolledTwin {
 export interface EnrolledSync {
   /** When Yanhe 2.0's My Courses was last read in full, epoch ms; 0 = never. */
   aitaReadAt: number;
+  /** The current term at that read (`2026-2027-1`), '' when not known. A new term reads it again. */
+  aitaReadTerm: string;
   /** Twins by Yanhe 2.0 course id. */
   twins: Record<string, EnrolledTwin>;
 }
@@ -634,7 +636,11 @@ export class ConfigService {
         twins[id] = { yanhektId, checkedAt: Number(twin.checkedAt) || 0 };
       }
     }
-    return { aitaReadAt: Number(raw?.aitaReadAt) || 0, twins };
+    return {
+      aitaReadAt: Number(raw?.aitaReadAt) || 0,
+      aitaReadTerm: typeof raw?.aitaReadTerm === 'string' ? raw.aitaReadTerm : '',
+      twins,
+    };
   }
 
   setEnrolledSync(badge: string, sync: EnrolledSync): void {

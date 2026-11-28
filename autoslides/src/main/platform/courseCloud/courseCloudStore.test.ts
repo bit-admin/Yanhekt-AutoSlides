@@ -40,3 +40,39 @@ describe('CourseCloudStore', () => {
     expect(await server().reconcile('t', 'subscribed', [])).toEqual([]);
   });
 });
+
+describe('CourseCloudStore walks', () => {
+  function counting() {
+    const groups = [{ id: 9, name: 'ASsubs' }, { id: 8, name: 'ASenrl' }];
+    const notes = [
+      { id: 1, title: encodeCourseTitle(c('10')) as string, note_group_id: 9 },
+      { id: 2, title: encodeCourseTitle(c('20')) as string, note_group_id: 8 },
+    ];
+    const calls: string[] = [];
+    const send = vi.fn(async ({ method, url }: { method: string; url: string }) => {
+      calls.push(`${method} ${url.replace(/\?.*/, '')}`);
+      const ok = (data: unknown) => ({ status: 200, data: { code: 0, data } });
+      if (url.includes('/group/list')) return ok(groups);
+      if (url.includes('/note/list')) return ok({ data: notes, last_page: 1 });
+      return ok({ id: 50 });
+    });
+    return { store: new CourseCloudStore({ getCourseCloudSync: () => true }, { send } as never), calls };
+  }
+
+  it('reads both groups in one walk, shared by reads that start together', async () => {
+    const { store, calls } = counting();
+    const [enrolled, subscribed] = await Promise.all([store.read('t', 'enrolled'), store.read('t', 'subscribed')]);
+    expect(enrolled.notes.map((n) => n.id)).toEqual([2]);
+    expect(subscribed.notes.map((n) => n.id)).toEqual([1]);
+    expect(calls.filter((x) => x.startsWith('GET'))).toHaveLength(2);
+  });
+
+  it('a write makes the next read walk again', async () => {
+    const { store, calls } = counting();
+    const snapshot = await store.read('t', 'subscribed');
+    await store.reconcile('t', 'subscribed', [], snapshot);
+    calls.length = 0;
+    await store.read('t', 'enrolled');
+    expect(calls).toEqual(['GET https://cbiz.yanhekt.cn/v1/note/group/list', 'GET https://cbiz.yanhekt.cn/v1/note/list']);
+  });
+});

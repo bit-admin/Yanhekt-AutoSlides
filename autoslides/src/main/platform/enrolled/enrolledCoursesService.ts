@@ -10,10 +10,17 @@
  * rows of every saved account, each with its `owner`). What a twin lookup
  * found is kept in `enrolledSync`, so a course is looked up once:
  * - the current term is read from Yanhekt on every refresh (each visit);
- * - My Courses is read at most once a day, and only courses not looked up yet
- *   (or found missing more than a month ago) cost a lookup.
+ * - My Courses is read when the term changes (its earlier terms never do),
+ *   and otherwise once a month;
+ * - a twin another computer found comes from the notes, whose titles carry
+ *   both ids; only courses no one has looked up (or found missing more than a
+ *   month ago) cost a lookup, and a course with no twin is written to the
+ *   notes too (Yanhe 2.0 id only), so no other computer looks for it.
+ *
+ * Earlier terms are never dropped: nothing can end a past enrollment.
  */
 import { cloudCourseOf, type CloudCourse } from '@common/courseCloud';
+import type { CloudSnapshot } from '../courseCloud/courseCloudStore';
 import { termKeyOf } from '@common/searchSources';
 import type { CourseData } from '@common/apiTypes';
 import type { EnrolledCourse, EnrolledRefreshResult } from '@common/types';
@@ -30,8 +37,8 @@ const log = createLogger('EnrolledCourses');
 
 const PAGE_SIZE = 50;
 const MAX_PAGES = 20;
-/** My Courses is read again after this long. */
-const AITA_REREAD_MS = 24 * 60 * 60 * 1000;
+/** Within one term, My Courses is read again after this long. */
+const AITA_REREAD_MS = 30 * 24 * 60 * 60 * 1000;
 /** A course Yanhekt did not have is looked for again after this long. */
 const MISSING_RECHECK_MS = 30 * 24 * 60 * 60 * 1000;
 /** During a long fill, the list is written after this many new courses. */
@@ -40,6 +47,12 @@ const WRITE_EVERY = 4;
 const CLOUD_INTERVAL_MS = 10 * 60 * 1000;
 /** Courses from the notes without a title, filled in per refresh. */
 const MAX_CLOUD_TITLE_LOOKUPS = 12;
+
+/** What the notes hold: the rows to show (Yanhekt courses), and every note's course. */
+interface CloudRead {
+  rows: EnrolledCourse[];
+  notes: CloudCourse[];
+}
 
 type Lookup = { kind: 'found'; course: CourseData } | { kind: 'missing' } | { kind: 'unknown' };
 
@@ -84,11 +97,14 @@ function enrolledOf(row: CourseData, owner: string, yanhe2Id?: string): Enrolled
 export class EnrolledCoursesService {
   /** The refresh running per account: its first phase (current term) and the whole run. */
   private running = new Map<string, { firstPhase: Promise<EnrolledRefreshResult>; done: Promise<void> }>();
-  private cloudAt = new Map<string, number>();
   /** What the last read of the notes gave, reused within the interval. */
-  private cloudRows = new Map<string, EnrolledCourse[]>();
+  private cloud = new Map<string, { at: number; read: CloudRead }>();
+  /** The notes read in this run, which the write-back reuses. */
+  private cloudFresh = new Map<string, CloudSnapshot>();
   /** Accounts whose current term was read this run, with that term ('' = unknown). */
   private cloudReady = new Map<string, string>();
+  /** Earlier-term courses this run found Yanhe 2.0 alone has, for the notes. */
+  private noTwin = new Map<string, CloudCourse[]>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -116,12 +132,14 @@ export class EnrolledCoursesService {
       try {
         await this.run(owner, settleFirst);
         const readTerm = this.cloudReady.get(owner);
-        this.cloudReady.delete(owner);
         if (readTerm !== undefined) await this.writeCloud(owner, readTerm);
       } catch (error) {
         log.warn('Enrolled list refresh failed:', error instanceof Error ? error.message : error);
         settleFirst({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
       } finally {
+        this.cloudReady.delete(owner);
+        this.cloudFresh.delete(owner);
+        this.noTwin.delete(owner);
         this.running.delete(owner);
       }
     })();
@@ -159,9 +177,10 @@ export class EnrolledCoursesService {
     }
     const currentIds = new Set(current.map((c) => c.id));
     const isPast = (c: EnrolledCourse) => !currentIds.has(c.id) && (!currentTerm || termOf(c) !== currentTerm);
-    const fromCloud = (await this.readCloud(owner, token)).filter(isPast);
-    let past = [...stored.filter(isPast), ...fromCloud.filter((c) => !stored.some((s) => s.id === c.id))];
-    this.write(owner, [...current, ...past]);
+    const cloud = await this.readCloud(owner, token);
+    const fromCloud = cloud.rows.filter(isPast);
+    const storedPast = stored.filter(isPast);
+    this.write(owner, [...current, ...storedPast, ...fromCloud]);
     if (rows.kind === 'ok') this.cloudReady.set(owner, currentTerm);
 
     if (rows.kind !== 'ok' && !stored.length) settleFirst({ kind: 'failed', message: rows.message });
@@ -170,7 +189,10 @@ export class EnrolledCoursesService {
     // ---------- earlier terms, from Yanhe 2.0 ----------
     if (!this.yanhe2Service.isSignedIn(owner)) return;
     const now = Date.now();
-    if (now - sync.aitaReadAt < AITA_REREAD_MS) return;
+    const due = !sync.aitaReadAt
+      || (!!currentTerm && sync.aitaReadTerm !== currentTerm)
+      || now - sync.aitaReadAt >= AITA_REREAD_MS;
+    if (!due) return;
     const mine = await this.yanhe2Service.getMyCourses(owner);
     if (mine.kind !== 'ok') return;
 
@@ -186,7 +208,18 @@ export class EnrolledCoursesService {
     }
 
     const earlier = mine.data.filter((c) => !currentTerm || termOf({ school_year: c.schoolYear, semester: c.semester }) !== currentTerm);
-    const known = new Map([...stored, ...current].map((c) => [c.id, c]));
+    // Twins already known elsewhere: this computer's rows, then the notes
+    // (each note title carries both ids, or only the Yanhe 2.0 one when the
+    // computer that wrote it found no twin).
+    for (const row of stored) {
+      if (row.yanhe2Id && !sync.twins[row.yanhe2Id]) sync.twins[row.yanhe2Id] = { yanhektId: row.id, checkedAt: now };
+    }
+    for (const note of cloud.notes) {
+      if (note.yanhe2Id && !sync.twins[note.yanhe2Id]) {
+        sync.twins[note.yanhe2Id] = { yanhektId: note.yanhektId || null, checkedAt: now };
+      }
+    }
+    const known = new Map([...cloud.rows, ...stored, ...current].map((c) => [c.id, c]));
     const resolved = new Map<string, EnrolledCourse>();
     const queue: Yanhe2Course[] = [];
     for (const course of earlier) {
@@ -202,7 +235,7 @@ export class EnrolledCoursesService {
 
     const assemble = (): EnrolledCourse[] => {
       const seen = new Set(currentIds);
-      past = [];
+      const past: EnrolledCourse[] = [];
       for (const course of earlier) {
         const row = resolved.get(course.courseId);
         if (row && !seen.has(row.id)) {
@@ -210,8 +243,8 @@ export class EnrolledCoursesService {
           past.push(row);
         }
       }
-      // Earlier terms another computer saved stay, even if My Courses lacks them.
-      for (const row of fromCloud) {
+      // Earlier terms stay even if My Courses lacks them.
+      for (const row of [...storedPast, ...fromCloud]) {
         if (!seen.has(row.id)) {
           seen.add(row.id);
           past.push(row);
@@ -244,24 +277,39 @@ export class EnrolledCoursesService {
       }
     }
     this.write(owner, assemble());
-    // A lookup that could not be answered is tried at the next visit, not tomorrow.
-    if (!unknown) sync.aitaReadAt = now;
+    // A lookup that could not be answered is tried at the next visit, not next month.
+    if (!unknown) {
+      sync.aitaReadAt = now;
+      sync.aitaReadTerm = currentTerm;
+    }
     this.configService.setEnrolledSync(owner, sync);
+    this.noTwin.set(owner, earlier
+      .filter((c) => sync.twins[c.courseId]?.yanhektId === null)
+      .map((c) => ({
+        yanhektId: '',
+        yanhe2Id: c.courseId,
+        school_year: c.schoolYear,
+        semester: c.semester,
+        number: c.courseCode,
+        title: c.title,
+      })));
     if (queue.length) log.info(`Enrolled list: ${queue.length} looked up, ${unknown} unanswered`);
   }
 
   // ---------- course notes ----------
 
-  /** Enrolled rows from the account's notes, at most once per interval. */
-  private async readCloud(owner: string, token: string): Promise<EnrolledCourse[]> {
-    if (!this.courseCloud?.enabled()) return [];
-    if (Date.now() - (this.cloudAt.get(owner) ?? 0) < CLOUD_INTERVAL_MS) return this.cloudRows.get(owner) ?? [];
+  /** The account's notes, at most once per interval; the last read when not due or failed. */
+  private async readCloud(owner: string, token: string): Promise<CloudRead> {
+    const empty: CloudRead = { rows: [], notes: [] };
+    if (!this.courseCloud?.enabled()) return empty;
+    const last = this.cloud.get(owner);
+    if (last && Date.now() - last.at < CLOUD_INTERVAL_MS) return last.read;
     try {
-      const { notes } = await this.courseCloud.read(token, 'enrolled');
+      const snapshot = await this.courseCloud.read(token, 'enrolled');
       const known = new Map(this.own(owner).map((c) => [c.id, c]));
       let budget = MAX_CLOUD_TITLE_LOOKUPS;
       const rows: EnrolledCourse[] = [];
-      for (const { course } of notes) {
+      for (const { course } of snapshot.notes) {
         if (!course.yanhektId) continue;
         const row = known.get(course.yanhektId);
         if (row) {
@@ -273,11 +321,13 @@ export class EnrolledCoursesService {
           if (filled) rows.push(this.rowOf(filled, owner));
         }
       }
-      this.cloudRows.set(owner, rows);
-      return rows;
+      const read: CloudRead = { rows, notes: snapshot.notes.map((n) => n.course) };
+      this.cloud.set(owner, { at: Date.now(), read });
+      this.cloudFresh.set(owner, snapshot);
+      return read;
     } catch (error) {
       log.warn('Course notes not read:', error instanceof Error ? error.message : error);
-      return this.cloudRows.get(owner) ?? [];
+      return last?.read ?? empty;
     }
   }
 
@@ -308,19 +358,18 @@ export class EnrolledCoursesService {
    * this computer has not got that course.
    */
   private async writeCloud(owner: string, currentTerm: string): Promise<void> {
-    if (!this.courseCloud?.enabled()) return;
-    if (Date.now() - (this.cloudAt.get(owner) ?? 0) < CLOUD_INTERVAL_MS) return;
+    // Only after a fresh read, whose snapshot this reuses: one walk per interval.
+    const snapshot = this.cloudFresh.get(owner);
+    if (!this.courseCloud?.enabled() || !snapshot) return;
     const token = this.configService.getAccountToken(owner);
     if (!token) return;
     try {
-      const snapshot = await this.courseCloud.read(token, 'enrolled');
-      const wanted = this.own(owner).map(cloudCourseOf);
+      const wanted = [...this.own(owner).map(cloudCourseOf), ...(this.noTwin.get(owner) ?? [])];
       for (const { course } of snapshot.notes) {
         const term = termOf(course);
         if (!currentTerm || term !== currentTerm) wanted.push(course);
       }
       await this.courseCloud.reconcile(token, 'enrolled', wanted, snapshot);
-      this.cloudAt.set(owner, Date.now());
     } catch (error) {
       log.warn('Course notes not written:', error instanceof Error ? error.message : error);
     }

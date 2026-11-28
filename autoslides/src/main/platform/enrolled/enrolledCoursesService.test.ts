@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 
+import type { CloudCourse } from '@common/courseCloud';
 import type { EnrolledCourse } from '@common/types';
 import type { EnrolledSync } from '../configService';
 import { EnrolledCoursesService, orderEnrolled } from './enrolledCoursesService';
@@ -25,6 +26,10 @@ interface World {
   yanhe2SignedIn: boolean;
   /** Numbers whose lookup throws (a network failure). */
   failingNumbers: Set<string>;
+  /** The account's `enrolled` notes; undefined = Course Sync off. */
+  notes?: CloudCourse[];
+  /** The current term as the semester tag gives it. */
+  term: { schoolYear: number; semester: number };
   calls: string[];
 }
 
@@ -38,6 +43,7 @@ function world(partial: Partial<World> = {}): World {
     aita: {},
     yanhe2SignedIn: true,
     failingNumbers: new Set(),
+    term: { schoolYear: 2026, semester: 1 },
     calls: [],
     ...partial,
   };
@@ -50,7 +56,7 @@ function service(w: World) {
     getAccountToken: () => 'cbiz-token',
     getEnrolledCourses: () => JSON.parse(JSON.stringify(w.stored)),
     setEnrolledCourses: (list: EnrolledCourse[]) => { w.stored = JSON.parse(JSON.stringify(list)); },
-    getEnrolledSync: (badge: string) => JSON.parse(JSON.stringify(w.sync[badge] ?? { aitaReadAt: 0, twins: {} })),
+    getEnrolledSync: (badge: string) => JSON.parse(JSON.stringify(w.sync[badge] ?? { aitaReadAt: 0, aitaReadTerm: '', twins: {} })),
     setEnrolledSync: (badge: string, sync: EnrolledSync) => { w.sync[badge] = JSON.parse(JSON.stringify(sync)); },
   };
   const apiClient = {
@@ -59,7 +65,7 @@ function service(w: World) {
       if (w.enrolledFails) throw new Error('offline');
       return { data: w.enrolled.map((id) => rowOf(w, id)), last_page: 1, current_page: 1 };
     }),
-    getAvailableSemesters: vi.fn(async () => [{ id: 42, label: '', labelEn: '', schoolYear: 2026, semester: 1 }]),
+    getAvailableSemesters: vi.fn(async () => [{ id: 42, label: '', labelEn: '', ...w.term }]),
   };
   const yanhe2Service = {
     isSignedIn: () => w.yanhe2SignedIn,
@@ -81,8 +87,20 @@ function service(w: World) {
       return id ? rowOf(w, id) : null;
     }),
   };
+  const courseCloud = w.notes && {
+    enabled: () => true,
+    read: vi.fn(async () => {
+      w.calls.push('notes:read');
+      return { groupId: 1, notes: (w.notes ?? []).map((course, i) => ({ id: i + 1, rawTitle: '', course })) };
+    }),
+    reconcile: vi.fn(async (_t: string, _k: string, wanted: CloudCourse[]) => {
+      w.calls.push('notes:write');
+      w.notes = wanted;
+      return [];
+    }),
+  };
   const onChange = vi.fn();
-  const svc = new EnrolledCoursesService(configService as never, apiClient as never, yanhe2Service as never, courseLookup as never, onChange);
+  const svc = new EnrolledCoursesService(configService as never, apiClient as never, yanhe2Service as never, courseLookup as never, onChange, courseCloud as never);
   const refresh = async () => {
     const result = await svc.refresh(ME);
     await svc.whenIdle(ME);
@@ -135,7 +153,7 @@ describe('EnrolledCoursesService', () => {
     expect(w.stored.find((c) => c.id === '201')?.yanhe2Id).toBe('9201');
   });
 
-  it('within a day only the current term is read; after a day nothing known is looked up again', async () => {
+  it('within a term only the current term is read; a new term or a month reads My Courses, and nothing known is looked up again', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-27T08:00:00Z'));
     const w = world({
@@ -157,13 +175,19 @@ describe('EnrolledCoursesService', () => {
     expect(w.calls).toEqual(['yanhekt:enrolled']);
     expect(ids(w)).toEqual(['101', '201']);
 
-    vi.setSystemTime(Date.now() + DAY + 1);
+    vi.setSystemTime(Date.now() + 20 * DAY);
+    w.calls = [];
+    await refresh();
+    expect(w.calls).toEqual(['yanhekt:enrolled']);
+
+    // A new term reads My Courses again, and nothing known is looked up.
+    w.term = { schoolYear: 2026, semester: 2 };
     w.calls = [];
     await refresh();
     expect(w.calls).toEqual(['yanhekt:enrolled', 'aita:mine']);
     expect(ids(w)).toEqual(['101', '201']);
 
-    // A course found missing is looked for again after a month.
+    // A month on, it is read again, and a course found missing is looked for again.
     vi.setSystemTime(Date.now() + 31 * DAY);
     w.calls = [];
     await refresh();
@@ -194,7 +218,7 @@ describe('EnrolledCoursesService', () => {
       aita: { '9101': { title: '泛函分析', courseCode: 'N-101', schoolYear: '2025-2026', semester: '2' } },
       // Last term was current: its row came from Yanhekt and was joined by number.
       stored: [{ id: '101', yanhe2Id: '9101', title: '泛函分析', number: 'N-101', ...SPRING, owner: ME }],
-      sync: { [ME]: { aitaReadAt: 0, twins: { '9101': { yanhektId: '101', checkedAt: 1 } } } },
+      sync: { [ME]: { aitaReadAt: 0, aitaReadTerm: '', twins: { '9101': { yanhektId: '101', checkedAt: 1 } } } },
     });
     w.enrolled = []; // the new term has not started on Yanhekt's list
     const { refresh } = service(w);
@@ -219,5 +243,51 @@ describe('EnrolledCoursesService', () => {
     const c = (id: string, t: { school_year: string; semester: string }) => ({ id, title: id, ...t, owner: ME });
     expect(orderEnrolled([c('a', FALL), c('b', NOW), c('c', SPRING), c('d', NOW)]).map((x) => x.id))
       .toEqual(['b', 'd', 'c', 'a']);
+  });
+
+  it('takes twins from the notes, so a second computer looks up nothing', async () => {
+    const w = world({
+      yanhekt: { '201': { name_zh: '实变函数', number: 'N-201', ...SPRING } },
+      aita: {
+        '9201': { title: '实变函数', courseCode: 'N-201', schoolYear: '2025-2026', semester: '2' },
+        '9202': { title: '物理实验', courseCode: 'N-LAB', schoolYear: '2025-2026', semester: '2' },
+      },
+      notes: [
+        { yanhektId: '201', yanhe2Id: '9201', school_year: '2025-2026', semester: '2', number: 'N-201', title: '实变函数' },
+        { yanhektId: '', yanhe2Id: '9202', school_year: '2025-2026', semester: '2', number: 'N-LAB', title: '物理实验' },
+      ],
+    });
+    const { refresh } = service(w);
+    await refresh();
+    expect(ids(w)).toEqual(['201']);
+    expect(w.calls.filter((c) => c.startsWith('lookup:') || c.startsWith('aita:detail'))).toEqual([]);
+    expect(w.sync[ME].twins).toMatchObject({ '9201': { yanhektId: '201' }, '9202': { yanhektId: null } });
+  });
+
+  it('writes a course with no twin to the notes, with its Yanhe 2.0 id only', async () => {
+    const w = world({
+      yanhekt: { '201': { name_zh: '实变函数', number: 'N-201', ...SPRING } },
+      aita: {
+        '9201': { title: '实变函数', courseCode: 'N-201', schoolYear: '2025-2026', semester: '2' },
+        '9202': { title: '物理实验', courseCode: 'N-LAB', schoolYear: '2025-2026', semester: '2' },
+      },
+      notes: [],
+    });
+    const { refresh } = service(w);
+    await refresh();
+    expect(w.notes?.map((n) => `${n.yanhektId}/${n.yanhe2Id}`).sort()).toEqual(['/9202', '201/9201']);
+    // One read of the notes serves the write.
+    expect(w.calls.filter((c) => c.startsWith('notes:'))).toEqual(['notes:read', 'notes:write']);
+  });
+
+  it('keeps earlier terms My Courses does not list', async () => {
+    const w = world({
+      stored: [{ id: '201', title: '实变函数', ...SPRING, owner: ME }],
+      aita: {},
+    });
+    const { refresh } = service(w);
+    await refresh();
+    expect(w.calls).toContain('aita:mine');
+    expect(ids(w)).toEqual(['201']);
   });
 });
