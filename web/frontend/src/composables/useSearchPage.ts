@@ -4,11 +4,9 @@ import {
   searchLiveList,
   getCourseList,
   getAvailableSemesters,
-  getCourseDetail,
-  getSessionRoom,
   type SemesterOption,
 } from "../lib/api";
-import { IndexError, indexSessionIds, searchIndex, type IndexCourse } from "../lib/indexApi";
+import { IndexError, searchIndex, type IndexCourse } from "../lib/indexApi";
 import { authStore } from "../stores/authStore";
 import { router } from "../router";
 import { openCourse } from "./courseSelection";
@@ -134,7 +132,6 @@ const executeSearch = async (resetPage = true) => {
       // The Index answers every match at once; pages of RESULTS_PER_PAGE are cut
       // here so each card's Yanhekt reads happen only once it is shown.
       if (resetPage) {
-        indexGeneration++;
         const found = await searchPastTerm(keyword.value.trim(), selectedTerm.value!);
         if (seq !== requestSeq) return;
         indexMatches = found;
@@ -143,7 +140,6 @@ const executeSearch = async (resetPage = true) => {
       const start = (currentPage.value - 1) * RESULTS_PER_PAGE;
       const page = indexMatches.slice(start, start + RESULTS_PER_PAGE).map(indexCourseToCourse);
       results.value = resetPage ? page : [...results.value, ...page];
-        void fillIndexCourses(page.map((c) => c.id), token, indexGeneration);
     } else {
       const tagId = availableSemesters.value.find((s) => s.key === selectedTerm.value)?.tagId;
       const response = await getCourseList(token, {
@@ -182,7 +178,11 @@ const isIndexTerm = (): boolean => {
   return !!term && term.tagId === null;
 };
 
-/** An Index result as a course card, before `fillIndexCourses` adds what Yanhekt knows. */
+/**
+ * An Index result as a course card. Only the Index fills it: every term it
+ * searches is an earlier one, whose course detail and sessions by id Yanhekt
+ * refuses (`12121028`).
+ */
 const indexCourseToCourse = (c: IndexCourse): Course => {
   const m = c.term ? /^(\d{4}-\d{4})-([12])$/.exec(c.term) : null;
   return {
@@ -198,64 +198,6 @@ const indexCourseToCourse = (c: IndexCourse): Course => {
 
 /** Every match of the current Index search; `results` shows the pages scrolled to so far. */
 let indexMatches: IndexCourse[] = [];
-/** Bumped by each new Index search, so late card fills from an older one are dropped. */
-let indexGeneration = 0;
-
-/** What a card gains from Yanhekt, per course id. Kept for the session: course facts do not change. */
-const courseFills = new Map<string, Promise<Partial<Course>>>();
-const FILL_CONCURRENCY = 4;
-
-/**
- * Card fields for a course the Index found: `/v1/course?id=` (cover, English
- * name, college, teachers, term) and the classroom of its newest session
- * (`/v1/course/session` → broadcast `live.subtitle`; course detail has none).
- */
-const courseFill = (id: string, token: string): Promise<Partial<Course>> => {
-  let fill = courseFills.get(id);
-  if (!fill) {
-    fill = (async () => {
-      const [detail, room] = await Promise.all([
-        getCourseDetail(id, token).catch(() => null),
-        indexSessionIds(id)
-          .then((ids) => (ids.length > 0 ? getSessionRoom(ids[ids.length - 1], token) : undefined))
-          .catch(() => undefined),
-      ]);
-      const patch: Partial<Course> = {};
-      if (detail) {
-        patch.titleEn = detail.title_en;
-        patch.imageUrl = detail.image_url?.trim() || undefined;
-        patch.college_name = detail.college_name;
-        if (detail.professors?.length) {
-          patch.professors = detail.professors;
-          patch.instructor = detail.professors.join(", ");
-        }
-      }
-      if (room) patch.classrooms = [{ name: room }];
-      return patch;
-    })();
-    // Only a fill that learned something is kept; an empty one is retried next time.
-    void fill.then((p) => {
-      if (Object.keys(p).length === 0) courseFills.delete(id);
-    });
-    courseFills.set(id, fill);
-  }
-  return fill;
-};
-
-/** Fill in the shown Index cards from Yanhekt, a few at a time, card by card. */
-const fillIndexCourses = async (ids: string[], token: string, generation: number) => {
-  let next = 0;
-  const worker = async () => {
-    while (next < ids.length) {
-      const id = ids[next++];
-      const patch = await courseFill(id, token);
-      if (generation !== indexGeneration || Object.keys(patch).length === 0) continue;
-      results.value = results.value.map((c) => (c.id === id ? { ...c, ...patch } : c));
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(FILL_CONCURRENCY, ids.length) }, worker));
-};
-
 /** Index search of one earlier term. Its refusals become a notice instead of an error. */
 const searchPastTerm = async (q: string, term: string): Promise<IndexCourse[]> => {
   if ([...q].length < 2) {

@@ -39,7 +39,7 @@ import { authStore } from '../../stores/authStore'
 import { playbackStore } from '../../stores/playbackStore'
 import { takeCourse, takeSession } from '../../stores/courseTransfer'
 import { getSubscribedCourse, upgradeSubscribedCourse } from '../../composables/subscribedCourses'
-import { getCourseDetailIfAvailable, getLiveById, getSessionById, type LiveStream, type SessionData } from '../../lib/api'
+import { courseTermKey, getCourseDetailIfAvailable, getLiveById, getSessionById, type LiveStream, type SessionData } from '../../lib/api'
 import { transformLiveStreamToCourse, type Course } from '../../composables/useCourseList'
 import { lookupCourseById, needsListHydration } from '../../composables/lookupCourseById'
 import { courseDisplayTitle } from '../../i18n/displayNames'
@@ -122,8 +122,11 @@ const hydrateRecorded = async (token: string): Promise<void> => {
   // The list only fills the player's playlist (PlaybackPage), never this page.
   // An expired course has no detail (empty facts) and its session comes from
   // the course's signed-in list, which the link's course id makes possible.
-  const detailPromise = getCourseDetailIfAvailable(courseId, token)
-  const sessionPromise = !session.value && sessionId ? getSessionById(sessionId, token, courseId) : Promise.resolve(null)
+  // A course of an earlier term (known from the handed-over course) skips the
+  // hops Yanhekt refuses for it: its detail, and its session by id.
+  const term = courseTermKey(course.value)
+  const detailPromise = getCourseDetailIfAvailable(courseId, token, term)
+  const sessionPromise = !session.value && sessionId ? getSessionById(sessionId, token, courseId, term) : Promise.resolve(null)
   const listPromise = needsListHydration(course.value)
     ? lookupCourseById(token, courseId)
     : Promise.resolve(null)

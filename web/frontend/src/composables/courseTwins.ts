@@ -1,4 +1,4 @@
-import { getCourseDetailIfAvailable } from "../lib/api";
+import { courseTermKey, getCourseDetailIfAvailable } from "../lib/api";
 import { plainEnrolled } from "../lib/enrolledList";
 import type { TwinLookup } from "../lib/enrolledRefresh";
 import { IndexError, searchIndex } from "../lib/indexApi";
@@ -16,11 +16,13 @@ interface DetailRow {
   professors?: string[];
   college_name?: string;
   imageUrl?: string;
+  school_year?: string;
+  semester?: string;
 }
 
 /** Fill a thin row in place from Yanhekt's course detail. */
 export async function fillDetail(row: DetailRow, token: string): Promise<void> {
-  const detail = await getCourseDetailIfAvailable(row.id, token);
+  const detail = await getCourseDetailIfAvailable(row.id, token, courseTermKey(row));
   row.title = row.title || detail.title;
   row.titleEn = row.titleEn || detail.title_en;
   row.professors = row.professors ?? detail.professors;

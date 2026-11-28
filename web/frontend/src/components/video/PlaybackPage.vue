@@ -681,7 +681,7 @@ import FeedbackModal from '../FeedbackModal.vue'
 import { togglePlayerFullscreen } from '../../lib/fullscreen'
 import { runtimeConfigStore } from '../../stores/runtimeConfigStore'
 import type { Course } from '../../composables/useCourseList'
-import { getCourseInfo, type SessionData } from '../../lib/api'
+import { courseTermKey, getCourseInfo, type SessionData } from '../../lib/api'
 import { authStore } from '../../stores/authStore'
 import { isSubscribed, toggleSubscribedCourse } from '../../composables/subscribedCourses'
 import { resolveCourseCover, getAvatarBg, getInitials } from '../../composables/courseCover'
@@ -1163,7 +1163,7 @@ const loadSiblingSessions = async () => {
   if (!token) return
   isLoadingSiblings.value = true
   try {
-    const response = await getCourseInfo(props.course.id, token)
+    const response = await getCourseInfo(props.course.id, token, courseTermKey(props.course))
     siblingSessions.value = response.videos || []
   } catch (err) {
     console.error('Failed to load sibling sessions in playback watch page:', err)

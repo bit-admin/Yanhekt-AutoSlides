@@ -467,7 +467,12 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // Kicked off alongside the mic lookup so honoring the saved position
         // adds no serial latency to opening a lecture.
         const resumePromise = progressSync.resume();
-        const resolvedMicUrl = await getMicAudioUrl(String(session.value.video_id), token);
+        const micCourseId = course.value?.courseId ?? course.value?.id;
+        const resolvedMicUrl = await getMicAudioUrl(
+          String(session.value.video_id),
+          token,
+          micCourseId != null ? String(micCourseId) : undefined,
+        );
         await configPromise;
         // `sid` is what opts the relay into reporting: without it the segment
         // requests stay exactly what they were.

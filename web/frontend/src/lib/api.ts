@@ -247,6 +247,8 @@ interface SessionListApiResponse extends BaseApiResponse {
       duration: string;
       main: string;
       vga: string;
+      /** Classroom mic `.aac`; present on `/v1` rows when the room recorded one. */
+      audio?: string;
     }>;
   }>;
 }
@@ -262,6 +264,55 @@ const PROXY_BASE = "/api/yanhekt";
  * with playback URLs.
  */
 class CourseExpiredError extends Error {}
+
+/**
+ * A course's term key (`2025-2026-1`) from its `school_year` (`2025-2026`, or
+ * the start year) and `semester`, or null when either is missing.
+ */
+export function courseTermKey(course: { school_year?: string | number | null; semester?: string | number | null } | null | undefined): string | null {
+  const year = Number(String(course?.school_year ?? "").slice(0, 4));
+  const semester = Number(course?.semester);
+  if (!Number.isInteger(year) || year < 2000 || (semester !== 1 && semester !== 2)) return null;
+  return termKey(year, semester);
+}
+
+/** The current term's key (stored, see {@link getAvailableSemesters}); null when it cannot be read. */
+async function currentTermKey(token: string): Promise<string | null> {
+  try {
+    return (await getAvailableSemesters(token))[0]?.key ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Courses known to be from an earlier term on this page: a term before the
+ * current one, or an expiry answer. Yanhekt refuses such a course's detail,
+ * its `/v2` session list, its sessions by id and their `/v1/video`
+ * (`12121028`), so none of those are asked; the signed-in `/v1` session list
+ * is the one that answers.
+ */
+const earlierTermCourses = new Set<string>();
+
+/** Whether a course is from an earlier term. `term` is the caller's term key when it knows it. */
+async function isEarlierTermCourse(courseId: string, token: string, term?: string | null): Promise<boolean> {
+  const id = String(courseId);
+  if (earlierTermCourses.has(id)) return true;
+  if (!term) return false;
+  const current = await currentTermKey(token);
+  if (current === null || term >= current) return false;
+  earlierTermCourses.add(id);
+  return true;
+}
+
+/** Tests only: forget what earlier tests learned. */
+export function forgetEarlierTermCourses(): void {
+  earlierTermCourses.clear();
+}
+
+function noteExpired(courseId: string | undefined, error: unknown): void {
+  if (courseId && error instanceof CourseExpiredError) earlierTermCourses.add(String(courseId));
+}
 
 function unwrapEnvelope<T>(data: BaseApiResponse & { data: T }): T {
   if (data.code !== 0 && data.code !== "0") {
@@ -561,12 +612,26 @@ export async function unsubscribeCourse(token: string, courseId: string): Promis
 
 export type CourseDetail = Omit<CourseInfoResponse, "videos">;
 
-/** Course facts from `/v1/course` alone (anonymous upstream), without the session list. */
-export async function getCourseDetail(courseId: string, token: string): Promise<CourseDetail> {
-  const courseData = await request<CourseInfoApiResponse["data"]>(
-    `/v1/course?id=${courseId}&with_professor_badges=true`,
-    token,
-  );
+/**
+ * Course facts from `/v1/course` alone (anonymous upstream), without the
+ * session list. An earlier term's course (see {@link isEarlierTermCourse};
+ * `term` is the caller's term key when it knows it) is refused with
+ * `CourseExpiredError` without asking, as Yanhekt would.
+ */
+export async function getCourseDetail(courseId: string, token: string, term?: string | null): Promise<CourseDetail> {
+  if (await isEarlierTermCourse(courseId, token, term)) {
+    throw new CourseExpiredError(`Course ${courseId} is from an earlier term`);
+  }
+  let courseData: CourseInfoApiResponse["data"];
+  try {
+    courseData = await request<CourseInfoApiResponse["data"]>(
+      `/v1/course?id=${courseId}&with_professor_badges=true`,
+      token,
+    );
+  } catch (error) {
+    noteExpired(courseId, error);
+    throw error;
+  }
   const professorNames = (courseData.professors || [])
     .map((p) => p.name?.trim())
     .filter((n): n is string => !!n);
@@ -588,9 +653,9 @@ export async function getCourseDetail(courseId: string, token: string): Promise<
  * recordings still play). Empty, not a placeholder: callers keep a title they
  * already have. Other failures still throw.
  */
-export async function getCourseDetailIfAvailable(courseId: string, token: string): Promise<CourseDetail> {
+export async function getCourseDetailIfAvailable(courseId: string, token: string, term?: string | null): Promise<CourseDetail> {
   try {
-    return await getCourseDetail(courseId, token);
+    return await getCourseDetail(courseId, token, term);
   } catch (error) {
     if (!(error instanceof CourseExpiredError)) throw error;
     return { course_id: String(courseId), title: "", professor: "" };
@@ -638,7 +703,16 @@ export type SessionLookup =
  * signed-in `/v1` list, matched by id here (the list ignores a `session_id`
  * filter); otherwise, or when the list does not give it, `expired`.
  */
-export async function getSessionById(sessionId: string, token: string, knownCourseId?: string): Promise<SessionLookup> {
+export async function getSessionById(
+  sessionId: string,
+  token: string,
+  knownCourseId?: string,
+  term?: string | null,
+): Promise<SessionLookup> {
+  // An earlier term's session refuses by id: go straight to its course's list.
+  if (knownCourseId && (await isEarlierTermCourse(knownCourseId, token, term))) {
+    return expiredSessionById(sessionId, token, knownCourseId);
+  }
   let detail: SessionDetailData;
   try {
     detail = await request<SessionDetailData>(
@@ -647,6 +721,7 @@ export async function getSessionById(sessionId: string, token: string, knownCour
     );
   } catch (error) {
     if (error instanceof Error && MISSING_ID.test(error.message)) return { kind: "missing" };
+    noteExpired(knownCourseId, error);
     if (error instanceof CourseExpiredError) return expiredSessionById(sessionId, token, knownCourseId);
     throw error;
   }
@@ -659,6 +734,7 @@ export async function getSessionById(sessionId: string, token: string, knownCour
     video = await request<VideoPlaybackData>(`/v1/video?id=${encodeURIComponent(String(videoId))}`, token);
   } catch (error) {
     if (error instanceof Error && MISSING_ID.test(error.message)) return { kind: "no-recording", courseId };
+    noteExpired(courseId, error);
     if (error instanceof CourseExpiredError) return expiredSessionById(sessionId, token, courseId);
     throw error;
   }
@@ -789,39 +865,35 @@ function readSessionsFromIndex(courseId: string, token: string): Promise<Session
 }
 
 /**
- * The classroom a session was held in, from its broadcast record
- * (`/v1/course/session` → `live.subtitle`), or undefined. Course detail has no
- * classrooms, so this is how a course found by id alone gets one. Never throws.
+ * A course's facts and recorded sessions. `term` is the caller's term key when
+ * it knows it (else the detail's own term is used).
+ *
+ * An earlier term's course (a term before the current one, or one Yanhekt
+ * answered as expired) skips everything Yanhekt refuses for it: its detail
+ * (empty facts instead), the `/v2` list and the Index's per-id reads. Its
+ * signed-in `/v1` list is read alone, and that list's mic URLs answer the mic
+ * question for its videos (`/v1/video` refuses too).
+ *
+ * Otherwise: `/v2` first; when it is empty or reports expiry, the `/v1` twin.
+ * Other failures are not suppressed.
  */
-export async function getSessionRoom(sessionId: string, token: string): Promise<string | undefined> {
-  try {
-    const d = await request<SessionDetailData>(
-      `/v1/course/session?session_id=${encodeURIComponent(sessionId)}&with_video=true`,
-      token,
-    );
-    return d.live?.subtitle?.trim() || undefined;
-  } catch (error) {
-    console.warn(`Session ${sessionId} room unavailable:`, error);
-    return undefined;
-  }
-}
+export async function getCourseInfo(courseId: string, token: string, term?: string | null): Promise<CourseInfoResponse> {
+  const detail = await getCourseDetailIfAvailable(courseId, token, term);
+  const earlier = await isEarlierTermCourse(courseId, token, term ?? courseTermKey(detail));
 
-export async function getCourseInfo(courseId: string, token: string): Promise<CourseInfoResponse> {
-  // Old courses can still list recordings with embedded playback URLs.
-  const detail = await getCourseDetailIfAvailable(courseId, token);
-  // `/v2` first; when it is empty or reports course expiry, the `/v1` twin
-  // can still carry embedded playback URLs. Other failures are not suppressed.
-  let videoList: SessionListApiResponse["data"];
-  let expired = false;
-  try {
-    videoList = await request<SessionListApiResponse["data"]>(
-      `/v2/course/session/list?course_id=${courseId}`,
-      token,
-    );
-  } catch (error) {
-    if (!(error instanceof CourseExpiredError)) throw error;
-    videoList = [];
-    expired = true;
+  let videoList: SessionListApiResponse["data"] = [];
+  let expired = earlier;
+  if (!earlier) {
+    try {
+      videoList = await request<SessionListApiResponse["data"]>(
+        `/v2/course/session/list?course_id=${courseId}`,
+        token,
+      );
+    } catch (error) {
+      if (!(error instanceof CourseExpiredError)) throw error;
+      noteExpired(courseId, error);
+      expired = true;
+    }
   }
   if (!videoList || videoList.length === 0) {
     videoList = await request<SessionListApiResponse["data"]>(
@@ -829,9 +901,10 @@ export async function getCourseInfo(courseId: string, token: string): Promise<Co
       token,
     );
   }
+  if (expired) rememberListAudio(videoList ?? []);
   // Last: the Index's session ids, each read by id. Both lists are empty for a
   // course this account may not list, but its sessions still play by id. Not
-  // for an expired course: its sessions refuse by id too.
+  // for an earlier term's course: its sessions refuse by id too.
   if (!expired && (!videoList || videoList.length === 0)) {
     const fromIndex = await sessionsFromIndex(String(courseId), token);
     if (fromIndex.length > 0) return { ...detail, videos: fromIndex };
@@ -856,18 +929,38 @@ interface VideoDetailData {
 const audioUrlCache = new Map<string, string | undefined>();
 
 /**
+ * An earlier term's `/v1` list rows answer the mic question for their videos,
+ * a row without `audio` included: `/v1/video` refuses those videos.
+ */
+function rememberListAudio(rows: SessionListRow[]): void {
+  for (const row of rows) {
+    const video = row.videos?.[0];
+    if (video?.id != null && video.id !== "") audioUrlCache.set(String(video.id), video.audio?.trim() || undefined);
+  }
+}
+
+/**
  * Classroom mic sidecar for a recorded video. The URL lives only on
  * GET /v1/video (anonymous upstream); the session list does not carry it.
  * Memoised by video id, including known-absent, so a playback tab, a
  * stream switch and a re-open of the same lecture share one request.
  * Network failures are not cached.
  */
-export async function getMicAudioUrl(videoId: string, token: string): Promise<string | undefined> {
+export async function getMicAudioUrl(videoId: string, token: string, courseId?: string): Promise<string | undefined> {
   const id = String(videoId || "").trim();
   if (!id) return undefined;
   if (audioUrlCache.has(id)) return audioUrlCache.get(id);
 
   try {
+    // An earlier term's video refuses `/v1/video`; its course's list has the answer.
+    if (courseId && (await isEarlierTermCourse(courseId, token))) {
+      const rows = await request<SessionListApiResponse["data"]>(
+        `/v1/course/session/list?course_id=${encodeURIComponent(courseId)}`,
+        token,
+      );
+      rememberListAudio(rows ?? []);
+      return audioUrlCache.get(id);
+    }
     const data = await request<VideoDetailData>(`/v1/video?id=${encodeURIComponent(id)}`, token);
     const audioUrl = data?.audio?.trim() || undefined;
     audioUrlCache.set(id, audioUrl);
@@ -901,7 +994,22 @@ export async function getResumePosition(
   const id = String(sessionId || "").trim();
   if (!id || !token) return null;
 
+  const course = String(courseId ?? "").trim();
+  // An earlier term's session refuses by id; its row on the course's `/v1` list
+  // carries the same `user_progress`. Past the list's memo (see above).
+  const readFromList = async (): Promise<unknown> => {
+    const rows = await requestMethod<Array<{ id: number | string; user_progress?: unknown }>>(
+      "GET",
+      `/v1/course/session/list?course_id=${encodeURIComponent(course)}`,
+      token,
+    );
+    return (rows ?? []).find((row) => String(row.id) === id)?.user_progress;
+  };
+
   try {
+    if (course && (await isEarlierTermCourse(course, token))) {
+      return resumePositionFor(parseUserProgress(await readFromList()));
+    }
     let raw: unknown;
     try {
       const data = await request<{ user_progress?: unknown }>(
@@ -910,14 +1018,9 @@ export async function getResumePosition(
       );
       raw = data?.user_progress;
     } catch (error) {
-      const course = String(courseId ?? "").trim();
       if (!(error instanceof CourseExpiredError) || !course) throw error;
-      const rows = await requestMethod<Array<{ id: number | string; user_progress?: unknown }>>(
-        "GET",
-        `/v1/course/session/list?course_id=${encodeURIComponent(course)}`,
-        token,
-      );
-      raw = (rows ?? []).find((row) => String(row.id) === id)?.user_progress;
+      noteExpired(course, error);
+      raw = await readFromList();
     }
     return resumePositionFor(parseUserProgress(raw));
   } catch (error) {
@@ -959,20 +1062,80 @@ function parseSemesterName(name: string): { schoolYear: number; semester: number
   return { schoolYear: parseInt(match[1]), semester: match[3] === "第一学期" ? 1 : 2 };
 }
 
+/** The current term as last answered, kept in local storage (`v: 1`). */
+const CURRENT_TERM_STORAGE_KEY = "autoslides.currentTerm";
+/** How long a stored current term is used before Yanhekt is asked again. */
+const CURRENT_TERM_FRESH_MS = 60 * 60 * 1000;
+
+interface StoredCurrentTerm {
+  v: 1;
+  tagId: number;
+  /** Yanhekt's name for it, e.g. `2026-2027 第一学期`. */
+  name: string;
+  savedAt: number;
+}
+
+function readStoredCurrentTerm(): StoredCurrentTerm | null {
+  try {
+    const raw = localStorage.getItem(CURRENT_TERM_STORAGE_KEY);
+    const value = raw ? (JSON.parse(raw) as Partial<StoredCurrentTerm>) : null;
+    if (value?.v !== 1 || typeof value.tagId !== "number" || typeof value.name !== "string" || typeof value.savedAt !== "number") {
+      return null;
+    }
+    return value as StoredCurrentTerm;
+  } catch {
+    return null;
+  }
+}
+
+function storeCurrentTerm(tagId: number, name: string): void {
+  try {
+    const value: StoredCurrentTerm = { v: 1, tagId, name, savedAt: Date.now() };
+    localStorage.setItem(CURRENT_TERM_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // Quota or private mode: the in-memory GET memo still holds it for this page.
+  }
+}
+
+function termsOfTag(tagId: number, name: string): SemesterOption[] {
+  const { schoolYear, semester } = parseSemesterName(name);
+  if (!schoolYear) throw new Error(`Unrecognized current semester: ${name}`);
+  return termsThrough({ schoolYear, semester }, tagId);
+}
+
 /**
  * The terms the picker offers, newest first: the current one, which
  * `/v1/tag/semester/default` names (Yanhekt dropped the `semesters` row from
  * `/v1/tag/list` in 2026-10), then every earlier term back to FIRST_TERM, which
- * are searched on the Index. Throws on failure (no hardcoded fallback), so the
- * GET memo never keeps a miss and the next visit asks again.
+ * are searched on the Index.
+ *
+ * The answer is stored in local storage and used without asking while it is
+ * under an hour old, so a reload or a new tab sends nothing. An older one is
+ * asked again; when that fails, the stored term (any age) stands in. With
+ * nothing stored the error is thrown (no hardcoded fallback), and the GET memo
+ * never keeps a miss, so the next call asks again.
  */
 export async function getAvailableSemesters(token: string): Promise<SemesterOption[]> {
-  // Worker still requires a 32-hex Bearer; it omits Authorization upstream.
-  const tag = await request<SemesterTag | null>("/v1/tag/semester/default", token);
-  if (!tag?.id || !tag.name) throw new Error("Current semester not found");
-  const { schoolYear, semester } = parseSemesterName(tag.name);
-  if (!schoolYear) throw new Error(`Unrecognized current semester: ${tag.name}`);
-  return termsThrough({ schoolYear, semester }, Number(tag.id));
+  const stored = readStoredCurrentTerm();
+  if (stored && Date.now() - stored.savedAt < CURRENT_TERM_FRESH_MS) {
+    try {
+      return termsOfTag(stored.tagId, stored.name);
+    } catch {
+      // An unreadable name: ask again below.
+    }
+  }
+  try {
+    // Worker still requires a 32-hex Bearer; it omits Authorization upstream.
+    const tag = await request<SemesterTag | null>("/v1/tag/semester/default", token);
+    if (!tag?.id || !tag.name) throw new Error("Current semester not found");
+    const terms = termsOfTag(Number(tag.id), tag.name);
+    storeCurrentTerm(Number(tag.id), tag.name);
+    return terms;
+  } catch (error) {
+    if (!stored) throw error;
+    console.warn("Current semester request failed; using the stored one:", error);
+    return termsOfTag(stored.tagId, stored.name);
+  }
 }
 
 export type { LoginResponse, SignInReason, Yanhe2SignIn } from "../../../shared/login";
