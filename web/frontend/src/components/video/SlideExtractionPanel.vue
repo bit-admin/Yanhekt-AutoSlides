@@ -257,7 +257,7 @@
 
     <Transition name="slide-fade">
       <div v-show="!collapsed && shownSlides.length > 0" class="gallery-wrapper">
-        <SlideGalleryStrip :slides="shownSlides" />
+        <SlideGalleryStrip :slides="shownSlides" :layout="view === 'server' ? 'grid' : 'row'" />
       </div>
     </Transition>
   </div>

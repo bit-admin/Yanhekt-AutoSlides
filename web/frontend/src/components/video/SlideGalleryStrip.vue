@@ -1,5 +1,5 @@
 <template>
-  <div class="gallery-strip custom-scrollbar">
+  <div class="gallery-strip custom-scrollbar" :class="{ 'gallery-strip--grid': layout === 'grid' }">
     <div
       v-for="(slide, index) in slides"
       :key="slide.id"
@@ -11,7 +11,8 @@
       @keydown.enter.prevent="openPreview(index)"
       @keydown.space.prevent="openPreview(index)"
     >
-      <img :src="slide.dataUrl" :alt="slide.title" draggable="false" />
+      <!-- Draggable like the desktop gallery: drop the image into another app. -->
+      <img :src="slide.dataUrl" :alt="slide.title" />
       <span class="strip-time">{{ formatSlideTime(slide.timestamp) }}</span>
     </div>
   </div>
@@ -28,7 +29,7 @@
       <button
         type="button"
         class="lightbox-close"
-        :title="$t('playback.close')"
+        :title="withKey($t('playback.close'), 'Esc')"
         :aria-label="$t('playback.close')"
         @click="closePreview"
       >
@@ -42,7 +43,7 @@
         v-if="slides.length > 1"
         type="button"
         class="lightbox-nav lightbox-nav--prev"
-        :title="$t('slides.prevSlide')"
+        :title="withKey($t('slides.prevSlide'), '←')"
         :aria-label="$t('slides.prevSlide')"
         @click.stop="stepPreview(-1)"
       >
@@ -56,7 +57,6 @@
           class="lightbox-image"
           :src="previewSlide.dataUrl"
           :alt="previewSlide.title"
-          draggable="false"
         />
       </div>
 
@@ -64,7 +64,7 @@
         v-if="slides.length > 1"
         type="button"
         class="lightbox-nav lightbox-nav--next"
-        :title="$t('slides.nextSlide')"
+        :title="withKey($t('slides.nextSlide'), '→')"
         :aria-label="$t('slides.nextSlide')"
         @click.stop="stepPreview(1)"
       >
@@ -76,6 +76,26 @@
       <div class="lightbox-meta">
         <span class="lightbox-title">{{ previewSlide.title }}</span>
         <span class="lightbox-time">{{ formatSlideTime(previewSlide.timestamp) }}</span>
+        <button
+          type="button"
+          class="lightbox-copy"
+          :class="{ 'is-failed': copyState === 'failed' }"
+          :title="copyState === 'idle' ? withKey($t('playback.copySlideTip'), COPY_KEY) : copyLabel"
+          :aria-label="copyLabel"
+          @click="copySlide(previewSlide)"
+        >
+          <svg v-if="copyState === 'copied'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <polyline points="20,6 9,17 4,12" />
+          </svg>
+          <svg v-else-if="copyState === 'failed'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
       </div>
     </div>
   </Teleport>
@@ -84,14 +104,24 @@
 <script setup lang="ts">
 // Collapsible-strip variant of the desktop SlideGallery
 // (autoslides/src/renderer/components/video/SlideGallery.vue): a horizontal
-// thumbnail rail under the player instead of a grid. Click opens a full-screen
-// letterbox preview; review/delete still lives on the Slides page.
+// thumbnail rail under the player (`row`, extraction, which grows while it
+// runs) or a grid that scrolls down (`grid`, server slides, all known at
+// once). Thumbnails drag out as images, like the desktop's. Click opens a
+// full-screen letterbox preview with Copy (also Cmd/Ctrl+C); review/delete
+// still lives on the Slides page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ExtractedSlide } from '../../lib/processing'
+import { createLogger } from '../../lib/logger'
 
-const props = defineProps<{
+const log = createLogger('SlideGalleryStrip')
+
+const props = withDefaults(defineProps<{
   slides: ExtractedSlide[]
-}>()
+  layout?: 'row' | 'grid'
+}>(), { layout: 'row' })
+
+const { t } = useI18n()
 
 const previewIndex = ref<number | null>(null)
 
@@ -107,6 +137,73 @@ const formatSlideTime = (timestamp: string): string => {
   }
   return timestamp
 }
+
+// ---------- shortcuts in tooltips ----------
+
+function isApplePlatform(): boolean {
+  const platform =
+    (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform ??
+    navigator.platform ??
+    ''
+  return /mac|iphone|ipad|ipod/i.test(platform)
+}
+
+const COPY_KEY = isApplePlatform() ? '⌘C' : 'Ctrl+C'
+
+const withKey = (label: string, key: string): string => `${label} (${key})`
+
+// ---------- copy ----------
+
+type CopyState = 'idle' | 'copied' | 'failed'
+const copyState = ref<CopyState>('idle')
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null
+
+const copyLabel = computed(() => {
+  if (copyState.value === 'copied') return t('playback.slideCopied')
+  if (copyState.value === 'failed') return t('playback.copySlideFailed')
+  return t('playback.copySlide')
+})
+
+function setCopyState(state: CopyState): void {
+  copyState.value = state
+  if (copyResetTimer) clearTimeout(copyResetTimer)
+  copyResetTimer = state === 'idle' ? null : setTimeout(() => { copyState.value = 'idle' }, 1500)
+}
+
+/** The slide as PNG (the only image type every clipboard takes); server slides are JPEG. */
+async function slidePng(url: string): Promise<Blob> {
+  // Server slides are aita's public JPEGs (CORS `*`): no credentials.
+  const response = await fetch(url, { credentials: 'omit' })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const blob = await response.blob()
+  if (blob.type === 'image/png') return blob
+  const bitmap = await createImageBitmap(blob)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!png) throw new Error('PNG encoding failed')
+    return png
+  } finally {
+    bitmap.close()
+  }
+}
+
+async function copySlide(slide: ExtractedSlide): Promise<void> {
+  try {
+    // The item is built at once with a pending blob: Safari only allows a
+    // clipboard write that starts inside the click.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': slidePng(slide.dataUrl) })])
+    setCopyState('copied')
+  } catch (error) {
+    log.warn('Copying the slide image failed:', error)
+    setCopyState('failed')
+  }
+}
+
+watch(previewSlide, () => setCopyState('idle'))
 
 function openPreview(index: number): void {
   if (index < 0 || index >= props.slides.length) return
@@ -134,6 +231,11 @@ function onKeydown(event: KeyboardEvent): void {
   } else if (event.key === 'ArrowRight') {
     event.preventDefault()
     stepPreview(1)
+  } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') {
+    // Copies the previewed slide unless text is selected (the native copy wins).
+    if (window.getSelection()?.toString() || !previewSlide.value) return
+    event.preventDefault()
+    void copySlide(previewSlide.value)
   }
 }
 
@@ -158,6 +260,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  if (copyResetTimer) clearTimeout(copyResetTimer)
 })
 </script>
 
@@ -169,6 +272,21 @@ onBeforeUnmount(() => {
   padding: 0.75rem 0.25rem 0.5rem;
   scrollbar-width: thin;
   scroll-behavior: smooth;
+}
+
+/* Server slides: a grid that wraps and scrolls down. */
+.gallery-strip--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 1rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: 36rem;
+  padding: 0.75rem 0.25rem 0.5rem;
+}
+
+.gallery-strip--grid .strip-thumbnail {
+  width: auto;
 }
 
 .strip-thumbnail {
@@ -261,7 +379,6 @@ onBeforeUnmount(() => {
   border-radius: 0.35rem;
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45);
   user-select: none;
-  -webkit-user-drag: none;
 }
 
 .lightbox-close,
@@ -330,6 +447,37 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
   line-height: 1.3;
   pointer-events: none;
+}
+
+.lightbox-copy {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  margin: -0.2rem -0.45rem -0.2rem -0.25rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.8;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.lightbox-copy:hover,
+.lightbox-copy:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 1;
+  outline: none;
+}
+
+.lightbox-copy.is-failed {
+  color: var(--danger);
+  opacity: 1;
 }
 
 .lightbox-title {
