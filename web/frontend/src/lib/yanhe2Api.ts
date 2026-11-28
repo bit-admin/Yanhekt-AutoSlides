@@ -15,6 +15,7 @@ import {
   type Yanhe2Profile,
   type Yanhe2Session,
 } from "../../../shared/yanhe2Session";
+import { parseCourseDetail, parseCourseList, type Yanhe2Course } from "./yanhe2Courses";
 
 const PROXY_BASE = "/api/yanhe2";
 
@@ -82,4 +83,43 @@ export async function verifyYanhe2(jwt: string, badge: Promise<string>, now = Da
   if (!account || claims.account !== account) return { status: "account_mismatch" };
   const session = buildYanhe2Session(jwt, claims.account, claims.expiresAt, profile.data);
   return session ? { status: "verified", session } : { status: "expired" };
+}
+
+const MY_COURSES_PAGE_SIZE = 50;
+/** Nobody is enrolled in a thousand courses; this only stops a server that never says "done". */
+const MY_COURSES_MAX_PAGES = 20;
+
+/** My Courses: every enrolled course, past terms included, in the server's order. */
+export async function getYanhe2MyCourses(jwt: string): Promise<Yanhe2Fetched<Yanhe2Course[]>> {
+  const courses: Yanhe2Course[] = [];
+  const seen = new Set<string>();
+  let rows = 0;
+  for (let page = 1; page <= MY_COURSES_MAX_PAGES; page++) {
+    // `force_mycourse=1` is what makes this the enrolled list: without it a
+    // course whose player was merely opened is mixed in.
+    const fetched = await getYanhe2(jwt, "/vlabpassportapi/v1/account-profile/course", {
+      force_mycourse: "1",
+      nowpage: String(page),
+      "per-page": String(MY_COURSES_PAGE_SIZE),
+    });
+    if (fetched.kind !== "ok") return fetched;
+    const parsed = parseCourseList(fetched.data);
+    if (!parsed) return { kind: "failed" };
+    for (const course of parsed.courses) {
+      if (seen.has(course.courseId)) continue;
+      seen.add(course.courseId);
+      courses.push(course);
+    }
+    rows += parsed.rows;
+    if (parsed.rows === 0 || rows >= parsed.total) break;
+  }
+  return { kind: "ok", data: courses };
+}
+
+/** One course, for its registrar number when My Courses left it out. */
+export async function getYanhe2Course(jwt: string, courseId: string): Promise<Yanhe2Fetched<Yanhe2Course>> {
+  const fetched = await getYanhe2(jwt, "/courseapi/v3/multi-search/get-course-detail", { course_id: courseId });
+  if (fetched.kind !== "ok") return fetched;
+  const course = parseCourseDetail(fetched.data);
+  return course ? { kind: "ok", data: course } : { kind: "failed" };
 }

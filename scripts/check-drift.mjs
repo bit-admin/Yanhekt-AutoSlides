@@ -66,6 +66,8 @@ const GROUPS = [
   pair('courseCloud', 'autoslides/src/shared/courseCloud.ts', 'web/frontend/src/lib/courseCloud.ts'),
   pair('courseCloudPlan', 'autoslides/src/main/platform/courseCloud/courseCloudPlan.ts', 'web/frontend/src/lib/courseCloudPlan.ts'),
   pair('courseCloudStore', 'autoslides/src/main/platform/courseCloud/courseCloudStore.ts', 'web/frontend/src/lib/courseCloudStore.ts'),
+  pair('enrolledRefresh', 'autoslides/src/main/platform/enrolled/enrolledCoursesService.ts', 'web/frontend/src/lib/enrolledRefresh.ts'),
+  pair('yanhe2CourseParse', 'autoslides/src/main/platform/yanhe2/yanhe2Curriculum.ts', 'web/frontend/src/lib/yanhe2Courses.ts'),
   pair('sanitizeFileName', 'autoslides/src/shared/sanitizeFileName.ts', 'web/frontend/src/lib/sanitizeFileName.ts'),
   // The desktop's slideMetadataTypes.ts is only a re-export of this file.
   pair('slideMetadataTypes', 'autoslides/src/shared/sidecars/metadata/types.ts', 'web/frontend/src/lib/slideMetadataTypes.ts'),

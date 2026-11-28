@@ -36,3 +36,24 @@ describe('CourseCloudStore', () => {
     expect(held).toEqual(['11']);
   });
 });
+
+describe('CourseCloudStore walks', () => {
+  it('reads both groups in one walk, shared by reads that start together', async () => {
+    const send = asSend(async (method, path) => {
+      if (path.startsWith('/v1/note/group/list')) return [{ id: 7, name: 'ASsubs' }, { id: 6, name: 'ASenrl' }];
+      if (method === 'GET') return { data: [{ id: 1, title: title('11'), note_group_id: 7 }, { id: 2, title: title('22'), note_group_id: 6 }], last_page: 1 };
+      return null;
+    });
+    const store = new CourseCloudStore(send);
+    const [enrolled, subscribed] = await Promise.all([store.read('t', 'enrolled'), store.read('t', 'subscribed')]);
+    expect(enrolled.notes.map((n) => n.id)).toEqual([2]);
+    expect(subscribed.notes.map((n) => n.id)).toEqual([1]);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // A write makes the next read walk again.
+    await store.reconcile('t', 'subscribed', [], subscribed);
+    const before = (send as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+    await store.read('t', 'enrolled');
+    expect((send as unknown as ReturnType<typeof vi.fn>).mock.calls.length - before).toBe(2);
+  });
+});

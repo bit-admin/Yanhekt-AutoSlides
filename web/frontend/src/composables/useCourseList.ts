@@ -1,14 +1,13 @@
 import { ref, computed, type Ref, type ComputedRef } from "vue";
 import {
   getPersonalLiveList,
-  getPersonalCourseList,
   type LiveStream,
   type CourseData,
 } from "../lib/api";
 import { authStore } from "../stores/authStore";
 import { openCourse } from "./courseSelection";
 import { localeTag } from "../i18n";
-import { getPastEnrolledCourses } from "./pastEnrolledCourses";
+import { refreshEnrolledCourses, storedEnrolledCourses } from "./enrolledCourses";
 import {
   getSubscribedCourse,
   subscribedListIsCurrent,
@@ -239,25 +238,20 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
         currentPage.value = 1;
         if (!ok && !courses.value.length) throw new Error("Failed to fetch subscriptions");
       } else {
-        const response = await getPersonalCourseList(token, {
-          page: currentPage.value,
-          pageSize: coursesPerPage,
+        // Every term at once: the stored list first, then the refreshed one.
+        const owner = authStore.userId.value;
+        const stored = storedEnrolledCourses(owner);
+        if (stored.length) courses.value = stored;
+        totalPages.value = 1;
+        currentPage.value = 1;
+        const result = await refreshEnrolledCourses(token, owner);
+        if (authStore.token.value !== token || mode.value !== "recorded") return;
+        courses.value = result.courses;
+        // Earlier terms from Yanhe 2.0 arrive after the grid is up.
+        void result.later.then((later) => {
+          if (authStore.token.value === token && mode.value === "recorded") courses.value = later;
         });
-        const transformed = response.data.map(transformCourseDataToCourse);
-        if (resetPage) {
-          courses.value = transformed;
-        } else {
-          courses.value = [...courses.value, ...transformed];
-        }
-        totalPages.value = response.last_page;
-        currentPage.value = response.current_page;
-        // Earlier terms follow the last page of the current term.
-        if (currentPage.value >= totalPages.value) {
-          const past = await getPastEnrolledCourses(token);
-          if (authStore.token.value !== token || mode.value !== "recorded") return;
-          const seen = new Set(courses.value.map((c) => c.id));
-          courses.value = [...courses.value, ...past.filter((c) => !seen.has(c.id))];
-        }
+        if (!result.ok && !courses.value.length) throw new Error("Failed to fetch personal courses");
       }
     } catch (error: unknown) {
       console.error("Failed to fetch personal courses:", error);

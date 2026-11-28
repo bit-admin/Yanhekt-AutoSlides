@@ -25,6 +25,8 @@ export interface Yanhe2Endpoint {
 
 export const YANHE2_ENDPOINTS: readonly Yanhe2Endpoint[] = [
   { method: "GET", path: "/userapi/v1/infosimple", effect: "read", note: "the session's account: checks the JWT and gives the ids later requests need" },
+  { method: "GET", path: "/vlabpassportapi/v1/account-profile/course", effect: "read", note: "My Courses (with force_mycourse=1): the enrolled courses of every term, for the Recorded list's earlier terms" },
+  { method: "GET", path: "/courseapi/v3/multi-search/get-course-detail", effect: "read", note: "one course; its registrar number (kcwybm) when My Courses leaves it out" },
 ];
 
 /** The row a request falls under, or null when the proxy must refuse it. */
