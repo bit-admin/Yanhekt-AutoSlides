@@ -255,7 +255,7 @@ async function matchYanhe2(
 
   return earlier
     .filter((c) => sync.twins[c.courseId]?.yanhektId === null)
-    .map((c) => ({ yanhektId: '', yanhe2Id: c.courseId, school_year: c.schoolYear, semester: c.semester, number: c.courseCode, title: c.title }));
+    .map((c) => ({ yanhektId: '', yanhe2Id: c.courseId, school_year: c.schoolYear, semester: c.semester, number: c.courseCode, title: c.title, noYanhekt: true }));
 }
 
 /** The Yanhekt course with this Yanhe 2.0 course's registrar number. */

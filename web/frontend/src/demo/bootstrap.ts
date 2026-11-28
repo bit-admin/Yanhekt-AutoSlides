@@ -38,7 +38,6 @@ function demoProfile(): Record<string, string> {
       languageMode: "system",
       savedSearchesLive: ["Functional Analysis", "Complex Analysis"],
       savedSearchesRecorded: ["Functional Analysis", "Real Analysis", "Abstract Algebra"],
-      subscribedRecordedCourses: [],
       sidebarCollapsed: false,
       relayEndpoint: "",
       autoPostProcessingLive: true,

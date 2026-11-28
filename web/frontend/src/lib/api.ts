@@ -98,6 +98,8 @@ export interface SubscriptionCourseRow {
   /** English course name. Present on /v2/course/list and /v1/course; often absent.
    *  Display only — never let it reach a folder key, note title, or slide metadata. */
   name_en?: string;
+  /** Registrar number (`kcwybm`), which links a course to its Yanhe 2.0 twin. */
+  number?: string | number | null;
   professor_names?: string[];
   professors?: Array<{ name?: string } | string>;
   classrooms?: Array<{ name: string }>;

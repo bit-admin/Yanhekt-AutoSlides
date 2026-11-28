@@ -26,7 +26,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-11-27",
+  updated: "2026-11-28",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -85,8 +85,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**已記住的裝置。** 密碼或短訊登入成功後，本服務或會回傳一個經密封的裝置憑證，以便學校登入系統在同一瀏覽器上略過其後的短訊驗證。該密封資料僅保存在閣下裝置的本機儲存空間。除登入請求期間 Worker 所持有的密封金鑰外，本服務無法讀取其內容。登出時不會刪除該憑證（以便下次在此裝置以密碼登入時仍可略過短訊）；清除本網站資料即可將其移除。",
         },
         {
-          en: "**2.3 Settings.** Your preferences — theme, language, saved searches, subscribed courses, AI filtering choices, and any AI credentials you enter (for example a GitHub Copilot token or a custom API key) — are kept in local storage on your device only.",
-          zh: "**設定。** 閣下的偏好設定——主題、語言、已儲存的搜尋、已訂閱的課程、AI 篩選選項，以及閣下輸入的任何 AI 憑證（例如 GitHub Copilot 權杖或自訂 API 金鑰）——僅保存在閣下裝置的本機儲存空間內。",
+          en: "**2.3 Settings.** Your preferences — theme, language, saved searches, AI filtering choices, and any AI credentials you enter (for example a GitHub Copilot token or a custom API key) — are kept in local storage on your device only. Your course lists (Subscribed and your enrolled courses of every term) are kept in local storage too, and are also kept in step with your accounts: subscriptions with your Platform subscriptions and, when you are signed in to Yanhe 2.0, your Yanhe 2.0 bookmarks; both lists with two groups of empty notes under your Platform account, one note per course, whose titles hold the course's identifiers, term, number and name, so the AutoSlides app and other browsers see the same lists.",
+          zh: "**設定。** 閣下的偏好設定——主題、語言、已儲存的搜尋、AI 篩選選項，以及閣下輸入的任何 AI 憑證（例如 GitHub Copilot 權杖或自訂 API 金鑰）——僅保存在閣下裝置的本機儲存空間內。閣下的課程清單（已訂閱的課程，以及閣下各學期修讀的課程）亦保存在本機儲存空間，並與閣下的帳戶保持一致：訂閱與平台上的訂閱同步，登入延河 2.0 時亦與延河 2.0 的收藏同步；兩份清單均以閣下平台帳戶下兩個分組的空白筆記保存，每門課程一則筆記，標題載有課程的識別碼、學期、課程號及名稱，使 AutoSlides 應用程式及其他瀏覽器看到相同的清單。",
         },
         {
           en: "**2.4 Extracted slides.** Slides captured during playback are written to your browser's IndexedDB storage on your own device. Exporting to PDF or ZIP is performed locally in your browser. By default the slides are not uploaded anywhere; the optional cases in which a slide image leaves the browser are described in section 5.",

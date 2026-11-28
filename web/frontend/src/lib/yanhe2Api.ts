@@ -16,6 +16,7 @@ import {
   type Yanhe2Session,
 } from "../../../shared/yanhe2Session";
 import { parseCourseDetail, parseCourseList, type Yanhe2Course } from "./yanhe2Courses";
+import { parseBookmarkPage, parseBookmarkWrite, type Yanhe2Bookmark } from "./yanhe2Bookmarks";
 
 const PROXY_BASE = "/api/yanhe2";
 
@@ -122,4 +123,36 @@ export async function getYanhe2Course(jwt: string, courseId: string): Promise<Ya
   if (fetched.kind !== "ok") return fetched;
   const course = parseCourseDetail(fetched.data);
   return course ? { kind: "ok", data: course } : { kind: "failed" };
+}
+
+const BOOKMARK_PAGE_SIZE = 50;
+const BOOKMARK_MAX_PAGES = 20;
+
+/** 「我的收藏」: every bookmarked course, all pages. */
+export async function getYanhe2Bookmarks(jwt: string): Promise<Yanhe2Fetched<Yanhe2Bookmark[]>> {
+  const all: Yanhe2Bookmark[] = [];
+  let seen = 0;
+  for (let page = 1; page <= BOOKMARK_MAX_PAGES; page++) {
+    const fetched = await getYanhe2(jwt, "/courseapi/v3/course-collect/lists", {
+      course_title: "",
+      page: String(page),
+      "per-page": String(BOOKMARK_PAGE_SIZE),
+    });
+    if (fetched.kind !== "ok") return fetched;
+    const parsed = parseBookmarkPage(fetched.data);
+    if (!parsed) return { kind: "failed" };
+    all.push(...parsed.rows);
+    seen += parsed.count;
+    if (parsed.count < BOOKMARK_PAGE_SIZE || seen >= parsed.total) break;
+  }
+  return { kind: "ok", data: all };
+}
+
+/** Bookmark a course (`on`) or remove its bookmark. A GET that writes. */
+export async function setYanhe2Bookmark(jwt: string, courseId: string, on: boolean): Promise<Yanhe2Fetched<true>> {
+  const params: Record<string, string> = { course_id: courseId };
+  if (!on) params.cancel = "1";
+  const fetched = await getYanhe2(jwt, "/courseapi/v3/course-collect/down", params);
+  if (fetched.kind !== "ok") return fetched;
+  return parseBookmarkWrite(fetched.data) ? { kind: "ok", data: true } : { kind: "failed" };
 }

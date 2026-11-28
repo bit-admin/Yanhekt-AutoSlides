@@ -41,7 +41,7 @@ describe("/api/yanhe2 proxy", () => {
   });
 
   it("404s paths outside the table, including below a row", async () => {
-    for (const path of ["/userapi/v1/info", "/userapi/v1/infosimple/x", "/courseapi/v3/course-collect/down"]) {
+    for (const path of ["/userapi/v1/info", "/userapi/v1/infosimple/x", "/courseapi/v3/course-collect/down/x", "/courseapi/v3/course-collect/cancel"]) {
       expect((await app.request(`/api/yanhe2${path}`, signedIn, env())).status, path).toBe(404);
     }
     expect(fetchSpy).not.toHaveBeenCalled();

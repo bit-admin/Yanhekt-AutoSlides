@@ -1,11 +1,9 @@
 import { courseCloudStore } from "./subscribedCourses";
 import {
   getAvailableSemesters,
-  getCourseDetailIfAvailable,
   getPersonalCourseList,
   type CourseData,
 } from "../lib/api";
-import { IndexError, searchIndex } from "../lib/indexApi";
 import { getYanhe2Course, getYanhe2MyCourses, type Yanhe2Fetched } from "../lib/yanhe2Api";
 import {
   plainEnrolled,
@@ -14,7 +12,8 @@ import {
   type EnrolledCourse,
   type EnrolledSync,
 } from "../lib/enrolledList";
-import { refreshEnrolled, type EnrolledRefreshDeps, type TwinLookup, type Yanhe2Read } from "../lib/enrolledRefresh";
+import { refreshEnrolled, type EnrolledRefreshDeps, type Yanhe2Read } from "../lib/enrolledRefresh";
+import { fillDetail, findTwin } from "./courseTwins";
 import { authStore } from "../stores/authStore";
 import { readJSON, writeJSON } from "../stores/storage";
 import { createLogger } from "../lib/logger";
@@ -122,47 +121,6 @@ async function fetchCurrent(token: string, owner: string): Promise<EnrolledCours
   } catch (error) {
     log.warn("Enrolled list not read:", error);
     return null;
-  }
-}
-
-async function fillDetail(row: EnrolledCourse, token: string): Promise<void> {
-  const detail = await getCourseDetailIfAvailable(row.id, token);
-  row.title = row.title || detail.title;
-  row.titleEn = row.titleEn || detail.title_en;
-  row.professors = row.professors ?? detail.professors;
-  row.instructor = row.instructor || detail.professors?.join(", ") || undefined;
-  row.college_name = row.college_name || detail.college_name;
-  row.imageUrl = row.imageUrl || detail.image_url;
-}
-
-/** The Yanhekt course with this registrar number in that term, from the Index. */
-async function findTwin(number: string, term: string, token: string, owner: string): Promise<TwinLookup> {
-  try {
-    const key = number.trim().toLowerCase();
-    const { results } = await searchIndex(number.trim(), term);
-    const matches = results.filter((r) => r.number !== null && r.number.trim().toLowerCase() === key);
-    if (matches.length !== 1) return { kind: "missing" };
-    const [hit] = matches;
-    const [, schoolYear = "", semester = ""] = /^(\d{4}-\d{4})-([12])$/.exec(hit.term ?? term) ?? [];
-    const row = plainEnrolled({
-      id: String(hit.id),
-      title: hit.name,
-      number: hit.number ?? number,
-      professors: [...hit.teachers],
-      instructor: hit.teachers.join(", ") || undefined,
-      school_year: schoolYear || undefined,
-      semester: semester || undefined,
-      owner,
-    });
-    try {
-      await fillDetail(row, token);
-    } catch {
-      // The Index row is enough to show.
-    }
-    return { kind: "found", course: row };
-  } catch (error) {
-    // No answer is asked again later; any other refusal means no such course.
-    return error instanceof IndexError && error.code !== "network" ? { kind: "missing" } : { kind: "unknown" };
   }
 }
 

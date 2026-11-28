@@ -10,14 +10,12 @@ import { localeTag } from "../i18n";
 import { refreshEnrolledCourses, storedEnrolledCourses } from "./enrolledCourses";
 import {
   getSubscribedCourse,
-  subscribedListIsCurrent,
   subscribedRecordedCourses,
   syncSubscribedCoursesFromServer,
+  REFRESH_MAX_AGE_MS,
 } from "./subscribedCourses";
 
 /** A visit to Subscriptions re-syncs at most this often. */
-const SUBSCRIPTIONS_MAX_AGE_MS = 60 * 1000;
-
 // Ported from the desktop app's features/course/useCourseList.ts with the
 // Electron ApiClient/tokenManager swapped for the web data layer.
 
@@ -225,15 +223,15 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
         totalPages.value = response.last_page;
         currentPage.value = response.current_page;
       } else if (mode.value === "subscriptions") {
-        // The merged list, which also holds earlier terms Yanhekt no longer lists.
+        // The stored list (every term) at once, then after a sync if one was due.
         const shown = () =>
           subscribedRecordedCourses.value
             .map((c) => getSubscribedCourse(c.id))
             .filter((c): c is Course => !!c);
-        if (subscribedListIsCurrent()) courses.value = shown();
-        const ok = await syncSubscribedCoursesFromServer({ maxAgeMs: SUBSCRIPTIONS_MAX_AGE_MS });
+        courses.value = shown();
+        const ok = await syncSubscribedCoursesFromServer({ maxAgeMs: REFRESH_MAX_AGE_MS });
         if (authStore.token.value !== token) return;
-        courses.value = ok || subscribedListIsCurrent() ? shown() : [];
+        courses.value = shown();
         totalPages.value = 1;
         currentPage.value = 1;
         if (!ok && !courses.value.length) throw new Error("Failed to fetch subscriptions");

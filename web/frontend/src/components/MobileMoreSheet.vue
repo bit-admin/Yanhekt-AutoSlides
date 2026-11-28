@@ -147,7 +147,7 @@ import { authStore } from '../stores/authStore'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
-import type { SubscribedCourse } from '../stores/configStore'
+import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const emit = defineEmits<{ close: [] }>()
 
