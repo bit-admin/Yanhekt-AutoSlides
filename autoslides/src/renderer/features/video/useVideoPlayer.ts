@@ -15,6 +15,7 @@ import { applyPlaybackRate, applyMute } from './singleStreamPlayback'
 import { getHlsConfig } from './hlsConfig'
 import { isMutedByAudioMode } from './audioMode'
 import { configStore } from '@shared/services/configStore'
+import { i18n } from '@shared/i18n'
 import { overrides } from '@shared/overrideRegistry'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('VideoPlayer');
@@ -694,7 +695,11 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
             if (!streamType || !fallBackFrom(streamType, 'failed', message)) reportFatal(message)
           },
           onMissing: () => {
-            const message = 'Stream not found on the server (HTTP 404)'
+            // A live 404 is usually a class that has not started or has ended. The
+            // status label cannot be trusted to tell which, so name both.
+            const message = mode === 'live'
+              ? i18n.global.t('playback.liveStreamMissing')
+              : 'Stream not found on the server (HTTP 404)'
             if (!streamType || !fallBackFrom(streamType, 'missing', message)) reportFatal(message)
           },
           ...opts.errorConfig

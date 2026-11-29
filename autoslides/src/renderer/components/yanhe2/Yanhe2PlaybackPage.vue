@@ -639,7 +639,7 @@ const problemMessage = computed(() => {
     case 'signed_out': return t('yanhe2Playback.errorSignedOut')
     case 'network': return t('yanhe2Calendar.errorNetwork')
     case 'player': return t('yanhe2Playback.errorPlayer')
-    case 'missing': return t('yanhe2Playback.errorMissing')
+    case 'missing': return t(sessionStatus.value === 'live' ? 'playback.liveStreamMissing' : 'yanhe2Playback.errorMissing')
     case 'not_playable':
       if (sessionStatus.value === 'upcoming') return t('yanhe2Playback.notStarted')
       if (sessionStatus.value === 'processing') return t('yanhe2Playback.processing')

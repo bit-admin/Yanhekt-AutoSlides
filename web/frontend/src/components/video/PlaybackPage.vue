@@ -1775,6 +1775,8 @@ onUnmounted(async () => {
    headline's own width — so centre the headline explicitly rather than relying
    on the flex column sizing to content. */
 .error-message {
+  /* A message may carry its own line break (the live 404 is two rows). */
+  white-space: pre-line;
   text-align: center;
 }
 

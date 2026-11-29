@@ -18,6 +18,7 @@ import type { Course } from "../useCourseList";
 import { getMicAudioUrl, type SessionData } from "../../lib/api";
 import { createWatchProgressSync } from "./useWatchProgress";
 import { configStore } from "../../stores/configStore";
+import { i18n } from "../../i18n";
 
 // Trimmed port of the desktop app's features/video/useVideoPlayer.ts: the
 // Electron proxy client, config store, mute policy, and slide-extraction
@@ -654,8 +655,19 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
         const handleError = createSingleStreamHlsErrorHandler({
           hls,
-          reportFatal: (message) => { void fail("failed", message); },
-          onMissing: () => { void fail("missing", "Recording not found on the server (HTTP 404/410)"); },
+          // The live CDN's 404 carries no CORS header, so the browser hides the
+          // status: a stream that is not there looks like a network error.
+          reportFatal: (message) => {
+            void fail("failed", mode === "live" && message.startsWith("Network error")
+              ? i18n.global.t("playback.liveStreamMissing")
+              : message);
+          },
+          onMissing: () => {
+            // A live 404 is usually a class that has not started or has ended.
+            void fail("missing", mode === "live"
+              ? i18n.global.t("playback.liveStreamMissing")
+              : "Recording not found on the server (HTTP 404/410)");
+          },
           ...opts.errorConfig,
         });
         hls.value.on(Events.ERROR, (event, data) => {
@@ -1026,7 +1038,10 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       if (videoErrorRetryCount >= maxVideoErrorRetries.value) {
         userMessage += ` (Failed after ${maxVideoErrorRetries.value} retry attempts)`;
       }
-      error.value = userMessage;
+      // Live: a network or "not supported" error is how a missing stream looks here.
+      error.value = mode === "live" && (errorCode === 2 || errorCode === 4)
+        ? i18n.global.t("playback.liveStreamMissing")
+        : userMessage;
       isRetrying.value = false;
       retryMessage.value = "";
       isVideoLoading.value = false;

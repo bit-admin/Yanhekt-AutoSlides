@@ -954,6 +954,7 @@
     "slideCopied": "복사됨",
     "copySlideFailed": "복사 실패",
     "copySlideTip": "이 슬라이드를 클립보드에 복사",
+    "liveStreamMissing": "서버에 스트림이 없습니다(HTTP 404).\n라이브 강의가 아직 시작되지 않았거나 이미 종료되었을 수 있습니다.",
     "streamFallback": "{from} 재생이 중단되어 {to}(으)로 전환했습니다.",
     "streamFallbackMissing": "서버에 {from}이(가) 없어 {to}(으)로 전환했습니다.",
     "streamFallbackEmpty": "{from}에 서버 영상이 없어 {to}(으)로 전환했습니다.",

@@ -5,6 +5,7 @@ import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import type { VideoStream, DualAudioSource } from "./useVideoPlayer";
 import { demoHooks } from "../../lib/demoRegistry";
 import { isMissingMedia } from "./streamFallback";
+import { i18n } from "../../i18n";
 
 /**
  * Dual-stream (camera + screen) playback subsystem — ported near-verbatim
@@ -379,12 +380,21 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
 
     setupDualHlsErrorHandler(hlsInstance, video, label, {
       mode,
-      onFatal: (message) => { void failStream(stream.type, "failed", message, isCurrent); },
+      // See useVideoPlayer: a live 404 reaches the browser as a network error.
+      onFatal: (message) => {
+        void failStream(stream.type, "failed", mode === "live" && message.startsWith("Network error")
+          ? i18n.global.t("playback.liveStreamMissing")
+          : message, isCurrent);
+      },
       onMissing: () => {
-        void failStream(stream.type, "missing", `Recording not found on the server (${label} stream, HTTP 404/410)`, isCurrent);
+        void failStream(stream.type, "missing", missingMessage(label), isCurrent);
       },
     });
   };
+
+  const missingMessage = (label: string) => mode === "live"
+    ? i18n.global.t("playback.liveStreamMissing")
+    : `Recording not found on the server (${label} stream, HTTP 404/410)`;
 
   /** Safari/iOS: no MSE — hand the m3u8 straight to the media element. */
   const attachDualNative = (
@@ -409,7 +419,7 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
       const missing = await isMissingMedia(stream.url);
       if (!isCurrent()) return;
       await failStream(stream.type, missing ? "missing" : "failed",
-        missing ? `Recording not found on the server (${label} stream, HTTP 404/410)` : `Video playback error (${label})`,
+        missing || mode === "live" ? missingMessage(label) : `Video playback error (${label})`,
         isCurrent);
     };
     video.addEventListener("loadedmetadata", onMetadata, { once: true });

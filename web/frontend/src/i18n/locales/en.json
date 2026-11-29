@@ -274,6 +274,7 @@
     "copySlideTip": "Copy this slide to the clipboard",
     "showMore": "Show More",
     "showLess": "Show Less",
+    "liveStreamMissing": "Unable to load the live stream.\nThe live class may not have started yet, or it has already ended.",
     "streamFallback": "{from} stopped playing, so {to} is playing instead.",
     "streamFallbackMissing": "{from} is not on the server, so {to} is playing instead.",
     "streamFallbackEmpty": "{from} has no video on the server, so {to} is playing instead.",

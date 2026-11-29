@@ -4,6 +4,7 @@ import { attachEmptyRecordingGuard, setupDualHlsErrorHandler } from './useVideoE
 import { createMediaSyncLoop, syncFollower } from './mediaSync'
 import type { VideoStream, DualAudioSource } from './useVideoPlayer'
 import { overrides } from '@shared/overrideRegistry'
+import { i18n } from '@shared/i18n'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('DualStreamPlayer');
 
@@ -271,7 +272,9 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps): UseDualStreamPl
     setupDualHlsErrorHandler(hlsInstance, video, type, {
       mode,
       onFatal: (message) => fail('failed', message),
-      onMissing: () => fail('missing', `Stream not found on the server (${type} stream, HTTP 404)`),
+      onMissing: () => fail('missing', mode === 'live'
+        ? i18n.global.t('playback.liveStreamMissing')
+        : `Stream not found on the server (${type} stream, HTTP 404)`),
     })
   }
 

@@ -954,6 +954,7 @@
     "slideCopied": "コピーしました",
     "copySlideFailed": "コピーに失敗しました",
     "copySlideTip": "このスライドをクリップボードにコピー",
+    "liveStreamMissing": "サーバーにストリームがありません（HTTP 404）。\nライブ配信はまだ始まっていないか、すでに終了している可能性があります。",
     "streamFallback": "{from}の再生が停止したため、{to}に切り替えました。",
     "streamFallbackMissing": "{from}はサーバーにないため、{to}に切り替えました。",
     "streamFallbackEmpty": "{from}はサーバーに動画がないため、{to}に切り替えました。",

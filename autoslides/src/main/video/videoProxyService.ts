@@ -618,8 +618,13 @@ export class VideoProxyService {
           return response;
         }
         // Non-200: fail over to the next IP (intranet only), else surface it.
+        // A 404 / 410 still asks the next address, but the one that answered is
+        // healthy (a live class that has not started is 404 on all of them), so
+        // it is not marked failed.
         if (viaIntranet && attempt < maxRetries) {
-          this.markIpFailedForUrl(requestUrl, rawUrl);
+          if (response.status !== 404 && response.status !== 410) {
+            this.markIpFailedForUrl(requestUrl, rawUrl);
+          }
           this.destroyStreamBody(response, opts.responseType);
           attempt++;
           log.debug(`Live request got status ${response.status}, trying next IP (${attempt}/${maxRetries})`);
