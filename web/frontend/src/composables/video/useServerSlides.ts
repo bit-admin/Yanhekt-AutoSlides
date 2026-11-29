@@ -78,6 +78,8 @@ export function useServerSlides(opts: {
 }) {
   const state = ref<ServerSlidesState>('off')
   const slides = ref<Yanhe2Slide[]>([])
+  /** The Yanhe 2.0 session this lecture is, once found; the transcript is asked for it. */
+  const lecture = ref<{ courseId: string; subId: string; jwt: string } | null>(null)
   const chapters = computed(() => chaptersOf(slides.value))
   const gallerySlides = computed(() => gallerySlidesOf(slides.value))
   const hasChapters = computed(() => chapters.value.length > 0)
@@ -98,6 +100,7 @@ export function useServerSlides(opts: {
     const token = authStore.token.value
     const key = jwt.value
     slides.value = []
+    lecture.value = null
     clearSeekPin()
     if (!toValue(opts.enabled) || !course?.id || !session?.session_id || !token) {
       state.value = 'off'
@@ -127,6 +130,7 @@ export function useServerSlides(opts: {
       state.value = 'not_found'
       return
     }
+    lecture.value = { courseId: twin.courseId, subId: sub.subId, jwt: key }
     const listed = await getYanhe2Slides(key, twin.courseId, sub.subId)
     if (stale()) return
     if (listed.kind !== 'ok') {
@@ -208,6 +212,7 @@ export function useServerSlides(opts: {
 
   return {
     state,
+    lecture,
     slides,
     chapters,
     gallerySlides,

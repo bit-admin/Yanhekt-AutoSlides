@@ -30,6 +30,8 @@
   --text-secondary: #606060;
   --text-muted: #909090;
   --text-on-accent: #ffffff;
+  /* On a fill that is dark in both themes (captions over video). */
+  --text-on-fill: #ffffff;
   --text-on-accent-deep: #ffffff; /* text on a filled --accent-deep surface */
   --text-warning: #856404;
 

@@ -14,6 +14,21 @@
       <!-- Draggable like the desktop gallery: drop the image into another app. -->
       <img :src="slide.dataUrl" :alt="slide.title" />
       <span class="strip-time">{{ formatSlideTime(slide.timestamp) }}</span>
+      <!-- Its own clicks and keys: the thumbnail's open the preview. -->
+      <button
+        v-if="playable"
+        type="button"
+        class="strip-play"
+        :title="$t('playback.transcript.playFromHere')"
+        :aria-label="$t('playback.transcript.playFromHere')"
+        @click.stop="emit('play', index)"
+        @keydown.enter.stop
+        @keydown.space.stop
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <polygon points="7,4 20,12 7,20"/>
+        </svg>
+      </button>
     </div>
   </div>
 
@@ -119,7 +134,14 @@ const log = createLogger('SlideGalleryStrip')
 const props = withDefaults(defineProps<{
   slides: ExtractedSlide[]
   layout?: 'row' | 'grid'
-}>(), { layout: 'row' })
+  /** Each slide has a moment in the recording: offer to play from it. */
+  playable?: boolean
+}>(), { layout: 'row', playable: false })
+
+const emit = defineEmits<{
+  /** The slide's place in `slides`. */
+  play: [index: number]
+}>()
 
 const { t } = useI18n()
 
@@ -344,6 +366,43 @@ onBeforeUnmount(() => {
 
 .strip-thumbnail:hover .strip-time {
   background: rgba(15, 15, 15, 0.8);
+}
+
+.strip-play {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  /* The same circle as the transcript rows' play button. */
+  border: none;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--accent);
+  box-shadow: 0 2px 6px var(--shadow-md);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease, background-color 0.15s ease;
+}
+
+.strip-thumbnail:hover .strip-play,
+.strip-thumbnail:focus-within .strip-play {
+  opacity: 1;
+}
+
+.strip-play:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+}
+
+/* No hover to reveal it on a touch screen. */
+@media (hover: none) {
+  .strip-play {
+    opacity: 1;
+  }
 }
 
 /* Full-screen letterbox preview */

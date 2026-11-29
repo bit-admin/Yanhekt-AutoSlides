@@ -198,7 +198,8 @@
       "play": "播放",
       "screenAudio": "屏幕录制音频",
       "streamAudio": "视频自带音频",
-      "swapOrder": "交换顺序"
+      "swapOrder": "交换顺序",
+      "captions": "字幕"
     },
     "duration": "时长",
     "enterPictureInPicture": "进入画中画",
@@ -289,7 +290,22 @@
     "serverReplaceMessage": "这节课的文件夹中已有 {count} 张幻灯片。要用服务端幻灯片替换吗？",
     "serverReplace": "替换",
     "serverSaveFailed": "无法保存服务端幻灯片。请检查网络后重试。",
-    "yanhe2FeaturesHint": "登录延河 2.0 以使用它为这节课提供的功能。"
+    "yanhe2FeaturesHint": "登录延河 2.0 以使用它为这节课提供的功能。",
+    "serverTranscript": "服务端转写",
+    "transcript": {
+      "downloading": "正在下载转写…",
+      "syncing": "正在与音频对齐… {percent}%",
+      "lines": "行",
+      "empty": "延河 2.0 没有这节课的转写。",
+      "failed": "转写下载失败。",
+      "syncUnknown": "无法自动测定时间偏移，请手动设置。",
+      "syncFailed": "音频下载失败。请重试，或手动设置延迟。",
+      "delay": "转写延迟",
+      "delayHint": "正值让每行晚一些出现，负值让每行早一些出现。",
+      "reset": "重置",
+      "followPlayback": "跟随播放",
+      "playFromHere": "从这里播放"
+    }
   },
   "searchPage": {
     "indexTooShort": "搜索往期学期时请至少输入 2 个字。",

@@ -198,7 +198,8 @@
       "play": "Play",
       "screenAudio": "Screen Audio",
       "streamAudio": "Stream Audio",
-      "swapOrder": "Swap Order"
+      "swapOrder": "Swap Order",
+      "captions": "Captions"
     },
     "duration": "Duration",
     "enterPictureInPicture": "Enter PiP Mode",
@@ -289,7 +290,22 @@
     "serverReplaceMessage": "This lecture's folder already has {count} slide. Replace it with the server slides? | This lecture's folder already has {count} slides. Replace them with the server slides?",
     "serverReplace": "Replace",
     "serverSaveFailed": "The server slides could not be saved. Check your connection and try again.",
-    "yanhe2FeaturesHint": "Sign in to Yanhe 2.0 to use its features for this lecture."
+    "yanhe2FeaturesHint": "Sign in to Yanhe 2.0 to use its features for this lecture.",
+    "serverTranscript": "Server Transcript",
+    "transcript": {
+      "downloading": "Downloading transcript…",
+      "syncing": "Syncing with the audio… {percent}%",
+      "lines": "Lines",
+      "empty": "Yanhe 2.0 has no transcript for this lecture.",
+      "failed": "The transcript could not be downloaded.",
+      "syncUnknown": "The timing could not be measured. Set the delay by hand.",
+      "syncFailed": "The audio could not be downloaded. Retry, or set the delay by hand.",
+      "delay": "Transcript delay",
+      "delayHint": "A positive delay shows each line later; a negative one shows it earlier.",
+      "reset": "Reset",
+      "followPlayback": "Follow Playback",
+      "playFromHere": "Play from here"
+    }
   },
   "searchPage": {
     "indexTooShort": "Type at least 2 characters to search an earlier term.",

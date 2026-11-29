@@ -38,6 +38,39 @@
           </div>
         </template>
 
+        <template v-else-if="view === 'transcript'">
+          <div
+            class="slide-counter server-status"
+            :class="{ active: transcriptState === 'ready', 'is-failed': transcriptState === 'failed' }"
+            role="status"
+          >
+            <span v-if="transcriptState === 'downloading' || transcriptState === 'idle'" class="processing-spinner"></span>
+            <svg v-else-if="transcriptState === 'failed'" class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <!-- A page of text: the transcript, there or not. -->
+            <svg v-else class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="16" y2="17"/>
+            </svg>
+            <span class="counter-text">
+              <!-- The number in bold, like the slides counter. -->
+              <template v-if="transcriptState === 'ready'">
+                <strong class="count-num">{{ transcriptLineCount }}</strong> {{ $t('playback.transcript.lines') }}
+              </template>
+              <template v-else>{{ transcriptNote }}</template>
+            </span>
+          </div>
+          <div v-if="transcriptState === 'ready' && transcriptSync === 'measuring'" class="slide-counter server-status" role="status">
+            <span class="processing-spinner"></span>
+            <span class="counter-text">{{ $t('playback.transcript.syncing', { percent: transcriptPercent }) }}</span>
+          </div>
+        </template>
+
         <div v-else-if="serverState === 'ready' && serverSlides.length > 0" class="slide-counter active">
           <svg class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
@@ -117,6 +150,26 @@
           {{ $t('playback.retry') }}
         </button>
 
+        <!-- In Post-process and Save's place: shown once the transcript has been
+             scrolled away from the line being spoken. -->
+        <button
+          v-if="view === 'transcript' && transcriptState === 'ready' && canFollowTranscript && !collapsed"
+          type="button"
+          class="btn btn--sm btn-postprocess"
+          @click="$emit('followPlayback')"
+        >
+          {{ $t('playback.transcript.followPlayback') }}
+        </button>
+
+        <button
+          v-if="view === 'transcript' && transcriptState === 'failed'"
+          type="button"
+          class="btn btn--sm"
+          @click="$emit('viewTranscript')"
+        >
+          {{ $t('playback.retry') }}
+        </button>
+
         <!-- No Yanhe 2.0 session: the switch's place offers the sign-in. The copy
              names no feature, so it holds as Yanhe 2.0 adds more here. -->
         <button
@@ -153,10 +206,22 @@
           >
             {{ $t('playback.serverSlides') }}
           </button>
+          <!-- Holds its place while the lecture is looked up on Yanhe 2.0, so the
+               switch does not grow; gone if it is not found. Downloads on click. -->
+          <button
+            v-if="transcriptAvailable || serverState === 'loading'"
+            :disabled="!transcriptAvailable"
+            type="button"
+            :class="['mode-pill', { active: view === 'transcript' }]"
+            :aria-pressed="view === 'transcript'"
+            @click="pickTranscript"
+          >
+            {{ $t('playback.serverTranscript') }}
+          </button>
         </div>
 
         <button
-          v-if="shownSlides.length > 0"
+          v-if="shownSlides.length > 0 || (view === 'transcript' && transcriptState === 'ready')"
           class="collapse-btn"
           :class="{ collapsed }"
           :title="$t('playback.slideChapters')"
@@ -255,9 +320,19 @@
       <span>{{ $t('playback.captureNotSupported') }}</span>
     </p>
 
+    <!-- The transcript view's body, from the parent. -->
+    <div v-if="view === 'transcript' && transcriptState === 'ready'" v-show="!collapsed">
+      <slot name="transcript" />
+    </div>
+
     <Transition name="slide-fade">
       <div v-show="!collapsed && shownSlides.length > 0" class="gallery-wrapper">
-        <SlideGalleryStrip :slides="shownSlides" :layout="view === 'server' ? 'grid' : 'row'" />
+        <SlideGalleryStrip
+          :slides="shownSlides"
+          :layout="view === 'server' ? 'grid' : 'row'"
+          :playable="view === 'server'"
+          @play="$emit('playServerSlide', $event)"
+        />
       </div>
     </Transition>
   </div>
@@ -271,6 +346,8 @@
 // Server Slides when Yanhe 2.0 has slides (or is still being asked), otherwise
 // on Slide Extraction; a pick by hand holds until the lecture changes. Running
 // extraction always shows its own view, and the switch is hidden meanwhile.
+// A third view, Server Transcript, is never the default: picking it is what
+// downloads the transcript.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SlideGalleryStrip from './SlideGalleryStrip.vue'
@@ -278,6 +355,7 @@ import type { ExtractedSlide } from '../../lib/processing'
 import type { SlideExtractionStatus } from '../../composables/video/useSlideExtraction'
 import type { PostProcessingRunStatus } from '../../lib/postProcessing/runner'
 import type { ServerSlidesState } from '../../composables/video/useServerSlides'
+import type { CaptionSyncState, TranscriptState } from '../../composables/video/useTranscript'
 
 const props = defineProps<{
   enabled: boolean
@@ -292,6 +370,14 @@ const props = defineProps<{
   /** Post-processing of the lecture's folder once server slides are saved there. */
   serverPostStatus: PostProcessingRunStatus | null
   serverSaveState: 'idle' | 'saving' | 'saved'
+  transcriptAvailable: boolean
+  transcriptState: TranscriptState
+  transcriptSync: CaptionSyncState
+  /** 0–1 while the delay is being measured. */
+  transcriptProgress: number
+  transcriptLineCount: number
+  /** The transcript was scrolled away and there is a spoken line to go back to. */
+  canFollowTranscript: boolean
 }>()
 
 const emit = defineEmits<{
@@ -300,12 +386,16 @@ const emit = defineEmits<{
   retryServer: []
   saveServer: []
   signInYanhe2: []
+  viewTranscript: []
+  followPlayback: []
+  /** A server slide's play button: its place in `serverSlides`. */
+  playServerSlide: [index: number]
 }>()
 
 const { t } = useI18n()
 const collapsed = ref(false)
 
-type View = 'extraction' | 'server'
+type View = 'extraction' | 'server' | 'transcript'
 const pickedView = ref<View | null>(null)
 // A new lecture (or a retry) asks again, and the default view comes back.
 watch(
@@ -316,12 +406,34 @@ watch(
 )
 const view = computed<View>(() => {
   if (props.enabled || props.serverState === 'off' || props.serverState === 'signed_out') return 'extraction'
+  if (pickedView.value === 'transcript' && !props.transcriptAvailable) return 'extraction'
   if (pickedView.value) return pickedView.value
   const hasServerSlides = props.serverState === 'loading' || (props.serverState === 'ready' && props.serverSlides.length > 0)
   return hasServerSlides ? 'server' : 'extraction'
 })
-const shownSlides = computed(() => (view.value === 'server' ? props.serverSlides : props.slides))
-const shownPostStatus = computed(() => (view.value === 'server' ? props.serverPostStatus : props.postStatus))
+const shownSlides = computed(() => {
+  if (view.value === 'transcript') return []
+  return view.value === 'server' ? props.serverSlides : props.slides
+})
+const shownPostStatus = computed(() => {
+  if (view.value === 'transcript') return null
+  return view.value === 'server' ? props.serverPostStatus : props.postStatus
+})
+
+function pickTranscript(): void {
+  pickedView.value = 'transcript'
+  emit('viewTranscript')
+}
+
+const transcriptPercent = computed(() => Math.round(props.transcriptProgress * 100))
+const transcriptNote = computed(() => {
+  switch (props.transcriptState) {
+    case 'ready': return ''
+    case 'empty': return t('playback.transcript.empty')
+    case 'failed': return t('playback.transcript.failed')
+    default: return t('playback.transcript.downloading')
+  }
+})
 
 // Saving, then post-processing, then Saved for good (no other success message).
 const serverButton = computed<'idle' | 'saving' | 'processing' | 'saved'>(() => {
@@ -664,7 +776,12 @@ const postLine = computed(() => {
   cursor: pointer;
 }
 
-.mode-pill:hover {
+.mode-pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mode-pill:hover:not(:disabled) {
   color: var(--text-primary);
 }
 
@@ -880,6 +997,20 @@ const postLine = computed(() => {
   /* Buttons share the row while they fit, then wrap to a line each rather
      than shrinking their labels to nothing. The basis leaves room for the
      chevron at the end — at 10rem it was pushed onto a line of its own. */
+  /* Three views do not fit beside a button: the switch takes its own row. */
+  .extraction-actions .mode-switch {
+    flex: 1 1 calc(100% - 2.5rem);
+  }
+
+  .extraction-actions .mode-pill {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    padding: 4px 6px;
+    white-space: normal;
+    text-align: center;
+  }
+
   .extraction-actions .btn {
     flex: 1 1 8rem;
     min-width: 0;

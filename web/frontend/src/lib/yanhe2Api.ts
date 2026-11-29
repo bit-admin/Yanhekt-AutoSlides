@@ -17,6 +17,7 @@ import {
 } from "../../../shared/yanhe2Session";
 import { parseCourseDetail, parseCourseList, parseCourseSessions, type Yanhe2Course, type Yanhe2SessionTime } from "./yanhe2Courses";
 import { parseYanhe2Slides, type Yanhe2Slide } from "./yanhe2Slides";
+import { parseYanhe2Transcript, type Yanhe2TranscriptLine } from "./yanhe2Transcript";
 import { parseBookmarkPage, parseBookmarkWrite, type Yanhe2Bookmark } from "./yanhe2Bookmarks";
 import { identityKey } from "./identityKey";
 import {
@@ -150,6 +151,14 @@ export async function getYanhe2Slides(jwt: string, courseId: string, subId: stri
   if (fetched.kind !== "ok") return fetched;
   const slides = parseYanhe2Slides(fetched.data);
   return slides ? { kind: "ok", data: slides } : { kind: "failed" };
+}
+
+/** One session's speech transcript; empty when it has none (yet). */
+export async function getYanhe2Transcript(jwt: string, subId: string): Promise<Yanhe2Fetched<Yanhe2TranscriptLine[]>> {
+  const fetched = await getYanhe2(jwt, "/courseapi/v3/web-socket/search-trans-result", { sub_id: subId, format: "json" });
+  if (fetched.kind !== "ok") return fetched;
+  const lines = parseYanhe2Transcript(fetched.data);
+  return lines ? { kind: "ok", data: lines } : { kind: "failed" };
 }
 
 const BOOKMARK_PAGE_SIZE = 50;

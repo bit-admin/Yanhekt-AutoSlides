@@ -30,6 +30,7 @@ export const YANHE2_ENDPOINTS: readonly Yanhe2Endpoint[] = [
   { method: "GET", path: "/courseapi/v2/schedule/search-term", effect: "read", note: "the terms aita knows, to narrow a course search to one term" },
   { method: "GET", path: "/courseapi/v3/multi-search/get-course-list", effect: "read", note: "the course catalogue by name, to find a Yanhekt course's Yanhe 2.0 twin by registrar number (kcwybm)" },
   { method: "GET", path: "/pptnote/v1/schedule/search-ppt", effect: "read", note: "the slides aita detected on one session's screen recording, shown under the Yanhekt player as Server Slides" },
+  { method: "GET", path: "/courseapi/v3/web-socket/search-trans-result", effect: "read", note: "one session's speech transcript (format=json), for Server Transcript and captions under the Yanhekt player" },
   { method: "GET", path: "/courseapi/v3/course-collect/lists", effect: "read", note: "「我的收藏」, the account's course bookmarks (every term), which Subscribed syncs with" },
   { method: "GET", path: "/courseapi/v3/course-collect/down", effect: "write", note: "adds a bookmark, or with cancel=1 removes it: a subscription made or ended on this site" },
 ];

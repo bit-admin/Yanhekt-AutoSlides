@@ -106,6 +106,10 @@
                   <p class="warming-title">{{ $t('playback.buffering') }}</p>
                 </div>
 
+                <div v-if="captionText && !isPictureInPicture" class="caption-layer" :class="{ 'above-controls': controlsVisible }">
+                  <span class="caption-text">{{ captionText }}</span>
+                </div>
+
                 <SingleStreamControls
                   :mode="props.mode"
                   :is-playing="isPlaying"
@@ -135,6 +139,9 @@
                   :has-mic-audio="hasMicAudio"
                   :show-audio-panel="showDualAudioPanel"
                   :audio-source="singleAudioSource"
+                  :captions-available="transcript.available.value"
+                  :captions-on="transcript.captionsOn.value"
+                  @toggle-captions="transcript.toggleCaptions()"
                   @toggle-playback="toggleSinglePlayback"
                   @toggle-audio-panel="toggleDualAudioPanel"
                   @set-audio-source="setSingleAudio"
@@ -214,6 +221,9 @@
                   <div v-else-if="isSeekBuffering" class="warming-overlay seek-buffering-overlay">
                     <div class="warming-spinner"></div>
                     <p class="warming-title">{{ $t('playback.buffering') }}</p>
+                  </div>
+                  <div v-if="captionText" class="caption-layer">
+                    <span class="caption-text">{{ captionText }}</span>
                   </div>
                 </div>
 
@@ -374,6 +384,21 @@
                           </button>
                         </div>
                       </div>
+
+                      <button
+                        v-if="transcript.available.value"
+                        class="dual-icon-button captions-button"
+                        :class="{ active: transcript.captionsOn.value }"
+                        :aria-pressed="transcript.captionsOn.value"
+                        :title="$t('playback.dual.captions')"
+                        @click="transcript.toggleCaptions()"
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <rect x="2" y="5" width="20" height="14" rx="2"/>
+                          <path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6"/>
+                          <path d="M17 10.2a2.2 2.2 0 1 0 0 3.6"/>
+                        </svg>
+                      </button>
 
                       <button
                         class="dual-icon-button"
@@ -583,8 +608,32 @@
           @post-process="slideExtraction.executePostProcessing()"
           @retry-server="serverSlides.reload()"
           @save-server="saveServerSlides"
+          :transcript-available="transcript.available.value"
+          :transcript-state="transcript.state.value"
+          :transcript-sync="transcript.sync.value"
+          :transcript-progress="transcript.progress.value"
+          :transcript-line-count="transcript.lines.value.length"
           @sign-in-yanhe2="signInYanhe2"
-        />
+          :can-follow-transcript="transcriptHeld && transcript.currentIndex.value >= 0"
+          @view-transcript="transcript.request()"
+          @follow-playback="transcriptHeld = false"
+          @play-server-slide="playServerSlide"
+        >
+          <template #transcript>
+            <TranscriptPanel
+              v-model:held="transcriptHeld"
+              :lines="transcript.lines.value"
+              :current-index="transcript.currentIndex.value"
+              :delay="transcript.delay.value"
+              :adjustable="transcript.adjustable.value"
+              :sync-failed="transcript.sync.value === 'failed'"
+              :format-time="formatTranscriptTime"
+              @set-delay="transcript.setManualDelay"
+              @play="playFrom"
+              @retry="transcript.retrySync()"
+            />
+          </template>
+        </SlideExtractionPanel>
 
         <SlideChapterSheet
           v-if="chaptersAsSheet && chapterSheetOpen && serverSlides.hasChapters.value"
@@ -666,6 +715,9 @@ import { router } from '../../router'
 import { stashCourse, stashSession } from '../../stores/courseTransfer'
 import SingleStreamControls from './SingleStreamControls.vue'
 import SlideExtractionPanel from './SlideExtractionPanel.vue'
+import TranscriptPanel from './TranscriptPanel.vue'
+import { chapterSeekTarget } from '../../lib/slideChapters'
+import { useTranscript } from '../../composables/video/useTranscript'
 import SlideChapterStrip from './SlideChapterStrip.vue'
 import SlideChapterSheet from './SlideChapterSheet.vue'
 import SlideChapterTrigger from './SlideChapterTrigger.vue'
@@ -983,6 +1035,33 @@ const serverSlides = useServerSlides({
   session: sessionRef,
   currentTime: overlayCurrentTime,
 })
+// Server transcript and captions: the same Yanhe 2.0 session, downloaded and
+// timed only once asked for.
+const transcript = useTranscript({
+  lecture: () => serverSlides.lecture.value,
+  micUrl: () => playbackData.value?.audioUrl ?? null,
+  playlistUrl: () => {
+    const streams = Object.values(playbackData.value?.streams ?? {})
+    return (streams.find((stream) => stream.type === 'screen') ?? streams[0])?.url ?? null
+  },
+  currentTime: overlayCurrentTime,
+})
+// The transcript list was scrolled by hand and is not following.
+const transcriptHeld = ref(false)
+// What is drawn over the video: the spoken line, or what is being waited for.
+const captionText = computed(() => {
+  if (!transcript.captionsOn.value) return ''
+  if (transcript.state.value === 'downloading') return t('playback.transcript.downloading')
+  if (transcript.state.value === 'empty') return t('playback.transcript.empty')
+  if (transcript.state.value === 'failed') return t('playback.transcript.failed')
+  if (transcript.sync.value === 'measuring') {
+    return t('playback.transcript.syncing', { percent: Math.round(transcript.progress.value * 100) })
+  }
+  return transcript.caption.value
+})
+function formatTranscriptTime(seconds: number): string {
+  return formatPlaybackTime(Math.floor(seconds))
+}
 // Saved server slides go to the folder extraction of this lecture writes.
 const serverFolder = computed(() =>
   props.mode === 'recorded' && serverSlides.state.value === 'ready' ? slideExtraction.recordedLecture().folder : null,
@@ -1339,6 +1418,20 @@ const seekToChapter = (time: number) => {
     ? Math.min(Math.max(time, 0), duration)
     : Math.max(0, time)
   seekSingle(time)
+}
+
+// A transcript row's play button: there, and playing.
+const playFrom = (time: number) => {
+  seekToChapter(time)
+  if (isPlaying.value) return
+  if (isDualStreamSelected.value) void toggleDualPlayback()
+  else toggleSinglePlayback()
+}
+
+// A server slide's play button. The gallery and the chapters list the same slides.
+const playServerSlide = (index: number) => {
+  const chapter = serverSlides.chapters.value[index]
+  if (chapter) playFrom(chapterSeekTarget(chapter))
 }
 
 const onSingleSeekInput = (next: number) => {
@@ -2405,6 +2498,40 @@ onUnmounted(async () => {
   .description-box {
     padding: 0.75rem;
   }
+}
+
+/* Captions over the video, sized off the player's width. */
+.video-container,
+.dual-playback-shell {
+  container-type: inline-size;
+}
+
+.caption-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  z-index: var(--z-dropdown);
+  display: flex;
+  justify-content: center;
+  padding: 0 5%;
+  pointer-events: none;
+  transition: bottom 0.2s ease;
+}
+
+.caption-layer.above-controls {
+  bottom: 68px;
+}
+
+.caption-text {
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.72);
+  color: var(--text-on-fill);
+  font-size: clamp(13px, 2.2cqw, 28px);
+  line-height: 1.4;
+  text-align: center;
 }
 </style>
 
