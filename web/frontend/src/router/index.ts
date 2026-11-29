@@ -2,6 +2,7 @@ import { watch } from "vue";
 import { createRouter, createWebHashHistory, createWebHistory } from "vue-router";
 import { i18n } from "../i18n";
 import type { NavTarget } from "../stores/navigationStore";
+import { trackPendingNavigation } from "./pendingNavigation";
 // Eager: the browse tabs. These are what a cold visit lands on and what the
 // sidebar flips between constantly, so switching must never wait on a network
 // round-trip. They live behind MainContent's KeepAlive.
@@ -199,6 +200,9 @@ export const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
+
+// Drives the top progress bar and ignores repeat clicks while a route loads.
+export const pendingNavigation = trackPendingNavigation(router);
 
 // document.title follows the active route's titleKey (player routes set their
 // own title from the hydrated course). Re-applied on locale switches.

@@ -1,5 +1,7 @@
 <template>
   <div class="app">
+    <NavigationProgress />
+
     <!-- Full-page routes render standalone (no Header / LeftPanel / bottom nav).
          Notes + Slides are KeepAlive-cached so deep links share one instance;
          login/apps/legal stay uncached (keepAlive: false). -->
@@ -104,6 +106,7 @@ import Header from './components/Header.vue'
 import LeftPanel from './components/LeftPanel.vue'
 import MainContent from './components/MainContent.vue'
 import MobileMoreSheet from './components/MobileMoreSheet.vue'
+import NavigationProgress from './components/NavigationProgress.vue'
 import { noticeStore } from './stores/noticeStore'
 import { playbackStore } from './stores/playbackStore'
 import { navigationStore, type NavTarget } from './stores/navigationStore'
