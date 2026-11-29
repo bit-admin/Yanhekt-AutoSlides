@@ -14,7 +14,8 @@
 
 import { demoHooks } from "../lib/demoRegistry";
 import { YANHEKT_SESSION_KEY } from "../stores/yanhektSession";
-import { DEMO_BADGE, DEMO_TOKEN } from "./demoData";
+import { coverSvg, DEMO_BADGE, DEMO_TOKEN, demoSubscribedRows } from "./demoData";
+import { demoSignIn, demoSlideImage, seedTranscripts } from "./demoYanhe2";
 import { isolateStorage, resetDemoDatabase } from "./isolateStorage";
 import { demoPlayback } from "./playback";
 import { seedSlides } from "./seedSlides";
@@ -32,7 +33,14 @@ function isGuest(): boolean {
 /** A profile that opens on the interesting settings, not on first-run notices. */
 function demoProfile(): Record<string, string> {
   return {
-    ...(isGuest() ? {} : { [YANHEKT_SESSION_KEY]: JSON.stringify({ v: 1, account: DEMO_BADGE, token: DEMO_TOKEN }) }),
+    ...(isGuest()
+      ? {}
+      : {
+          [YANHEKT_SESSION_KEY]: JSON.stringify({ v: 1, account: DEMO_BADGE, token: DEMO_TOKEN }),
+          "autoslides.yanhe2Session": JSON.stringify({ v: 1, ...demoSignIn(), signedInAt: Date.now() }),
+          // Stored already, so the sidebar and Subscribed open filled.
+          "autoslides.subscribedCourses": JSON.stringify({ v: 1, courses: demoSubscribedRows() }),
+        }),
     "autoslides.config": JSON.stringify({
       themeMode: "system",
       languageMode: "system",
@@ -98,6 +106,8 @@ export async function installDemo(): Promise<void> {
   isolateStorage(demoProfile());
   installTransport();
   demoHooks.playback = demoPlayback;
+  demoHooks.serverSlideImage = demoSlideImage;
+  demoHooks.defaultCover = coverSvg(150);
 
   (window as unknown as { __demoReset?: () => Promise<void> }).__demoReset = () =>
     resetDemoDatabase("autoslides-web-demo");
@@ -106,6 +116,7 @@ export async function installDemo(): Promise<void> {
   // straight to /demo/#/slides (the screenshot script relies on that).
   try {
     await seedSlides();
+    await seedTranscripts();
   } catch (error) {
     console.warn("demo: could not seed slides", error);
   }

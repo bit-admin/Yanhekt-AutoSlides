@@ -52,6 +52,12 @@ export const demoPlayback: PlaybackDemo = {
     setTimeout(() => announce(video), 0);
   },
 
+  // Live, and the newest Functional Analysis lecture. Every other recording
+  // opens idle, so its Server Slides / Server Transcript switch shows.
+  extractsOnOpen(mode: "live" | "recorded", sessionId: string): boolean {
+    return mode === "live" || sessionId === demoSessionId("501", 12);
+  },
+
   extraction(): DemoExtractionSeed {
     const folder = demoFolderName("501", 9);
     const slides = demoDeck("501")

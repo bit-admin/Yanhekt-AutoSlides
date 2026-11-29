@@ -12,6 +12,7 @@
 
 import { computed, onUnmounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import type { SessionData } from '../../lib/api'
+import { demoHooks } from '../../lib/demoRegistry'
 import { identityKey } from '../../lib/identityKey'
 import { getYanhe2CourseSessions, getYanhe2Slides } from '../../lib/yanhe2Api'
 import { chaptersOf, gallerySlidesOf } from '../../lib/slideChapters'
@@ -137,7 +138,13 @@ export function useServerSlides(opts: {
       state.value = 'failed'
       return
     }
-    slides.value = listed.data
+    let found = listed.data
+    if (__DEMO__ && demoHooks.serverSlideImage) {
+      const image = demoHooks.serverSlideImage
+      found = await Promise.all(found.map(async (slide) => ({ ...slide, url: await image(slide.url) })))
+      if (stale()) return
+    }
+    slides.value = found
     state.value = 'ready'
   }
 

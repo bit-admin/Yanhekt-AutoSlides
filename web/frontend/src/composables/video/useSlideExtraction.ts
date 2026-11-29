@@ -76,9 +76,10 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   const captureNotSupported = ref(false)
 
   // Demo build: the player shows a poster rather than a video, so there are no
-  // frames to compare. Open with a run already in progress and its captures on
-  // the strip — what a real extraction looks like a third of the way through.
-  if (__DEMO__ && demoHooks.playback) {
+  // frames to compare. A run is a canned one: in progress with its captures on
+  // the strip, what a real extraction looks like a third of the way through.
+  const startDemoRun = () => {
+    if (!demoHooks.playback) return
     const seed = demoHooks.playback.extraction()
     isSlideExtractionEnabled.value = true
     currentFolder.value = seed.folder
@@ -89,6 +90,9 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
       verificationState: 'none',
       currentVerification: 0,
     }
+  }
+  if (__DEMO__ && demoHooks.playback?.extractsOnOpen(mode, String(session.value?.session_id ?? ''))) {
+    startDemoRun()
   }
 
   // Course titles are not unique (re-offered courses, parallel sections), and
@@ -265,6 +269,11 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
 
   // Toggle slide extraction (bound to the panel checkbox's v-model + @change).
   const toggleSlideExtraction = async () => {
+    if (__DEMO__ && demoHooks.playback) {
+      if (isSlideExtractionEnabled.value) startDemoRun()
+      else slideExtractionStatus.value.isRunning = false
+      return
+    }
     if (isSlideExtractionEnabled.value) {
       try {
         const input = await buildExtractionInput()
