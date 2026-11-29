@@ -88,7 +88,11 @@
         <h2 class="home-section-title">{{ $t('home.myLiveStreams') }}</h2>
         <div v-if="isLoadingLive" class="row-loading"><div class="spinner"></div></div>
         <p v-else-if="liveError" class="row-error">{{ liveError }}</p>
-        <p v-else-if="liveStreams.length === 0" class="row-empty">{{ $t('courses.noResults') }}</p>
+        <div v-else-if="liveStreams.length === 0" class="video-grid">
+          <div class="row-empty-card">
+            <NoCoursesEmpty />
+          </div>
+        </div>
         
         <div v-else class="video-grid">
           <div
@@ -148,7 +152,11 @@
         <h2 class="home-section-title">{{ $t('home.myRecordings') }}</h2>
         <div v-if="isLoadingRecorded" class="row-loading"><div class="spinner"></div></div>
         <p v-else-if="recordedError" class="row-error">{{ recordedError }}</p>
-        <p v-else-if="recordings.length === 0" class="row-empty">{{ $t('courses.noResults') }}</p>
+        <div v-else-if="recordings.length === 0" class="video-grid">
+          <div class="row-empty-card">
+            <NoCoursesEmpty />
+          </div>
+        </div>
         
         <div v-else class="video-grid">
           <div
@@ -235,6 +243,7 @@ import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, 
 import { courseDisplayTitle, academicTermLabel, courseTitleSizeClass } from '../../i18n/displayNames'
 import { navigationStore } from '../../stores/navigationStore'
 import { useKeepScroll } from '../../composables/useKeepScroll'
+import NoCoursesEmpty from './NoCoursesEmpty.vue'
 
 defineOptions({ name: 'HomePage' })
 
@@ -847,9 +856,13 @@ watch(activeNav, (nav) => {
   font-size: 0.8125rem;
 }
 
-.row-empty {
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
+/* One card-sized slot in the grid, so an empty row keeps a row's shape. */
+.row-empty-card {
+  display: flex;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
 }
 
 @media (max-width: 1024px) {

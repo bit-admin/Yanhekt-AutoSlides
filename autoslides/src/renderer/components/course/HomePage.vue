@@ -181,7 +181,7 @@
         <h2 class="home-section-title">{{ $t('home.myLiveStreams') }}</h2>
         <div v-if="isLoadingLive" class="row-loading"><div class="spinner"></div></div>
         <p v-else-if="liveError" class="row-error">{{ liveError }}</p>
-        <p v-else-if="liveStreams.length === 0" class="row-empty">{{ $t('courses.noResults') }}</p>
+        <EmptySetState v-else-if="liveStreams.length === 0" class="row-empty-card" :title="$t('courses.noResults')" />
         <div v-else class="course-row custom-scrollbar">
           <div
             v-for="course in liveStreams"
@@ -228,7 +228,7 @@
         <h2 class="home-section-title">{{ $t('home.myRecordings') }}</h2>
         <div v-if="isLoadingRecorded" class="row-loading"><div class="spinner"></div></div>
         <p v-else-if="recordedError" class="row-error">{{ recordedError }}</p>
-        <p v-else-if="recordings.length === 0" class="row-empty">{{ $t('courses.noResults') }}</p>
+        <EmptySetState v-else-if="recordings.length === 0" class="row-empty-card" :title="$t('courses.noResults')" />
         <div v-else class="course-row custom-scrollbar">
           <div
             v-for="course in recordings"
@@ -296,6 +296,7 @@ import { useCampusNetworkCheck } from '@features/platform/useCampusNetworkCheck'
 import { useOutputDirAccessCheck } from '@features/platform/useOutputDirAccessCheck'
 import PageBanner from '../shell/PageBanner.vue'
 import PageErrorNotice from '../shell/PageErrorNotice.vue'
+import EmptySetState from '../shell/EmptySetState.vue'
 import { settingsLauncher } from '@features/settings/settingsLauncher'
 import { configStore } from '@shared/services/configStore'
 import HomeWelcomeDemo from './HomeWelcomeDemo.vue'
@@ -1000,10 +1001,16 @@ onUnmounted(() => {
   color: var(--danger);
 }
 
-.row-empty {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-muted);
+/* Same box as a preview thumbnail. The two-class selector outranks EmptySetState's own sizing. */
+.home-section .row-empty-card {
+  flex: none;
+  align-self: flex-start;
+  width: 248px;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
 }
 
 </style>
