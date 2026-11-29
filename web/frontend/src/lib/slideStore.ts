@@ -640,6 +640,12 @@ export interface WatchExtractionRecord {
   folder: string;
   kind: SlideMetadataKind;
   ssimThreshold?: number;
+  /**
+   * Who made the slides. Default: extracted here while the user watched.
+   * Saved server slides are `{ extractor: 'yanhe2', trigger: 'auto' }`, as on
+   * the desktop: not extracted here, and complete as Yanhe 2.0 sent them.
+   */
+  extraction?: Pick<SlideMetadata['extraction'], 'extractor' | 'trigger'>;
   source: {
     courseId?: unknown;
     liveId?: unknown;
@@ -697,10 +703,10 @@ export async function recordWatchExtraction(params: WatchExtractionRecord): Prom
         kind: params.kind,
         source,
         extraction: {
-          extractor: 'builtin',
+          extractor: params.extraction?.extractor ?? 'builtin',
           ssimThreshold: params.ssimThreshold,
           extractedAt: now,
-          trigger: 'watch',
+          trigger: params.extraction?.trigger ?? 'watch',
         },
         // A re-extraction into an existing folder keeps prior review state.
         review: record.metadata?.review ?? {

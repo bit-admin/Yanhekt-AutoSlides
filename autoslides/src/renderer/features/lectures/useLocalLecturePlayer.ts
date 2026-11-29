@@ -540,7 +540,7 @@ export function useLocalLecturePlayer(options: LocalLecturePlayerOptions = {}) {
     if (!token) return
 
     try {
-      const audioUrl = await apiClient.getMicAudioUrl(String(sess.videoId), token)
+      const audioUrl = await apiClient.getMicAudioUrl(String(sess.videoId), token, options.courseId?.())
       if (!audioUrl) return
 
       await ensureProxyClient()

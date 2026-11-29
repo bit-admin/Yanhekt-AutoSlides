@@ -4,6 +4,7 @@
  * CANONICAL FILE. `share/src/lib/shareLink.ts` (the viewer's decoder) and
  * `web/frontend/src/lib/notes/shareLink.ts` are copies in the `shareLink` drift
  * group (scripts/check-drift.mjs): port every change. Keep it dependency-free
+ * (its one import, `./serviceUrls`, is constants only)
  * and runnable in any modern JS runtime (Electron renderer, browser, Cloudflare Worker, Node ≥18) —
  * it relies only on `TextEncoder`/`TextDecoder` and `btoa`/`atob`, which all of
  * those provide.
@@ -15,7 +16,9 @@
  * by listing the public coss `images` bucket. Images are world-readable.
  */
 
-export const SHARE_ORIGIN = 'https://share.ruc.edu.kg';
+// Desktop side only: the origin comes from serviceUrls (the copies hardcode it).
+import { SHARE_ORIGIN } from './serviceUrls';
+export { SHARE_ORIGIN };
 export const SHARE_PATH = '/v1';
 
 /** Default number of leading md5 hex chars stored per image. */

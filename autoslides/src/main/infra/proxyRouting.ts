@@ -2,7 +2,7 @@
 //
 // Hosts fall into two groups, each with its own setting (Settings → Network →
 // Proxy): Yanhekt and campus sign-in, and everything else (AI, our own
-// ruc.edu.kg services, GitHub, Notion, …). A setting is one of:
+// first-party services, GitHub, Notion, …). A setting is one of:
 //
 //  - `direct`: no proxy.
 //  - `system`: what the operating system says for that URL (proxy settings or

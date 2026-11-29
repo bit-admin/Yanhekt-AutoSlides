@@ -159,6 +159,22 @@
           </div>
         </div>
 
+        <!-- Captions from the Yanhe 2.0 transcript; the page draws them. -->
+        <button
+          v-if="captionsAvailable"
+          class="dual-icon-button captions-button"
+          :class="{ active: captionsOn }"
+          :aria-pressed="captionsOn"
+          :title="$t('playback.dual.captions')"
+          @click="emit('toggle-captions')"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="2"/>
+            <path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6"/>
+            <path d="M17 10.2a2.2 2.2 0 1 0 0 3.6"/>
+          </svg>
+        </button>
+
         <button
           class="dual-icon-button"
           @click="emit('toggle-fullscreen')"
@@ -239,7 +255,7 @@
 <script setup lang="ts">
 import SlideChapterStrip from './SlideChapterStrip.vue'
 import SlideChapterTrigger from './SlideChapterTrigger.vue'
-import type { SlideChapterCard } from '../../composables/video/useShareSlideOverlay'
+import type { SlideChapterCard } from '../../lib/slideChapters'
 
 withDefaults(defineProps<{
   mode: 'live' | 'recorded'
@@ -271,6 +287,8 @@ withDefaults(defineProps<{
   hasMicAudio?: boolean
   showAudioPanel?: boolean
   audioSource?: 'video' | 'mic'
+  captionsAvailable?: boolean
+  captionsOn?: boolean
 }>(), {
   chapters: () => [],
   activeChapterId: null,
@@ -279,6 +297,8 @@ withDefaults(defineProps<{
   hasMicAudio: false,
   showAudioPanel: false,
   audioSource: 'video',
+  captionsAvailable: false,
+  captionsOn: false,
 })
 
 const emit = defineEmits<{
@@ -295,6 +315,7 @@ const emit = defineEmits<{
   (e: 'pointer-over-controls', over: boolean): void
   (e: 'seek-chapter', time: number): void
   (e: 'toggle-strip'): void
+  (e: 'toggle-captions'): void
   (e: 'toggle-audio-panel'): void
   (e: 'set-audio-source', source: 'video' | 'mic'): void
 }>()

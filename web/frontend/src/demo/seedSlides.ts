@@ -24,7 +24,7 @@ import { buildLectureIdSuffix } from "../lib/toolFolders";
 import { DEMO_FOLDERS, demoDeck, demoSessionId, findCourse, sessionTitle } from "./demoData";
 
 /** Rasterize an SVG data URI to PNG bytes, the way a real capture arrives. */
-async function toPngBlob(dataUrl: string, width = 1280, height = 720): Promise<Blob | null> {
+export async function toPngBlob(dataUrl: string, width = 1280, height = 720): Promise<Blob | null> {
   const image = new Image();
   image.decoding = "sync";
   const loaded = new Promise<boolean>((resolve) => {

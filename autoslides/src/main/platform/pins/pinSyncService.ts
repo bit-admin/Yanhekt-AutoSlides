@@ -7,6 +7,13 @@
  * and then sent to the sites by a sync. A send that fails is not rolled back:
  * the next sync sees the difference and sends it again (`pinSyncPlan.ts`).
  *
+ * Two kinds of sync:
+ * - full (launch, sign-in, account switch): reads both sites' lists;
+ * - light (SETTLE_MS after the last pin or unpin): reads neither list and takes
+ *   each site to hold what it held after the last sync (its base), so only the
+ *   changes made here are sent. It still reads and writes the course notes and
+ *   looks up a new pin's twin. Toggles in a row share one light sync.
+ *
  * All saved accounts share the one stored list; each pin carries its
  * account's badge (`owner`). A pin without one predates that and goes to the
  * next account that syncs.
@@ -37,12 +44,20 @@ const MAX_TWIN_LOOKUPS = 12;
 const MISSING_RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Courses from the account's notes without a title, filled in per sync. */
 const MAX_CLOUD_TITLE_LOOKUPS = 12;
+/** A light sync starts this long after the last pin or unpin. */
+const SETTLE_MS = 1500;
+
+export type PinSyncMode = 'full' | 'light';
 
 type Lookup<T> = { kind: 'found'; data: T } | { kind: 'missing' } | { kind: 'unknown' };
 
 export class PinSyncService {
-  /** The sync running per account, and whether another was asked for meanwhile. */
-  private running = new Map<string, { promise: Promise<void>; again: boolean }>();
+  /** The sync running per account, and which sync was asked for meanwhile. */
+  private running = new Map<string, { promise: Promise<void>; again: PinSyncMode | null }>();
+  /** A light sync waiting for toggles to settle, per account. */
+  private settleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The current term seen by the last full sync, for light ones. */
+  private lastTerm: string | null = null;
 
   constructor(
     private readonly configService: ConfigService,
@@ -74,7 +89,7 @@ export class PinSyncService {
       pinned = true;
     }
     this.write(all);
-    if (owner) void this.sync(owner);
+    if (owner) this.scheduleSettle(owner);
     return { pinned };
   }
 
@@ -85,7 +100,7 @@ export class PinSyncService {
     const next = all.filter((p) => !(belongsTo(p, owner || null) && p.id === key));
     if (next.length === all.length) return;
     this.write(next);
-    if (owner) void this.sync(owner);
+    if (owner) this.scheduleSettle(owner);
   }
 
   /**
@@ -110,26 +125,29 @@ export class PinSyncService {
 
   /**
    * Bring the account's pins and both sites into step. One at a time per
-   * account; asked again while running, it runs once more afterwards.
+   * account; asked again while running, it runs once more afterwards (full
+   * when either ask was full). A full sync takes over a waiting light one.
    */
-  sync(owner: string): Promise<void> {
+  sync(owner: string, mode: PinSyncMode = 'full'): Promise<void> {
     if (!owner) return Promise.resolve();
+    if (mode === 'full') this.cancelSettle(owner);
     const current = this.running.get(owner);
     if (current) {
-      current.again = true;
+      current.again = current.again === 'full' || mode === 'full' ? 'full' : 'light';
       return current.promise;
     }
-    const state = { promise: Promise.resolve(), again: false };
+    const state: { promise: Promise<void>; again: PinSyncMode | null } = { promise: Promise.resolve(), again: mode };
     state.promise = (async () => {
       try {
-        do {
-          state.again = false;
+        while (state.again) {
+          const next = state.again;
+          state.again = null;
           try {
-            await this.syncOnce(owner);
+            await this.syncOnce(owner, next);
           } catch (error) {
             log.warn('Pin sync failed:', error instanceof Error ? error.message : error);
           }
-        } while (state.again);
+        }
       } finally {
         this.running.delete(owner);
       }
@@ -138,18 +156,42 @@ export class PinSyncService {
     return state.promise;
   }
 
-  private async syncOnce(owner: string): Promise<void> {
+  /** Run the light sync a toggle is waiting for now (tests, and before quitting). */
+  settle(owner: string): Promise<void> {
+    this.cancelSettle(owner);
+    return this.sync(owner, 'light');
+  }
+
+  private scheduleSettle(owner: string): void {
+    this.cancelSettle(owner);
+    const timer = setTimeout(() => {
+      this.settleTimers.delete(owner);
+      void this.sync(owner, 'light');
+    }, SETTLE_MS);
+    timer.unref?.();
+    this.settleTimers.set(owner, timer);
+  }
+
+  private cancelSettle(owner: string): void {
+    const timer = this.settleTimers.get(owner);
+    if (timer) clearTimeout(timer);
+    this.settleTimers.delete(owner);
+  }
+
+  private async syncOnce(owner: string, mode: PinSyncMode): Promise<void> {
     const token = this.configService.getAccountToken(owner);
     const yanhe2On = this.yanhe2Service.isSignedIn(owner);
+    const full = mode === 'full';
 
     const startPins = this.stored().filter((p) => belongsTo(p, owner)).map((p) => plainPin({ ...p, owner }));
     const startKeys = new Set(startPins.map((p) => p.id));
 
     const [yanhektRows, bookmarks, currentTerm] = await Promise.all([
-      token ? this.fetchSubscriptions(token) : Promise.resolve(null),
-      yanhe2On ? this.fetchBookmarks(owner) : Promise.resolve(null),
-      this.currentTerm(),
+      full && token ? this.fetchSubscriptions(token) : Promise.resolve(null),
+      full && yanhe2On ? this.fetchBookmarks(owner) : Promise.resolve(null),
+      full || !this.lastTerm ? this.currentTerm() : Promise.resolve(this.lastTerm),
     ]);
+    if (full && currentTerm) this.lastTerm = currentTerm;
     const cloud = token && this.courseCloud?.enabled() ? await this.readCloud(token) : null;
 
     // Every course from here and from both lists, one entry each.
@@ -181,11 +223,19 @@ export class PinSyncService {
 
     await this.findTwins(owner, entries, token, yanhe2On);
     const joined = this.joinTwins(entries);
+    if (!full) this.addUnpinned(joined, owner, token, yanhe2On);
 
-    const sites: PinSites = {
-      yanhekt: this.siteState(yanhektRows?.map((r) => String(r.id)) ?? null, owner, 'yanhekt'),
-      yanhe2: this.siteState(bookmarks?.map((b) => b.courseId) ?? null, owner, 'yanhe2'),
-    };
+    // A light sync reads no list: each site holds its base. A site it cannot
+    // write to (signed out) covers nothing.
+    const sites: PinSites = full
+      ? {
+        yanhekt: this.siteState(yanhektRows?.map((r) => String(r.id)) ?? null, owner, 'yanhekt'),
+        yanhe2: this.siteState(bookmarks?.map((b) => b.courseId) ?? null, owner, 'yanhe2'),
+      }
+      : {
+        yanhekt: this.baseAsRemote(token ? owner : null, 'yanhekt'),
+        yanhe2: this.baseAsRemote(yanhe2On ? owner : null, 'yanhe2'),
+      };
     if (cloud) sites.cloud = this.cloudState(cloud, joined, owner);
     const plan = planPinSync(joined, sites, currentTerm);
 
@@ -251,7 +301,7 @@ export class PinSyncService {
       ...(cloudBase !== undefined ? { cloud: cloudBase } : {}),
     });
 
-    if (touched.size) void this.sync(owner);
+    if (touched.size) void this.sync(owner, 'light');
   }
 
   // ---------- course notes ----------
@@ -267,9 +317,13 @@ export class PinSyncService {
 
   /** A note's course over the entries: what this computer knows wins. */
   private addCloudCourse(entries: PinEntry[], course: CloudCourse, owner: string): void {
+    // A search another device made that found nothing counts from now here.
+    const now = Date.now();
     const fromNote = plainPin({
       id: courseCloudKey(course),
       yanhe2Id: course.yanhe2Id || undefined,
+      yanhe2MissingAt: course.noYanhe2 ? now : undefined,
+      yanhektMissingAt: course.noYanhekt ? now : undefined,
       title: course.title,
       number: course.number || undefined,
       school_year: course.school_year || undefined,
@@ -281,6 +335,7 @@ export class PinSyncService {
       (!!course.yanhe2Id && e.pin.yanhe2Id === course.yanhe2Id));
     if (found) {
       const id = yanhektIdOf(found.pin) || course.yanhektId || found.pin.id;
+      // This computer's own search time wins over the note's "none".
       found.pin = { ...mergePin(fromNote, found.pin), id };
     } else {
       entries.push({ pin: fromNote, local: false, originKeys: [] });
@@ -358,6 +413,28 @@ export class PinSyncService {
             ? { ...mergePin(base, pinFromCourseData(yanhekt)), id: String(yanhekt.id), yanhektMissingAt: undefined }
             : { ...base, id: pin.id, yanhektMissingAt: now };
         }
+      }
+    }
+  }
+
+  /**
+   * A light sync has no list to bring an unpinned course back in: what a base
+   * holds and no entry stands for was unpinned here, so it joins as an entry
+   * not pinned here (the plan then sends its removal).
+   */
+  private addUnpinned(joined: PinEntry[], owner: string, token: string | null, yanhe2On: boolean): void {
+    const base = this.configService.getPinSyncBase(owner);
+    if (!base) return;
+    if (token) {
+      for (const id of base.yanhekt ?? []) {
+        if (joined.some((e) => yanhektIdOf(e.pin) === id)) continue;
+        joined.push({ pin: plainPin({ id, title: '', owner }), local: false, originKeys: [] });
+      }
+    }
+    if (yanhe2On) {
+      for (const id of base.yanhe2 ?? []) {
+        if (joined.some((e) => e.pin.yanhe2Id === id || e.pin.id === yanhe2PinKey(id))) continue;
+        joined.push({ pin: plainPin({ id: yanhe2PinKey(id), yanhe2Id: id, title: '', owner }), local: false, originKeys: [] });
       }
     }
   }
@@ -452,6 +529,12 @@ export class PinSyncService {
     } catch {
       return null;
     }
+  }
+
+  /** A site as its base says it is: what a light sync assumes. */
+  private baseAsRemote(owner: string | null, site: PinSite): PinSiteState {
+    const base = owner ? this.configService.getPinSyncBase(owner)?.[site] ?? null : null;
+    return base ? { remote: new Set(base), base: new Set(base) } : { remote: null, base: null };
   }
 
   private siteState(remote: string[] | null, owner: string, site: PinSite): PinSiteState {

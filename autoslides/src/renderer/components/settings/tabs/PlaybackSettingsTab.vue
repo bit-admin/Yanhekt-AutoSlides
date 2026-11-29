@@ -29,7 +29,7 @@
       <div class="setting-description extractor-description">
         {{ $t('advanced.qtExtractor.sectionDescription') }}
         <a
-          href="https://github.com/bit-admin/AutoSlides-Extractor"
+          :href="EXTRACTOR_REPO_URL"
           class="external-link"
           @click.prevent="openExtractorRepository"
         >
@@ -56,7 +56,7 @@
               >
                 <span class="extractor-status-dot"></span>
                 <span v-if="qtExtractorStatusOk">
-                  {{ $t('advanced.qtExtractor.statusReady') }}<span v-if="qtExtractorStatusVersion"> · v{{ qtExtractorStatusVersion }}</span>
+                  {{ $t('advanced.qtExtractor.statusReady') }}<span v-if="qtExtractorStatusVersion"> · v{{ qtExtractorStatusVersion }}</span><span v-if="qtExtractorSource"> · {{ $t(`advanced.qtExtractor.source.${qtExtractorSource}`) }}</span>
                 </span>
                 <span v-else-if="qtExtractorStatusError">{{ $t('advanced.qtExtractor.statusMissing') }}</span>
                 <span v-else>{{ $t('advanced.qtExtractor.statusUnknown') }}</span>
@@ -68,9 +68,11 @@
                 @click="handleExtractorAction"
               >
                 {{
-                  qtExtractorInstalled
+                  qtExtractorSource === 'helper'
                     ? (checkingForExtractorUpdates ? $t('advanced.qtExtractor.checkingForUpdates') : $t('advanced.qtExtractor.checkForUpdates'))
-                    : $t('advanced.qtExtractor.install')
+                    : qtExtractorSource
+                      ? $t('advanced.qtExtractor.switchToHelper')
+                      : $t('advanced.qtExtractor.install')
                 }}
               </button>
             </div>
@@ -380,6 +382,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { YANHE2_CAPTION_OFFSET_LIMIT } from '@common/types'
+import { EXTRACTOR_REPO_URL } from '@common/serviceUrls'
 import { useI18n } from 'vue-i18n'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('PlaybackSettingsTab');
@@ -455,7 +458,7 @@ const {
   checkingForExtractorUpdates,
   qtExtractorBinaryPath,
   qtExtractorResolvedPath,
-  qtExtractorInstalled,
+  qtExtractorSource,
   qtFeatureRows,
   qtExtractorVerify,
   qtExtractorBrowseBinary,
@@ -463,8 +466,10 @@ const {
   checkForExtractorUpdates,
 } = advanced.extractor
 
+// Helper in use: check for its update. Anything else (nothing, the desktop
+// app, a picked executable): the dialog installs the helper.
 const handleExtractorAction = () => {
-  if (qtExtractorInstalled.value) {
+  if (qtExtractorSource.value === 'helper') {
     void checkForExtractorUpdates(t)
   } else {
     openExtractorInstallModal()
@@ -473,7 +478,7 @@ const handleExtractorAction = () => {
 
 const openExtractorRepository = async () => {
   try {
-    await window.electronAPI.shell.openExternal('https://github.com/bit-admin/AutoSlides-Extractor')
+    await window.electronAPI.shell.openExternal(EXTRACTOR_REPO_URL)
   } catch (error) {
     log.error('Failed to open AutoSlides Extractor repository:', error)
   }

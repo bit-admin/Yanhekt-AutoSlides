@@ -1,7 +1,7 @@
+import { GITHUB_REPO_URL } from '@common/serviceUrls';
 // Where the in-place updaters (Windows: electron-updater, macOS: Sparkle) look
 // for a release, and how their errors read. No Electron imports, so it is
 // unit-tested.
-const REPO = 'bit-admin/Yanhekt-AutoSlides';
 const PROXY_PREFIX = 'https://gh-proxy.org/';
 
 export type UpdateSource = 'github' | 'proxy';
@@ -24,7 +24,7 @@ export const MAC_APPCAST_NAME = 'appcast.xml';
  * Sparkle reads `appcast.xml` here and resolves its file names against it.
  */
 export function releaseDownloadBase(version: string, source: UpdateSource): string {
-  const base = `https://github.com/${REPO}/releases/download/v${version}/`;
+  const base = `${GITHUB_REPO_URL}/releases/download/v${version}/`;
   return source === 'proxy' ? PROXY_PREFIX + base : base;
 }
 

@@ -76,9 +76,10 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   const captureNotSupported = ref(false)
 
   // Demo build: the player shows a poster rather than a video, so there are no
-  // frames to compare. Open with a run already in progress and its captures on
-  // the strip — what a real extraction looks like a third of the way through.
-  if (__DEMO__ && demoHooks.playback) {
+  // frames to compare. A run is a canned one: in progress with its captures on
+  // the strip, what a real extraction looks like a third of the way through.
+  const startDemoRun = () => {
+    if (!demoHooks.playback) return
     const seed = demoHooks.playback.extraction()
     isSlideExtractionEnabled.value = true
     currentFolder.value = seed.folder
@@ -89,6 +90,9 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
       verificationState: 'none',
       currentVerification: 0,
     }
+  }
+  if (__DEMO__ && demoHooks.playback?.extractsOnOpen(mode, String(session.value?.session_id ?? ''))) {
+    startDemoRun()
   }
 
   // Course titles are not unique (re-offered courses, parallel sections), and
@@ -115,6 +119,39 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
         ? { courseId: course.value?.courseId, sessionId: liveSessionId, liveId: course.value?.id }
         : { courseId: course.value?.id, sessionId: session.value?.session_id },
     )}`
+  }
+
+  /**
+   * The recorded lecture's folder and metadata source, without starting an
+   * extraction: where saved server slides go (the folder extraction of this
+   * lecture writes).
+   */
+  const recordedLecture = () => ({
+    folder: buildFolderName(),
+    courseId: course.value?.id === undefined || course.value?.id === null ? '' : String(course.value.id),
+    source: {
+      courseId: course.value?.id,
+      courseTitle: course.value?.title,
+      sessionId: session.value?.session_id ? String(session.value.session_id) : undefined,
+      sessionTitle: session.value?.title,
+      instructor: course.value?.instructor,
+      professors: course.value?.professors,
+      semester: course.value?.semester,
+      schoolYear: course.value?.school_year,
+      college: course.value?.college_name,
+      classrooms: course.value?.classrooms?.map((c) => c.name),
+      weekNumber: session.value?.week_number,
+      day: session.value?.day,
+    },
+  })
+
+  /** Drop the strip's slides when their folder was replaced by something else. */
+  const forgetSlidesOf = (folder: string) => {
+    if (currentFolder.value !== folder) return
+    for (const slide of extractedSlides.value) {
+      if (slide.dataUrl?.startsWith('blob:')) URL.revokeObjectURL(slide.dataUrl)
+    }
+    extractedSlides.value = []
   }
 
   // The player holds the course id but not its registrar number, which every
@@ -232,6 +269,11 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
 
   // Toggle slide extraction (bound to the panel checkbox's v-model + @change).
   const toggleSlideExtraction = async () => {
+    if (__DEMO__ && demoHooks.playback) {
+      if (isSlideExtractionEnabled.value) startDemoRun()
+      else slideExtractionStatus.value.isRunning = false
+      return
+    }
     if (isSlideExtractionEnabled.value) {
       try {
         const input = await buildExtractionInput()
@@ -343,6 +385,9 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
     // Methods
     toggleSlideExtraction,
     executePostProcessing,
+    recordedLecture,
+    forgetSlidesOf,
+    addCourseNumber,
     forceStopSlideExtraction,
     updateSlideExtractionStatus,
     cleanupSlideExtraction,

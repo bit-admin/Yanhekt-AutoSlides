@@ -392,7 +392,7 @@ class DownloadServiceClass {
       // endpoint does not carry it, so it has to be resolved from the video id.
       if (videoType === 'audio') {
         const token = tokenManager.getToken()
-        const audioUrl = await apiClient.getMicAudioUrl(sessionData.video_id, token || '')
+        const audioUrl = await apiClient.getMicAudioUrl(sessionData.video_id, token || '', item.courseId)
         if (!audioUrl) {
           log.error('No mic audio for session:', sessionId)
           return null

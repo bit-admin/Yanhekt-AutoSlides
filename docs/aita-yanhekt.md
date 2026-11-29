@@ -92,7 +92,7 @@ HS256. Payload:
   "mroles": [{ "code": "student", "id": 15, "isinspection": -1 }],
   "loginType": "default",
   "realname": "…",                    // the student's name in clear text
-  "password": "<32 hex>",             // a 32-hex hash
+  "password": "<32 hex>",             // 32 hex; despite the name, not a hash of the account password
   "exp": 1790663933                   // exactly sign-in time + 86400
 }
 ```

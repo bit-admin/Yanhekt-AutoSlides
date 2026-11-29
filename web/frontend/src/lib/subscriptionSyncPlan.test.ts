@@ -1,61 +1,175 @@
 import { describe, expect, it } from 'vitest';
-import { planSubscriptionSync, type SubscriptionPlanInput } from './subscriptionSyncPlan';
+import type { SubscribedCourse as PinnedCourse } from './subscribedList';
+import { planPinSync, type PinEntry, type PinSiteState } from './subscriptionSyncPlan';
 
-const NOW = '2026-2027-1';
-const PAST = '2025-2026-2';
-const side = (remote: string[], base: string[] | null = remote) => ({
-  remote: new Set(remote),
+const CURRENT = '2026-2027-1';
+const NOW: [string, string] = ['2026-2027', '1'];
+const PAST: [string, string] = ['2024-2025', '1'];
+
+function entry(
+  id: string,
+  opts: { y2?: string; term?: [string, string]; local?: boolean } = {},
+): PinEntry {
+  const pin: PinnedCourse = {
+    id,
+    title: `课程${id}`,
+    ...(opts.y2 ? { yanhe2Id: opts.y2 } : {}),
+    ...(opts.term ? { school_year: opts.term[0], semester: opts.term[1] } : {}),
+  };
+  return { pin, local: opts.local ?? true, originKeys: [id] };
+}
+
+const site = (remote: string[] | null, base: string[] | null = null): PinSiteState => ({
+  remote: remote ? new Set(remote) : null,
   base: base ? new Set(base) : null,
 });
-const plan = (over: Partial<SubscriptionPlanInput>) =>
-  planSubscriptionSync({
-    local: new Set<string>(),
-    yanhekt: side([]),
-    cloud: side([]),
-    termOf: (id) => (id.startsWith('p') ? PAST : NOW),
-    currentTerm: NOW,
-    ...over,
+
+const off = site(null);
+const keys = (plan: ReturnType<typeof planPinSync>) => plan.kept.map((e) => e.pin.id);
+const pushes = (plan: ReturnType<typeof planPinSync>) =>
+  plan.pushes.map((p) => `${p.site}:${p.on ? '+' : '-'}${p.courseId}`).sort();
+
+describe('planPinSync', () => {
+  it('first sync is the union of both sites and here, and fills each site in', () => {
+    const plan = planPinSync(
+      [
+        entry('1', { y2: 'a1', term: NOW }), // here only
+        entry('2', { y2: 'a2', term: NOW, local: false }), // Yanhekt only
+        entry('yanhe2:a3', { y2: 'a3', local: false }), // Yanhe 2.0 only
+      ],
+      { yanhekt: site(['2']), yanhe2: site(['a3']) },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual(['1', '2', 'yanhe2:a3']);
+    expect(pushes(plan)).toEqual(['yanhe2:+a1', 'yanhe2:+a2', 'yanhekt:+1']);
   });
 
-describe('planSubscriptionSync', () => {
-  it('merges every side on a first sync', () => {
-    const result = plan({ local: new Set(['1']), yanhekt: side(['2'], null), cloud: side(['3', 'p4'], null) });
-    expect(result.kept.sort()).toEqual(['1', '2', '3', 'p4']);
-    expect(result.subscribe.sort()).toEqual(['1', '3']);
-    expect(result.unsubscribe).toEqual([]);
+  it('removes a course removed on one site from here and from the other site', () => {
+    const plan = planPinSync(
+      [entry('1', { y2: 'a1', term: NOW })],
+      { yanhekt: site(['1'], ['1']), yanhe2: site([], ['a1']) },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual([]);
+    expect(pushes(plan)).toEqual(['yanhekt:-1']);
   });
 
-  it('unsubscribes a course removed from the notes elsewhere', () => {
-    const result = plan({ local: new Set(['1']), yanhekt: side(['1']), cloud: side([], ['1']) });
-    expect(result.kept).toEqual([]);
-    expect(result.unsubscribe).toEqual(['1']);
+  it('sends an unpin made here (signed out at the time) to both sites', () => {
+    const plan = planPinSync(
+      [entry('1', { y2: 'a1', term: NOW, local: false })],
+      { yanhekt: site(['1'], ['1']), yanhe2: site(['a1'], ['a1']) },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual([]);
+    expect(pushes(plan)).toEqual(['yanhe2:-a1', 'yanhekt:-1']);
   });
 
-  it('removes a course unsubscribed in this browser', () => {
-    const result = plan({ local: new Set(), yanhekt: side([], ['1']), cloud: side(['1']) });
-    expect(result.kept).toEqual([]);
+  it('keeps earlier-term pins away from Yanhekt but syncs them with Yanhe 2.0', () => {
+    const plan = planPinSync(
+      [entry('5', { y2: 'a5', term: PAST })],
+      { yanhekt: site([], []), yanhe2: site([], []) },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual(['5']);
+    expect(pushes(plan)).toEqual(['yanhe2:+a5']);
   });
 
-  it('keeps a past course Yanhekt stopped listing and does not send it', () => {
-    const result = plan({ local: new Set(['p1']), yanhekt: side([], ['p1']), cloud: side(['p1']) });
-    expect(result.kept).toEqual(['p1']);
-    expect(result.subscribe).toEqual([]);
+  it('drops an earlier-term pin removed on Yanhe 2.0 even though Yanhekt never lists it', () => {
+    const plan = planPinSync(
+      [entry('5', { y2: 'a5', term: PAST })],
+      { yanhekt: site([], []), yanhe2: site([], ['a5']) },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual([]);
+    expect(pushes(plan)).toEqual([]);
   });
 
-  it('does not read a list of another account as removals', () => {
-    const result = plan({ local: null, yanhekt: side(['1']), cloud: side(['p2']) });
-    expect(result.kept.sort()).toEqual(['1', 'p2']);
-    expect(result.unsubscribe).toEqual([]);
+  it('changes nothing on a site that was not reached', () => {
+    const plan = planPinSync(
+      [entry('1', { y2: 'a1', term: NOW }), entry('yanhe2:a9', { y2: 'a9' })],
+      { yanhekt: site(['1'], ['1']), yanhe2: off },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual(['1', 'yanhe2:a9']);
+    expect(pushes(plan)).toEqual([]);
   });
 
-  it('lets an add win over a removal', () => {
-    const result = plan({ local: new Set(['1']), yanhekt: side(['1'], []), cloud: side([], ['1']) });
-    expect(result.kept).toEqual(['1']);
+  it('lets an add win over a removal of the same course', () => {
+    // Removed here, but bookmarked on Yanhe 2.0 since the last sync.
+    const plan = planPinSync(
+      [entry('1', { y2: 'a1', term: NOW, local: false })],
+      { yanhekt: site(['1'], ['1']), yanhe2: site(['a1'], []) },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual(['1']);
+    expect(pushes(plan)).toEqual([]);
   });
 
-  it('works from Yanhekt alone when the notes could not be read', () => {
-    const result = plan({ local: new Set(['p1', '2']), yanhekt: side(['2']), cloud: null });
-    expect(result.kept.sort()).toEqual(['2', 'p1']);
-    expect(result.unsubscribe).toEqual([]);
+  it('covers a Yanhekt course of unknown term only once Yanhekt lists it', () => {
+    const plan = planPinSync(
+      [entry('7')],
+      { yanhekt: site([], []), yanhe2: off },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual(['7']);
+    expect(pushes(plan)).toEqual([]);
+  });
+
+  it('removes a current-term pin that left Yanhekt\'s list', () => {
+    const plan = planPinSync(
+      [entry('1', { term: NOW })],
+      { yanhekt: site([], ['1']), yanhe2: off },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual([]);
+    expect(pushes(plan)).toEqual([]);
+  });
+
+  it('keeps a pin when its term ends and Yanhekt stops listing it', () => {
+    const plan = planPinSync(
+      [entry('5', { term: PAST })],
+      { yanhekt: site([], ['5']), yanhe2: off },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual(['5']);
+    expect(pushes(plan)).toEqual([]);
+  });
+
+  it('keeps a pin of unknown term that left Yanhekt\'s list', () => {
+    const plan = planPinSync([entry('7')], { yanhekt: site([], ['7']), yanhe2: off }, CURRENT);
+    expect(keys(plan)).toEqual(['7']);
+  });
+
+  it('removes nothing on Yanhekt\'s word when the current term is unknown', () => {
+    const plan = planPinSync(
+      [entry('1', { term: NOW })],
+      { yanhekt: site([], ['1']), yanhe2: off },
+      null,
+    );
+    expect(keys(plan)).toEqual(['1']);
+  });
+
+  it('still covers an earlier-term course Yanhekt happens to list', () => {
+    const plan = planPinSync(
+      [entry('5', { term: PAST, local: false })],
+      { yanhekt: site(['5'], ['5']), yanhe2: off },
+      CURRENT,
+    );
+    expect(keys(plan)).toEqual([]);
+    expect(pushes(plan)).toEqual(['yanhekt:-5']);
+  });
+});
+
+describe('planPinSync with course notes', () => {
+  const pin = (id: string) => ({ id, title: id }) as PinnedCourse;
+  const off = { remote: null, base: null };
+  it('brings in a pin from another computer, of any term', () => {
+    const plan = planPinSync([{ pin: pin('5'), local: false, originKeys: [] }], { yanhekt: off, yanhe2: off, cloud: { remote: new Set(['5']), base: new Set() } }, null);
+    expect(plan.kept.map((e) => e.pin.id)).toEqual(['5']);
+    expect(plan.pushes).toEqual([]);
+  });
+  it('unpins what another computer removed', () => {
+    const plan = planPinSync([{ pin: pin('5'), local: true, originKeys: ['5'] }], { yanhekt: off, yanhe2: off, cloud: { remote: new Set(['6']), base: new Set(['5', '6']) } }, null);
+    expect(plan.kept).toEqual([]);
   });
 });

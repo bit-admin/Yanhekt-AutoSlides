@@ -106,6 +106,10 @@
                   <p class="warming-title">{{ $t('playback.buffering') }}</p>
                 </div>
 
+                <div v-if="captionText && !isPictureInPicture" class="caption-layer" :class="{ 'above-controls': controlsVisible }">
+                  <span class="caption-text">{{ captionText }}</span>
+                </div>
+
                 <SingleStreamControls
                   :mode="props.mode"
                   :is-playing="isPlaying"
@@ -128,13 +132,16 @@
                   :is-picture-in-picture="isPictureInPicture"
                   :video-player-ready="!!videoPlayer"
                   :format-time="formatPlaybackTime"
-                  :chapters="shareOverlay.chapters.value"
-                  :active-chapter-id="shareOverlay.activeChapterId.value"
+                  :chapters="serverSlides.chapters.value"
+                  :active-chapter-id="serverSlides.activeChapterId.value"
                   :strip-open="chaptersOpen"
                   :strip-inline="!chaptersAsSheet"
                   :has-mic-audio="hasMicAudio"
                   :show-audio-panel="showDualAudioPanel"
                   :audio-source="singleAudioSource"
+                  :captions-available="transcript.available.value"
+                  :captions-on="transcript.captionsOn.value"
+                  @toggle-captions="transcript.toggleCaptions()"
                   @toggle-playback="toggleSinglePlayback"
                   @toggle-audio-panel="toggleDualAudioPanel"
                   @set-audio-source="setSingleAudio"
@@ -215,6 +222,9 @@
                     <div class="warming-spinner"></div>
                     <p class="warming-title">{{ $t('playback.buffering') }}</p>
                   </div>
+                  <div v-if="captionText" class="caption-layer">
+                    <span class="caption-text">{{ captionText }}</span>
+                  </div>
                 </div>
 
                 <div
@@ -224,16 +234,16 @@
                   @mouseleave="pointerOverControls = false"
                 >
                   <SlideChapterStrip
-                    v-if="shareOverlay.hasChapters.value && slidesStripOpen && !chaptersAsSheet"
-                    :chapters="shareOverlay.chapters.value"
-                    :active-chapter-id="shareOverlay.activeChapterId.value"
+                    v-if="serverSlides.hasChapters.value && slidesStripOpen && !chaptersAsSheet"
+                    :chapters="serverSlides.chapters.value"
+                    :active-chapter-id="serverSlides.activeChapterId.value"
                     @seek="seekToChapter"
                   />
 
                   <SlideChapterTrigger
-                    v-if="shareOverlay.hasChapters.value && chaptersAsSheet"
-                    :chapters="shareOverlay.chapters.value"
-                    :active-chapter-id="shareOverlay.activeChapterId.value"
+                    v-if="serverSlides.hasChapters.value && chaptersAsSheet"
+                    :chapters="serverSlides.chapters.value"
+                    :active-chapter-id="serverSlides.activeChapterId.value"
                     :open="chaptersOpen"
                     @toggle="toggleChapters"
                   />
@@ -257,10 +267,10 @@
                       <span class="dual-time">{{ formatPlaybackTime(dualCurrentTime) }} / {{ dualCanSeek ? formatPlaybackTime(dualDuration) : $t('playback.dual.live') }}</span>
 
                       <SlideChapterTrigger
-                        v-if="shareOverlay.hasChapters.value && !chaptersAsSheet"
+                        v-if="serverSlides.hasChapters.value && !chaptersAsSheet"
                         inline
-                        :chapters="shareOverlay.chapters.value"
-                        :active-chapter-id="shareOverlay.activeChapterId.value"
+                        :chapters="serverSlides.chapters.value"
+                        :active-chapter-id="serverSlides.activeChapterId.value"
                         :open="chaptersOpen"
                         @toggle="toggleChapters"
                       />
@@ -374,6 +384,21 @@
                           </button>
                         </div>
                       </div>
+
+                      <button
+                        v-if="transcript.available.value"
+                        class="dual-icon-button captions-button"
+                        :class="{ active: transcript.captionsOn.value }"
+                        :aria-pressed="transcript.captionsOn.value"
+                        :title="$t('playback.dual.captions')"
+                        @click="transcript.toggleCaptions()"
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <rect x="2" y="5" width="20" height="14" rx="2"/>
+                          <path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6"/>
+                          <path d="M17 10.2a2.2 2.2 0 1 0 0 3.6"/>
+                        </svg>
+                      </button>
 
                       <button
                         class="dual-icon-button"
@@ -564,40 +589,58 @@
           </div>
         </div>
 
-        <!-- Slide extraction panel. Recorded always shows it so a share-link
-             timeline can be loaded even on camera-only; live stays screen/dual. -->
+        <!-- Slides panel. Recorded always shows it, so Server Slides are there
+             even on camera-only; live stays screen/dual. -->
         <SlideExtractionPanel
-          v-if="playbackData && !loading && !error && (canExtract || props.mode === 'recorded' || shareOverlay.hasOverlay.value)"
+          v-if="playbackData && !loading && !error && (canExtract || props.mode === 'recorded')"
           :enabled="slideExtraction.isSlideExtractionEnabled.value"
           :status="slideExtraction.slideExtractionStatus.value"
-          :slides="panelSlides"
+          :slides="slideExtraction.extractedSlides.value"
           :post-status="extractionPostStatus"
           :is-post-processing="slideExtraction.isPostProcessing.value"
           :capture-not-supported="slideExtraction.captureNotSupported.value"
-          :share-overlay="shareOverlay.hasOverlay.value"
-          :show-share="props.mode === 'recorded'"
-          :share-busy="shareOverlay.loading.value"
-          :extract-disabled="!canExtract || shareOverlay.hasOverlay.value"
+          :extract-disabled="!canExtract"
+          :server-state="serverSlides.state.value"
+          :server-slides="serverSlides.gallerySlides.value"
+          :server-post-status="serverFolder ? postProcessingStatus[serverFolder] ?? null : null"
+          :server-save-state="serverFolder ? serverSlideSaveState[serverFolder] ?? 'idle' : 'idle'"
           @toggle="onExtractionToggle"
           @post-process="slideExtraction.executePostProcessing()"
-          @load-share="openShareModal"
-          @clear-share="shareOverlay.clear()"
-        />
+          @retry-server="serverSlides.reload()"
+          @save-server="saveServerSlides"
+          :transcript-available="transcript.available.value"
+          :transcript-state="transcript.state.value"
+          :transcript-sync="transcript.sync.value"
+          :transcript-progress="transcript.progress.value"
+          :transcript-line-count="transcript.lines.value.length"
+          @sign-in-yanhe2="signInYanhe2"
+          :can-follow-transcript="transcriptHeld && transcript.currentIndex.value >= 0"
+          @view-transcript="transcript.request()"
+          @follow-playback="transcriptHeld = false"
+          @play-server-slide="playServerSlide"
+        >
+          <template #transcript>
+            <TranscriptPanel
+              v-model:held="transcriptHeld"
+              :lines="transcript.lines.value"
+              :current-index="transcript.currentIndex.value"
+              :delay="transcript.delay.value"
+              :adjustable="transcript.adjustable.value"
+              :sync-failed="transcript.sync.value === 'failed'"
+              :format-time="formatTranscriptTime"
+              @set-delay="transcript.setManualDelay"
+              @play="playFrom"
+              @retry="transcript.retrySync()"
+            />
+          </template>
+        </SlideExtractionPanel>
 
         <SlideChapterSheet
-          v-if="chaptersAsSheet && chapterSheetOpen && shareOverlay.hasChapters.value"
-          :chapters="shareOverlay.chapters.value"
-          :active-chapter-id="shareOverlay.activeChapterId.value"
+          v-if="chaptersAsSheet && chapterSheetOpen && serverSlides.hasChapters.value"
+          :chapters="serverSlides.chapters.value"
+          :active-chapter-id="serverSlides.activeChapterId.value"
           @seek="seekToChapter"
           @close="chapterSheetOpen = false"
-        />
-
-        <ShareSlideModal
-          v-if="showShareModal"
-          :resolving="shareOverlay.loading.value"
-          :error="shareModalError"
-          @close="showShareModal = false"
-          @submit="onShareLinkSubmit"
         />
       </div>
 
@@ -672,16 +715,24 @@ import { router } from '../../router'
 import { stashCourse, stashSession } from '../../stores/courseTransfer'
 import SingleStreamControls from './SingleStreamControls.vue'
 import SlideExtractionPanel from './SlideExtractionPanel.vue'
-import ShareSlideModal from './ShareSlideModal.vue'
+import TranscriptPanel from './TranscriptPanel.vue'
+import { chapterSeekTarget } from '../../lib/slideChapters'
+import { useTranscript } from '../../composables/video/useTranscript'
 import SlideChapterStrip from './SlideChapterStrip.vue'
 import SlideChapterSheet from './SlideChapterSheet.vue'
 import SlideChapterTrigger from './SlideChapterTrigger.vue'
-import { useShareSlideOverlay, type ShareOverlayError } from '../../composables/video/useShareSlideOverlay'
+import { useServerSlides } from '../../composables/video/useServerSlides'
+import {
+  checkSavedServerSlides,
+  saveAndPostProcessServerSlides,
+  serverSlideSaveState,
+  stopServerSlideSave,
+} from '../../composables/video/serverSlideSaving'
 import FeedbackModal from '../FeedbackModal.vue'
 import { togglePlayerFullscreen } from '../../lib/fullscreen'
 import { runtimeConfigStore } from '../../stores/runtimeConfigStore'
 import type { Course } from '../../composables/useCourseList'
-import { getCourseInfo, type SessionData } from '../../lib/api'
+import { courseTermKey, getCourseInfo, type SessionData } from '../../lib/api'
 import { authStore } from '../../stores/authStore'
 import { isSubscribed, toggleSubscribedCourse } from '../../composables/subscribedCourses'
 import { resolveCourseCover, getAvatarBg, getInitials } from '../../composables/courseCover'
@@ -976,15 +1027,67 @@ slideExtraction.videoElementProvider.value = () =>
 const overlayCurrentTime = computed(() =>
   isDualStreamSelected.value ? dualCurrentTime.value : singleCurrentTime.value,
 )
-const shareOverlay = useShareSlideOverlay({
+// Server slides: what Yanhe 2.0 detected on this lecture, for the panel's
+// Server Slides view and the chapters in the player.
+const serverSlides = useServerSlides({
+  enabled: () => props.mode === 'recorded',
   course: courseRef,
   session: sessionRef,
   currentTime: overlayCurrentTime,
 })
+// Server transcript and captions: the same Yanhe 2.0 session, downloaded and
+// timed only once asked for.
+const transcript = useTranscript({
+  lecture: () => serverSlides.lecture.value,
+  micUrl: () => playbackData.value?.audioUrl ?? null,
+  playlistUrl: () => {
+    const streams = Object.values(playbackData.value?.streams ?? {})
+    return (streams.find((stream) => stream.type === 'screen') ?? streams[0])?.url ?? null
+  },
+  currentTime: overlayCurrentTime,
+})
+// The transcript list was scrolled by hand and is not following.
+const transcriptHeld = ref(false)
+// What is drawn over the video: the spoken line, or what is being waited for.
+const captionText = computed(() => {
+  if (!transcript.captionsOn.value) return ''
+  if (transcript.state.value === 'downloading') return t('playback.transcript.downloading')
+  if (transcript.state.value === 'empty') return t('playback.transcript.empty')
+  if (transcript.state.value === 'failed') return t('playback.transcript.failed')
+  if (transcript.sync.value === 'measuring') {
+    return t('playback.transcript.syncing', { percent: Math.round(transcript.progress.value * 100) })
+  }
+  return transcript.caption.value
+})
+function formatTranscriptTime(seconds: number): string {
+  return formatPlaybackTime(Math.floor(seconds))
+}
+// Saved server slides go to the folder extraction of this lecture writes.
+const serverFolder = computed(() =>
+  props.mode === 'recorded' && serverSlides.state.value === 'ready' ? slideExtraction.recordedLecture().folder : null,
+)
+watch(serverFolder, (folder) => {
+  if (folder) void checkSavedServerSlides(folder)
+})
+// The login page sees someone is signed in and only adds Yanhe 2.0, then
+// comes back here (the leave guard still asks if extraction runs).
+function signInYanhe2(): void {
+  void router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
+}
+function saveServerSlides(): void {
+  const lecture = slideExtraction.recordedLecture()
+  void saveAndPostProcessServerSlides({
+    folder: lecture.folder,
+    urls: serverSlides.slides.value.map((slide) => slide.url),
+    source: lecture.source,
+    onReplaced: () => slideExtraction.forgetSlidesOf(lecture.folder),
+    addCourseNumber: () => slideExtraction.addCourseNumber(lecture.folder, lecture.courseId),
+  })
+}
 const slidesStripOpen = ref(true)
 const isSeekBuffering = ref(false)
 watch(
-  () => shareOverlay.hasChapters.value,
+  () => serverSlides.hasChapters.value,
   (available) => {
     if (available) slidesStripOpen.value = true
   },
@@ -1011,7 +1114,7 @@ watch(chaptersAsSheet, (asSheet) => {
   if (!asSheet) chapterSheetOpen.value = false
 })
 watch(
-  () => shareOverlay.hasPendingSeek.value,
+  () => serverSlides.hasPendingSeek.value,
   (pending) => {
     if (!pending) isSeekBuffering.value = false
   },
@@ -1020,47 +1123,11 @@ watch(
 function onDualClockUpdate(): void {
   const master = screenVideoPlayer.value ?? cameraVideoPlayer.value
   if (master) {
-    shareOverlay.noteMediaTime(master.currentTime)
-    if (shareOverlay.hasPendingSeek.value) return
+    serverSlides.noteMediaTime(master.currentTime)
+    if (serverSlides.hasPendingSeek.value) return
   }
   applyDualTimeUpdate()
 }
-const showShareModal = ref(false)
-const shareModalError = ref('')
-const panelSlides = computed(() =>
-  shareOverlay.hasOverlay.value
-    ? shareOverlay.gallerySlides.value
-    : slideExtraction.extractedSlides.value,
-)
-
-function shareErrorText(code: ShareOverlayError): string {
-  switch (code) {
-    case 'not-found': return t('playback.loadFromLinkNotFound')
-    case 'unavailable': return t('playback.loadFromLinkUnavailable')
-    case 'no-timeline': return t('playback.loadFromLinkNoTimeline')
-    case 'mismatch': return t('playback.loadFromLinkMismatch')
-    case 'empty-images': return t('playback.loadFromLinkEmpty')
-    case 'failed': return t('playback.loadFromLinkFailed')
-    default: return t('playback.loadFromLinkInvalid')
-  }
-}
-
-function openShareModal(): void {
-  shareModalError.value = ''
-  showShareModal.value = true
-}
-
-async function onShareLinkSubmit(link: string): Promise<void> {
-  shareModalError.value = ''
-  const err = await shareOverlay.load(link)
-  if (err) {
-    shareModalError.value = shareErrorText(err)
-    return
-  }
-  slideExtraction.forceStopSlideExtraction()
-  showShareModal.value = false
-}
-
 // Extraction is possible when the capture source shows the screen stream.
 const canExtract = computed(
   () => isDualStreamSelected.value || currentStreamData.value?.type === 'screen',
@@ -1072,7 +1139,6 @@ const extractionPostStatus = computed(() => {
 })
 
 const onExtractionToggle = (checked: boolean) => {
-  if (shareOverlay.hasOverlay.value) return
   slideExtraction.isSlideExtractionEnabled.value = checked
   void slideExtraction.toggleSlideExtraction()
 }
@@ -1087,21 +1153,38 @@ watch(canExtract, (can) => {
 // Leaving this page mid-extraction (sidebar nav, browser back, the player's
 // back button, a sibling-session switch) unmounts it and kills the run —
 // confirm first. beforeunload covers reload/tab-close the same way.
+//
+// Post-process and Save of server slides blocks the same way, with the same
+// prompt, from the click until its post-processing ends (owner, 2026-11-29).
+// Leave stops a save that has not written yet; post-processing that already
+// started finishes in the background, as it does after extraction.
+const serverSaveBusy = computed(() => {
+  const folder = serverFolder.value
+  if (!folder) return false
+  const state = serverSlideSaveState[folder]
+  return state === 'saving' || (state === 'saved' && postProcessingStatus[folder]?.state === 'running')
+})
 const extractionActive = computed(
   () =>
     slideExtraction.isSlideExtractionEnabled.value ||
-    slideExtraction.slideExtractionStatus.value.isRunning,
+    slideExtraction.slideExtractionStatus.value.isRunning ||
+    serverSaveBusy.value,
 )
 let leavePrompt: Promise<boolean> | null = null
 async function confirmLeaveExtraction(): Promise<boolean> {
   if (!extractionActive.value) return true
   if (leavePrompt) return leavePrompt
+  const folder = serverFolder.value
   leavePrompt = dialogStore
     .confirm({
       title: t('playback.slideExtraction'),
       message: t('playback.confirmLeaveExtraction'),
       confirmText: t('playback.leave'),
       danger: true,
+    })
+    .then((leave) => {
+      if (leave && folder) stopServerSlideSave(folder)
+      return leave
     })
     .finally(() => {
       leavePrompt = null
@@ -1163,7 +1246,7 @@ const loadSiblingSessions = async () => {
   if (!token) return
   isLoadingSiblings.value = true
   try {
-    const response = await getCourseInfo(props.course.id, token)
+    const response = await getCourseInfo(props.course.id, token, courseTermKey(props.course))
     siblingSessions.value = response.videos || []
   } catch (err) {
     console.error('Failed to load sibling sessions in playback watch page:', err)
@@ -1240,7 +1323,7 @@ const toggleDualMute = () => {
 }
 
 const onDualSeekInput = (event: Event) => {
-  shareOverlay.clearSeekPin()
+  serverSlides.clearSeekPin()
   isSeekBuffering.value = false
   const target = event.target as HTMLInputElement
   seekDualStreams(Number(target.value))
@@ -1324,7 +1407,7 @@ const seekSingle = (time: number) => {
 }
 
 const seekToChapter = (time: number) => {
-  shareOverlay.pinSeek(time)
+  serverSlides.pinSeek(time)
   isSeekBuffering.value = true
   if (isDualStreamSelected.value) {
     seekDualStreams(time)
@@ -1337,8 +1420,22 @@ const seekToChapter = (time: number) => {
   seekSingle(time)
 }
 
+// A transcript row's play button: there, and playing.
+const playFrom = (time: number) => {
+  seekToChapter(time)
+  if (isPlaying.value) return
+  if (isDualStreamSelected.value) void toggleDualPlayback()
+  else toggleSinglePlayback()
+}
+
+// A server slide's play button. The gallery and the chapters list the same slides.
+const playServerSlide = (index: number) => {
+  const chapter = serverSlides.chapters.value[index]
+  if (chapter) playFrom(chapterSeekTarget(chapter))
+}
+
 const onSingleSeekInput = (next: number) => {
-  shareOverlay.clearSeekPin()
+  serverSlides.clearSeekPin()
   isSeekBuffering.value = false
   singleCurrentTime.value = next
   seekSingle(next)
@@ -1470,8 +1567,8 @@ watch(
         videoPlayerComposable.isPlaying.value = !newPlayer.paused
       }
       const onTimeUpdate = () => {
-        shareOverlay.noteMediaTime(newPlayer.currentTime)
-        if (shareOverlay.hasPendingSeek.value) return
+        serverSlides.noteMediaTime(newPlayer.currentTime)
+        if (serverSlides.hasPendingSeek.value) return
         singleCurrentTime.value = newPlayer.currentTime
       }
       const onLoadedMeta = () => {
@@ -1489,13 +1586,13 @@ watch(
         if (slideExtraction.isSlideExtractionEnabled.value) {
           slideExtraction.slideExtractorInstance.value?.pauseForBuffering()
         }
-        if (shareOverlay.hasPendingSeek.value) isSeekBuffering.value = true
+        if (serverSlides.hasPendingSeek.value) isSeekBuffering.value = true
       }
       const onBufferReady = () => {
         slideExtraction.slideExtractorInstance.value?.resumeAfterBuffering()
       }
       const onSeeking = () => {
-        if (shareOverlay.hasPendingSeek.value) isSeekBuffering.value = true
+        if (serverSlides.hasPendingSeek.value) isSeekBuffering.value = true
       }
 
       newPlayer.addEventListener('play', updatePlayingState)
@@ -1543,13 +1640,13 @@ watch(
         if (slideExtraction.isSlideExtractionEnabled.value) {
           slideExtraction.slideExtractorInstance.value?.pauseForBuffering()
         }
-        if (shareOverlay.hasPendingSeek.value) isSeekBuffering.value = true
+        if (serverSlides.hasPendingSeek.value) isSeekBuffering.value = true
       }
       const onBufferReady = () => {
         slideExtraction.slideExtractorInstance.value?.resumeAfterBuffering()
       }
       const onSeeking = () => {
-        if (shareOverlay.hasPendingSeek.value) isSeekBuffering.value = true
+        if (serverSlides.hasPendingSeek.value) isSeekBuffering.value = true
       }
       newPlayer.addEventListener('waiting', onBufferWaiting)
       newPlayer.addEventListener('canplay', onBufferReady)
@@ -2401,6 +2498,40 @@ onUnmounted(async () => {
   .description-box {
     padding: 0.75rem;
   }
+}
+
+/* Captions over the video, sized off the player's width. */
+.video-container,
+.dual-playback-shell {
+  container-type: inline-size;
+}
+
+.caption-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  z-index: var(--z-dropdown);
+  display: flex;
+  justify-content: center;
+  padding: 0 5%;
+  pointer-events: none;
+  transition: bottom 0.2s ease;
+}
+
+.caption-layer.above-controls {
+  bottom: 68px;
+}
+
+.caption-text {
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.72);
+  color: var(--text-on-fill);
+  font-size: clamp(13px, 2.2cqw, 28px);
+  line-height: 1.4;
+  text-align: center;
 }
 </style>
 

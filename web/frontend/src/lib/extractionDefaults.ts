@@ -46,10 +46,14 @@ export interface PostProcessingDefaults {
 
 // AI filtering (phase 3) is toggled via configStore.aiFilteringEnabled; the
 // image fit-inside target below is the desktop default (imageResizeWidth/
-// Height in defaultAIFilteringConfig).
+// Height in defaultAIFilteringConfig). Extraction sends one slide per request;
+// only saved Yanhe 2.0 server slides go in batches (owner, 2026-11-29): more
+// than one image per request with the `{ image_N }` prompt, the desktop's
+// default batch size.
 export const AI_FILTERING_DEFAULTS = {
   imageResizeWidth: 768,
   imageResizeHeight: 432,
+  serverSlidesBatchSize: 4,
 } as const;
 
 export const POST_PROCESSING_DEFAULTS: PostProcessingDefaults = {

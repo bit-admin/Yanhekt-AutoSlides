@@ -57,9 +57,14 @@ async function get<T>(path: string): Promise<T> {
   });
 }
 
-/** Courses in one past term whose name, teachers or registrar code match `q`. */
-export function searchIndex(q: string, term: string): Promise<IndexSearchResponse> {
-  const params = new URLSearchParams({ q, term });
+/**
+ * Courses in one past term whose name, teachers or registrar code match `q`.
+ * A null term is only for an identifier (a course id or a registrar code),
+ * which matches in any term.
+ */
+export function searchIndex(q: string, term: string | null): Promise<IndexSearchResponse> {
+  const params = new URLSearchParams({ q });
+  if (term) params.set("term", term);
   return get<IndexSearchResponse>(`/search?${params.toString()}`);
 }
 

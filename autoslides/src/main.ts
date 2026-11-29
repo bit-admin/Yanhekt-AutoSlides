@@ -40,7 +40,7 @@ import { updateDownloadService } from '@main/download/updateDownloadService';
 import { windowsAutoUpdater } from '@main/download/windowsAutoUpdater';
 import { macSparkleUpdater } from '@main/download/macSparkleUpdater';
 import { QtExtractorService } from '@main/extraction/qtExtractorService';
-import { extractorInstallerService } from '@main/download/extractorInstallerService';
+import { ExtractorHelperService } from '@main/extraction/extractorHelper/extractorHelperService';
 import { AutoCropModelService } from '@main/ai/autoCropModelService';
 import { MlClassifierModelService } from '@main/ai/mlClassifierModelService';
 import { SlideVideoService } from '@main/video/slideVideoService';
@@ -477,7 +477,11 @@ const powerManagementService = new PowerManagementService();
 const aiPromptsService = new AIPromptsService();
 const llmApiService = new LLMApiService(configService);
 const aiFilteringService = new AIFilteringService(configService, aiPromptsService, llmApiService);
-const qtExtractorService = new QtExtractorService(configService);
+const extractorHelperService = new ExtractorHelperService();
+// Nothing can be running from an old helper folder this early. A command line
+// run may start beside the app while it extracts, so it leaves them alone.
+if (!cliRun) extractorHelperService.prune();
+const qtExtractorService = new QtExtractorService(configService, extractorHelperService);
 const shareService = new ShareService(configService, apiTransport, async (courseId, sessionId) => {
   const token = configService.getAuthToken();
   return token ? apiClient.getLectureTitles(courseId, sessionId, token) : null;
@@ -633,7 +637,7 @@ if (!cliRun) registerAllIpcHandlers({
   windowsAutoUpdater,
   macSparkleUpdater,
   qtExtractorService,
-  extractorInstallerService,
+  extractorHelperService,
   autoCropModelService,
   mlClassifierModelService,
   slideVideoService,

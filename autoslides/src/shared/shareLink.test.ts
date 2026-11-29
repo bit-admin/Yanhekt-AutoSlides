@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SHARE_ORIGIN } from './serviceUrls';
 import {
   encodeSharePayload,
   decodeSharePayload,
@@ -103,7 +104,7 @@ describe('shareLink codec', () => {
 
   it('buildShareUrl produces a fragment link on the share origin', () => {
     const url = buildShareUrl(buildSharePayload(IDS, [hash('d'.repeat(32))]));
-    expect(url.startsWith('https://share.ruc.edu.kg/v1#')).toBe(true);
+    expect(url.startsWith(`${SHARE_ORIGIN}/v1#`)).toBe(true);
     const frag = url.split('#')[1];
     expect(decodeSharePayload(frag)?.c).toBe('70101');
     expect(decodeSharePayload(frag)?.s).toBe('850101');

@@ -1,39 +1,106 @@
 <template>
   <div class="slide-extraction-panel">
     <div class="extraction-header">
-      <!-- Status group: toggle + live counter, kept together as one unit. -->
+      <!-- Status group: toggle + live counter, kept together as one unit.
+           The server view has only its counter. -->
       <div class="extraction-status">
-        <label
-          class="extraction-toggle"
-          :class="{ enabled: enabled && !shareOverlay, disabled: toggleDisabled }"
-          @click.prevent="onToggleClick"
-        >
-          <input
-            type="checkbox"
-            :checked="enabled && !shareOverlay"
-            :disabled="toggleDisabled"
-            tabindex="-1"
-          />
-          <span class="toggle-slider"></span>
-          <span class="toggle-text">{{ $t('playback.slideExtraction') }}</span>
-        </label>
+        <template v-if="view === 'extraction'">
+          <label
+            class="extraction-toggle"
+            :class="{ enabled, disabled: toggleDisabled }"
+            @click.prevent="onToggleClick"
+          >
+            <input
+              type="checkbox"
+              :checked="enabled"
+              :disabled="toggleDisabled"
+              tabindex="-1"
+            />
+            <span class="toggle-slider"></span>
+            <span class="toggle-text">{{ $t('playback.slideExtraction') }}</span>
+          </label>
 
-        <div class="slide-counter" :class="{ active: enabled || shareOverlay }">
+          <div class="slide-counter" :class="{ active: enabled }">
+            <svg class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+              <circle cx="9" cy="9" r="2"/>
+              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+            </svg>
+            <span class="counter-text">
+              <strong class="count-num">{{ slides.length }}</strong> {{ $t('playback.slides') }}
+              <span v-if="enabled" class="counter-status-pill">{{ $t('playback.extracted') }}</span>
+            </span>
+            <span
+              v-if="enabled && status.verificationState === 'verifying'"
+              class="verification-dot"
+              :title="`${status.currentVerification}`"
+            ></span>
+          </div>
+        </template>
+
+        <template v-else-if="view === 'transcript'">
+          <div
+            class="slide-counter server-status"
+            :class="{ active: transcriptState === 'ready', 'is-failed': transcriptState === 'failed' }"
+            role="status"
+          >
+            <span v-if="transcriptState === 'downloading' || transcriptState === 'idle'" class="processing-spinner"></span>
+            <svg v-else-if="transcriptState === 'failed'" class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <!-- A page of text: the transcript, there or not. -->
+            <svg v-else class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="16" y2="17"/>
+            </svg>
+            <span class="counter-text">
+              <!-- The number in bold, like the slides counter. -->
+              <template v-if="transcriptState === 'ready'">
+                <strong class="count-num">{{ transcriptLineCount }}</strong> {{ $t('playback.transcript.lines') }}
+              </template>
+              <template v-else>{{ transcriptNote }}</template>
+            </span>
+          </div>
+          <div v-if="transcriptState === 'ready' && transcriptSync === 'measuring'" class="slide-counter server-status" role="status">
+            <span class="processing-spinner"></span>
+            <span class="counter-text">{{ $t('playback.transcript.syncing', { percent: transcriptPercent }) }}</span>
+          </div>
+        </template>
+
+        <div v-else-if="serverState === 'ready' && serverSlides.length > 0" class="slide-counter active">
           <svg class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
             <circle cx="9" cy="9" r="2"/>
             <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
           </svg>
           <span class="counter-text">
-            <strong class="count-num">{{ slides.length }}</strong> {{ $t('playback.slides') }}
-            <span v-if="shareOverlay" class="counter-status-pill">{{ $t('playback.shared') }}</span>
-            <span v-else-if="enabled" class="counter-status-pill">{{ $t('playback.extracted') }}</span>
+            <strong class="count-num">{{ serverSlides.length }}</strong> {{ $t('playback.slides') }}
           </span>
-          <span
-            v-if="enabled && !shareOverlay && status.verificationState === 'verifying'"
-            class="verification-dot"
-            :title="`${status.currentVerification}`"
-          ></span>
+        </div>
+
+        <!-- Loading, failed or none: the counter's pill says so, in the same row. -->
+        <div
+          v-else-if="serverNote"
+          class="slide-counter server-status"
+          :class="{ 'is-failed': serverState === 'failed' }"
+          role="status"
+        >
+          <span v-if="serverState === 'loading'" class="processing-spinner"></span>
+          <svg v-else-if="serverState === 'failed'" class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <svg v-else class="counter-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+            <circle cx="9" cy="9" r="2"/>
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+          </svg>
+          <span class="counter-text">{{ serverNote }}</span>
         </div>
       </div>
 
@@ -41,7 +108,7 @@
            instead of one button dangling right of the counter. -->
       <div class="extraction-actions">
         <button
-          v-if="slides.length > 0 && !shareOverlay"
+          v-if="view === 'extraction' && slides.length > 0"
           class="btn btn--sm btn-postprocess"
           :class="{ 'btn--primary': postStatus?.state !== 'running', 'is-processing': isPostProcessing }"
           :disabled="isPostProcessing"
@@ -57,48 +124,104 @@
           <span>{{ isPostProcessing ? $t('playback.postProcessing') : $t('playback.postProcess') }}</span>
         </button>
 
+        <!-- Saves first (as the lecture's folder), then post-processes it. -->
         <button
-          v-if="showShare"
-          type="button"
-          class="btn btn--sm share-link-btn"
-          :disabled="shareBusy"
-          :title="shareOverlay ? $t('playback.clearSharedSlides') : $t('playback.loadFromLinkHint')"
-          @click="shareOverlay ? $emit('clearShare') : $emit('loadShare')"
+          v-if="view === 'server' && serverState === 'ready' && serverSlides.length > 0"
+          class="btn btn--sm btn-postprocess"
+          :class="{ 'btn--primary': serverButton === 'idle', 'is-processing': serverButtonBusy }"
+          :disabled="serverButton !== 'idle'"
+          @click="$emit('saveServer')"
         >
-          <svg
-            v-if="!shareOverlay"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          <svg v-if="!serverButtonBusy" class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="m2 17 10 5 10-5"/>
+            <path d="m2 12 10 5 10-5"/>
           </svg>
-          <svg
-            v-else
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-          <span>{{ shareOverlay ? $t('playback.clearSharedSlides') : $t('playback.loadFromLink') }}</span>
+          <span v-else class="processing-spinner"></span>
+          <span>{{ serverButtonLabel }}</span>
         </button>
 
         <button
-          v-if="slides.length > 0"
+          v-if="view === 'server' && serverState === 'failed'"
+          type="button"
+          class="btn btn--sm"
+          @click="$emit('retryServer')"
+        >
+          {{ $t('playback.retry') }}
+        </button>
+
+        <!-- In Post-process and Save's place: shown once the transcript has been
+             scrolled away from the line being spoken. -->
+        <button
+          v-if="view === 'transcript' && transcriptState === 'ready' && canFollowTranscript && !collapsed"
+          type="button"
+          class="btn btn--sm btn-postprocess"
+          @click="$emit('followPlayback')"
+        >
+          {{ $t('playback.transcript.followPlayback') }}
+        </button>
+
+        <button
+          v-if="view === 'transcript' && transcriptState === 'failed'"
+          type="button"
+          class="btn btn--sm"
+          @click="$emit('viewTranscript')"
+        >
+          {{ $t('playback.retry') }}
+        </button>
+
+        <!-- No Yanhe 2.0 session: the switch's place offers the sign-in. The copy
+             names no feature, so it holds as Yanhe 2.0 adds more here. -->
+        <button
+          v-if="serverState === 'signed_out' && !enabled"
+          type="button"
+          class="btn btn--sm server-signin-btn"
+          :title="$t('playback.yanhe2FeaturesHint')"
+          @click="$emit('signInYanhe2')"
+        >
+          <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+            <polyline points="10 17 15 12 10 7"/>
+            <line x1="15" y1="12" x2="3" y2="12"/>
+          </svg>
+          <span>{{ $t('auth.signInYanhe2') }}</span>
+        </button>
+
+        <!-- Desktop's Yanhe 2.0 player switch. Only with a Yanhe 2.0 session to
+             ask, and hidden while extraction runs: the view is then its gallery. -->
+        <div v-else-if="serverState !== 'off' && serverState !== 'signed_out' && !enabled" class="mode-switch" role="group">
+          <button
+            type="button"
+            :class="['mode-pill', { active: view === 'extraction' }]"
+            :aria-pressed="view === 'extraction'"
+            @click="pickedView = 'extraction'"
+          >
+            {{ $t('playback.slideExtraction') }}
+          </button>
+          <button
+            type="button"
+            :class="['mode-pill', { active: view === 'server' }]"
+            :aria-pressed="view === 'server'"
+            @click="pickedView = 'server'"
+          >
+            {{ $t('playback.serverSlides') }}
+          </button>
+          <!-- Holds its place while the lecture is looked up on Yanhe 2.0, so the
+               switch does not grow; gone if it is not found. Downloads on click. -->
+          <button
+            v-if="transcriptAvailable || serverState === 'loading'"
+            :disabled="!transcriptAvailable"
+            type="button"
+            :class="['mode-pill', { active: view === 'transcript' }]"
+            :aria-pressed="view === 'transcript'"
+            @click="pickTranscript"
+          >
+            {{ $t('playback.serverTranscript') }}
+          </button>
+        </div>
+
+        <button
+          v-if="shownSlides.length > 0 || (view === 'transcript' && transcriptState === 'ready')"
           class="collapse-btn"
           :class="{ collapsed }"
           :title="$t('playback.slideChapters')"
@@ -120,11 +243,11 @@
 
     <!-- Premium Post-Processing Progress Dashboard -->
     <div
-      v-if="!shareOverlay && postStatus && (postStatus.state === 'running' || postStatus.state === 'done' || postStatus.state === 'error')"
+      v-if="shownPostStatus && (shownPostStatus.state === 'running' || shownPostStatus.state === 'done' || shownPostStatus.state === 'error')"
       class="post-process-dashboard"
-      :class="`status-${postStatus.state}`"
+      :class="`status-${shownPostStatus.state}`"
     >
-      <div v-if="postStatus.state === 'running'" class="dashboard-progress">
+      <div v-if="shownPostStatus.state === 'running'" class="dashboard-progress">
         <!-- Phase 1: Duplicates -->
         <div class="progress-phase" :class="phase1.state">
           <div class="phase-meta">
@@ -159,7 +282,7 @@
         </div>
       </div>
 
-      <div v-else-if="postStatus.state === 'done'" class="dashboard-summary">
+      <div v-else-if="shownPostStatus.state === 'done'" class="dashboard-summary">
         <svg class="status-icon success" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
           <polyline points="20,6 9,17 4,12"/>
         </svg>
@@ -167,7 +290,7 @@
       </div>
 
       <div
-        v-if="postStatus.state === 'done' && postStatus.aiFailedCount > 0"
+        v-if="shownPostStatus.state === 'done' && shownPostStatus.aiFailedCount > 0"
         class="dashboard-summary warning"
       >
         <svg class="status-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -175,10 +298,10 @@
           <line x1="12" y1="9" x2="12" y2="13"/>
           <line x1="12" y1="17" x2="12.01" y2="17"/>
         </svg>
-        <span class="summary-text">{{ $t('playback.postProcessStatus.aiFailed', { count: postStatus.aiFailedCount }) }}</span>
+        <span class="summary-text">{{ $t('playback.postProcessStatus.aiFailed', { count: shownPostStatus.aiFailedCount }) }}</span>
       </div>
 
-      <div v-else-if="postStatus.state === 'error'" class="dashboard-summary error">
+      <div v-else-if="shownPostStatus.state === 'error'" class="dashboard-summary error">
         <svg class="status-icon error" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
           <circle cx="12" cy="12" r="10"/>
           <line x1="12" y1="8" x2="12" y2="12"/>
@@ -188,7 +311,7 @@
       </div>
     </div>
 
-    <p v-if="captureNotSupported" class="capture-unsupported">
+    <p v-if="view === 'extraction' && captureNotSupported" class="capture-unsupported">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
         <circle cx="12" cy="12" r="10"/>
         <line x1="15" y1="9" x2="9" y2="15"/>
@@ -197,24 +320,42 @@
       <span>{{ $t('playback.captureNotSupported') }}</span>
     </p>
 
+    <!-- The transcript view's body, from the parent. -->
+    <div v-if="view === 'transcript' && transcriptState === 'ready'" v-show="!collapsed">
+      <slot name="transcript" />
+    </div>
+
     <Transition name="slide-fade">
-      <div v-show="!collapsed && slides.length > 0" class="gallery-wrapper">
-        <SlideGalleryStrip :slides="slides" />
+      <div v-show="!collapsed && shownSlides.length > 0" class="gallery-wrapper">
+        <SlideGalleryStrip
+          :slides="shownSlides"
+          :layout="view === 'server' ? 'grid' : 'row'"
+          :playable="view === 'server'"
+          @play="$emit('playServerSlide', $event)"
+        />
       </div>
     </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
-// Extraction controls under the player: toggle, live counter, verification
-// indicator, manual Post-process button (desktop gallery parity),
-// post-processing status line, and the collapsible gallery strip.
-import { computed, ref } from 'vue'
+// Slides under the recorded player, in two views like the desktop app's
+// Yanhe 2.0 player: Slide Extraction (toggle, live counter, verification
+// indicator, manual Post-process, post-processing status, gallery strip) and
+// Server Slides (what Yanhe 2.0 detected on the same lecture). It opens on
+// Server Slides when Yanhe 2.0 has slides (or is still being asked), otherwise
+// on Slide Extraction; a pick by hand holds until the lecture changes. Running
+// extraction always shows its own view, and the switch is hidden meanwhile.
+// A third view, Server Transcript, is never the default: picking it is what
+// downloads the transcript.
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SlideGalleryStrip from './SlideGalleryStrip.vue'
 import type { ExtractedSlide } from '../../lib/processing'
 import type { SlideExtractionStatus } from '../../composables/video/useSlideExtraction'
 import type { PostProcessingRunStatus } from '../../lib/postProcessing/runner'
+import type { ServerSlidesState } from '../../composables/video/useServerSlides'
+import type { CaptionSyncState, TranscriptState } from '../../composables/video/useTranscript'
 
 const props = defineProps<{
   enabled: boolean
@@ -223,24 +364,106 @@ const props = defineProps<{
   postStatus: PostProcessingRunStatus | null
   isPostProcessing: boolean
   captureNotSupported: boolean
-  shareOverlay?: boolean
-  showShare?: boolean
-  shareBusy?: boolean
   extractDisabled?: boolean
+  serverState: ServerSlidesState
+  serverSlides: ExtractedSlide[]
+  /** Post-processing of the lecture's folder once server slides are saved there. */
+  serverPostStatus: PostProcessingRunStatus | null
+  serverSaveState: 'idle' | 'saving' | 'saved'
+  transcriptAvailable: boolean
+  transcriptState: TranscriptState
+  transcriptSync: CaptionSyncState
+  /** 0–1 while the delay is being measured. */
+  transcriptProgress: number
+  transcriptLineCount: number
+  /** The transcript was scrolled away and there is a spoken line to go back to. */
+  canFollowTranscript: boolean
 }>()
 
 const emit = defineEmits<{
   toggle: [checked: boolean]
   postProcess: []
-  loadShare: []
-  clearShare: []
+  retryServer: []
+  saveServer: []
+  signInYanhe2: []
+  viewTranscript: []
+  followPlayback: []
+  /** A server slide's play button: its place in `serverSlides`. */
+  playServerSlide: [index: number]
 }>()
 
 const { t } = useI18n()
 const collapsed = ref(false)
 
+type View = 'extraction' | 'server' | 'transcript'
+const pickedView = ref<View | null>(null)
+// A new lecture (or a retry) asks again, and the default view comes back.
+watch(
+  () => props.serverState,
+  (state) => {
+    if (state === 'loading' || state === 'off' || state === 'signed_out') pickedView.value = null
+  },
+)
+const view = computed<View>(() => {
+  if (props.enabled || props.serverState === 'off' || props.serverState === 'signed_out') return 'extraction'
+  if (pickedView.value === 'transcript' && !props.transcriptAvailable) return 'extraction'
+  if (pickedView.value) return pickedView.value
+  const hasServerSlides = props.serverState === 'loading' || (props.serverState === 'ready' && props.serverSlides.length > 0)
+  return hasServerSlides ? 'server' : 'extraction'
+})
+const shownSlides = computed(() => {
+  if (view.value === 'transcript') return []
+  return view.value === 'server' ? props.serverSlides : props.slides
+})
+const shownPostStatus = computed(() => {
+  if (view.value === 'transcript') return null
+  return view.value === 'server' ? props.serverPostStatus : props.postStatus
+})
+
+function pickTranscript(): void {
+  pickedView.value = 'transcript'
+  emit('viewTranscript')
+}
+
+const transcriptPercent = computed(() => Math.round(props.transcriptProgress * 100))
+const transcriptNote = computed(() => {
+  switch (props.transcriptState) {
+    case 'ready': return ''
+    case 'empty': return t('playback.transcript.empty')
+    case 'failed': return t('playback.transcript.failed')
+    default: return t('playback.transcript.downloading')
+  }
+})
+
+// Saving, then post-processing, then Saved for good (no other success message).
+const serverButton = computed<'idle' | 'saving' | 'processing' | 'saved'>(() => {
+  if (props.serverSaveState === 'saving') return 'saving'
+  if (props.serverPostStatus?.state === 'running') return 'processing'
+  return props.serverSaveState === 'saved' ? 'saved' : 'idle'
+})
+const serverButtonBusy = computed(() => serverButton.value === 'saving' || serverButton.value === 'processing')
+const serverButtonLabel = computed(() => {
+  switch (serverButton.value) {
+    case 'saving': return t('playback.serverSaving')
+    case 'processing': return t('playback.postProcessing')
+    case 'saved': return t('playback.serverSaved')
+    default: return t('playback.serverPostProcessAndSave')
+  }
+})
+
+const serverNote = computed(() => {
+  if (view.value !== 'server') return ''
+  switch (props.serverState) {
+    case 'loading': return t('playback.serverSlidesLoading')
+    case 'failed': return t('playback.serverSlidesFailed')
+    case 'not_found': return t('playback.serverSlidesNotFound')
+    case 'ready': return props.serverSlides.length > 0 ? '' : t('playback.serverSlidesEmpty')
+    default: return ''
+  }
+})
+
 const toggleDisabled = computed(
-  () => props.captureNotSupported || props.shareOverlay === true || props.extractDisabled === true,
+  () => props.captureNotSupported || props.extractDisabled === true,
 )
 
 // Fully controlled: intercept the label click so the native checkbox never
@@ -253,7 +476,7 @@ const onToggleClick = () => {
 }
 
 const phase1 = computed(() => {
-  const status = props.postStatus
+  const status = shownPostStatus.value
   if (!status || !status.progress) return { state: 'idle', pct: 0, text: '' }
   const p1 = status.progress.phase1
   if (p1.skipped) return { state: 'skipped', pct: 0, text: t('playback.postProcessStatus.disabled') }
@@ -273,7 +496,7 @@ const phase1 = computed(() => {
 })
 
 const phase2 = computed(() => {
-  const status = props.postStatus
+  const status = shownPostStatus.value
   if (!status || !status.progress) return { state: 'idle', pct: 0, text: '' }
   const p2 = status.progress.phase2
   if (p2.skipped) return { state: 'skipped', pct: 0, text: t('playback.postProcessStatus.disabled') }
@@ -287,10 +510,10 @@ const phase2 = computed(() => {
   return { state: 'idle', pct: 0, text: '' }
 })
 
-const phase3Skipped = computed(() => props.postStatus?.progress?.phase3.skipped !== false)
+const phase3Skipped = computed(() => shownPostStatus.value?.progress?.phase3.skipped !== false)
 
 const phase3 = computed(() => {
-  const status = props.postStatus
+  const status = shownPostStatus.value
   if (!status || !status.progress) return { state: 'idle', pct: 0, text: '', retrying: false }
   const p3 = status.progress.phase3
   if (status.progress.phase === 'phase3') {
@@ -305,7 +528,7 @@ const phase3 = computed(() => {
 })
 
 const postLine = computed(() => {
-  const status = props.postStatus
+  const status = shownPostStatus.value
   if (!status) return ''
   if (status.state === 'running') {
     const progress = status.progress
@@ -527,9 +750,67 @@ const postLine = computed(() => {
   to { transform: rotate(360deg); }
 }
 
-.share-link-btn {
+/* The desktop Search page's segmented control. */
+.mode-switch {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-page-alt);
+  border: 1px solid var(--border-color);
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mode-pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mode-pill:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.mode-pill.active {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px var(--shadow-sm);
+}
+
+.server-signin-btn {
   gap: 0.375rem;
   font-weight: 600;
+}
+
+.server-status {
+  min-width: 0;
+}
+
+.server-status .counter-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-status.is-failed {
+  color: var(--danger);
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
 }
 
 .collapse-btn {
@@ -699,8 +980,7 @@ const postLine = computed(() => {
     padding: 0.875rem 1rem;
   }
 
-  /* One row of chrome, one row of buttons — the long "Load slides timeline
-     from link" label gets the full width instead of hanging off the end. */
+  /* One row of chrome, one row of buttons and the view switch. */
   .extraction-actions {
     margin-left: 0;
     width: 100%;
@@ -717,6 +997,20 @@ const postLine = computed(() => {
   /* Buttons share the row while they fit, then wrap to a line each rather
      than shrinking their labels to nothing. The basis leaves room for the
      chevron at the end — at 10rem it was pushed onto a line of its own. */
+  /* Three views do not fit beside a button: the switch takes its own row. */
+  .extraction-actions .mode-switch {
+    flex: 1 1 calc(100% - 2.5rem);
+  }
+
+  .extraction-actions .mode-pill {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    padding: 4px 6px;
+    white-space: normal;
+    text-align: center;
+  }
+
   .extraction-actions .btn {
     flex: 1 1 8rem;
     min-width: 0;

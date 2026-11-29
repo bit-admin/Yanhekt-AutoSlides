@@ -132,10 +132,10 @@
     </div>
   </div>
 
-  <!-- Qt extractor update, offered when the app itself is up to date -->
+  <!-- A newer AutoSlides Extractor Helper, offered when the app itself is up to date -->
   <ExtractorInstallModal
     :visible="showExtractorModal"
-    :installed="true"
+    :source="extractorSource"
     :current-version="extractorVersion"
     :auto-check="isAutoCheck"
     @close="closeExtractorModal"
@@ -154,7 +154,7 @@ import { useI18n } from 'vue-i18n'
 import '../../assets/github-markdown.css'
 import QuarantineNotice from '../shell/QuarantineNotice.vue'
 import ExtractorInstallModal from '../settings/ExtractorInstallModal.vue'
-import { checkExtractorUpdate, type ExtractorUpdateCheck } from '@features/settings/extractorUpdateCheck'
+import { checkExtractorUpdate, type ExtractorSource, type ExtractorUpdateCheck } from '@features/settings/extractorUpdateCheck'
 
 interface ReleaseAsset {
   name: string
@@ -195,6 +195,7 @@ const downloadProgress = ref<DownloadProgress>({ downloaded: 0, total: 0, percen
 const isAutoCheck = ref(false)
 const showExtractorModal = ref(false)
 const extractorVersion = ref('')
+const extractorSource = ref<ExtractorSource | ''>('')
 
 let cleanupDownloadProgress: (() => void) | null = null
 let cleanupDownloadComplete: (() => void) | null = null
@@ -279,7 +280,8 @@ const closeUpdateModal = () => {
   }
 }
 
-const openExtractorModal = (currentVersion: string, fromAutoCheck = false) => {
+const openExtractorModal = (source: ExtractorSource, currentVersion: string, fromAutoCheck = false) => {
+  extractorSource.value = source
   extractorVersion.value = currentVersion
   isAutoCheck.value = fromAutoCheck
   showExtractorModal.value = true
@@ -436,7 +438,7 @@ const checkForUpdates = async () => {
       // The app is current: check the Qt extractor next.
       const extractor: ExtractorUpdateCheck = await checkExtractorUpdate()
       if (extractor.status === 'hasUpdate') {
-        openExtractorModal(extractor.currentVersion)
+        openExtractorModal(extractor.source, extractor.currentVersion)
         return
       }
       if (extractor.status === 'failed') log.warn('Extractor update check failed:', extractor.error)
@@ -444,8 +446,8 @@ const checkForUpdates = async () => {
         type: 'info',
         title: $t('titlebar.noUpdateAvailable'),
         message: $t('titlebar.noUpdateMessage'),
-        detail: extractor.status === 'upToDate'
-          ? $t('titlebar.noUpdateDetailWithExtractor', {
+        detail: extractor.status === 'upToDate' && extractor.source !== 'custom'
+          ? $t(extractor.source === 'helper' ? 'titlebar.noUpdateDetailWithHelper' : 'titlebar.noUpdateDetailWithExtractor', {
               currentVersion: result.currentVersion,
               extractorVersion: extractor.currentVersion,
             })
@@ -491,7 +493,7 @@ const autoCheckForUpdates = async () => {
 
     if (!result.hasUpdate) {
       const extractor = await checkExtractorUpdate()
-      if (extractor.status === 'hasUpdate') openExtractorModal(extractor.currentVersion, true)
+      if (extractor.status === 'hasUpdate') openExtractorModal(extractor.source, extractor.currentVersion, true)
       return
     }
 

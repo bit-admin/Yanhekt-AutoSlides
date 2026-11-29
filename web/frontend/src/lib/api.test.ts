@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCourseDetail, getCourseInfo, getResumePosition, getSessionById, termsThrough, ttlFor } from './api';
+import { forgetEarlierTermCourses, getAvailableSemesters, getCourseDetail, getCourseInfo, getMicAudioUrl, getResumePosition, getSessionById, termsThrough, ttlFor } from './api';
 import { invalidateAll } from './requestCache';
+
+afterEach(() => {
+  forgetEarlierTermCourses();
+  localStorage.removeItem('autoslides.currentTerm');
+});
 
 /**
  * GET_TTL_MS is scanned in order and the first matching prefix wins, so the
@@ -192,17 +197,18 @@ describe('getCourseInfo expired metadata', () => {
     expect(info.videos).toEqual([
       expect.objectContaining({ session_id: '801', video_id: '901', main_url: 'm.m3u8', vga_url: 'v.m3u8' }),
     ]);
+    // The expiry answer marks the course as an earlier term's: `/v2` is not asked.
     expect(fetchMock.mock.calls.map(([url]) => String(url).split('?')[0])).toEqual([
-      '/api/yanhekt/v1/course', '/api/yanhekt/v2/course/session/list', '/api/yanhekt/v1/course/session/list',
+      '/api/yanhekt/v1/course', '/api/yanhekt/v1/course/session/list',
     ]);
-    expect(fetchMock).toHaveBeenNthCalledWith(3, expect.any(String), expect.objectContaining({
+    expect(fetchMock).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({
       headers: { Authorization: `Bearer ${token}` },
     }));
   });
 
-  it.each([12121028, '12121028'])('loads /v1 recordings when metadata AND /v2 return expiry code %s', async (code) => {
+  it.each([12121028, '12121028'])('loads /v1 recordings when only /v2 returns expiry code %s', async (code) => {
     const expired = { code, message: '课程已过期', data: null };
-    const fetchMock = setup(expired, { code: 0, data: [row] }, expired);
+    const fetchMock = setup({ code: 0, data: { name_zh: '测试课程', professors: [] } }, { code: 0, data: [row] }, expired);
     const info = await getCourseInfo('701', token);
     expect(info.videos[0]).toMatchObject({ main_url: 'm.m3u8', vga_url: 'v.m3u8' });
     expect(fetchMock.mock.calls.map(([url]) => String(url).split('?')[0])).toEqual([
@@ -214,7 +220,7 @@ describe('getCourseInfo expired metadata', () => {
     const expired = { code: 12121028, message: '课程已过期' };
     const fetchMock = setup(expired, expired, expired);
     await expect(getCourseInfo('701', token)).rejects.toThrow('课程已过期');
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -266,7 +272,7 @@ describe('getCourseInfo expired metadata', () => {
         : real(url, init),
     );
     expect((await getCourseInfo('701', token)).videos).toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('keeps metadata-only reads strict so existing enrichment fallbacks still run', async () => {
@@ -343,5 +349,116 @@ describe('getResumePosition', () => {
   it('starts at the beginning when expired and no course id is known', async () => {
     stubYanhekt({ '/v1/course/session?': expired });
     await expect(getResumePosition('801', 'tok')).resolves.toBeNull();
+  });
+});
+
+describe('earlier-term courses', () => {
+  beforeEach(() => invalidateAll());
+  afterEach(() => {
+    invalidateAll();
+    vi.unstubAllGlobals();
+  });
+
+  const token = 'd'.repeat(32);
+  const current = { code: 0, data: { id: 9, parent_id: 0, name: '2026-2027 第一学期', param: '', sort: 0 } };
+  const row = {
+    id: 801, title: 'Week 1', week_number: 1, day: 3,
+    started_at: '2025-09-17 09:55:00', ended_at: '2025-09-17 11:30:00', user_progress: { progress_overall: '5936', progress_current: '2300' },
+    videos: [{ id: 901, main: 'm.m3u8', vga: 'v.m3u8', duration: '5936', audio: 'a.aac' }],
+  };
+
+  function setup(routes: Record<string, unknown> = {}) {
+    stubYanhekt({
+      '/v1/tag/semester/default': current,
+      '/v1/course/session/list?course_id=701': { code: 0, data: [row] },
+      ...routes,
+    });
+    const fetchMock = vi.fn(globalThis.fetch);
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+  const paths = (fetchMock: ReturnType<typeof setup>) =>
+    fetchMock.mock.calls.map(([url]) => String(url).split('?')[0].replace('/api/yanhekt', ''));
+
+  it('reads only the /v1 list for a course whose term the caller knows is earlier', async () => {
+    const fetchMock = setup();
+    const info = await getCourseInfo('701', token, '2025-2026-2');
+    expect(info).toMatchObject({ title: '', professor: '' });
+    expect(info.videos[0]).toMatchObject({ session_id: '801', main_url: 'm.m3u8' });
+    expect(paths(fetchMock)).toEqual(['/v1/tag/semester/default', '/v1/course/session/list']);
+  });
+
+  it('skips /v2 when the course detail names an earlier term', async () => {
+    const fetchMock = setup({
+      '/v1/course?id=701': { code: 0, data: { name_zh: '测试课程', professors: [], school_year: '2025-2026', semester: 2 } },
+    });
+    expect((await getCourseInfo('701', token)).title).toBe('测试课程');
+    expect(paths(fetchMock)).toEqual(['/v1/course', '/v1/tag/semester/default', '/v1/course/session/list']);
+  });
+
+  it('keeps /v2 first for a current-term course', async () => {
+    const fetchMock = setup({
+      '/v1/course?id=701': { code: 0, data: { name_zh: '测试课程', professors: [], school_year: '2026-2027', semester: 1 } },
+      '/v2/course/session/list?course_id=701': { code: 0, data: [row] },
+    });
+    await getCourseInfo('701', token);
+    expect(paths(fetchMock)).toEqual(['/v1/course', '/v1/tag/semester/default', '/v2/course/session/list']);
+  });
+
+  it('answers the session, its position and its mic from the list once the course is known', async () => {
+    const fetchMock = setup();
+    await getCourseInfo('701', token, '2025-2026-2');
+    fetchMock.mockClear();
+
+    const lookup = await getSessionById('801', token, '701');
+    expect(lookup).toMatchObject({ kind: 'found', session: { session_id: '801', main_url: 'm.m3u8' } });
+    await expect(getResumePosition('801', token, '701')).resolves.toBe(2300);
+    // The list already answered the mic question for its videos.
+    await expect(getMicAudioUrl('901', token, '701')).resolves.toBe('a.aac');
+    expect(paths(fetchMock).every((p) => p === '/v1/course/session/list')).toBe(true);
+  });
+});
+
+describe('getAvailableSemesters', () => {
+  beforeEach(() => invalidateAll());
+  afterEach(() => {
+    invalidateAll();
+    vi.unstubAllGlobals();
+  });
+
+  const token = 'e'.repeat(32);
+  const answer = { code: 0, data: { id: 9, parent_id: 0, name: '2026-2027 第一学期', param: '', sort: 0 } };
+  const store = (savedAt: number) => localStorage.setItem(
+    'autoslides.currentTerm',
+    JSON.stringify({ v: 1, tagId: 8, name: '2025-2026 第二学期', savedAt }),
+  );
+
+  it('stores the answer, and a new page uses it without asking', async () => {
+    stubYanhekt({ '/v1/tag/semester/default': answer });
+    expect((await getAvailableSemesters(token))[0]).toMatchObject({ key: '2026-2027-1', tagId: 9 });
+    expect(JSON.parse(localStorage.getItem('autoslides.currentTerm') ?? 'null')).toMatchObject({ v: 1, tagId: 9 });
+
+    invalidateAll(); // as after a reload
+    const fetchMock = vi.fn(async () => { throw new Error('must not be asked'); });
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await getAvailableSemesters(token))[0].key).toBe('2026-2027-1');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks again once the stored term is an hour old', async () => {
+    store(Date.now() - 2 * 60 * 60 * 1000);
+    stubYanhekt({ '/v1/tag/semester/default': answer });
+    expect((await getAvailableSemesters(token))[0].key).toBe('2026-2027-1');
+  });
+
+  it('falls back to an old stored term when the request fails', async () => {
+    store(1);
+    vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+    expect((await getAvailableSemesters(token))[0]).toMatchObject({ key: '2025-2026-2', tagId: 8 });
+  });
+
+  it('throws when the request fails and nothing is stored', async () => {
+    vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+    await expect(getAvailableSemesters(token)).rejects.toThrow('offline');
   });
 });

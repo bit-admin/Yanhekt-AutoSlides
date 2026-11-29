@@ -54,15 +54,17 @@ export async function fetchGithubRelease(config: FetchReleaseConfig): Promise<Gi
   return { success: false, error: fallback.error || result.error || 'Unknown error' };
 }
 
+/** `release`: `latest`, or `tags/<tag>` for one release. */
 export function buildGithubReleaseOptions(
   repo: string,
   userAgent: string,
-  useProxy = false
+  useProxy = false,
+  release = 'latest'
 ): GithubReleaseRequestOptions {
   if (useProxy) {
     return {
       hostname: 'gh-proxy.org',
-      path: `/https://api.github.com/repos/${repo}/releases/latest`,
+      path: `/https://api.github.com/repos/${repo}/releases/${release}`,
       method: 'GET',
       headers: {
         'User-Agent': userAgent,
@@ -72,7 +74,7 @@ export function buildGithubReleaseOptions(
   }
   return {
     hostname: 'api.github.com',
-    path: `/repos/${repo}/releases/latest`,
+    path: `/repos/${repo}/releases/${release}`,
     method: 'GET',
     headers: {
       'User-Agent': userAgent,

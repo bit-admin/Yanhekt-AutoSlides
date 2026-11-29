@@ -1,3 +1,5 @@
+import { demoHooks } from "../lib/demoRegistry";
+
 import { ref } from 'vue'
 
 /** Sole fallback when the API omits / empties image_url (or live img). */
@@ -9,7 +11,7 @@ export const DEFAULT_COURSE_COVER = 'https://coss.yanhekt.cn/images/front_cover.
  */
 export const resolveCourseCover = (imageUrl?: string | null): string => {
   const trimmed = imageUrl?.trim()
-  return trimmed ? trimmed : DEFAULT_COURSE_COVER
+  return trimmed || (__DEMO__ && demoHooks.defaultCover) || DEFAULT_COURSE_COVER
 }
 
 // djb2-style string hash for avatar-colour selection (stable per title).

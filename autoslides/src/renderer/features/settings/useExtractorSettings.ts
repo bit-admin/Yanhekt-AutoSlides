@@ -8,6 +8,7 @@ import {
 import { overrides } from '@shared/overrideRegistry'
 import { configStore } from '@shared/services/configStore'
 import { followOutsideChange } from './followOutsideChange'
+import type { ExtractorSource } from './extractorUpdateCheck'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('ExtractorSettings');
 
@@ -24,12 +25,20 @@ export function useExtractorSettings() {
   const qtExtractorStatusOk = ref(false)
   const qtExtractorStatusVersion = ref('')
   const qtExtractorStatusError = ref('')
+  const qtExtractorStatusSource = ref<ExtractorSource | ''>('')
   const qtExtractorVerifying = ref(false)
   const checkingForExtractorUpdates = ref(false)
   const showExtractorInstallModal = ref(false)
 
-  /** True when a verified binary is present — use "Check for Updates" vs "Install". */
+  /** True when a verified binary is present. */
   const qtExtractorInstalled = computed(() => qtExtractorStatusOk.value)
+  /**
+   * The extractor in use, empty when none works. Drives the Settings button:
+   * Install (none), Check for Updates (helper), Switch to the helper (the
+   * desktop app or a picked executable).
+   */
+  const qtExtractorSource = computed<ExtractorSource | ''>(() =>
+    qtExtractorStatusOk.value ? qtExtractorStatusSource.value || 'custom' : '')
 
   const qtSupportsTimeline = computed(() =>
     qtSupportsWriteTimeline(qtExtractorStatusVersion.value || null)
@@ -44,8 +53,9 @@ export function useExtractorSettings() {
     }))
   )
 
-  const applyQtStatus = (status: { ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }) => {
+  const applyQtStatus = (status: { ok: boolean; path: string; resolvedPath: string; version?: string; error?: string; source?: ExtractorSource }) => {
     qtExtractorStatusOk.value = !!status.ok
+    qtExtractorStatusSource.value = status.source || ''
     qtExtractorStatusVersion.value = status.version || ''
     qtExtractorStatusError.value = status.error || ''
     qtExtractorBinaryPath.value = status.path || ''
@@ -87,6 +97,7 @@ export function useExtractorSettings() {
           version: demo.version,
           path: demo.path || qtExtractorBinaryPath.value || '/Applications/AutoSlides Extractor.app',
           resolvedPath: demo.resolvedPath || demo.path || '/Applications/AutoSlides Extractor.app',
+          source: demo.source,
         })
         return
       }
@@ -120,15 +131,17 @@ export function useExtractorSettings() {
   const openExtractorInstallModal = () => {
     showExtractorInstallModal.value = true
   }
-  const closeExtractorInstallModal = () => {
+  const closeExtractorInstallModal = async () => {
     showExtractorInstallModal.value = false
-    // Re-verify after modal closes — the install may have just finished
-    void qtExtractorVerify()
+    // An install clears a picked path in main: read it back, then verify
+    // what is in use now.
+    await loadQtExtractorConfig()
+    await qtExtractorVerify()
   }
 
   /**
-   * Check for Extractor updates via GitHub releases.
-   * Compares the latest GitHub release tag against the verified installed version.
+   * Compares the installed AutoSlides Extractor Helper with the newest
+   * published one. Offered only while the helper is in use.
    */
   const checkForExtractorUpdates = async (
     t?: (key: string, values?: Record<string, unknown>) => string
@@ -137,7 +150,7 @@ export function useExtractorSettings() {
     checkingForExtractorUpdates.value = true
 
     try {
-      const res = await window.electronAPI.extractorInstaller.checkLatest()
+      const res = await window.electronAPI.extractorHelper.checkLatest()
       if (!res.success) {
         if (window.electronAPI.dialog?.showMessageBox && t) {
           await window.electronAPI.dialog.showMessageBox({
@@ -155,11 +168,11 @@ export function useExtractorSettings() {
         return
       }
 
-      const latestVersion = (res.tagName || '').replace(/^v/, '')
+      const latestVersion = res.version || ''
       const currentVersion = qtExtractorStatusVersion.value || ''
       const hasUpdate = compareSemver(latestVersion, currentVersion) > 0
 
-      if (hasUpdate || !qtExtractorInstalled.value) {
+      if (hasUpdate || !res.supported || qtExtractorSource.value !== 'helper') {
         openExtractorInstallModal()
       } else if (window.electronAPI.dialog?.showMessageBox && t) {
         await window.electronAPI.dialog.showMessageBox({
@@ -212,6 +225,7 @@ export function useExtractorSettings() {
     checkingForExtractorUpdates,
     showExtractorInstallModal,
     qtExtractorInstalled,
+    qtExtractorSource,
     qtSupportsTimeline,
     qtFeatureRows,
 

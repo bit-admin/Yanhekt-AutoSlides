@@ -1,24 +1,21 @@
 import { ref, computed, type Ref, type ComputedRef } from "vue";
 import {
   getPersonalLiveList,
-  getPersonalCourseList,
   type LiveStream,
   type CourseData,
 } from "../lib/api";
 import { authStore } from "../stores/authStore";
 import { openCourse } from "./courseSelection";
 import { localeTag } from "../i18n";
-import { getPastEnrolledCourses } from "./pastEnrolledCourses";
+import { refreshEnrolledCourses, storedEnrolledCourses } from "./enrolledCourses";
 import {
   getSubscribedCourse,
-  subscribedListIsCurrent,
   subscribedRecordedCourses,
   syncSubscribedCoursesFromServer,
+  REFRESH_MAX_AGE_MS,
 } from "./subscribedCourses";
 
 /** A visit to Subscriptions re-syncs at most this often. */
-const SUBSCRIPTIONS_MAX_AGE_MS = 60 * 1000;
-
 // Ported from the desktop app's features/course/useCourseList.ts with the
 // Electron ApiClient/tokenManager swapped for the web data layer.
 
@@ -226,38 +223,33 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
         totalPages.value = response.last_page;
         currentPage.value = response.current_page;
       } else if (mode.value === "subscriptions") {
-        // The merged list, which also holds earlier terms Yanhekt no longer lists.
+        // The stored list (every term) at once, then after a sync if one was due.
         const shown = () =>
           subscribedRecordedCourses.value
             .map((c) => getSubscribedCourse(c.id))
             .filter((c): c is Course => !!c);
-        if (subscribedListIsCurrent()) courses.value = shown();
-        const ok = await syncSubscribedCoursesFromServer({ maxAgeMs: SUBSCRIPTIONS_MAX_AGE_MS });
+        courses.value = shown();
+        const ok = await syncSubscribedCoursesFromServer({ maxAgeMs: REFRESH_MAX_AGE_MS });
         if (authStore.token.value !== token) return;
-        courses.value = ok || subscribedListIsCurrent() ? shown() : [];
+        courses.value = shown();
         totalPages.value = 1;
         currentPage.value = 1;
         if (!ok && !courses.value.length) throw new Error("Failed to fetch subscriptions");
       } else {
-        const response = await getPersonalCourseList(token, {
-          page: currentPage.value,
-          pageSize: coursesPerPage,
+        // Every term at once: the stored list first, then the refreshed one.
+        const owner = authStore.userId.value;
+        const stored = storedEnrolledCourses(owner);
+        if (stored.length) courses.value = stored;
+        totalPages.value = 1;
+        currentPage.value = 1;
+        const result = await refreshEnrolledCourses(token, owner);
+        if (authStore.token.value !== token || mode.value !== "recorded") return;
+        courses.value = result.courses;
+        // Earlier terms from Yanhe 2.0 arrive after the grid is up.
+        void result.later.then((later) => {
+          if (authStore.token.value === token && mode.value === "recorded") courses.value = later;
         });
-        const transformed = response.data.map(transformCourseDataToCourse);
-        if (resetPage) {
-          courses.value = transformed;
-        } else {
-          courses.value = [...courses.value, ...transformed];
-        }
-        totalPages.value = response.last_page;
-        currentPage.value = response.current_page;
-        // Earlier terms follow the last page of the current term.
-        if (currentPage.value >= totalPages.value) {
-          const past = await getPastEnrolledCourses(token);
-          if (authStore.token.value !== token || mode.value !== "recorded") return;
-          const seen = new Set(courses.value.map((c) => c.id));
-          courses.value = [...courses.value, ...past.filter((c) => !seen.has(c.id))];
-        }
+        if (!result.ok && !courses.value.length) throw new Error("Failed to fetch personal courses");
       }
     } catch (error: unknown) {
       console.error("Failed to fetch personal courses:", error);

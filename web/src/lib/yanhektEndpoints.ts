@@ -41,7 +41,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
   { method: "GET", path: "/v2/course/private/list", credential: "forward", note: "the account's courses" },
   { method: "GET", path: "/v1/course", credential: "omit", note: "course detail; below it (session detail with user_progress, subscriptions) the Bearer goes" },
   { method: "GET", path: "/v2/course/session/list", credential: "forward", note: "a course's sessions" },
-  { method: "GET", path: "/v1/course/session/list", credential: "forward", note: "v1 twin, the fallback when v2 is empty (also under /v1/course)" },
+  { method: "GET", path: "/v1/course/session/list", credential: "forward", note: "v1 twin: the fallback when v2 is empty, the only list for an earlier term (also under /v1/course)" },
   { method: "GET", path: "/v1/tag/semester/default", credential: "omit", note: "the current term" },
   { method: "GET", path: "/v1/video", credential: "omit", note: "a recording's streams" },
   { method: "GET", path: "/v1/note", credential: "forward", note: "a note" },

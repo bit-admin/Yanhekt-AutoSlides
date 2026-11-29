@@ -11,7 +11,15 @@ import { qtSupportsWriteTimeline } from '@common/qtExtractorFeatures';
 import { createLogger } from '@main/infra/logger';
 import { linuxAppImageInstallPath } from '@main/infra/extractorAppImagePath';
 import { withPngCopyright } from '@main/infra/pngCopyright';
+import { probeExtractorVersion } from './extractorHelper/versionProbe';
 const log = createLogger('QtExtractor');
+
+/**
+ * Which extractor a path is: AutoSlides Extractor Helper (managed by this
+ * app), the AutoSlides Extractor desktop app in one of its install
+ * locations, or an executable the user picked somewhere else.
+ */
+export type QtExtractorSource = 'helper' | 'app' | 'custom';
 
 export interface QtExtractorStatus {
   ok: boolean;
@@ -19,6 +27,14 @@ export interface QtExtractorStatus {
   resolvedPath: string;          // Path actually checked (after auto-detect fallback)
   version?: string;
   error?: string;
+  /** Set whenever `resolvedPath` is. */
+  source?: QtExtractorSource;
+}
+
+/** What the Qt service needs from the helper's installer. */
+export interface ExtractorHelperLocator {
+  installedExecutable(): string | null;
+  isHelperPath(candidate: string): boolean;
 }
 
 export interface QtExtractorRunParams {
@@ -75,8 +91,25 @@ export class QtExtractorService {
   // come first, and a cancel that arrives during them must still stop the run.
   private jobs: Map<string, { cancelled: boolean; child: ChildProcess | null }> = new Map();
 
-  constructor(configService: ConfigService) {
+  private helper: ExtractorHelperLocator | null;
+
+  constructor(configService: ConfigService, helper: ExtractorHelperLocator | null = null) {
     this.configService = configService;
+    this.helper = helper;
+  }
+
+  /** The desktop app's install locations on this platform. */
+  private appLocations(): string[] {
+    const candidates = [...(DEFAULT_BINARY_PATHS[process.platform] ?? [])];
+    if (process.platform === 'linux') candidates.push(linuxAppImageInstallPath());
+    return candidates;
+  }
+
+  sourceOf(binaryPath: string): QtExtractorSource {
+    if (this.helper?.isHelperPath(binaryPath)) return 'helper';
+    const resolved = path.resolve(binaryPath);
+    if (this.appLocations().some((candidate) => path.resolve(candidate) === resolved)) return 'app';
+    return 'custom';
   }
 
   resolveBinaryPath(): string {
@@ -95,8 +128,14 @@ export class QtExtractorService {
       log.debug('Configured AutoSlides Extractor path does not exist');
     }
 
-    const candidates = [...(DEFAULT_BINARY_PATHS[process.platform] ?? [])];
-    if (process.platform === 'linux') candidates.push(linuxAppImageInstallPath());
+    // AutoSlides Extractor Helper first, then the desktop app.
+    const helperPath = this.helper?.installedExecutable();
+    if (helperPath) {
+      log.debug('AutoSlides Extractor path (helper):', helperPath);
+      return helperPath;
+    }
+
+    const candidates = this.appLocations();
     if (candidates.length === 0) {
       log.debug('No default AutoSlides Extractor paths for platform:', process.platform);
     }
@@ -141,123 +180,54 @@ export class QtExtractorService {
       };
     }
 
-    return await new Promise<QtExtractorStatus>((resolve) => {
+    const source = this.sourceOf(resolved);
+    const probe = await probeExtractorVersion(resolved);
+    if (probe.ok) {
+      log.debug('AutoSlides Extractor path (executable works):', resolved);
+      log.debug('AutoSlides Extractor version:', probe.version, `(${source})`);
+      return { ok: true, path: userConfigured, resolvedPath: resolved, version: probe.version, source };
+    }
+    // Builds older than `--version --json` still answer `--help --json`; their version stays unknown.
+    log.debug('AutoSlides Extractor version probe failed, trying --help:', probe.error);
+    const help = await this.probeHelp(resolved);
+    if (help === true) {
+      log.debug('AutoSlides Extractor path (executable works, version unknown):', resolved);
+      return { ok: true, path: userConfigured, resolvedPath: resolved, source };
+    }
+    log.debug('AutoSlides Extractor verification failed:', help);
+    return { ok: false, path: userConfigured, resolvedPath: resolved, error: help, source };
+  }
+
+  /** True when `--help --json` prints a `help` event, else the error to show. */
+  private probeHelp(binaryPath: string): Promise<true | string> {
+    return new Promise<true | string>((resolve) => {
       let stdoutBuf = '';
       let stderrBuf = '';
       let settled = false;
-
-      log.debug('Testing AutoSlides Extractor executable:', resolved);
-      log.debug('AutoSlides Extractor verify command: --help --json');
-      const child = spawn(resolved, ['--help', '--json'], {
-        stdio: ['ignore', 'pipe', 'pipe']
-      });
+      const child = spawn(binaryPath, ['--help', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const finish = (result: true | string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        try { child.kill(); } catch { /* noop */ }
+        resolve(result);
+      };
+      const timeout = setTimeout(() => finish('Verification timed out'), 10000);
       child.stdout.setEncoding('utf8');
       child.stderr.setEncoding('utf8');
       child.stdout.on('data', (chunk: string) => { stdoutBuf += chunk; });
       child.stderr.on('data', (chunk: string) => { stderrBuf += chunk; });
-
-      const finish = (status: QtExtractorStatus) => {
-        if (settled) return;
-        settled = true;
-        try { child.kill(); } catch { /* noop */ }
-        resolve(status);
-      };
-
-      const timeout = setTimeout(() => {
-        log.debug('AutoSlides Extractor verification timed out:', resolved);
-        finish({
-          ok: false,
-          path: userConfigured,
-          resolvedPath: resolved,
-          error: 'Verification timed out'
-        });
-      }, 10000);
-
-      child.on('error', (err) => {
-        clearTimeout(timeout);
-        log.debug('AutoSlides Extractor verification spawn failed:', err.message);
-        finish({
-          ok: false,
-          path: userConfigured,
-          resolvedPath: resolved,
-          error: `Failed to spawn: ${err.message}`
-        });
-      });
-
-      child.on('exit', (code) => {
-        clearTimeout(timeout);
-        // Parse first line of stdout as a JSON event; tolerate help text on stderr
+      child.on('error', (err) => finish(`Failed to spawn: ${err.message}`));
+      child.on('close', (code) => {
         const firstLine = stdoutBuf.split(/\r?\n/).find(l => l.trim().length > 0) || '';
-        let evt: NDJsonEvent | null = null;
         try {
-          evt = JSON.parse(firstLine);
-        } catch {
-          evt = null;
-        }
-        if (evt && (evt.event === 'help' || evt.event === 'version')) {
-          // Try to also probe --version for an explicit version
-          const versionFromHelp = this.extractVersionFromHelpText(typeof evt.text === 'string' ? evt.text : '');
-          if (versionFromHelp) {
-            log.debug('AutoSlides Extractor path (executable works):', resolved);
-            log.debug('AutoSlides Extractor version:', versionFromHelp);
-            finish({ ok: true, path: userConfigured, resolvedPath: resolved, version: versionFromHelp });
+          const evt = JSON.parse(firstLine) as NDJsonEvent;
+          if (evt.event === 'help' || evt.event === 'version') {
+            finish(true);
             return;
           }
-          this.queryVersion(resolved).then((version) => {
-            log.debug('AutoSlides Extractor path (executable works):', resolved);
-            if (version) {
-              log.debug('AutoSlides Extractor version:', version);
-            } else {
-              log.debug('AutoSlides Extractor version: unknown');
-            }
-            finish({ ok: true, path: userConfigured, resolvedPath: resolved, version });
-          });
-          return;
-        }
-        log.debug('AutoSlides Extractor verification failed:', stderrBuf.trim() || stdoutBuf.trim().split('\n').slice(0, 3).join('\n') || `Unexpected exit code ${code}`);
-        finish({
-          ok: false,
-          path: userConfigured,
-          resolvedPath: resolved,
-          error: stderrBuf.trim() || stdoutBuf.trim().split('\n').slice(0, 3).join('\n') || `Unexpected exit code ${code}`
-        });
-      });
-    });
-  }
-
-  private extractVersionFromHelpText(text: string): string | undefined {
-    if (!text) return undefined;
-    // The --help text doesn't include version; rely on --version probe
-    const match = text.match(/(\d+\.\d+\.\d+)/);
-    return match ? match[1] : undefined;
-  }
-
-  private async queryVersion(binaryPath: string): Promise<string | undefined> {
-    return await new Promise<string | undefined>((resolve) => {
-      let buf = '';
-      log.debug('AutoSlides Extractor version command: --version --json');
-      const child = spawn(binaryPath, ['--version', '--json'], {
-        stdio: ['ignore', 'pipe', 'pipe']
-      });
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk: string) => { buf += chunk; });
-      const t = setTimeout(() => {
-        try { child.kill(); } catch { /* noop */ }
-        resolve(undefined);
-      }, 5000);
-      child.on('error', () => { clearTimeout(t); resolve(undefined); });
-      child.on('exit', () => {
-        clearTimeout(t);
-        const line = buf.split(/\r?\n/).find(l => l.trim().length > 0) || '';
-        try {
-          const evt = JSON.parse(line) as NDJsonEvent;
-          if (evt.event === 'version' && typeof evt.appVersion === 'string') {
-            resolve(evt.appVersion);
-            return;
-          }
-        } catch { /* fall-through */ }
-        const match = buf.match(/(\d+\.\d+\.\d+)/);
-        resolve(match ? match[1] : undefined);
+        } catch { /* not JSON */ }
+        finish(stderrBuf.trim() || stdoutBuf.trim().split('\n').slice(0, 3).join('\n') || `Unexpected exit code ${String(code)}`);
       });
     });
   }

@@ -68,7 +68,7 @@ const HEX32 = /\b[0-9a-f]{32}\b/gi;
 const HEADER_SECRET = /\b(authorization|xvideo[_-]token|cookie|set-cookie)(["']?\s*[:=]\s*["']?)(?!Bearer\s)([^"',;\s}]+)/gi;
 const BEARER = /\b(Bearer\s+)([^\s"',;}]+)/gi;
 const PASSWORD = /\b(password|passwd|pwd)(["']?\s*[:=]\s*["']?)([^"'&,;\s}]+)/gi;
-// Yanhe 2.0 (aita) session JWTs carry a real name and a password hash, and are
+// Yanhe 2.0 (aita) session JWTs are bearer credentials carrying a real name, and are
 // long enough to slip past every rule above when they sit in a URL or a dump.
 const JWT = /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g;
 // Mainland mobile numbers: aita's `phone` doubles as its media-signing secret.

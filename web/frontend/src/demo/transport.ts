@@ -9,11 +9,13 @@
  * itself in by verifying a token, `useCourseList` paginates, the notes editor
  * saves. Nothing knows it is talking to a stub.
  *
- * Anything not recognised falls through to the real `fetch` so the demo's own
- * assets (JS, CSS, fonts, favicon) still load.
+ * The demo makes no API request: an `/api/*` path nothing here answers is a
+ * 404, never sent on. Only the site's static files (and `data:` / `blob:`
+ * URLs) reach the real `fetch`.
  */
 
 import * as demo from "./demoData";
+import { demoSignIn, demoYanhe2 } from "./demoYanhe2";
 
 type Fetch = typeof window.fetch;
 
@@ -40,17 +42,24 @@ function num(params: URLSearchParams, key: string, fallback: number): number {
 }
 
 /**
- * A canned AI verdict. Phase 3 asks the model to classify a batch of frames;
- * the demo answers "every frame is a slide" so a post-processing run started
- * from the UI completes instead of erroring.
+ * A canned AI verdict: "every frame is a slide", so a post-processing run
+ * started from the UI completes instead of erroring. A request with one image
+ * (extraction folders) and one with several (server slides) answer in their
+ * own shapes.
  */
-function aiCompletion(): Response {
+function aiCompletion(body: unknown): Response {
+  const images = typeof body === "string" ? body.split('"type":"image_url"').length - 1 : 0;
+  const content = JSON.stringify(
+    images > 1
+      ? Object.fromEntries(Array.from({ length: images }, (_, i) => [`image_${i}`, "slide"]))
+      : { classification: "slide" },
+  );
   return json({
     id: "demo",
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
     model: "autoslides-demo",
-    choices: [{ index: 0, message: { role: "assistant", content: "slide" }, finish_reason: "stop" }],
+    choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
     usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
   });
 }
@@ -89,6 +98,11 @@ function yanhekt(path: string, params: URLSearchParams, method: string): Respons
   if (path === "/v2/course/session/list" || path === "/v1/course/session/list") {
     return envelope(demo.demoSessionRows(params.get("course_id") ?? ""));
   }
+  // One broadcast, for a cold live player link.
+  if (path === "/v1/live") {
+    const live = demo.demoLive(params.get("id") ?? "");
+    return live ? envelope(live) : json({ code: 12121010, message: "service runtime exception", data: [] });
+  }
   // Video detail: stream URLs for a cold player link, and the classroom mic
   // sidecar. Demo lectures have no mic — `audio: ""` keeps
   // `hasMicAudio` false so the player never mounts an <audio> element.
@@ -125,7 +139,7 @@ function yanhekt(path: string, params: URLSearchParams, method: string): Respons
 }
 
 /** Everything outside the Yanhekt proxy. Returns null when unhandled. */
-function siteRoutes(path: string, params: URLSearchParams): Response | null {
+function siteRoutes(path: string, params: URLSearchParams, body: unknown): Response | null {
   if (path === "/api/config") {
     return json({ relay: { mode: "binding" }, network: { asn: 4538, onAllowlist: true } });
   }
@@ -135,8 +149,8 @@ function siteRoutes(path: string, params: URLSearchParams): Response | null {
     // flow, and the demo's whole point is showing what sign-in looks like.
     return json(
       {
-        success: false,
-        smsRequired: {
+        status: "sms_required",
+        sms: {
           phoneHint: "138****0137",
           resumeToken: "demo-resume-token",
           resumeNonce: "demo-nonce",
@@ -148,10 +162,15 @@ function siteRoutes(path: string, params: URLSearchParams): Response | null {
   }
 
   if (path === "/api/login/sms") {
-    return json({ success: true, token: demo.DEMO_TOKEN, deviceKeepsake: "demo-keepsake" });
+    return json({
+      status: "signed_in",
+      yanhekt: { token: demo.DEMO_TOKEN, user: demo.demoUser() },
+      yanhe2: { status: "signed_in", session: demoSignIn() },
+      deviceKeepsake: "demo-keepsake",
+    });
   }
 
-  if (path.startsWith("/api/ai/")) return aiCompletion();
+  if (path.startsWith("/api/ai/")) return aiCompletion(body);
   if (path === "/api/share/get") return json({ error: "not found" }, 404);
   // The course index (earlier-term search, session-id fallback).
   if (path === "/api/index/search") {
@@ -203,14 +222,21 @@ export function installTransport(): void {
     const url = new URL(href, window.location.origin);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
 
+    // In-page data (the demo's own slide images): no network involved.
+    if (url.protocol === "data:" || url.protocol === "blob:") return real(input, init);
+
     if (url.origin === window.location.origin) {
       if (url.pathname.startsWith("/api/yanhekt/")) {
         const answer = yanhekt(url.pathname.replace("/api/yanhekt", ""), url.searchParams, method);
         if (answer) return delay(answer);
       }
-      const answer = siteRoutes(url.pathname, url.searchParams);
+      if (url.pathname.startsWith("/api/yanhe2/")) {
+        return delay(demoYanhe2(url.pathname.replace("/api/yanhe2", ""), url.searchParams));
+      }
+      const answer = siteRoutes(url.pathname, url.searchParams, init?.body);
       if (answer) return delay(answer);
-      // Not an API path — a real asset of the demo build itself.
+      if (url.pathname.startsWith("/api/")) return delay(json({ error: "offline in demo" }, 404));
+      // A static file of the site itself.
       return real(input, init);
     }
 

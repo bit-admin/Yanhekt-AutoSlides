@@ -23,11 +23,17 @@ const MAX_PAGES = 20;
 /** Writes one run makes at most; the rest go out with the next sync. */
 const MAX_WRITES = 30;
 
+/** A walk of the note list is shared by the reads that start within this long. */
+const WALK_REUSE_MS = 60 * 1000;
+const KINDS = Object.keys(COURSE_CLOUD_GROUPS) as CourseCloudKind[];
+
 export interface CloudSnapshot {
   /** The group's id, null when the account does not have it yet. */
   groupId: number | null;
   notes: CloudNote[];
 }
+
+export type CloudSnapshots = Record<CourseCloudKind, CloudSnapshot>;
 
 interface Envelope<T> {
   code: number;
@@ -43,6 +49,8 @@ interface NoteRow {
 }
 
 export class CourseCloudStore {
+  private readonly walks = new Map<string, { at: number; value: Promise<CloudSnapshots> }>();
+
   constructor(
     private readonly configService: { getCourseCloudSync(): boolean },
     private readonly transport: Pick<IntranetApiTransport, 'send'>,
@@ -54,11 +62,33 @@ export class CourseCloudStore {
 
   /** The group's courses. Throws when the list could not be read whole. */
   async read(token: string, kind: CourseCloudKind): Promise<CloudSnapshot> {
-    const groupIds = await this.groupIds(token, kind);
-    if (!groupIds.length) return { groupId: null, notes: [] };
-    const inGroup = new Set(groupIds);
-    const notes: CloudNote[] = [];
-    for (let page = 1; ; page++) {
+    return (await this.readAll(token))[kind];
+  }
+
+  /**
+   * Both groups, from one walk of the note list. Calls within a minute share
+   * the walk (the enrolled list and the pins sync start together), and any
+   * write through this store starts the next one fresh.
+   */
+  readAll(token: string): Promise<CloudSnapshots> {
+    const now = Date.now();
+    for (const [key, walk] of this.walks) if (now - walk.at >= WALK_REUSE_MS) this.walks.delete(key);
+    const hit = this.walks.get(token);
+    if (hit) return hit.value;
+    const value = this.walk(token);
+    this.walks.set(token, { at: now, value });
+    value.catch(() => {
+      if (this.walks.get(token)?.value === value) this.walks.delete(token);
+    });
+    return value;
+  }
+
+  private async walk(token: string): Promise<CloudSnapshots> {
+    const groups = await this.groupsByKind(token);
+    const kindOf = new Map<number, CourseCloudKind>();
+    for (const kind of KINDS) for (const id of groups[kind]) kindOf.set(id, kind);
+    const notes: Record<CourseCloudKind, CloudNote[]> = { enrolled: [], subscribed: [] };
+    for (let page = 1; kindOf.size; page++) {
       const qs = new URLSearchParams({
         with_brief: 'false',
         keyword: '',
@@ -68,16 +98,20 @@ export class CourseCloudStore {
       });
       const result = await this.request<{ data: NoteRow[]; last_page: number }>(token, 'GET', `/v1/note/list?${qs}`);
       for (const row of result.data ?? []) {
-        if (row.deleted || !inGroup.has(row.note_group_id)) continue;
+        const kind = kindOf.get(row.note_group_id);
+        if (row.deleted || !kind) continue;
         const course = decodeCourseTitle(row.title);
-        if (course) notes.push({ id: row.id, rawTitle: row.title, course });
+        if (course) notes[kind].push({ id: row.id, rawTitle: row.title, course });
       }
       const last = Number(result.last_page) || 1;
       // A partial list would read as courses removed on another computer.
       if (last > MAX_PAGES) throw new Error('Note list is too long to read whole');
       if (page >= last) break;
     }
-    return { groupId: groupIds[0], notes };
+    return {
+      enrolled: { groupId: groups.enrolled[0] ?? null, notes: notes.enrolled },
+      subscribed: { groupId: groups.subscribed[0] ?? null, notes: notes.subscribed },
+    };
   }
 
   /**
@@ -91,6 +125,7 @@ export class CourseCloudStore {
     snapshot?: CloudSnapshot,
   ): Promise<string[]> {
     const current = snapshot ?? await this.read(token, kind);
+    this.walks.delete(token);
     const plan = planCloudWrites(current.notes, wanted);
     const held = new Set(plan.unchanged);
     const keyOfNote = (id: number) => current.notes.find((n) => n.id === id);
@@ -99,7 +134,7 @@ export class CourseCloudStore {
     let groupId = current.groupId;
     if (groupId === null && plan.create.length) {
       await this.request(token, 'POST', '/v1/note/group', { name: COURSE_CLOUD_GROUPS[kind] });
-      [groupId] = await this.groupIds(token, kind);
+      [groupId] = (await this.groupsByKind(token))[kind];
       if (!groupId) throw new Error('Created note group was not listed');
     }
 
@@ -137,6 +172,8 @@ export class CourseCloudStore {
       const note = keyOfNote(id);
       if (!gone && note) held.add(courseCloudKey(note.course));
     }
+    // A read that started while these writes ran saw them half done.
+    this.walks.delete(token);
     return [...held];
   }
 
@@ -154,17 +191,17 @@ export class CourseCloudStore {
     }
   }
 
-  /** Ids of the groups with this name, oldest first (two computers may each create one). */
-  private async groupIds(token: string, kind: CourseCloudKind): Promise<number[]> {
+  /** Ids of each kind's groups, oldest first (two computers may each create one). */
+  private async groupsByKind(token: string): Promise<Record<CourseCloudKind, number[]>> {
     const groups = await this.request<Array<{ id: number; name: string }>>(
       token,
       'GET',
       '/v1/note/group/list?with_note=false',
     );
-    return (Array.isArray(groups) ? groups : [])
-      .filter((g) => g.name === COURSE_CLOUD_GROUPS[kind])
-      .map((g) => g.id)
-      .sort((a, b) => a - b);
+    const list = Array.isArray(groups) ? groups : [];
+    const idsOf = (kind: CourseCloudKind) =>
+      list.filter((g) => g.name === COURSE_CLOUD_GROUPS[kind]).map((g) => g.id).sort((a, b) => a - b);
+    return { enrolled: idsOf('enrolled'), subscribed: idsOf('subscribed') };
   }
 
   private async request<T>(token: string, method: string, path: string, data?: Record<string, unknown>): Promise<T> {

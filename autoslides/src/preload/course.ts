@@ -24,8 +24,8 @@ export const api: ElectronAPI['api'] = {
   updateCourseIndex: () => invoke('courseIndex:update'),
   getCourseInfo: (courseId: string, token: string) =>
     invoke('api:getCourseInfo', courseId, token),
-  getVideoAssets: (videoId: string, token: string) =>
-    invoke('api:getVideoAssets', videoId, token),
+  getVideoAssets: (videoId: string, token: string, courseId?: string) =>
+    invoke('api:getVideoAssets', videoId, token, courseId),
   getSessionDownloadInfo: (sessionId: string, token: string) =>
     invoke('api:getSessionDownloadInfo', sessionId, token),
   getSessionProgress: (sessionId: string, token: string, courseId?: string) =>

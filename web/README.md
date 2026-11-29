@@ -34,7 +34,7 @@
 
 ## ✨ 这是什么
 
-AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运行在 [learn.ruc.edu.kg](https://learn.ruc.edu.kg) 👈 打开网页就能用：浏览与播放延河课堂的直播和录播，一边看一边把幻灯片提取出来，导出 PDF / ZIP，也可以在独立的笔记工作区管理延河课堂笔记。手机、平板、电脑都可以，不需要安装任何东西。
+AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运行在 [learn.ruc.edu.kg](https://learn.ruc.edu.kg) 👈 打开网页就能用：浏览与播放延河课堂的直播和录播，一边看一边把幻灯片提取出来，也能直接使用延河 2.0 的服务端幻灯片与课堂转写，导出 PDF / ZIP，也可以在独立的笔记工作区管理延河课堂笔记。手机、平板、电脑都可以，不需要安装任何东西。
 
 幻灯片的提取、去重和 AI 过滤全部在你自己的浏览器里完成，提取结果保存在浏览器的本地数据库（IndexedDB）中，不会上传到本站服务器。
 
@@ -46,10 +46,12 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ## 🚀 开始使用
 
-打开 [learn.ruc.edu.kg](https://learn.ruc.edu.kg) 后点击右上角头像进入 `登录` 页。有两种方式：
+打开 [learn.ruc.edu.kg](https://learn.ruc.edu.kg) 后点击右上角头像进入 `登录` 页。一次登录可以同时连接延河课堂和延河 2.0，也可以只用延河课堂。有两种方式：
 
-1. **使用密码登录** — 输入学号与统一身份认证密码。若学校要求短信验证，页面会接着让你输入 6 位验证码。账号密码只用于向学校统一身份认证发起登录，不会被存储。
-2. **使用 Token 登录** — 把页面上的按钮拖到浏览器书签栏，在 `yanhekt.cn` 点击该书签，即可把登录状态带回本站。适合密码登录不可用（如需要图形验证码）的情况。
+1. **使用密码登录** — 输入学号与统一身份认证密码。若学校要求短信验证，页面会接着让你输入 6 位验证码。账号密码只用于向学校统一身份认证发起登录，本站服务器不保存。勾选 `保持登录` 后，浏览器里会保存一份只有服务器能解开的加密副本（30 天有效），登录失效时用它自动续期。
+2. **使用 Token 登录** — 把页面上的按钮拖到浏览器书签栏，在 `www.yanhekt.cn` 点击该书签，即可把登录状态带回本站；如果同时登录着 `aita.yanhekt.cn`，延河 2.0 的登录也会一起带回。适合密码登录不可用（如需要图形验证码）的情况。
+
+没有连上延河 2.0 时，随时可以在账号菜单里选择 `登录延河 2.0` 补上。下文的服务端幻灯片、课堂转写、往期课程与收藏同步都需要它。
 
 <p align="center">
   <img src="docs/login.png" width="70%" alt="登录页" />
@@ -73,7 +75,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ### 直播课程 / 录播课程 / 订阅
 
-`直播课程` 按开播时间列出正在进行、即将开始和已结束的直播；`录播课程` 是全校课程网格，可按学期筛选；`订阅` 是你在延河课堂订阅的课程。三个页面共用同一套课程卡片。
+`直播课程` 是你的课程中正在进行和即将开始的直播；`录播课程` 是你选过的课程，登录延河 2.0 后还会补齐以往学期的课程；`订阅` 是你订阅的课程，与延河课堂的订阅、延河 2.0 的收藏保持同步。三个页面共用同一套课程卡片。全校课程请用 `搜索`。
 
 <p align="center">
   <img src="docs/live.png" width="49%" alt="直播课程" />
@@ -108,7 +110,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ### 播放器
 
-支持 `双流`（同屏播放屏幕录像与摄像机画面）、`屏幕录像`、`摄像机画面` 三种模式，可切换音频来源、调整倍速，并进入影院模式隐藏页面框架。若某条分享链接带有幻灯片时间轴，播放器底部还会出现章节条，点击即可跳转到对应幻灯片。
+支持 `双流`（同屏播放屏幕录像与摄像机画面）、`屏幕录像`、`摄像机画面` 三种模式，可切换音频来源、调整倍速，并进入影院模式隐藏页面框架。录播课程如果有延河 2.0 的服务端幻灯片，播放器里会出现章节条，点击即可跳转到对应幻灯片。
 
 <p align="center">
   <img src="docs/player.png" width="70%" alt="录播播放器" />
@@ -128,6 +130,24 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 <p align="center">
   <img src="docs/player-extract.png" width="70%" alt="幻灯片提取面板" />
+</p>
+
+<br>
+
+### 服务端幻灯片与课堂转写
+
+登录延河 2.0 后，录播课程的提取面板可以在 `幻灯片提取`、`服务端幻灯片` 和 `服务端转写` 之间切换。
+
+`服务端幻灯片` 是延河 2.0 在屏幕录像上识别出的画面，不用播放视频就能看到整节课的内容。点击 `后处理并保存`，它们会存入幻灯片工作区这节课的相册，并经过同样的去重与 AI 过滤。
+
+<p align="center">
+  <img src="docs/player-server.png" width="70%" alt="服务端幻灯片" />
+</p>
+
+`服务端转写` 是延河 2.0 对课堂语音的识别结果，点击某一行的播放按钮即从那里播放，播放器上的字幕按钮可以把它显示在画面上。转写与录像之间的时间偏移会自动测定，测不出来时可以手动调整。转写由语音识别生成，难免有错字，有些课程也没有。
+
+<p align="center">
+  <img src="docs/player-transcript.png" width="70%" alt="服务端转写" />
 </p>
 
 <br>
@@ -209,7 +229,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ## 🛠 开发
 
-本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂代理、统一身份认证登录、录播中继策略、分享链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
+本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播中继策略、分享链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
 
 ```sh
 npm install
@@ -218,7 +238,7 @@ npm run cf-typegen                         # 生成 worker-configuration.d.ts
 npm run build                              # 构建正式站与 /demo/ 演示站 → dist/
 npm run dev                                # wrangler dev，serves dist/：localhost:8787
 npm run dev:web                            # vite :5173，把 /api 等代理到 :8787（热重载）
-npm run demo                               # 只跑演示站（虚构数据，不联网）
+npm run demo                               # 只跑演示站（虚构数据，不发任何 API 请求）
 npm run screenshots                        # Playwright 驱动演示站重新生成 docs/*.png
 npm run typecheck && npm run typecheck:web && npm test
 npm run deploy                             # 构建并发布

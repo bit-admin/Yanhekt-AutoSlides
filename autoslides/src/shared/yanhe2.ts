@@ -2,7 +2,7 @@
  * Yanhe 2.0 (aita.yanhekt.cn) — the shapes both processes agree on.
  *
  * "Yanhe 2.0" is the UI name; the host is aita.yanhekt.cn. Its session is a
- * 24-hour HS256 JWT that carries the student's real name and a password hash,
+ * 24-hour HS256 JWT, a bearer credential that carries the student's real name,
  * so it is not part of `AppConfig`. The renderer sees which accounts are signed
  * in and until when (`yanhe2SessionExpiry`), the results below, and — only when
  * Settings asks — the JWT itself via `yanhe2:getJwt`.

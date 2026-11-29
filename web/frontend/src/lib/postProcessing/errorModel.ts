@@ -1,7 +1,7 @@
 // Unified AI-error classification for the pipeline and the UI.
 // Ported from autoslides/src/renderer/shared/postProcessing/errorModel.ts,
-// minus the 413 payload-split and ModelScope quota branches (web is
-// single-image only, no batch endpoint to split).
+// minus the ModelScope quota branch. A 413 sends the batch down the
+// split-batch path in phase 3, not to retry.
 //
 // Cardinal rule preserved from desktop: the transport (llmClient) already
 // retries `rate_limited` / `upstream_rate_limited` with backoff, so those are
@@ -13,6 +13,7 @@ export type ErrorType =
   | 'network'
   | 'timeout'
   | '403'
+  | '413'
   | '429'
   | 'service_unavailable'
   | 'parse_failed'
@@ -32,7 +33,17 @@ const HTTP_CODE_REGEXES: RegExp[] = [
   /(\d{3})/
 ]
 
+function isPayloadTooLarge(text: string): boolean {
+  const lower = text.toLowerCase()
+  return lower.includes('413') || lower.includes('payload too large') || lower.includes('entity too large')
+}
+
 export function errorInfoFromKind(kind: AIErrorKind, message: string): ErrorInfo {
+  // 413 is signalled in the provider body string; check before the kind-based
+  // switch so the split-batch path still triggers.
+  if (isPayloadTooLarge(message)) {
+    return { type: '413', message, retryable: false, kind }
+  }
   switch (kind) {
     case 'network':
     case 'timeout':
@@ -58,6 +69,9 @@ export function errorInfoFromKind(kind: AIErrorKind, message: string): ErrorInfo
 }
 
 export function parseMessageError(errorMessage: string): ErrorInfo {
+  if (isPayloadTooLarge(errorMessage)) {
+    return { type: '413', message: errorMessage, retryable: false }
+  }
   const lower = errorMessage.toLowerCase()
   // Catch network errors thrown as plain Error objects (no errorKind available).
   if (

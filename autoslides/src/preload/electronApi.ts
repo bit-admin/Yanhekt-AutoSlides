@@ -94,6 +94,23 @@ import type {
   LiveDetailIds,
 } from '../shared/apiTypes';
 
+/** `qtExtractor:getStatus` / `detect` / `verify`; `source` is set whenever `resolvedPath` is. */
+export interface QtExtractorStatusPayload {
+  ok: boolean;
+  path: string;
+  resolvedPath: string;
+  version?: string;
+  error?: string;
+  source?: 'helper' | 'app' | 'custom';
+}
+
+export interface ExtractorHelperProgress {
+  phase: 'download' | 'install';
+  downloaded: number;
+  total: number;
+  percent: number;
+}
+
 export interface AutoCropModelInfo {
   active: 'builtin' | 'custom';
   builtinVersion: string;
@@ -683,7 +700,8 @@ export interface ElectronAPI {
     updateCourseIndex: () => Promise<CourseIndexStatus>;
     getCourseInfo: (courseId: string, token: string) => Promise<CourseInfoResponse>;
     /** Mic-audio URL for one video id (GET /v1/video). Absent when the room recorded no mic. */
-    getVideoAssets: (videoId: string, token: string) => Promise<{ audioUrl?: string }>;
+    /** `courseId` lets an earlier term's video answer from its course's session list. */
+    getVideoAssets: (videoId: string, token: string, courseId?: string) => Promise<{ audioUrl?: string }>;
     /** Download-by-session-id: session detail + VOD/mic URLs from two anonymous-ok hops. */
     getSessionDownloadInfo: (sessionId: string, token: string) => Promise<SessionDownloadInfo>;
     /**
@@ -792,9 +810,9 @@ export interface ElectronAPI {
   };
 
   qtExtractor: {
-    getStatus: () => Promise<{ ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }>;
-    detect: () => Promise<{ ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }>;
-    verify: (binaryPath?: string) => Promise<{ ok: boolean; path: string; resolvedPath: string; version?: string; error?: string }>;
+    getStatus: () => Promise<QtExtractorStatusPayload>;
+    detect: () => Promise<QtExtractorStatusPayload>;
+    verify: (binaryPath?: string) => Promise<QtExtractorStatusPayload>;
     selectBinary: () => Promise<string | null>;
     setBinaryPath: (binaryPath: string) => Promise<void>;
     setAutoRun: (enabled: boolean) => Promise<void>;
@@ -864,37 +882,31 @@ export interface ElectronAPI {
     deleteOldUpdates: (filenames: string[]) => Promise<{ success: boolean; errors?: string[] }>;
   };
 
-  extractorInstaller: {
+  /** AutoSlides Extractor Helper: the extraction-only build this app installs and updates. */
+  extractorHelper: {
+    /**
+     * The newest published helper. `supported: false` = that release has no
+     * build for this platform (`version` is still set).
+     */
     checkLatest: () => Promise<{
       success: boolean;
-      tagName?: string;
-      name?: string;
+      supported?: boolean;
+      version?: string;
+      tag?: string;
+      releaseUrl?: string;
+      size?: number;
+      formattedSize?: string;
+      /** Release notes of that tag from the GitHub API; empty when it could not be read. */
       body?: string;
       bodyHtml?: string;
-      htmlUrl?: string;
       publishedAt?: string;
-      assets?: Array<{ name: string; url: string; size: number; formattedSize: string; proxyUrl: string }>;
-      repoUrl?: string;
       error?: string;
     }>;
-    download: (url: string, filename: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;
+    /** Downloads, checks and switches to the offered build; clears a picked executable path. */
+    install: (viaProxy: boolean) => Promise<{ success: boolean; version?: string; executablePath?: string; error?: string }>;
+    /** Cancels the download (the unpack step that follows is not cancellable). */
     cancel: () => Promise<{ success: boolean }>;
-    isDownloading: () => Promise<{ isDownloading: boolean }>;
-    /** `kind: 'appImage'` = copied to `installedPath` and set as the extractor path (Linux). */
-    install: (filename: string) => Promise<{
-      success: boolean;
-      kind?: 'opened' | 'appImage';
-      filePath?: string;
-      installedPath?: string;
-      error?: string;
-    }>;
-    openDownloadFolder: () => Promise<{ success: boolean; error?: string }>;
-    /** Linux: shows the installed AppImage in the file manager. */
-    revealInstalled: () => Promise<void>;
-    openRepo: () => Promise<void>;
-    onProgress: (callback: (progress: { downloaded: number; total: number; percent: number }) => void) => () => void;
-    onComplete: (callback: (filename: string) => void) => () => void;
-    onError: (callback: (error: string) => void) => () => void;
+    onProgress: (callback: (progress: ExtractorHelperProgress) => void) => () => void;
   };
 
   slideExtraction: {
@@ -933,6 +945,8 @@ export interface ElectronAPI {
     /** Fixed QQ invitation in an isolated native modal; never accepts arbitrary URLs. */
     openCommunity: () => Promise<{ success: boolean; error?: string }>;
     openExternal: (url: string) => Promise<void>;
+    /** AutoSlides Web, signed in with the current Yanhekt token and, if live, the Yanhe 2.0 JWT. Main builds the link. */
+    openAutoSlidesWeb: () => Promise<{ success: boolean; error?: string }>;
     openPath: (filePath: string) => Promise<{ success: boolean; error?: string }>;
     /** macOS Files & Folders privacy pane; resolves unsuccessful elsewhere. */
     openPrivacySettings: () => Promise<{ success: boolean; error?: string }>;

@@ -30,6 +30,9 @@
   --text-secondary: #606060;
   --text-muted: #909090;
   --text-on-accent: #ffffff;
+  /* On a fill that is dark in both themes (captions over video). */
+  --text-on-fill: #ffffff;
+  --text-on-accent-deep: #ffffff; /* text on a filled --accent-deep surface */
   --text-warning: #856404;
 
   /* Border Colors */
@@ -167,6 +170,7 @@
   --text-secondary: #aaaaaa;
   --text-muted: #717171;
   --text-on-accent: #ffffff;
+  --text-on-accent-deep: #0f0f0f; /* dark ink: white fails contrast on light blue */
   --text-warning: #f1c40f;
 
   /* Border Colors */

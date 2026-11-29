@@ -140,7 +140,7 @@ const executeSearch = async (resetPage = true) => {
   if (mode.value === 'recorded') {
     const picked = availableSemesters.value.find((t) => t.id === selectedSemesterIds.value[0])
     if (picked && (isEarlierTerm(picked.id) || configStore.currentTermSearchSource !== 'yanhekt')) {
-      await searchIndex(termKeyOfOption(picked), token, current)
+      await searchIndex(termKeyOfOption(picked), token, current, !isEarlierTerm(picked.id))
       // An answer for an account that has since changed ends its own spinner.
       if (newest()) {
         isLoading.value = false
@@ -195,7 +195,11 @@ const showIndexNotice = (notice: IndexNotice) => {
   indexNotice.value = notice
 }
 
-const searchIndex = async (term: string, token: string, current: () => boolean) => {
+/**
+ * `fill`: whether the cards are filled from Yanhekt's `/v1/course`. Not for an
+ * earlier term, whose course detail Yanhekt refuses (`12121028`).
+ */
+const searchIndex = async (term: string, token: string, current: () => boolean, fill: boolean) => {
   const text = keyword.value.trim()
   if (!text) {
     showIndexNotice('type')
@@ -217,7 +221,7 @@ const searchIndex = async (term: string, token: string, current: () => boolean) 
     totalPages.value = answer.lastPage
     currentPage.value = answer.page
     // Names and teachers show at once; the rest arrives card by card.
-    void fillIndexCourses(results.value, apiClient, token, current)
+    if (fill) void fillIndexCourses(results.value, apiClient, token, current)
   } catch (error: unknown) {
     if (!current()) return
     log.error('Course index search failed:', error)

@@ -21,6 +21,12 @@
 import { constants, publicEncrypt } from "node:crypto";
 import CryptoJS from "crypto-js";
 import { BODY_LIMITS, readTextLimited } from "./body";
+import { buildYanhe2Session, decodeYanhe2Claims, parseInfoSimple, type Yanhe2Profile } from "../../shared/yanhe2Session";
+import { AITA_ORIGIN, aitaHeaders } from "./yanhe2";
+import { verifyToken } from "./yanhekt";
+import type { SignInReason, Yanhe2SignIn, YanhektUser } from "../../shared/login";
+
+export type { SignInReason };
 
 const CAS_ORIGIN = "https://sso.bit.edu.cn";
 const CAS_LOGIN_URL = `${CAS_ORIGIN}/cas/login`;
@@ -66,20 +72,6 @@ const CLIENT_HEADERS: Record<string, string> = {
 const GUARD_KEY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const ECB_PKCS7 = { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 } as const;
 
-export type SignInReason =
-  | "bad_credentials"
-  | "account_locked"
-  | "account_inactive"
-  | "account_dormant"
-  | "code_rejected"
-  | "captcha_required"
-  | "risk_rejected"
-  | "challenge_expired"
-  | "sms_unavailable"
-  | "sms_send_failed"
-  | "unsupported_page"
-  | "network"
-  | "unknown";
 
 /**
  * A CAS page or answer, read to at most `BODY_LIMITS.ssoPage`. A real one is a
@@ -122,8 +114,17 @@ export interface SecondFactorContext {
   phoneHandle: string;
 }
 
+interface CompletedSignIn {
+  kind: "token";
+  token: string;
+  durableCookies: DurableCookie[];
+  /** Yanhekt `/v1/user` for the token; missing when that read failed. */
+  user?: YanhektUser;
+  yanhe2: Yanhe2SignIn;
+}
+
 export type PasswordSignInOutcome =
-  | { kind: "token"; token: string; durableCookies: DurableCookie[] }
+  | CompletedSignIn
   | {
       kind: "second_factor";
       context: SecondFactorContext;
@@ -278,6 +279,7 @@ function parseSetCookie(line: string, requestHost: string): JarEntry | null {
 // ---------------------------------------------------------------------------
 
 interface RequestOptions {
+  signal?: AbortSignal;
   method?: "GET" | "POST";
   form?: URLSearchParams;
   json?: unknown;
@@ -328,7 +330,7 @@ class CasTransport {
       headers["Content-Type"] ??= "application/json";
     }
 
-    const response = await fetch(target, { method, headers, body, redirect: "manual" });
+    const response = await fetch(target, { method, headers, body, redirect: "manual", signal: options.signal });
     this.jar.absorb(response, target);
     return response;
   }
@@ -592,6 +594,7 @@ export async function startPasswordSignIn(
   username: string,
   password: string,
   trustedCookies: readonly DurableCookie[] = [],
+  alsoYanhe2 = false,
 ): Promise<PasswordSignInOutcome> {
   const transport = new CasTransport();
   // Remembered-device cookies go in before the first hop, while CAS is still
@@ -632,8 +635,7 @@ export async function startPasswordSignIn(
   }
 
   if (response.status === 302) {
-    const token = await exchangeTicketForToken(transport, response.headers.get("Location"));
-    return { kind: "token", token, durableCookies: transport.jar.exportDurable() };
+    return completeSignIn(transport, response, alsoYanhe2);
   }
 
   const html = await readPage(response);
@@ -672,7 +674,8 @@ export async function startPasswordSignIn(
 export async function finishSecondFactor(
   context: SecondFactorContext,
   code: string,
-): Promise<{ token: string; durableCookies: DurableCookie[] }> {
+  alsoYanhe2 = false,
+): Promise<CompletedSignIn> {
   const transport = new CasTransport();
   // Session cookies are the point of the resume bag, so restore them as such
   // (their original lifetimes were never sent by CAS).
@@ -715,8 +718,106 @@ export async function finishSecondFactor(
     throw new CasSignInError(failure.message, failure.reason);
   }
 
+  return completeSignIn(transport, response, alsoYanhe2);
+}
+
+async function completeSignIn(transport: CasTransport, response: Response, alsoYanhe2: boolean): Promise<CompletedSignIn> {
   const token = await exchangeTicketForToken(transport, response.headers.get("Location"));
-  return { token, durableCookies: transport.jar.exportDurable() };
+  const durableCookies = transport.jar.exportDurable();
+  // Both reads are optional and run at once: the SPA needs the profile anyway,
+  // and the badge is what a Yanhe 2.0 session gets bound to.
+  const [user, leg] = await Promise.all([
+    verifyToken(token, AbortSignal.timeout(PROFILE_READ_TIMEOUT_MS))
+      .then(result => (result.valid && result.userData) || undefined),
+    alsoYanhe2
+      ? reuseCampusSession(transport, AbortSignal.timeout(YANHE2_LEG_TIMEOUT_MS))
+        .catch((): Yanhe2Leg => ({ status: "unavailable" }))
+      : Promise.resolve<Yanhe2Leg>({ status: "skipped" }),
+  ]);
+  return { kind: "token", token, durableCookies, user, yanhe2: bindYanhe2(leg, user) };
+}
+
+/** Budgets for the optional reads after the token; the sign-in response waits on
+ * them. Generous on purpose: the Worker is pinned to Hong Kong, so every hop to
+ * the mainland pays a slow cross-border round trip, and a timed-out read costs a
+ * sign-in its profile or its Yanhe 2.0 session with no error to the user. */
+/** cbiz `/v1/user`; the desktop app allows 15 s per campus request. */
+const PROFILE_READ_TIMEOUT_MS = 15_000;
+/** The whole Yanhe 2.0 leg, about six hops. casapi's last hop, the one that mints
+ * the JWT, took about 7 s on its own in a sign-in measured from the campus
+ * network (2026-11-28) while every other hop took under 0.6 s. */
+const YANHE2_LEG_TIMEOUT_MS = 30_000;
+
+type Yanhe2Leg = { status: "verified"; jwt: string; profile: Yanhe2Profile } | Exclude<Yanhe2SignIn, { status: "signed_in" }>;
+
+/** Bind the leg's JWT to the badge Yanhekt reported, never the username as typed. */
+function bindYanhe2(leg: Yanhe2Leg, user: YanhektUser | undefined): Yanhe2SignIn {
+  if (leg.status !== "verified") return leg;
+  if (!user?.badge) return { status: "unavailable" };
+  const claims = decodeYanhe2Claims(leg.jwt);
+  if (!claims) return { status: "rejected" };
+  if (claims.account !== user.badge) return { status: "account_mismatch" };
+  const session = buildYanhe2Session(leg.jwt, claims.account, claims.expiresAt, leg.profile);
+  return session ? { status: "signed_in", session } : { status: "rejected" };
+}
+
+const AITA = AITA_ORIGIN;
+const CASAPI = `${AITA}/casapi/index.php`;
+
+function isCasapi(url: URL): boolean {
+  return url.origin === AITA && url.pathname === "/casapi/index.php" && !url.username && !url.password;
+}
+
+function redirectTarget(response: Response, base: string): URL | null {
+  const location = response.headers.get("Location");
+  return location && response.status >= 300 && response.status < 400 ? new URL(location, base) : null;
+}
+
+/** The aita JWT for the CAS session in `campus`, once infosimple accepts it.
+ * Separate cookie jars: only campus CAS gets the authenticated CAS session;
+ * only casapi gets its PHP session. No Yanhe 2.0 cookie enters a device keepsake.
+ * Throws on a network failure or timeout. */
+async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Promise<Yanhe2Leg> {
+  async function hop(transport: CasTransport, url: string) {
+    const res = await transport.request(url, { signal });
+    await res.body?.cancel(); // only headers matter; release the upstream connection
+    return res;
+  }
+  const aita = new CasTransport();
+  aita.setReferer(`${AITA}/`);
+  const forward = encodeURIComponent(`${AITA}/course`);
+  await hop(aita, `${CASAPI}?r=auth/login&auType=&tenant_code=21&forward=${forward}`);
+  const discovery = await hop(aita, `${CASAPI}?forward=${forward}&r=auth/login&auType=cas&tenant_code=21`);
+  const service = redirectTarget(discovery, CASAPI)?.searchParams.get("service");
+  if (!service || !isCasapi(new URL(service))) return { status: "rejected" };
+
+  const loginUrl = `${CAS_LOGIN_URL}?service=${encodeURIComponent(service)}`;
+  campus.setReferer(`${CAS_ORIGIN}/`);
+  let next = redirectTarget(await hop(campus, loginUrl), loginUrl);
+  // CAS showed a form: there is no session to reuse, and credentials are never resubmitted.
+  if (!next?.searchParams.get("ticket")) return { status: "no_session" };
+  if (!isCasapi(next)) return { status: "rejected" };
+  aita.setReferer(`${CAS_ORIGIN}/`);
+  for (let i = 0; next && isCasapi(next) && i < 4; i++) {
+    const response = await hop(aita, next.href);
+    const cookie = response.headers.getSetCookie().find(line => /^\s*_token=/i.test(line));
+    if (cookie) {
+      const value = decodeURIComponent(cookie.split(";", 1)[0]);
+      const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/.exec(value)?.[0];
+      if (!jwt) return { status: "rejected" };
+      const verified = await fetch(`${AITA}/userapi/v1/infosimple`, {
+        headers: aitaHeaders(jwt),
+        // workerd only supports follow/manual. Reject redirects below without
+        // sending the upstream bearer to the redirect target.
+        redirect: "manual", cache: "no-store", signal,
+      });
+      if (!verified.ok) return { status: "rejected" };
+      const profile = parseInfoSimple(tryParseJson(await readPage(verified)));
+      return profile ? { status: "verified", jwt, profile } : { status: "rejected" };
+    }
+    next = redirectTarget(response, next.href);
+  }
+  return { status: "rejected" };
 }
 
 /** Resolve the bound phone, ask CAS to text a code, and package the resume state. */

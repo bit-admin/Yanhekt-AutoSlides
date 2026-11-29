@@ -205,7 +205,7 @@ node scripts/check-drift.mjs --update   # re-stamp AFTER porting (or a conscious
 |---|---|
 | `shareLink` | `autoslides/src/shared/shareLink.ts` ↔ `web/frontend/src/lib/notes/shareLink.ts` ↔ `share/src/lib/shareLink.ts` (share's copy is the desktop file unchanged) |
 | `shareTimeline` | desktop `shareTimeline.ts` + `sidecars/timeline/types.ts` ↔ web `lib/notes/shareLink.ts` (its encode side) ↔ `share/src/lib/shareTimeline.ts` (decode only) |
-| `shareResolve` | `autoslides/src/shared/shareResolve.ts` ↔ `web/frontend/src/lib/notes/shareResolve.ts` ↔ `share/src/lib/shareResolve.ts` |
+| `shareResolve` | `autoslides/src/shared/shareResolve.ts` ↔ `share/src/lib/shareResolve.ts` |
 | `academicTerm` | `autoslides/src/shared/academicTerm.ts` ↔ `share/src/lib/term.ts` |
 | `sanitizeFileName` | `autoslides/src/shared/sanitizeFileName.ts` ↔ `web/frontend/src/lib/sanitizeFileName.ts` |
 | `slideMetadataTypes` | `autoslides/src/shared/sidecars/metadata/types.ts` ↔ `web/frontend/src/lib/slideMetadataTypes.ts` (the desktop `slideMetadataTypes.ts` is only a re-export) |
@@ -301,10 +301,10 @@ Forge unpacks native bits from asar (`*.node`, `sharp`, `@img`) so Node can load
 | platform | `platform/` | `configService`, `authService` + `campusSso/`, `apiClient`, `shareService`, `intranetMappingService`, `windowManager`, `themeService`, `powerManagementService`, `cacheManagementService` |
 | infra | `infra/` | `http` + `proxyRouting` (every outbound request), `intranetTransport`, `ffmpegService`, `sharpService`, `onnxModelService`, `fileDownloadService`, `logger`, `logFile` |
 | video | `video/` | `videoProxyService`, `localRelayService`, `m3u8DownloadService`, `slideVideoService`, `asmediaProtocol`, posters/thumbnails |
-| extraction | `extraction/` | `slideExtractionService`, `slideMetadataService`, `slideTimelineService`, `qtExtractorService` |
+| extraction | `extraction/` | `slideExtractionService`, `slideMetadataService`, `slideTimelineService`, `qtExtractorService`, `extractorHelper/` (AutoSlides Extractor Helper install and updates) |
 | ai | `ai/` | `llmApiService`, `aiFilteringService`, `aiPromptsService`, `copilotService`, auto-crop + ML model services |
 | export | `export/` | `pdfService`, `coverFontService`, `yuketangService`, `obsidianNotesService` + `obsidianPaths`, `notionNotesService` + `notionApi` |
-| download | `download/` | `updateDownloadService`, `extractorInstallerService` |
+| download | `download/` | `updateDownloadService` |
 
 **Outbound requests.** Every main-process HTTP request goes through `infra/http.ts`: `httpClient` (shared axios instance), `createHttpClient(defaults)`, or `httpFetch` (the fetch API, also handed to the Notion client). ESLint forbids importing axios for values, the global `fetch`, `net.fetch`/`net.request` and `http(s).request/get` anywhere else in main (the two campus probes excepted). Each instance's first interceptor picks the route in `infra/proxyRouting.ts`, from Settings → Network → Proxy: two groups of hosts (`*.yanhekt.cn` + `*.bit.edu.cn`, default **no proxy**; everything else, default **system proxy**), each `direct` / `system` (the OS answer from Electron's `resolveProxy`, then `HTTPS_PROXY`/`NO_PROXY`) / `custom` (one http/https/socks URL). Private and loopback addresses, and any request carrying a `Host` that differs from its URL (an intranet rewrite), always connect directly. axios's own environment proxy is always off (`proxy: false`). `platform/proxyControl.ts` applies the same settings to the Chromium sessions (default, sign-in, Web Capture, Yuketang, Community) with `setProxy`; ffmpeg gets its proxy variables from `childProcessEnv`. The intranet transport sits on top: interceptors it adds run before the route is picked.
 
@@ -343,7 +343,7 @@ renderer/
 
 ### Preload namespaces (`window.electronAPI`)
 
-`auth`, `config`, `api`, `intranet`, `localRelay`, `video`, `slideVideo`, `lectures`, `download`, `qtExtractor`, `update`, `extractorInstaller`, `slideExtraction`, `dialog`, `powerManagement`, `window`, `shell`, `menu`, `cache`, `app`, `log`, `ai`, `copilot`, `trash`, `crop`, `slideMetadata`, `slideTimeline`, `pdfmaker`, `webCapture`, `yuketang`, `autoCrop`, `mlClassifier`, `cloudNotes`, `obsidianNotes`, `notionNotes`.
+`auth`, `config`, `api`, `intranet`, `localRelay`, `video`, `slideVideo`, `lectures`, `download`, `qtExtractor`, `update`, `extractorHelper`, `slideExtraction`, `dialog`, `powerManagement`, `window`, `shell`, `menu`, `cache`, `app`, `log`, `ai`, `copilot`, `trash`, `crop`, `slideMetadata`, `slideTimeline`, `pdfmaker`, `webCapture`, `yuketang`, `autoCrop`, `mlClassifier`, `cloudNotes`, `obsidianNotes`, `notionNotes`.
 
 Object-valued IPC **must** be JSON-cloned first. See [Gotcha: Vue proxies](#vue-proxies-cannot-cross-structured-clone).
 
@@ -476,7 +476,8 @@ npm run deploy              # build + wrangler deploy
 |---|---|---|
 | `GET /api/config` | `routes/config.ts` | `{ relay, network: { asn, onAllowlist } }`, `Cache-Control: no-store` |
 | `/api/yanhekt/*` | `routes/yanhektProxy.ts` | Allowlisted proxy to `cbiz.yanhekt.cn` |
-| `POST /api/login` | `routes/login.ts` | Password CAS. 200 token, or **202** `sms_required` |
+| `GET /api/yanhe2/*` | `routes/yanhe2Proxy.ts` | Allowlisted proxy to `aita.yanhekt.cn` (Yanhe 2.0), table in `lib/yanhe2Endpoints.ts` (exact paths, each marked read or write). The browser's aita JWT is the Bearer (JWT shape checked, else 403 before upstream) and always forwarded; redirects are not followed (a 3xx becomes 502), no cookies |
+| `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN`; `User-Agent: AutoSlides/web`. Unset → 503 |
 | `GET /api/share/get?id=` | `routes/shareProxy.ts` | `SHARE` service binding. Unset → 503 |
@@ -527,6 +528,8 @@ A Worker cannot park a half-finished CAS flow. `/api/login` answers **202** `sms
 
 Mirrors the Electron **shell** (left navigator, no right panel) and playback. Vue Router **history** mode in production (`frontend/src/router/`). Routes include `/`, `/live`, `/recorded/:courseId?`, `/search`, `/slides/:folderName?`, `/notes/:noteId?`, `/settings`, `/login`, `/player/live|recorded/...`, plus `/terms` `/privacy` `/disclosure`. SPA fallback is on the Worker asset side (`not_found_handling: "single-page-application"`).
 
+Sign-in can connect Yanhekt and Yanhe 2.0 at once (combined CAS sign-in or the bookmarklet). The browser keeps both sessions; Yanhe 2.0 requests go through `/api/yanhe2/*`. With it the web adds earlier-term enrolled courses, bookmark sync for Subscribed, and on recorded lectures Server Slides (with Post-process and Save) and Server Transcript with captions.
+
 Recorded playback goes through the relay as above; live uses raw CDN URLs. Safari/iOS falls back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`) — Electron never needed that.
 
 Slide extraction is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`). **Never re-`put` a `Blob`** — WebKit detaches it; later reads throw `NotFoundError` / `WebKitBlobResource error 1`. Store `ArrayBuffer`; rebuild a short-lived `Blob` on read. `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files.
@@ -539,7 +542,7 @@ PDF bookmarks use UTF-16 hex outlines so CJK folder names need no embedded font;
 
 ### Demo at `/demo/`
 
-A **second** static build of the same frontend (`vite.demo.config.ts` → `dist/demo`), run after the main build. Compile-time `__DEMO__` switches the router to **hash** history — Workers' SPA fallback would otherwise serve the **root** `index.html` for `/demo/live`. `demo/isolateStorage.ts` swaps `localStorage` for an in-memory copy and suffixes every IndexedDB name `-demo` (same origin as the real app). `demo/main.ts` must run **before** `main.ts` is evaluated: stores read `localStorage` at import time. Deleting `frontend/src/demo/` + `vite.demo.config.ts` leaves a fully real app.
+A **second** static build of the same frontend (`vite.demo.config.ts` → `dist/demo`), run after the main build. Compile-time `__DEMO__` switches the router to **hash** history — Workers' SPA fallback would otherwise serve the **root** `index.html` for `/demo/live`. `demo/isolateStorage.ts` swaps `localStorage` for an in-memory copy and suffixes every IndexedDB name `-demo` (same origin as the real app). `demo/main.ts` must run **before** `main.ts` is evaluated: stores read `localStorage` at import time. The demo makes no API request: `demo/transport.ts` answers every `/api/*` path (Yanhe 2.0 data in `demo/demoYanhe2.ts`) and 404s the rest. What `fetch` never sees goes through the slots in `lib/demoRegistry.ts`. Deleting `frontend/src/demo/` + `vite.demo.config.ts` leaves a fully real app.
 
 ### Tests
 
@@ -907,7 +910,9 @@ Desktop `getCourseInfo` uses this hop (anonymous-ok) then the session **list** (
 
 **Auth required** (`data: []` if not). Bare array (not a paginator). This is how desktop/web hydrate playback: `videos[].main` / `videos[].vga` are the unsigned VOD URLs we later sign.
 
-> **Regression (2026-10-22):** `/v2` now returns `data: []` **even with a valid token**, for every course. Fetch the `/v1` twin (`GET /v1/course/session/list?course_id=`) instead — same bare-array shape, and the v1 rows are richer. See [§9.5.1](#9x-v1-twins-of-the-v2-endpoints). When both are empty, the desktop app and the web app fall back to the Index's session ids (`share.ruc.edu.kg/api/courses/{id}/sessions`, share/docs/api.md) and read each session by id. The shape below is the v1 twin's (and what v2 returned before the regression).
+> **Regression (2026-10-22):** `/v2` now returns `data: []` **even with a valid token**, for every course. Fetch the `/v1` twin (`GET /v1/course/session/list?course_id=`) instead — same bare-array shape, and the v1 rows are richer. See [§9.5.1](#9x-v1-twins-of-the-v2-endpoints). When both are empty, the desktop app and the web app fall back to the Index's session ids (`share.ruc.edu.kg/api/courses/{id}/sessions`, share/docs/api.md) and read each session by id.
+>
+> **Earlier terms (2026-11):** for a course of a term before the current one, `/v1/course`, `/v2/course/session/list`, `/v1/course/session` and `/v1/video` all answer `12121028` 课程已过期. Both apps therefore read only the signed-in `/v1` list for such a course: its rows carry the playback URLs, the mic URL (`audio`) and `user_progress`. A course counts as earlier when its term (the caller's, the course detail's, or on desktop the course index on this computer's) is before the current term (`/v1/tag/semester/default`; both apps keep the last answer, desktop in its store and web in local storage, and use it without asking while it is under an hour old), or once any of those four answered with the expiry code. The shape below is the v1 twin's (and what v2 returned before the regression).
 
 Probe: **29** sessions; first row is `850101`:
 

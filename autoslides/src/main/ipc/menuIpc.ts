@@ -1,9 +1,7 @@
+import { TERMS_URL } from '@common/serviceUrls';
 import { ipcMain, BrowserWindow, shell } from 'electron';
 import { createLogger } from '@main/infra/logger';
 const log = createLogger('MenuIpc');
-
-/** Canonical Terms page (web legal doc; replaces bundled resources/terms/terms.rtf). */
-const TERMS_URL = 'https://learn.ruc.edu.kg/terms';
 
 export function registerMenuIpcHandlers(): void {
   ipcMain.handle('menu:openTermsAndConditions', async () => {

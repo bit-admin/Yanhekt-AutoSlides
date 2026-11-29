@@ -24,7 +24,7 @@ export interface ApiTransport {
   /** A course index search in one term (main picks local or online per Settings → Search). */
   searchCourseIndex(token: string, term: string, keyword: string, page?: number, pageSize?: number): Promise<CourseIndexSearchResult>;
   getLiveDetail(liveId: string, token: string): Promise<LiveDetailIds | null>;
-  getVideoAssets(videoId: string, token: string): Promise<{ audioUrl?: string }>;
+  getVideoAssets(videoId: string, token: string, courseId?: string): Promise<{ audioUrl?: string }>;
   getSessionDownloadInfo(sessionId: string, token: string): Promise<SessionDownloadInfo>;
   getSessionProgress(sessionId: string, token: string, courseId?: string): Promise<unknown>;
   reportSessionProgress(sessionId: string, seconds: number, token: string): Promise<void>;
@@ -42,7 +42,7 @@ const realApiTransport: ApiTransport = {
   getLiveDetail: (liveId, token) => window.electronAPI.api.getLiveDetail(liveId, token),
   searchCourseIndex: (token, term, keyword, page = 1, pageSize = 16) => window.electronAPI.api.searchCourseIndex(token, term, keyword, page, pageSize),
   getAvailableSemesters: () => window.electronAPI.api.getAvailableSemesters(),
-  getVideoAssets: (videoId, token) => window.electronAPI.api.getVideoAssets(videoId, token),
+  getVideoAssets: (videoId, token, courseId) => window.electronAPI.api.getVideoAssets(videoId, token, courseId),
   getSessionDownloadInfo: (sessionId, token) => window.electronAPI.api.getSessionDownloadInfo(sessionId, token),
   getSessionProgress: (sessionId, token, courseId) => window.electronAPI.api.getSessionProgress(sessionId, token, courseId),
   reportSessionProgress: (sessionId, seconds, token) =>
@@ -225,16 +225,17 @@ export class ApiClient {
    *
    * Never throws: a missing mic track is ordinary, and every caller treats a
    * failure the same way as an absent one. A network failure is deliberately
-   * NOT cached, so a retry can still succeed.
+   * NOT cached, so a retry can still succeed. `courseId` lets an earlier
+   * term's video (which `/v1/video` refuses) answer from its course's list.
    */
-  async getMicAudioUrl(videoId: string, token: string): Promise<string | undefined> {
+  async getMicAudioUrl(videoId: string, token: string, courseId?: string): Promise<string | undefined> {
     if (!videoId) return undefined;
     // Ids are numbers at runtime; the memo is keyed by string.
     const key = String(videoId);
     if (audioUrlCache.has(key)) return audioUrlCache.get(key);
 
     try {
-      const { audioUrl } = await this.transport.getVideoAssets(key, token);
+      const { audioUrl } = await this.transport.getVideoAssets(key, token, courseId ? String(courseId) : undefined);
       audioUrlCache.set(key, audioUrl);
       return audioUrl;
     } catch (error) {

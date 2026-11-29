@@ -18,10 +18,25 @@
         />
       </Transition>
 
-      <div class="login-card">
-        <Transition name="login-fade" mode="out-in">
-          <div :key="step" class="login-grid">
-            <!-- Left column: brand + heading (identical frame on every step) -->
+      <div
+        ref="cardRef"
+        class="login-card"
+        :class="{ 'login-card--waiting': !modeDecided }"
+        :aria-busy="showProgress"
+      >
+        <!-- A sign-in can take several seconds (the Worker waits on Yanhekt and
+             Yanhe 2.0 from Hong Kong), so the card says it is working. -->
+        <Transition name="login-progress">
+          <div
+            v-if="showProgress"
+            class="login-progress"
+            role="progressbar"
+            :aria-label="$t('webAuth.signingIn')"
+          />
+        </Transition>
+        <Transition name="login-fade" mode="out-in" @enter="focusStep">
+          <div v-if="modeDecided" :key="step" class="login-grid" :class="{ 'login-grid--guided': isGuidedStep }">
+            <!-- Left column: brand and heading -->
             <div class="login-head">
               <div class="login-logo">
                 <span v-if="logoKind === 'bit'" class="login-logo-bit">
@@ -29,86 +44,136 @@
                 </span>
                 <span v-else class="login-logo-yanhekt" aria-hidden="true" />
               </div>
-              <h1 class="login-title">
-                {{ step === 'sms' ? $t('webAuth.smsTitle') : $t('webAuth.formTitle') }}
+              <h1 class="login-title" tabindex="-1">
+                {{ step === 'sms' ? $t('webAuth.smsTitle') : step === 'yanhe2-missed' ? $t('webAuth.yanhe2MissedTitle') : yanhe2Only ? $t('webAuth.yanhe2OnlyTitle') : showAccountPill ? $t('webAuth.welcomeTitle') : $t('webAuth.formTitle') }}
               </h1>
-              <p class="login-subtitle">
-                {{ step === 'sms' ? $t('webAuth.smsSubtitle') : $t('webAuth.continueSubtitle') }}
+              <!-- Sign In to Yanhe 2.0: the account signed in now, which Yanhe 2.0 must match. -->
+              <div v-if="yanhe2Only" class="login-account login-account--locked">
+                <svg class="login-account-avatar" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.75" />
+                  <circle cx="12" cy="9.5" r="3.25" fill="currentColor" />
+                  <path d="M5.6 18.4a7.5 7.5 0 0 1 12.8 0" fill="currentColor" />
+                </svg>
+                <span class="login-account-name">{{ account }}</span>
+              </div>
+              <!-- Once the ID is entered, it shows as a pill; clicking it changes the account. -->
+              <button
+                v-else-if="showAccountPill"
+                type="button"
+                class="login-account"
+                :disabled="isSubmitting"
+                :aria-label="$t('webAuth.changeAccount', { account: username })"
+                @click="changeAccount"
+              >
+                <svg class="login-account-avatar" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.75" />
+                  <circle cx="12" cy="9.5" r="3.25" fill="currentColor" />
+                  <path d="M5.6 18.4a7.5 7.5 0 0 1 12.8 0" fill="currentColor" />
+                </svg>
+                <span class="login-account-name">{{ username }}</span>
+                <svg class="login-account-caret" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 10l5 5 5-5z" fill="currentColor" />
+                </svg>
+              </button>
+              <p v-else class="login-subtitle">
+                {{ step === 'sms' ? $t('webAuth.smsSubtitle') : step === 'yanhe2-missed' ? $t('webAuth.yanhe2MissedSubtitle') : $t('webAuth.continueSubtitle') }}
               </p>
             </div>
 
             <!-- Right column -->
             <div class="login-body">
-              <!-- Step 1: choose a method -->
-              <div v-if="step === 'choose'" class="login-rows">
-                <button type="button" class="login-row" @click="selectMode('password')">
-                  <span class="login-row-icon">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <!-- Step 1: enter the account before choosing a method. -->
+              <form v-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
+                <div class="login-fields">
+                  <input
+                    v-model="username"
+                    name="username"
+                    type="text"
+                    class="login-input"
+                    :placeholder="$t('webAuth.usernamePlaceholder')"
+                    :aria-label="$t('webAuth.usernamePlaceholder')"
+                    aria-describedby="login-combined-sign-in-note"
+                    autocomplete="username"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    data-step-focus
+                  />
+                  <p id="login-combined-sign-in-note" class="login-note login-note--account">{{ $t('webAuth.combinedSignInNote') }}</p>
+                </div>
+                <div class="login-actions">
+                  <button type="submit" class="login-next" :disabled="!username.trim()">{{ $t('webAuth.next') }}</button>
+                </div>
+              </form>
+
+              <!-- Step 2: choose a method. -->
+              <div v-else-if="step === 'choose'" class="login-form">
+                <div class="login-rows">
+                  <h2 class="login-method-title" tabindex="-1" data-step-focus>{{ $t('webAuth.chooseMethod') }}</h2>
+                  <button type="button" class="login-row" @click="goStep('password')">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5" />
                       <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
                       <circle cx="12" cy="15.5" r="1.25" fill="currentColor" stroke="none" />
                     </svg>
-                  </span>
-                  <span class="login-row-text">
-                    <span class="login-row-label">{{ $t('webAuth.signInWithPassword') }}</span>
-                    <span class="login-row-desc">{{ $t('webAuth.passwordOptionDesc') }}</span>
-                  </span>
-                  <svg class="login-row-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
+                    <span>{{ $t('webAuth.signInWithPassword') }}</span>
+                  </button>
 
-                <button type="button" class="login-row" @click="selectMode('token')">
-                  <span class="login-row-icon">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <button type="button" class="login-row" @click="goStep('token-get')">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
                     </svg>
-                  </span>
-                  <span class="login-row-text">
-                    <span class="login-row-label">{{ $t('webAuth.signInWithToken') }}</span>
-                    <span class="login-row-desc">{{ $t('webAuth.tokenOptionDesc') }}</span>
-                  </span>
-                  <svg class="login-row-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
+                    <span>{{ yanhe2Only ? $t('webAuth.yanhe2OnlyWithToken') : $t('webAuth.signInWithToken') }}</span>
+                  </button>
+                </div>
               </div>
 
-              <!-- Step 2a: password -->
+              <!-- Signed in, but the Yanhe 2.0 half of the sign-in did not come along. -->
+              <div v-else-if="step === 'yanhe2-missed'" class="login-form">
+                <div class="login-fields">
+                  <p class="login-note login-note--body" role="status" tabindex="-1" data-step-focus>
+                    {{ yanhe2Missed === 'account_mismatch' ? $t('webAuth.yanhe2MissedMismatch') : $t('webAuth.yanhe2MissedNote') }}
+                  </p>
+                </div>
+                <div class="login-actions">
+                  <button type="button" class="login-link-btn" @click="retryYanhe2">{{ $t('webAuth.yanhe2MissedRetry') }}</button>
+                  <button type="button" class="login-next" @click="leaveLogin">{{ $t('webAuth.yanhe2MissedContinue') }}</button>
+                </div>
+              </div>
+
+              <!-- Step 3a: campus password. -->
               <form v-else-if="step === 'password'" class="login-form" @submit.prevent="submitPassword">
                 <div class="login-fields">
-                  <input
-                    v-model="username"
-                    type="text"
-                    class="login-input"
-                    :placeholder="$t('webAuth.usernamePlaceholder')"
-                    autocomplete="username"
-                    autofocus
-                  />
+                  <!-- Pair the password with its account for browser password managers. -->
+                  <input :value="account" name="username" type="text" autocomplete="username" hidden />
                   <input
                     v-model="password"
+                    name="password"
                     type="password"
                     class="login-input"
                     :placeholder="$t('webAuth.passwordPlaceholder')"
+                    :aria-label="$t('webAuth.passwordPlaceholder')"
                     autocomplete="current-password"
+                    data-step-focus
                   />
-                  <p class="login-note">{{ $t('webAuth.passwordDisclaimer') }}</p>
-                  <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
+                  <label class="login-remember">
+                    <input v-model="keepSignedIn" type="checkbox" />
+                    <span>{{ $t('webAuth.keepSignedIn') }}</span>
+                  </label>
+                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                 </div>
                 <div class="login-actions">
-                  <button type="button" class="login-link-btn" @click="backToChoose">{{ $t('webAuth.back') }}</button>
+                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="backToChoose">{{ $t('webAuth.tryAnotherWay') }}</button>
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || !username.trim() || !password"
+                    :disabled="isSubmitting || !password"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.signIn') }}
                   </button>
                 </div>
               </form>
 
-              <!-- Step 2a-ii: campus SSO wants a texted code before it will
-                   issue a ticket. Same card, one more step. -->
+              <!-- Campus SSO may require an SMS code before issuing a ticket. -->
               <form v-else-if="step === 'sms'" class="login-form" @submit.prevent="submitSms">
                 <div class="login-fields">
                   <p class="login-note login-note--lead">
@@ -131,11 +196,12 @@
                       :class="{ 'sms-digit--error': Boolean(errorMessage) }"
                       :disabled="isSubmitting"
                       :aria-label="$t('webAuth.smsDigitLabel', { index: index + 1 })"
+                      :data-step-focus="index === 0 ? '' : undefined"
                       @input="onSmsInput(index, $event)"
                       @keydown="onSmsKeydown(index, $event)"
                     />
                   </div>
-                  <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
+                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                   <p class="login-note">{{ $t('webAuth.smsPrivacyNote') }}</p>
                 </div>
                 <div class="login-actions">
@@ -152,7 +218,7 @@
                 </div>
               </form>
 
-              <!-- Step 2b: token — the draggable, SVG-drawn bookmarklet button -->
+              <!-- Step 3b: token — the draggable, SVG-drawn bookmarklet button -->
               <div v-else-if="step === 'token-get'" class="login-form">
                 <div class="login-fields login-fields--center">
                   <div class="bm-stage">
@@ -196,7 +262,15 @@
                     </svg>
                   </div>
                   <div class="login-note-group">
-                    <p class="login-note login-note--center">{{ $t('webAuth.tokenHint') }}</p>
+                    <!-- Sign in on aita first, then click the bookmark on www (it reads both there). -->
+                    <i18n-t :keypath="yanhe2Only ? 'webAuth.yanhe2OnlyTokenHint' : 'webAuth.tokenHint'" tag="p" class="login-note login-note--center">
+                      <template #yanhekt>
+                        <a class="login-inline-link" href="https://www.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhekt') }}</a>
+                      </template>
+                      <template #yanhe2>
+                        <a class="login-inline-link" href="https://aita.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhe2') }}</a>
+                      </template>
+                    </i18n-t>
                     <p class="login-note login-note--faint">
                       {{ $t('webAuth.bookmarksBarHint', { key: bookmarksBarShortcut }) }}
                     </p>
@@ -210,26 +284,47 @@
                 </div>
               </div>
 
-              <!-- Step 2c: token — paste it -->
+              <!-- Finish token sign-in by pasting or verifying the returned sign-ins.
+                   Yanhekt is required; Yanhe 2.0 is optional. -->
               <form v-else class="login-form" @submit.prevent="submitToken">
                 <div class="login-fields">
-                  <input
-                    v-model="tokenInput"
-                    type="text"
-                    class="login-input"
-                    :placeholder="$t('webAuth.tokenPlaceholder')"
-                    autocomplete="off"
-                    spellcheck="false"
-                    autofocus
-                  />
-                  <p v-if="errorMessage" class="login-error">{{ errorMessage }}</p>
+                  <div v-if="!yanhe2Only" class="login-field">
+                    <input
+                      v-model="tokenInput"
+                      type="text"
+                      class="login-input"
+                      :placeholder="$t('webAuth.tokenPlaceholder')"
+                      :aria-label="$t('webAuth.tokenPlaceholder')"
+                      autocomplete="off"
+                      spellcheck="false"
+                      data-step-focus
+                    />
+                    <p v-if="legacyReturn" class="login-note">{{ $t('webAuth.returnOutdated') }}</p>
+                  </div>
+                  <div class="login-field">
+                    <input
+                      v-model="yanhe2Input"
+                      type="text"
+                      class="login-input"
+                      :placeholder="yanhe2Placeholder"
+                      :aria-label="yanhe2Placeholder"
+                      autocomplete="off"
+                      spellcheck="false"
+                      :data-step-focus="yanhe2Only ? '' : undefined"
+                      @input="yanhe2Error = ''"
+                    />
+                    <p v-if="yanhe2Error" class="login-error" role="alert">{{ yanhe2Error }}</p>
+                    <p v-else-if="yanhe2ReturnNote" class="login-note">{{ yanhe2ReturnNote }}</p>
+                    <p v-else-if="yanhe2Only && legacyReturn" class="login-note">{{ $t('webAuth.returnOutdated') }}</p>
+                  </div>
+                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" @click="goStep('token-get')">{{ $t('webAuth.back') }}</button>
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || !tokenInput.trim()"
+                    :disabled="isSubmitting || !(yanhe2Only ? yanhe2Input : tokenInput).trim()"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.tokenConfirm') }}
                   </button>
@@ -283,11 +378,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../stores/authStore'
 import { generateBookmarklet } from '../lib/bookmarklet'
+import { extractYanhe2Jwt, type Yanhe2ReturnState } from '../lib/bookmarkletReturn'
+import type { SignInAttempt, Yanhe2AdoptError } from '../stores/authStore'
 import TokenBookmarkletDemo from './TokenBookmarkletDemo.vue'
 import { setLanguageMode } from '../stores/settingsStore'
 import { getCurrentLocale } from '../i18n'
@@ -309,14 +406,23 @@ function isSafeRedirect(value: unknown): value is string {
   )
 }
 
-type Step = 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste'
-const step = ref<Step>('choose')
+type Step = 'username' | 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
+const step = ref<Step>('username')
+const isGuidedStep = computed(() => step.value === 'username' || step.value === 'choose' || step.value === 'password')
 const logoKind = computed(() => (step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
 const username = ref('')
 const password = ref('')
+// Off by default: storing the sealed sign-in is an explicit choice.
+const keepSignedIn = ref(false)
 const tokenInput = ref('')
+const yanhe2Input = ref('')
+const yanhe2Error = ref('')
 const errorMessage = ref('')
 const isSubmitting = ref(false)
+/** Why the last full sign-in came without Yanhe 2.0, for the `yanhe2-missed` step. */
+const yanhe2Missed = ref<SignInAttempt['yanhe2Missed']>()
+/** Submitting, or still checking (and maybe renewing) the stored session. */
+const showProgress = computed(() => isSubmitting.value || !modeDecided.value)
 
 /** Campus SSO accepts 4–8 digits but only ever issues six. */
 const SMS_CODE_LENGTH = 6
@@ -331,15 +437,54 @@ const smsDigits = computed(() => {
 // Session-scoped: closing the tutorial keeps it closed until the next page load.
 const demoDismissed = ref(false)
 
-// Bookmarklet return: pre-fill the paste step so the user reviews + verifies.
-// Don't auto-bounce home for an existing session while this form is up.
+// Sign-in link return (bookmarklet or desktop): pre-fill the paste step so the
+// user reviews + verifies. Don't auto-bounce home for an existing session while
+// this form is up.
 const filledFromBookmarklet = ref(false)
-const pending = authStore.takePendingToken()
+/**
+ * Sign In to Yanhe 2.0: someone is signed in, so the page adds Yanhe 2.0 to
+ * that account instead of signing in. Decided here, once the stored session
+ * has been checked, and not from the URL: the bookmark comes back without
+ * saying which it was for.
+ */
+const yanhe2Only = ref(false)
+/**
+ * Hold the form back until the stored session has been checked, so the ID
+ * step never shows (and is never autofilled) before Sign In to Yanhe 2.0.
+ */
+const modeDecided = ref(authStore.token.value === null)
+/**
+ * The account being signed in. In Sign In to Yanhe 2.0 it is always the one
+ * signed in now, never the ID field, which browser autofill can still write.
+ */
+const account = computed(() => (yanhe2Only.value ? authStore.userId.value : username.value))
+// A bare ?token= link: an old bookmark or an old desktop build.
+const legacyReturn = ref(false)
+// What the bookmarklet found on aita; null when the link said nothing.
+const yanhe2ReturnState = ref<Yanhe2ReturnState | null>(null)
+const pending = authStore.takePendingSignIn()
 if (pending) {
-  tokenInput.value = pending
+  tokenInput.value = pending.token
+  yanhe2Input.value = pending.yanhe2
+  legacyReturn.value = pending.legacy
+  yanhe2ReturnState.value = pending.yanhe2State
   step.value = 'token-paste'
   filledFromBookmarklet.value = true
 }
+
+// How to add Yanhe 2.0 when the bookmarklet came back without it; gone once
+// something is pasted in the field.
+const yanhe2ReturnNote = computed(() => {
+  if (yanhe2Input.value.trim()) return ''
+  const only = yanhe2Only.value
+  if (yanhe2ReturnState.value === 'missing') return t(only ? 'webAuth.yanhe2OnlyMissing' : 'webAuth.yanhe2Missing')
+  if (yanhe2ReturnState.value === 'expired') return t(only ? 'webAuth.yanhe2OnlyExpired' : 'webAuth.yanhe2Expired')
+  return ''
+})
+
+const yanhe2Placeholder = computed(() =>
+  t(yanhe2Only.value ? 'webAuth.yanhe2OnlyPlaceholder' : 'webAuth.yanhe2Placeholder'),
+)
 
 const bookmarkletHref = computed(() =>
   generateBookmarklet(locale.value.startsWith('zh') ? 'zh' : 'en'),
@@ -378,6 +523,12 @@ const onDocClick = (e: MouseEvent) => {
   }
 }
 onMounted(() => document.addEventListener('click', onDocClick))
+
+// The step transition's enter hook does not run on first render.
+const cardRef = ref<HTMLElement | null>(null)
+onMounted(() => {
+  if (cardRef.value) focusStep(cardRef.value)
+})
 onUnmounted(() => document.removeEventListener('click', onDocClick))
 
 /** Leave login: honor a safe `redirect` query, else home. */
@@ -387,29 +538,89 @@ const leaveLogin = () => {
   void router.push(isSafeRedirect(target) ? target : { name: 'home' })
 }
 
+/** Leave, unless Yanhe 2.0 was tried and missed: then say so first. */
+const finishSignedIn = (result: SignInAttempt) => {
+  if (!result.yanhe2Missed) {
+    leaveLogin()
+    return
+  }
+  password.value = ''
+  yanhe2Missed.value = result.yanhe2Missed
+  goStep('yanhe2-missed')
+}
+
+/** On to Sign In to Yanhe 2.0, the same flow this page offers a signed-in user without it. */
+const retryYanhe2 = () => {
+  yanhe2Only.value = true
+  username.value = authStore.userId.value
+  goStep('choose')
+}
+
+const focusStep = (el: Element) => {
+  // The out-in transition mounts the new form after the previous one leaves.
+  const target = el.querySelector<HTMLElement>('[data-step-focus]') ?? el.querySelector('h1')
+  target?.focus()
+}
+
 const goStep = (s: Step) => {
   errorMessage.value = ''
   step.value = s
 }
 
-const selectMode = (mode: 'password' | 'token') => {
-  goStep(mode === 'token' ? 'token-get' : 'password')
+const submitUsername = () => {
+  const account = username.value.trim()
+  if (!account) return
+  username.value = account
+  goStep('choose')
 }
 
-const backToChoose = () => goStep('choose')
+const editUsername = () => {
+  // A changed account confirms Keep Me Signed In again; Try Another Way keeps it.
+  keepSignedIn.value = false
+  goStep('username')
+}
+
+// Token sign-in never uses the ID, so the pill shows only on the campus steps.
+const showAccountPill = computed(
+  () => Boolean(username.value) && (step.value === 'choose' || step.value === 'password' || step.value === 'sms'),
+)
+
+const changeAccount = () => {
+  if (isSubmitting.value) return
+  if (step.value === 'sms') {
+    authStore.cancelSmsChallenge()
+    smsCode.value = ''
+  }
+  password.value = ''
+  editUsername()
+}
+
+const backToChoose = () => {
+  password.value = ''
+  // Bookmarklet returns can reach the token screens without entering an ID.
+  if (yanhe2Only.value || username.value) goStep('choose')
+  else editUsername()
+}
 
 const submitPassword = async () => {
-  if (isSubmitting.value) return
+  if (isSubmitting.value || !account.value || !password.value) return
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.loginWithPassword(username.value.trim(), password.value)
+    const result = await authStore.loginWithPassword(
+      account.value,
+      password.value,
+      keepSignedIn.value,
+      yanhe2Only.value ? 'yanhe2' : 'full',
+    )
     if (result.success) {
-      leaveLogin()
+      finishSignedIn(result)
+    } else if (result.yanhe2Error) {
+      errorMessage.value = yanhe2CampusError(result.yanhe2Error)
     } else if (result.smsRequired) {
+      password.value = ''
       smsCode.value = ''
       goStep('sms')
-      focusSmsDigit(0)
     } else {
       errorMessage.value = result.error || t('webAuth.invalidToken')
     }
@@ -484,7 +695,8 @@ const submitSms = async () => {
   try {
     const result = await authStore.submitSmsCode(smsCode.value)
     if (result.success) {
-      leaveLogin()
+      smsCode.value = ''
+      finishSignedIn(result)
       return
     }
 
@@ -492,6 +704,12 @@ const submitSms = async () => {
     if (result.reason === 'challenge_expired' || !smsChallenge.value) {
       goStep('password')
       errorMessage.value = t('webAuth.smsExpired')
+      return
+    }
+
+    if (result.yanhe2Error) {
+      cancelSms()
+      errorMessage.value = yanhe2CampusError(result.yanhe2Error)
       return
     }
 
@@ -511,14 +729,67 @@ const cancelSms = () => {
   goStep('password')
 }
 
-const submitToken = async () => {
-  if (isSubmitting.value) return
+const YANHE2_ERROR_KEYS: Record<Yanhe2AdoptError, string> = {
+  unreadable: 'webAuth.yanhe2PasteUnreadable',
+  expired: 'webAuth.yanhe2PasteExpired',
+  rejected: 'webAuth.yanhe2PasteRejected',
+  account_mismatch: 'webAuth.yanhe2PasteMismatch',
+  unavailable: 'webAuth.yanhe2PasteUnavailable',
+}
+
+/** The paste step in Sign In to Yanhe 2.0, where there is nothing to clear and continue without. */
+const YANHE2_ONLY_ERROR_KEYS: Record<Yanhe2AdoptError, string> = {
+  unreadable: 'webAuth.yanhe2OnlyUnreadable',
+  expired: 'webAuth.yanhe2OnlyExpired',
+  rejected: 'webAuth.yanhe2OnlyRejected',
+  account_mismatch: 'webAuth.yanhe2OnlyMismatch',
+  unavailable: 'webAuth.yanhe2OnlyUnavailable',
+}
+
+/** A campus sign-in made for Yanhe 2.0 that did not bring it. */
+const yanhe2CampusError = (error: Yanhe2AdoptError) =>
+  t(error === 'account_mismatch' ? 'webAuth.yanhe2OnlyMismatch' : 'webAuth.yanhe2OnlyCampusFailed', { account: account.value })
+
+const submitYanhe2Only = async () => {
+  const jwt = extractYanhe2Jwt(yanhe2Input.value.trim())
+  const message = (error: Yanhe2AdoptError) => t(YANHE2_ONLY_ERROR_KEYS[error], { account: account.value })
+  if (!jwt) {
+    yanhe2Error.value = message('unreadable')
+    return
+  }
+  yanhe2Error.value = ''
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.adoptToken(tokenInput.value.trim())
+    const result = await authStore.signInYanhe2WithJwt(jwt)
+    if (result.success) leaveLogin()
+    else if (result.yanhe2Error) yanhe2Error.value = message(result.yanhe2Error)
+    else errorMessage.value = result.error || t('webAuth.invalidToken')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+const submitToken = async () => {
+  if (isSubmitting.value) return
+  if (yanhe2Only.value) return submitYanhe2Only()
+  // The optional Yanhe 2.0 field: checked with aita alongside the Yanhekt
+  // token, and a failure blocks the sign-in (clear the field to skip it).
+  const pasted = yanhe2Input.value.trim()
+  const jwt = pasted ? extractYanhe2Jwt(pasted) : ''
+  if (pasted && !jwt) {
+    yanhe2Error.value = t(YANHE2_ERROR_KEYS.unreadable)
+    return
+  }
+  yanhe2Error.value = ''
+  isSubmitting.value = true
+  errorMessage.value = ''
+  try {
+    const result = await authStore.adoptToken(tokenInput.value.trim(), jwt ? { jwt } : undefined)
     if (result.success) {
       leaveLogin()
+    } else if (result.yanhe2Error) {
+      yanhe2Error.value = t(YANHE2_ERROR_KEYS[result.yanhe2Error])
     } else {
       errorMessage.value = result.error || t('webAuth.invalidToken')
     }
@@ -527,15 +798,35 @@ const submitToken = async () => {
   }
 }
 
-// Arriving already signed in (unless a bookmarklet token is waiting for
-// review on the paste step — submitToken/leaveLogin handles that path).
-watch(
-  isLoggedIn,
-  (loggedIn) => {
-    if (loggedIn && !filledFromBookmarklet.value) leaveLogin()
-  },
-  { immediate: true },
-)
+// Arriving signed in: Sign In to Yanhe 2.0 when that account has no Yanhe
+// 2.0 session or a sign-in link came back; otherwise there is nothing to do.
+let mounted = true
+onUnmounted(() => {
+  mounted = false
+})
+void authStore.ensureStoredSession().then(() => {
+  if (!mounted) return
+  if (!isLoggedIn.value) {
+    modeDecided.value = true
+    // Keep Me Signed In renewed a dead session up to its SMS step.
+    const purpose = smsChallenge.value?.purpose
+    if (purpose?.kind === 'renew' && !filledFromBookmarklet.value) {
+      username.value = purpose.account
+      goStep('sms')
+    }
+    return
+  }
+  if (!filledFromBookmarklet.value && authStore.yanhe2Session.value) {
+    leaveLogin()
+    return
+  }
+  modeDecided.value = true
+  yanhe2Only.value = true
+  username.value = authStore.userId.value
+  if (!filledFromBookmarklet.value) goStep('choose')
+  // A sign-in link stays on the paste step, which loses its first field.
+  else void nextTick(() => cardRef.value && focusStep(cardRef.value))
+})
 </script>
 
 <style scoped>
@@ -618,6 +909,58 @@ html[data-theme='dark'] .login-card {
   box-shadow: none;
 }
 
+/* Indeterminate bar along the card's top edge; the card's radius and
+   overflow clip it to the curve. */
+.login-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.25rem;
+  overflow: hidden;
+  background-color: var(--focus-ring);
+  pointer-events: none;
+}
+
+.login-progress::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background-color: var(--accent-deep);
+  animation: login-progress-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes login-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* Delayed in, so a quick answer never flashes the bar. */
+.login-progress-enter-active {
+  transition: opacity 0.2s ease 0.2s;
+}
+
+.login-progress-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.login-progress-enter-from,
+.login-progress-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-progress::before {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+
+/* Holds the card's size while the stored session is checked. */
+.login-card--waiting {
+  min-height: 20rem;
+}
+
 .login-fade-enter-active,
 .login-fade-leave-active {
   transition: opacity 0.15s ease;
@@ -628,13 +971,27 @@ html[data-theme='dark'] .login-card {
   opacity: 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .login-fade-enter-active,
+  .login-fade-leave-active {
+    transition: none;
+  }
+}
+
 /* ===== Two-column grid ===== */
 .login-grid {
+  --login-logo-height: 2.25rem;
+  --login-logo-gap: 1.75rem;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4rem;
   min-height: 24rem;
   padding: 3.5rem 4rem;
+}
+
+.login-grid--guided {
+  min-height: 23rem;
+  padding-block: 2.75rem;
 }
 
 /* Left column */
@@ -644,13 +1001,13 @@ html[data-theme='dark'] .login-card {
 }
 
 .login-logo {
-  margin-bottom: 1.75rem;
+  margin-bottom: var(--login-logo-gap);
 }
 
 .login-logo-yanhekt {
   display: block;
-  width: calc(2.25rem * 95 / 40);
-  height: 2.25rem;
+  width: calc(var(--login-logo-height) * 95 / 40);
+  height: var(--login-logo-height);
   background-color: var(--text-primary);
   -webkit-mask: url('../assets/yanhekt-wordmark.svg') center / contain no-repeat;
   mask: url('../assets/yanhekt-wordmark.svg') center / contain no-repeat;
@@ -658,13 +1015,13 @@ html[data-theme='dark'] .login-card {
 
 .login-logo-bit {
   display: block;
-  height: 2.25rem;
+  height: var(--login-logo-height);
   overflow: hidden;
 }
 
 .login-logo-bit img {
   display: block;
-  height: 2.25rem;
+  height: var(--login-logo-height);
   width: auto;
   filter: brightness(0.18);
 }
@@ -689,6 +1046,57 @@ html[data-theme='dark'] .login-card {
   color: var(--text-primary);
 }
 
+/* Account pill (stands in for the subtitle once the ID is known) */
+.login-account {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin-top: 1rem;
+  padding: 0.3125rem 0.625rem 0.3125rem 0.375rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 6.25rem;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.login-account:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.login-account:disabled,
+.login-account--locked {
+  cursor: default;
+}
+
+.login-account--locked {
+  padding-right: 0.75rem;
+}
+
+.login-account:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+
+.login-account-avatar,
+.login-account-caret {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.login-account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Right column */
 .login-body {
   display: flex;
@@ -696,23 +1104,36 @@ html[data-theme='dark'] .login-card {
   min-width: 0;
 }
 
+.login-grid--guided .login-body {
+  /* Start the entry fields and method heading on the Sign In title line. */
+  padding-top: calc(var(--login-logo-height) + var(--login-logo-gap));
+}
+
 /* ---- Method rows ---- */
 .login-rows {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: center;
+}
+
+.login-method-title {
+  margin: 0 0 0.5rem;
+  color: var(--text-primary);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .login-row {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1rem;
   width: 100%;
-  padding: 1.25rem 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.75rem 0.25rem;
   border: none;
   border-bottom: 1px solid var(--border-color);
   background: transparent;
+  color: var(--text-primary);
+  font-size: 1rem;
   cursor: pointer;
   text-align: left;
   transition: background-color 0.15s;
@@ -723,44 +1144,8 @@ html[data-theme='dark'] .login-card {
 }
 
 .login-row-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
   flex-shrink: 0;
-  color: var(--text-secondary);
-}
-
-.login-row-text {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.login-row-label {
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.login-row-desc {
-  margin-top: 0.1875rem;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
-.login-row-chevron {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  opacity: 0;
-  transform: translateX(-0.25rem);
-  transition: opacity 0.15s, transform 0.15s;
-}
-
-.login-row:hover .login-row-chevron {
-  opacity: 1;
-  transform: translateX(0);
+  color: var(--accent-deep);
 }
 
 /* ---- Forms ---- */
@@ -776,6 +1161,11 @@ html[data-theme='dark'] .login-card {
   flex-direction: column;
   justify-content: center;
   gap: 1.25rem;
+}
+
+.login-grid--guided .login-fields {
+  justify-content: flex-start;
+  gap: 0.625rem;
 }
 
 .login-fields--center {
@@ -805,10 +1195,25 @@ html[data-theme='dark'] .login-input {
   color: var(--text-muted);
 }
 
+.login-grid--guided .login-input:not(:focus) {
+  border-color: var(--text-muted);
+}
+
+.login-grid--guided .login-input::placeholder {
+  color: var(--text-secondary);
+}
+
 .login-input:focus {
   border-color: var(--accent-deep);
   box-shadow: 0 0 0 1px var(--accent-deep);
   outline: none;
+}
+
+/* An input with the notes that belong to it. */
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 
 .login-note {
@@ -816,6 +1221,44 @@ html[data-theme='dark'] .login-input {
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--text-muted);
+}
+
+.login-note--account {
+  margin-top: 1.25rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.login-remember {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-remember input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  /* Align the native box with the visible text, not the line box. */
+  transform: translateY(1px);
+  accent-color: var(--accent-deep);
+  cursor: inherit;
+}
+
+/* A step whose message is its whole content reads as body text, not a hint. */
+.login-note--body {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-primary);
 }
 
 .login-note--lead {
@@ -845,6 +1288,16 @@ html[data-theme='dark'] .login-input {
   font-size: 0.9375rem;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.login-inline-link {
+  color: var(--accent-deep);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.login-inline-link:hover {
+  text-decoration: underline;
 }
 
 .login-error {
@@ -902,8 +1355,14 @@ html[data-theme='dark'] .sms-digit {
   margin-top: 0.95rem;
 }
 
+.login-grid--guided .login-actions {
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
 .login-link-btn {
-  padding: 0.5rem 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.5rem;
   border: none;
   background: transparent;
   color: var(--accent-deep);
@@ -914,8 +1373,13 @@ html[data-theme='dark'] .sms-digit {
   transition: background-color 0.15s;
 }
 
-.login-link-btn:hover {
+.login-link-btn:hover:not(:disabled) {
   background-color: var(--badge-active-bg);
+}
+
+.login-link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .login-next {
@@ -924,7 +1388,7 @@ html[data-theme='dark'] .sms-digit {
   border: none;
   border-radius: 6.25rem;
   background-color: var(--accent-deep);
-  color: #ffffff;
+  color: var(--text-on-accent-deep);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
@@ -939,6 +1403,15 @@ html[data-theme='dark'] .sms-digit {
 .login-next:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+:is(.login-row, .login-link-btn, .login-next, .login-remember input):focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+
+.login-row:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ---- SVG-drawn bookmarklet art; only .bm-link (the button) is draggable ---- */
@@ -1205,6 +1678,10 @@ html[data-theme='dark'] .login-lang-menu {
     gap: 2rem;
     min-height: 0;
     padding: 2rem 0 0;
+  }
+
+  .login-grid--guided .login-body {
+    padding-top: 0;
   }
 
   .login-title {

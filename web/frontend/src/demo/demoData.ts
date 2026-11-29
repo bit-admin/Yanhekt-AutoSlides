@@ -136,7 +136,7 @@ export function cameraPosterSvg(): string {
 
 // ---------------------------------------------------------------- courses ---
 
-interface DemoCourse {
+export interface DemoCourse {
   id: string;
   title: string;
   professor: string;
@@ -144,6 +144,8 @@ interface DemoCourse {
   semester: number;
   enrolled: number;
   hue: number;
+  /** Set on courses of an earlier school year. */
+  schoolYear?: string;
 }
 
 /** The desktop demo's ten courses, ids included. */
@@ -160,17 +162,44 @@ export const DEMO_COURSES: DemoCourse[] = [
   { id: "530", title: "Partial Differential Equations", professor: "Dr. Marcus Lindqvist", room: "Engineering Annex 140", semester: 2, enrolled: 44, hue: 176 },
 ];
 
+/**
+ * Taken a year earlier: not in the catalogue or Yanhekt's enrolled list, only
+ * in Yanhe 2.0's My Courses, which is how the Recorded page gets earlier terms.
+ */
+export const DEMO_PAST_COURSES: DemoCourse[] = [
+  { id: "301", title: "Linear Algebra", professor: "Dr. Theo Brandt", room: "Science Hall 102", semester: 2, enrolled: 74, hue: 48, schoolYear: "2024-2025" },
+  { id: "302", title: "Mathematical Analysis", professor: "Dr. Anton Vasiliev", room: "Science Hall 105", semester: 1, enrolled: 81, hue: 8, schoolYear: "2024-2025" },
+];
+
+const ALL_COURSES = [...DEMO_COURSES, ...DEMO_PAST_COURSES];
+
 export function findCourse(courseId: string): DemoCourse | undefined {
-  return DEMO_COURSES.find((c) => c.id === String(courseId));
+  return ALL_COURSES.find((c) => c.id === String(courseId));
+}
+
+/** Yanhe 2.0 ids are its own: never equal to the Yanhekt ones. */
+export function demoYanhe2Id(id: string): string {
+  return `9${id}`;
+}
+
+/** The registrar number that links a course to its Yanhe 2.0 twin. */
+export function courseNumber(c: DemoCourse): string {
+  return `MATH-${c.id}`;
+}
+
+/** `2025-2026-1`. */
+export function courseTerm(c: DemoCourse): string {
+  return `${c.schoolYear ?? SCHOOL_YEAR}-${c.semester}`;
 }
 
 function toCourseData(c: DemoCourse): CourseData {
   return {
     id: c.id,
     name_zh: c.title,
+    number: courseNumber(c),
     professors: [c.professor],
     classrooms: [{ name: c.room }],
-    school_year: SCHOOL_YEAR,
+    school_year: c.schoolYear ?? SCHOOL_YEAR,
     semester: String(c.semester),
     college_name: COLLEGE,
     participant_count: c.enrolled,
@@ -232,6 +261,7 @@ export function demoSubscriptionList(): SubscriptionListResponse {
     data: subscribed.map((c) => ({
       id: c.id,
       name_zh: c.title,
+      number: courseNumber(c),
       professors: [{ name: c.professor }],
       classrooms: [{ name: c.room }],
       participant_count: c.enrolled,
@@ -245,6 +275,25 @@ export function demoSubscriptionList(): SubscriptionListResponse {
     per_page: 100,
     total: subscribed.length,
   };
+}
+
+/** The subscribed list as a browser that has synced before keeps it. */
+export function demoSubscribedRows() {
+  return demoSubscriptionList().data.map((row) => ({
+    id: String(row.id),
+    yanhe2Id: demoYanhe2Id(String(row.id)),
+    number: courseNumber(findCourse(String(row.id)) as DemoCourse),
+    title: row.name_zh,
+    instructor: findCourse(String(row.id))?.professor,
+    professors: [findCourse(String(row.id))?.professor],
+    classrooms: row.classrooms,
+    participant_count: row.participant_count,
+    college_name: row.college_name,
+    school_year: row.school_year,
+    semester: row.semester,
+    imageUrl: row.image_url,
+    owner: DEMO_BADGE,
+  }));
 }
 
 // --------------------------------------------------------------- sessions ---
@@ -312,8 +361,9 @@ export function demoSessionRows(courseId: string) {
   const course = findCourse(courseId);
   const weeks = course ? 12 : 0;
   const rows = [];
+  const daysAgo = course?.schoolYear ? 365 : 0;
   for (let week = weeks; week >= 1; week--) {
-    const started = new Date(Date.now() - (weeks - week + 1) * 7 * 86400000);
+    const started = new Date(Date.now() - (daysAgo + (weeks - week + 1) * 7) * 86400000);
     started.setHours(10, 0, 0, 0);
     const ended = new Date(started.getTime() + 90 * 60000);
     const id = demoSessionId(courseId, week);
@@ -339,7 +389,7 @@ export function demoSessionRows(courseId: string) {
 
 /** Raw payload for `/v1/course/session?session_id=` (a cold player link), or null. */
 export function demoSessionDetail(sessionId: string) {
-  for (const c of DEMO_COURSES) {
+  for (const c of ALL_COURSES) {
     const row = demoSessionRows(c.id).find((r) => String(r.id) === String(sessionId));
     if (row) {
       const { videos, ...rest } = row;
@@ -357,7 +407,7 @@ export function demoSessionDetail(sessionId: string) {
 
 /** Raw payload for `/v1/video?id=`. Demo lectures have no mic sidecar (`audio: ""`). */
 export function demoVideo(videoId: string) {
-  for (const c of DEMO_COURSES) {
+  for (const c of ALL_COURSES) {
     for (const row of demoSessionRows(c.id)) {
       const v = row.videos.find((x) => x.id === String(videoId));
       if (v) return { ...v, audio: "" };
@@ -367,13 +417,19 @@ export function demoVideo(videoId: string) {
 }
 
 /**
- * The course index (`/api/index/search`). The demo's index holds its own courses
- * under every term asked for, so an earlier-term search has something to show.
+ * The course index (`/api/index/search`). The demo's index holds its catalogue
+ * under every term asked for, so an earlier-term search has something to show;
+ * a past course is only under its own term.
  */
 export function demoIndexSearch(q: string, term: string) {
   const kw = q.trim().toLowerCase();
-  const hits = DEMO_COURSES.filter(
-    (c) => c.title.toLowerCase().includes(kw) || c.professor.toLowerCase().includes(kw) || c.id === kw,
+  const hits = ALL_COURSES.filter(
+    (c) =>
+      (!c.schoolYear || !term || courseTerm(c) === term) &&
+      (c.title.toLowerCase().includes(kw) ||
+        c.professor.toLowerCase().includes(kw) ||
+        c.id === kw ||
+        courseNumber(c).toLowerCase() === kw),
   );
   return {
     query: { q, term },
@@ -382,8 +438,8 @@ export function demoIndexSearch(q: string, term: string) {
     results: hits.map((c) => ({
       id: Number(c.id),
       name: c.title,
-      number: null,
-      term,
+      number: courseNumber(c),
+      term: term || courseTerm(c),
       teachers: [c.professor],
       sessionCount: 12,
       match: { fields: ["name"] },
@@ -405,8 +461,9 @@ export function demoCourseDetail(courseId: string) {
   const course = findCourse(courseId) ?? DEMO_COURSES[0];
   return {
     name_zh: course.title,
+    number: courseNumber(course),
     professors: [{ name: course.professor }],
-    school_year: SCHOOL_YEAR,
+    school_year: course.schoolYear ?? SCHOOL_YEAR,
     semester: course.semester,
     college_name: COLLEGE,
     college: { name: COLLEGE, image_url: coverSvg(course.hue) },
@@ -465,6 +522,13 @@ export function demoLiveList(keyword: string, personal: boolean): LiveListRespon
   const kw = keyword.trim().toLowerCase();
   const data = kw ? rows.filter((r) => r.title.toLowerCase().includes(kw)) : rows;
   return { data, current_page: 1, last_page: 1, per_page: 16, total: data.length };
+}
+
+/** Raw `/v1/live?id=` (one broadcast), or null. */
+export function demoLive(id: string): LiveStream | null {
+  const row = LIVE_ROWS.find((live) => String(live.id) === id);
+  // The detail's title is the course's alone; the session title comes beside it.
+  return row ? { ...row, title: row.title.split(" · ")[0] } : null;
 }
 
 /** The broadcast id of the lecture that is live right now. */

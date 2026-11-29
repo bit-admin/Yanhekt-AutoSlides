@@ -41,7 +41,7 @@ export const PROXY_MODES: readonly ProxyMode[] = ['direct', 'system', 'custom'];
 export interface ProxySettings {
   /** Yanhekt, Yanhe 2.0 and campus sign-in. */
   campus: ProxyMode;
-  /** Everything else: AI, ruc.edu.kg services, GitHub, Notion, Yuketang. */
+  /** Everything else: AI, first-party services, GitHub, Notion, Yuketang. */
   other: ProxyMode;
   /** Used by whichever group is set to `custom`: http://, https:// or socks5:// host:port. */
   customUrl: string;

@@ -56,7 +56,7 @@ import {
   chapterSeekTarget,
   formatChapterTime as formatTime,
   type SlideChapterCard,
-} from '../../composables/video/useShareSlideOverlay'
+} from '../../lib/slideChapters'
 
 const props = defineProps<{
   chapters: SlideChapterCard[]

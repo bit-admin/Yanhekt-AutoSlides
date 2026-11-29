@@ -4,7 +4,7 @@ import { readJSON, writeJSON } from "./storage";
 // Unified reactive config, persisted as a single JSON blob. This is the web
 // analogue of the desktop app's electron-store `AppConfig`: one object holding
 // preferences + saved/pinned state. The auth token deliberately stays in its
-// own `autoslides.token` key (a session secret, mirroring the desktop app's
+// own `autoslides.yanhektSession` key (a session secret, mirroring the desktop app's
 // separate `authToken`).
 
 const STORAGE_KEY = "autoslides.config";
@@ -16,34 +16,11 @@ export type LanguageMode = "system" | "en" | "zh";
 // AI-filtering providers (LLM only on the web; desktop's ML mode isn't ported).
 export type AIServiceType = "builtin" | "copilot" | "custom";
 
-// Captured at subscribe time so a subscribed course keeps its rich fields offline
-// (classrooms / participant_count / term). Those come from the course list/search
-// and are NOT returned by getCourseInfo; cold load can also recover them via
-// `lookupCourseById` and upgrade the snapshot. Ported from desktop PinnedCourse.
-export interface SubscribedCourse {
-  id: string;
-  /** Chinese course name — canonical; feeds folder keys once the course is opened. */
-  title: string;
-  /** English course name, when the API had one. Display only; absent on legacy snapshots. */
-  titleEn?: string;
-  instructor?: string;
-  time?: string;
-  classrooms?: { name: string }[];
-  participant_count?: number;
-  college_name?: string;
-  professors?: string[];
-  school_year?: string;
-  semester?: string;
-  /** Cover URL from Yanhekt list/detail; optional on legacy snapshots. */
-  imageUrl?: string;
-}
-
 export interface WebConfig {
   themeMode: ThemeMode;
   languageMode: LanguageMode;
   savedSearchesLive: string[];
   savedSearchesRecorded: string[];
-  subscribedRecordedCourses: SubscribedCourse[];
   sidebarCollapsed: boolean;
   // Origin of an optional recorded-HLS relay (no trailing slash). Empty =
   // built-in same-origin `/playlist`+`/segment` on this Worker. Any other
@@ -88,7 +65,6 @@ const defaults = (): WebConfig => ({
   languageMode: "system",
   savedSearchesLive: [],
   savedSearchesRecorded: [],
-  subscribedRecordedCourses: [],
   sidebarCollapsed: false,
   relayEndpoint: "",
   resumeFromServerProgress: true,
@@ -112,6 +88,8 @@ function load(): WebConfig {
   // drops them from localStorage; loading config does not touch any notes.
   delete stored.cloudWatchSyncEnabled;
   delete stored.cloudStorageInitializedUsers;
+  // Subscriptions moved to their own key (composables/subscribedCourses.ts).
+  delete stored.subscribedRecordedCourses;
   const merged: WebConfig = { ...defaults(), ...stored };
 
   // One-time migration: an earlier build persisted the locale under its own
@@ -183,7 +161,6 @@ export function persistConfig(): void {
     languageMode: configStore.languageMode,
     savedSearchesLive: [...configStore.savedSearchesLive],
     savedSearchesRecorded: [...configStore.savedSearchesRecorded],
-    subscribedRecordedCourses: configStore.subscribedRecordedCourses.map((c) => ({ ...c })),
     sidebarCollapsed: configStore.sidebarCollapsed,
     // Empty = built-in; a non-empty origin is a custom endpoint and is stored.
     relayEndpoint: (configStore.relayEndpoint || "").trim(),

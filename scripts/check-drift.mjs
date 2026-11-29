@@ -58,7 +58,6 @@ const GROUPS = [
     name: 'shareResolve',
     sides: [
       ['autoslides/src/shared/shareResolve.ts'],
-      ['web/frontend/src/lib/notes/shareResolve.ts'],
       ['share/src/lib/shareResolve.ts'],
     ],
   },
@@ -66,6 +65,23 @@ const GROUPS = [
   pair('courseCloud', 'autoslides/src/shared/courseCloud.ts', 'web/frontend/src/lib/courseCloud.ts'),
   pair('courseCloudPlan', 'autoslides/src/main/platform/courseCloud/courseCloudPlan.ts', 'web/frontend/src/lib/courseCloudPlan.ts'),
   pair('courseCloudStore', 'autoslides/src/main/platform/courseCloud/courseCloudStore.ts', 'web/frontend/src/lib/courseCloudStore.ts'),
+  pair('enrolledRefresh', 'autoslides/src/main/platform/enrolled/enrolledCoursesService.ts', 'web/frontend/src/lib/enrolledRefresh.ts'),
+  // Subscribed on the web is the desktop's pins, for Yanhekt courses only.
+  pair('pinSyncPlan', 'autoslides/src/main/platform/pins/pinSyncPlan.ts', 'web/frontend/src/lib/subscriptionSyncPlan.ts'),
+  pair('pinSync', 'autoslides/src/main/platform/pins/pinSyncService.ts', 'web/frontend/src/lib/subscriptionRefresh.ts'),
+  pair('pinSnapshots', 'autoslides/src/main/platform/pins/pinSnapshots.ts', 'web/frontend/src/lib/subscribedList.ts'),
+  pair('yanhe2Bookmarks', 'autoslides/src/main/platform/yanhe2/yanhe2Bookmarks.ts', 'web/frontend/src/lib/yanhe2Bookmarks.ts'),
+  pair('yanhe2Slides', 'autoslides/src/main/platform/yanhe2/yanhe2Slides.ts', 'web/frontend/src/lib/yanhe2Slides.ts'),
+  {
+    name: 'yanhe2Transcript',
+    sides: [
+      ['autoslides/src/shared/yanhe2Transcript.ts', 'autoslides/src/main/platform/yanhe2/yanhe2Transcript.ts'],
+      ['web/frontend/src/lib/yanhe2Transcript.ts'],
+    ],
+  },
+  pair('captionSync', 'autoslides/src/shared/yanhe2CaptionSync.ts', 'web/frontend/src/lib/captionSync.ts'),
+  pair('yanhe2Search', 'autoslides/src/main/platform/yanhe2/yanhe2Search.ts', 'web/frontend/src/lib/yanhe2Search.ts'),
+  pair('yanhe2CourseParse', 'autoslides/src/main/platform/yanhe2/yanhe2Curriculum.ts', 'web/frontend/src/lib/yanhe2Courses.ts'),
   pair('sanitizeFileName', 'autoslides/src/shared/sanitizeFileName.ts', 'web/frontend/src/lib/sanitizeFileName.ts'),
   // The desktop's slideMetadataTypes.ts is only a re-export of this file.
   pair('slideMetadataTypes', 'autoslides/src/shared/sidecars/metadata/types.ts', 'web/frontend/src/lib/slideMetadataTypes.ts'),

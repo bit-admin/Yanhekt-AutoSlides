@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import { SHARE_ORIGIN } from '@common/serviceUrls';
 import os from 'node:os';
 import path from 'node:path';
 import { AxiosHeaders } from 'axios';
@@ -28,7 +29,7 @@ vi.mock('@main/infra/http', () => ({ httpFetch: vi.fn() }));
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 vi.mock('@main/infra/sharpService', () => ({ sharpService: { isAvailable: () => false } }));
 
-const shareOrigin = 'https://share.ruc.edu.kg';
+const shareOrigin = SHARE_ORIGIN;
 const coss = 'https://coss.yanhekt.cn/images';
 const uploaded = { host: 'https://coss.yanhekt.cn', path: '/images/2026/1/abcdef0123456789abcdef0123456789.png' };
 const imageUrl = `${uploaded.host}${uploaded.path}`;

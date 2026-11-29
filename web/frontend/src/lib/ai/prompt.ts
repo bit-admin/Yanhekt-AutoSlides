@@ -1,7 +1,8 @@
 // The AI-filtering classification prompt.
 // Ported from autoslides/src/main/ai/aiPromptsService.ts. The web version has no
-// prompt customization and always uses the single-image 3-class variant
-// (slide / not_slide / may_be_slide_edit), so only that prompt is composed here.
+// prompt customization and always uses the 3-class variant (slide / not_slide /
+// may_be_slide_edit): the single-image prompt (`{ classification }`) and the
+// batch prompt (`{ image_N }`), the desktop's 'live' and 'recorded' keys.
 // The building blocks are kept verbatim so the desktop and web classifiers draw
 // the same class boundaries.
 
@@ -104,4 +105,26 @@ OR
 OR
 {"classification": "may_be_slide_edit"}
 
+Do not include explanations, additional text, or formatting outside the JSON object.`;
+
+export const DISTINGUISH_BATCH_PROMPT = `You are a presentation slide classifier. Your task is to assign one of three classes to each image: "slide", "not_slide", or "may_be_slide_edit".
+
+${SLIDE_CRITERIA}
+
+"may_be_slide_edit" is:
+
+${EDIT_MODE_BULLETS}
+
+These images contain real slide content but are shown inside the authoring application's UI. They are candidates for recovery: a user may crop the slide area out of the surrounding chrome. Only use this class when the presentation authoring UI is clearly visible — if the image is a full-screen slide (even with presentation controls), classify it as "slide".
+
+"not_slide" includes everything else that is not a slide and not an authoring edit view:
+
+${COMMON_NOT_SLIDE_TAIL}
+
+**Output format:**
+Respond with ONLY valid JSON containing classifications for each image.
+Format: {"image_0": "slide", "image_1": "not_slide", "image_2": "may_be_slide_edit", ...}
+
+Use zero-based indexing (image_0, image_1, image_2, etc.) matching the order of input images.
+Each value must be exactly one of: "slide", "not_slide", "may_be_slide_edit".
 Do not include explanations, additional text, or formatting outside the JSON object.`;

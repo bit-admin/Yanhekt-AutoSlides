@@ -8,9 +8,10 @@
  * leaves an empty object and a fully real app.
  *
  * It is deliberately tiny. Everything the browser can fake at the network
- * boundary (courses, sessions, notes, login, AI) is faked there instead — see
- * `src/demo/transport.ts`. Only playback needs a slot, because the demo ships
- * no video and hls.js would otherwise run its retry ladder into an error.
+ * boundary (courses, sessions, notes, login, AI, Yanhe 2.0) is faked there
+ * instead — see `src/demo/transport.ts`. Slots are for what `fetch` never
+ * sees: playback (the demo ships no video and hls.js would otherwise run its
+ * retry ladder into an error) and images an `<img>` would load from upstream.
  *
  * Every read site is guarded by `__DEMO__`, a compile-time constant, so these
  * branches are dead-code-eliminated from the production bundle.
@@ -34,10 +35,16 @@ export interface PlaybackDemo {
   attach(video: HTMLVideoElement, stream: DemoStreamKind): void;
   /** Pre-captured slides for the extraction panel and its gallery strip. */
   extraction(): DemoExtractionSeed;
+  /** Whether the player opens with that run already in progress. */
+  extractsOnOpen(mode: "live" | "recorded", sessionId: string): boolean;
 }
 
 export interface DemoHooks {
   playback?: PlaybackDemo;
+  /** The image to show for a Yanhe 2.0 slide address. */
+  serverSlideImage?(url: string): Promise<string>;
+  /** Stands in for Yanhekt's default course cover. */
+  defaultCover?: string;
 }
 
 export const demoHooks: DemoHooks = {};

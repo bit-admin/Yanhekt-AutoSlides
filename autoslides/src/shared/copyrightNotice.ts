@@ -1,6 +1,7 @@
+import { COPYRIGHT_URL } from '@common/serviceUrls';
 /**
  * Copyright reminders embedded in files the app writes (Copyright & IP
- * Notice §5.2(e) at learn.ruc.edu.kg/copyright). One wording for every writer:
+ * Notice §5.2(e) at COPYRIGHT_URL). One wording for every writer:
  * PDF/PPTX/DOCX document properties, video container tags, PNG text chunks,
  * and the COPYRIGHT.txt placed in archives.
  *
@@ -11,8 +12,6 @@
  * These are reminders; they grant no licence and do not change who owns the
  * content.
  */
-
-export const COPYRIGHT_URL = 'https://learn.ruc.edu.kg/copyright';
 
 /** One line, for metadata fields (PDF Subject, PPTX subject, MP4 copyright, PNG Copyright). */
 export const COPYRIGHT_SHORT =
