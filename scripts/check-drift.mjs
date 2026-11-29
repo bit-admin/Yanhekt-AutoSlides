@@ -86,6 +86,7 @@ const GROUPS = [
   // The desktop's slideMetadataTypes.ts is only a re-export of this file.
   pair('slideMetadataTypes', 'autoslides/src/shared/sidecars/metadata/types.ts', 'web/frontend/src/lib/slideMetadataTypes.ts'),
   pair('watchProgress', 'autoslides/src/shared/watchProgress.ts', 'web/frontend/src/lib/watchProgress.ts'),
+  pair('watchedPositions', 'autoslides/src/renderer/shared/services/watchedPositions.ts', 'web/frontend/src/lib/watchedPositions.ts'),
   pair('changeDetection', 'autoslides/src/renderer/shared/processing/changeDetection.ts', 'web/frontend/src/lib/processing/changeDetection.ts'),
   pair('intervalTable', 'autoslides/src/renderer/shared/processing/intervalTable.ts', 'web/frontend/src/lib/processing/intervalTable.ts'),
   pair('phase1Duplicates', 'autoslides/src/renderer/shared/postProcessing/phase1Duplicates.ts', 'web/frontend/src/lib/postProcessing/phase1Duplicates.ts'),

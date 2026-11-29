@@ -5,8 +5,9 @@
  *
  * - `GET /v1/course/session?session_id=` **with a Bearer** carries `user_progress`,
  *   which is `[]` when this account never played the session and an object once it
- *   has. `progress_current` / `progress_overall` are decimal *strings* of integer
- *   seconds (playhead / session duration).
+ *   has. `progress_current` is the playhead, a decimal *string* of integer
+ *   seconds. `progress_overall` beside it is not the recording's length (it
+ *   is the furthest point the account has reached), so nothing reads it.
  * - `PUT /v1/course/session/user/progress` takes `{ session_id, seconds }`. The
  *   official player sends it while playing, always on a multiple of 5 seconds.
  *
@@ -17,8 +18,6 @@
 export interface SessionWatchProgress {
   /** Playhead in seconds. */
   current: number;
-  /** Session duration in seconds, as the server knows it. */
-  overall: number;
 }
 
 /** The official site only ever reports multiples of this. */
@@ -27,7 +26,7 @@ export const PROGRESS_BUCKET_SECONDS = 5;
 /** Below this, resuming is not worth the surprise — start at the beginning. */
 export const MIN_RESUME_SECONDS = 10;
 
-/** Within this of the end the lecture counts as finished, so it reopens at 0. */
+/** Within this of the end of the recording, it reopens at 0. */
 export const END_MARGIN_SECONDS = 15;
 
 /** Decimal string or number → finite seconds, else null. */
@@ -51,25 +50,44 @@ export function parseUserProgress(raw: unknown): SessionWatchProgress | null {
 
   const row = raw as Record<string, unknown>;
   const current = toSeconds(row.progress_current);
-  const overall = toSeconds(row.progress_overall);
   if (current === null || current < 0) return null;
 
-  return { current, overall: overall !== null && overall > 0 ? overall : 0 };
+  return { current };
 }
 
 /**
  * Where playback should start given the server's position, or null for "the
- * beginning". A position in the first {@link MIN_RESUME_SECONDS} is not worth
- * restoring, and one within {@link END_MARGIN_SECONDS} of the end means the
- * lecture was watched to completion — reopening it on the closing seconds would
- * be useless. `overall` of 0 means the server did not say, so only the low bound
- * applies.
+ * beginning": a position in the first {@link MIN_RESUME_SECONDS}, or within
+ * {@link END_MARGIN_SECONDS} of the end of the recording. `durationSeconds` is
+ * the recording's own length; when it is unknown (0 or missing) only the low
+ * bound applies.
  */
-export function resumePositionFor(progress: SessionWatchProgress | null): number | null {
-  if (!progress) return null;
-  if (progress.current < MIN_RESUME_SECONDS) return null;
-  if (progress.overall > 0 && progress.current >= progress.overall - END_MARGIN_SECONDS) return null;
+export function resumePositionFor(
+  progress: SessionWatchProgress | null,
+  durationSeconds?: number,
+): number | null {
+  if (!progress || progress.current < MIN_RESUME_SECONDS) return null;
+  if (durationSeconds && durationSeconds > 0 && progress.current >= durationSeconds - END_MARGIN_SECONDS) return null;
   return progress.current;
+}
+
+/** How far a session list row says a lecture has been watched. */
+export interface WatchState {
+  /** 1–99 while part-way, 100 once finished. */
+  percent: number;
+  finished: boolean;
+}
+
+/**
+ * What a session list shows for a saved position, by the same two margins as
+ * {@link resumePositionFor}: nothing in the opening seconds (or with no
+ * position or length), finished near the end, else the playhead as a percent.
+ */
+export function watchStateFor(currentSeconds: number | undefined, durationSeconds: number | undefined): WatchState | null {
+  if (currentSeconds === undefined || currentSeconds < MIN_RESUME_SECONDS) return null;
+  if (!durationSeconds || durationSeconds <= 0) return null;
+  if (currentSeconds >= durationSeconds - END_MARGIN_SECONDS) return { percent: 100, finished: true };
+  return { percent: Math.max(1, Math.floor((currentSeconds / durationSeconds) * 100)), finished: false };
 }
 
 /**

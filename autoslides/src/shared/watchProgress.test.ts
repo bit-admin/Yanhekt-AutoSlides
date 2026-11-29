@@ -3,6 +3,7 @@ import {
   parseUserProgress,
   progressBucket,
   resumePositionFor,
+  watchStateFor,
   END_MARGIN_SECONDS,
   MIN_RESUME_SECONDS,
 } from './watchProgress';
@@ -22,12 +23,12 @@ describe('parseUserProgress', () => {
     expect(parseUserProgress({
       id: '1', badge: '6100000002', session_id: 850101,
       progress_overall: '5936', progress_current: '2300', status: 0,
-    })).toEqual({ current: 2300, overall: 5936 });
+    })).toEqual({ current: 2300 });
   });
 
   it('accepts numbers as well as strings', () => {
     expect(parseUserProgress({ progress_current: 2300, progress_overall: 5936 }))
-      .toEqual({ current: 2300, overall: 5936 });
+      .toEqual({ current: 2300 });
   });
 
   it('rejects rows whose playhead does not parse', () => {
@@ -35,34 +36,25 @@ describe('parseUserProgress', () => {
     expect(parseUserProgress({ progress_overall: '5936' })).toBeNull();
     expect(parseUserProgress({ progress_current: '-5' })).toBeNull();
   });
-
-  it('keeps the playhead when only the duration is missing', () => {
-    expect(parseUserProgress({ progress_current: '2300' })).toEqual({ current: 2300, overall: 0 });
-    expect(parseUserProgress({ progress_current: '2300', progress_overall: '0' }))
-      .toEqual({ current: 2300, overall: 0 });
-  });
 });
 
 describe('resumePositionFor', () => {
-  it('resumes a genuine mid-lecture position', () => {
-    expect(resumePositionFor({ current: 2300, overall: 5936 })).toBe(2300);
+  it('resumes at the playhead', () => {
+    expect(resumePositionFor({ current: 2300 })).toBe(2300);
   });
 
-  it('starts over when the lecture was watched to the end', () => {
-    expect(resumePositionFor({ current: 5930, overall: 5936 })).toBeNull();
-    expect(resumePositionFor({ current: 5936 - END_MARGIN_SECONDS, overall: 5936 })).toBeNull();
-    expect(resumePositionFor({ current: 5936 - END_MARGIN_SECONDS - 1, overall: 5936 }))
-      .toBe(5936 - END_MARGIN_SECONDS - 1);
+  it('resumes when the playhead is also the furthest point reached', () => {
+    expect(resumePositionFor(parseUserProgress({ progress_current: '3490', progress_overall: '3490' }))).toBe(3490);
   });
 
   it('starts over for a position in the opening seconds', () => {
-    expect(resumePositionFor({ current: 2, overall: 5936 })).toBeNull();
-    expect(resumePositionFor({ current: MIN_RESUME_SECONDS, overall: 5936 })).toBe(MIN_RESUME_SECONDS);
+    expect(resumePositionFor({ current: 2 })).toBeNull();
+    expect(resumePositionFor({ current: MIN_RESUME_SECONDS })).toBe(MIN_RESUME_SECONDS);
   });
 
-  it('only applies the low bound when the duration is unknown', () => {
-    expect(resumePositionFor({ current: 2300, overall: 0 })).toBe(2300);
-    expect(resumePositionFor({ current: 5, overall: 0 })).toBeNull();
+  it('starts over within the end margin of the recording', () => {
+    expect(resumePositionFor({ current: 5936 - END_MARGIN_SECONDS }, 5936)).toBeNull();
+    expect(resumePositionFor({ current: 5936 - END_MARGIN_SECONDS - 1 }, 5936)).toBe(5936 - END_MARGIN_SECONDS - 1);
   });
 
   it('passes null through', () => {
@@ -82,5 +74,23 @@ describe('progressBucket', () => {
     expect(progressBucket(-12)).toBe(0);
     expect(progressBucket(NaN)).toBe(0);
     expect(progressBucket(Infinity)).toBe(0);
+  });
+});
+
+describe('watchStateFor', () => {
+  it('shows nothing without a position worth resuming or a length', () => {
+    expect(watchStateFor(undefined, 5936)).toBeNull();
+    expect(watchStateFor(MIN_RESUME_SECONDS - 1, 5936)).toBeNull();
+    expect(watchStateFor(2300, 0)).toBeNull();
+  });
+
+  it('shows the playhead as a percent, at least 1', () => {
+    expect(watchStateFor(2968, 5936)).toEqual({ percent: 50, finished: false });
+    expect(watchStateFor(MIN_RESUME_SECONDS, 5936)).toEqual({ percent: 1, finished: false });
+  });
+
+  it('is finished within the end margin', () => {
+    expect(watchStateFor(5936 - END_MARGIN_SECONDS, 5936)).toEqual({ percent: 100, finished: true });
+    expect(watchStateFor(5936 - END_MARGIN_SECONDS - 1, 5936)).toEqual({ percent: 99, finished: false });
   });
 });

@@ -22,6 +22,9 @@ import { upgradePinnedCourse } from './pinnedCourses'
 import { createLogger } from '@shared/utils/logger';
 import { localeTag } from '@shared/i18n'
 import { createLatest } from '@shared/utils/latest'
+import { watchStateFor, type WatchState } from '@common/watchProgress'
+import { watchedPositionSince } from '@shared/services/watchedPositions'
+import { configStore } from '@shared/services/configStore'
 const log = createLogger('SessionPage');
 
 /** The slice of `Course` the sessions page consumes (a thin/pinned course may carry only this). */
@@ -77,6 +80,9 @@ export interface UseSessionPageReturn {
   downloadAllCamera: () => Promise<void>
   downloadAllScreen: () => Promise<void>
   downloadAllAudio: () => Promise<void>
+
+  /** Watched part per session id; absent for one not watched. */
+  watchStates: ComputedRef<Map<string, WatchState>>
 
   // Formatting utilities
   formatDuration: (seconds: number) => string
@@ -220,6 +226,22 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     showCourseDetails.value = !showCourseDetails.value
   }
 
+  // When the shown list arrived, to tell which reported positions are newer.
+  const listedAt = ref(0)
+  const watchStates = computed(() => {
+    const token = tokenManager.getToken() || ''
+    const states = new Map<string, WatchState>()
+    // Part of "Resume Where You Left Off": off shows no positions.
+    if (configStore.resumeFromServerProgress !== true) return states
+    for (const s of sessions.value) {
+      const id = String(s.session_id)
+      const seconds = watchedPositionSince(token, id, listedAt.value) ?? s.watched_seconds
+      const state = watchStateFor(seconds, Number(s.duration))
+      if (state) states.set(id, state)
+    }
+    return states
+  })
+
   const sessionLoads = createLatest()
   const clearLoaded = (): void => {
     sessions.value = []
@@ -260,6 +282,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
       const [response, listCourse] = await Promise.all([infoPromise, listPromise])
       if (!current()) return
       courseInfo.value = response
+      listedAt.value = Date.now()
       sessions.value = response.videos
 
       // Hydrate the rich fields a thin/pinned course lacks. semester is a number
@@ -534,6 +557,8 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     downloadAllCamera,
     downloadAllScreen,
     downloadAllAudio,
+
+    watchStates,
 
     // Formatting utilities
     formatDuration,

@@ -346,7 +346,9 @@
     "unpin": "Unsubscribe",
     "unsubscribe": "Unsubscribe",
     "wednesday": "Wednesday",
-    "weekNumber": "Week {n}"
+    "weekNumber": "Week {n}",
+    "watched": "Watched",
+    "watchedPercent": "{percent}% watched"
   },
   "settings": {
     "chinese": "中文",
@@ -366,7 +368,7 @@
     "theme": "Theme",
     "videoPlaybackSection": "Video Playback",
     "enableResumeServerProgress": "Resume Where You Left Off",
-    "resumeServerProgressDescription": "Start recorded lectures at the position Yanhekt has for your account, and keep it updated while you watch. Requires sign-in; live streams are unaffected.",
+    "resumeServerProgressDescription": "Start recorded lectures at the position Yanhekt has for your account, and keep it updated while you watch. Requires sign-in; live streams are unaffected. Session lists also show how far you have watched.",
     "slideExtractionSection": "Slide Extraction",
     "enableAutoPostProcessing": "Auto Post-Processing (When Each Slide Is Saved)",
     "autoPostProcessingDescription": "After each slide is captured, run duplicate and exclusion filtering automatically.",

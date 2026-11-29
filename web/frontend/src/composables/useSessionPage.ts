@@ -5,6 +5,9 @@ import type { Course } from "./useCourseList";
 import { lookupCourseById, needsListHydration } from "./lookupCourseById";
 import { upgradeSubscribedCourse } from "./subscribedCourses";
 import { localeTag } from "../i18n";
+import { watchStateFor, type WatchState } from "../lib/watchProgress";
+import { watchedPositionSince } from "../lib/watchedPositions";
+import { configStore } from "../stores/configStore";
 
 // Ported from the desktop app's features/course/useSessionPage.ts with the
 // download/task-queue plumbing stripped (web step 1 is playback only).
@@ -44,6 +47,8 @@ export interface UseSessionPageReturn {
   selectSession: (session: Session) => void;
   toggleCourseDetails: () => void;
   loadCourseSessions: () => Promise<void>;
+  /** Watched part per session id; absent for one not watched. */
+  watchStates: ComputedRef<Map<string, WatchState>>;
   formatDuration: (seconds: number) => string;
   getDayName: (day: number) => string;
   formatDate: (dateString: string) => string;
@@ -94,6 +99,22 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     showCourseDetails.value = !showCourseDetails.value;
   };
 
+  // When the shown list arrived, to tell which reported positions are newer.
+  const listedAt = ref(0);
+  const watchStates = computed(() => {
+    const token = authStore.token.value ?? "";
+    const states = new Map<string, WatchState>();
+    // Part of "Resume Where You Left Off": off shows no positions.
+    if (configStore.resumeFromServerProgress !== true) return states;
+    for (const s of sessions.value) {
+      const id = String(s.session_id);
+      const seconds = watchedPositionSince(token, id, listedAt.value) ?? s.watched_seconds;
+      const state = watchStateFor(seconds, Number(s.duration));
+      if (state) states.set(id, state);
+    }
+    return states;
+  });
+
   const loadCourseSessions = async (): Promise<void> => {
     if (!course.value) {
       errorMessage.value = t("sessions.noCourseSelected");
@@ -120,6 +141,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
 
       const [response, listCourse] = await Promise.all([infoPromise, listPromise]);
       courseInfo.value = response;
+      listedAt.value = Date.now();
       sessions.value = response.videos;
 
       // semester is a number here (vs a string from the course list) —
@@ -223,6 +245,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     selectSession,
     toggleCourseDetails,
     loadCourseSessions,
+    watchStates,
     formatDuration,
     getDayName,
     formatDate,

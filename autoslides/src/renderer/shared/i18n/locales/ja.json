@@ -421,7 +421,7 @@
     "showMorePlaybackSpeedDescription": "再生ページで再生速度の一覧をすべて表示します。延河課堂と延河 2.0 に適用されます。",
     "enableShowMorePlaybackSpeed": "拡張速度リストを有効にする",
     "resumeServerProgress": "前回の続きから再生",
-    "resumeServerProgressDescription": "録画講義を開くとき、延河課堂がこのアカウント用に保存している位置から再生し、視聴中もその位置を更新します。視聴時のみ有効で、キューのタスクは常に最初から始まります。延河課堂に適用されます。",
+    "resumeServerProgressDescription": "録画講義を開くとき、延河課堂がこのアカウント用に保存している位置から再生し、視聴中もその位置を更新します。視聴時のみ有効で、キューのタスクは常に最初から始まります。延河課堂に適用されます。セッション一覧にも視聴の進み具合が表示されます。",
     "enableResumeServerProgress": "延河課堂の位置から録画を再生する",
     "resumeServerProgressLectures": "講義ライブラリでも前回の続きから再生",
     "resumeServerProgressLecturesDescription": "講義ライブラリのプレーヤーでも同様に動作します。ローカルファイルとオンライン配信のどちらにも適用され、サインインが必要です。延河課堂に適用されます。",
@@ -1007,7 +1007,9 @@
     "noCourseSelected": "コースが選択されていません",
     "signInToView": "サインインしてセッションを表示",
     "failedToLoadSessions": "コースセッションの読み込みに失敗しました",
-    "unknownCourse": "不明なコース"
+    "unknownCourse": "不明なコース",
+    "watched": "視聴済み",
+    "watchedPercent": "{percent}% 視聴"
   },
   "titlebar": {
     "resizeLeftPanel": "左パネルのサイズを変更",

@@ -119,6 +119,9 @@
                 <span v-if="session.duration" class="session-duration-badge">
                   {{ formatDurationBadge(session.duration) }}
                 </span>
+                <div v-if="watchStates.has(session.session_id)" class="session-watched-track" aria-hidden="true">
+                  <div class="session-watched-fill" :style="{ width: `${watchStates.get(session.session_id)?.percent}%` }"></div>
+                </div>
                 <div class="session-thumb-hover">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                     <polygon points="8,5 19,12 8,19"/>
@@ -135,6 +138,9 @@
                   </span>
                   <span v-if="session.started_at" class="session-date-text">
                     {{ formatDate(session.started_at) }}
+                  </span>
+                  <span v-if="watchStates.has(session.session_id)" class="session-watched-text">
+                    {{ watchedLabel(session.session_id) }}
                   </span>
                 </div>
               </div>
@@ -180,6 +186,7 @@ const {
   courseDetails,
   selectSession,
   loadCourseSessions,
+  watchStates,
   getDayName,
   formatDate
 } = useSessionPage({
@@ -187,6 +194,12 @@ const {
   t,
   onSessionSelected: (session: Session) => emit('sessionSelected', session, courseDetails.value),
 })
+
+const watchedLabel = (sessionId: string): string => {
+  const state = watchStates.value.get(sessionId)
+  if (!state) return ''
+  return state.finished ? t('sessions.watched') : t('sessions.watchedPercent', { percent: state.percent })
+}
 
 const subscribed = computed(() => !!props.course?.id && isSubscribed(props.course.id))
 const toggleSubscribe = () => {
@@ -441,9 +454,23 @@ onMounted(() => {
   object-fit: cover;
 }
 
+.session-watched-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.25rem;
+  background-color: rgba(255, 255, 255, 0.55);
+}
+
+.session-watched-fill {
+  height: 100%;
+  background-color: var(--accent);
+}
+
 .session-duration-badge {
   position: absolute;
-  bottom: 0.25rem;
+  bottom: 0.375rem;
   right: 0.25rem;
   background-color: rgba(15, 15, 15, 0.85);
   color: #ffffff;
@@ -499,7 +526,8 @@ onMounted(() => {
   font-weight: 500;
 }
 
-.session-date-text {
+.session-date-text,
+.session-watched-text {
   color: var(--text-muted);
 }
 

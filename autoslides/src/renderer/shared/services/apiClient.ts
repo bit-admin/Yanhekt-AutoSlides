@@ -265,12 +265,18 @@ export class ApiClient {
    *
    * Never throws: an unwatched session, a logged-out account and a network
    * failure are all the same answer to the only caller that asks.
-   * `courseId` is how an expired course's session still finds its position.
+   * `courseId` is how an expired course's session still finds its position;
+   * `durationSeconds` (the recording's length) is how a finished one starts over.
    */
-  async getResumePosition(sessionId: string, token: string, courseId?: string): Promise<number | null> {
+  async getResumePosition(
+    sessionId: string,
+    token: string,
+    courseId?: string,
+    durationSeconds?: number,
+  ): Promise<number | null> {
     try {
       const raw = await this.transport.getSessionProgress(sessionId, token, courseId);
-      return resumePositionFor(parseUserProgress(raw));
+      return resumePositionFor(parseUserProgress(raw), durationSeconds);
     } catch (error) {
       log.warn('Failed to read server watch progress:', error);
       return null;

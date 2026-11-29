@@ -29,72 +29,86 @@ const ROW = {
   videos: [{ id: 450101, main: 'm.m3u8', vga: 'v.m3u8', duration: '5936' }],
 };
 
-function clientAnswering(byVersion: Record<'v1' | 'v2', unknown>) {
+/** Answers by list version; `v2` defaults to an empty list. */
+function clientAnswering(v1: unknown, v2: unknown = { code: 0, data: [] }) {
   const client = new ApiClient();
   const calls: string[] = [];
   const makeRequest = vi.fn(async (_method: string, url: string) => {
-    calls.push(url);
-    return url.includes('/v2/') ? byVersion.v2 : byVersion.v1;
+    calls.push(new URL(url).pathname);
+    return url.includes('/v2/') ? v2 : v1;
   });
   (client as unknown as { makeRequest: typeof makeRequest }).makeRequest = makeRequest;
+  vi.spyOn(client, 'isEarlierTermCourse').mockResolvedValue(false);
   return { client, calls };
 }
 
+const V1 = '/v1/course/session/list';
+const V2 = '/v2/course/session/list';
+const EMPTY = { code: 0, data: [] };
+
 describe('getCourseSessions', () => {
-  it('uses /v2 when it has rows and never asks /v1', async () => {
-    const { client, calls } = clientAnswering({ v2: { code: 0, data: [ROW] }, v1: { code: 0, data: [] } });
+  it('uses /v1 when it has rows and never asks /v2', async () => {
+    const { client, calls } = clientAnswering({ code: 0, data: [ROW] });
     const sessions = await client.getCourseSessions('70101', 'tok');
-    expect(sessions.map((s) => s.session_id)).toEqual([850101]);
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual([V1]);
+    expect(sessions[0]).toMatchObject({ session_id: 850101, video_id: 450101, duration: 5936, main_url: 'm.m3u8', vga_url: 'v.m3u8' });
   });
 
-  it('falls back to the /v1 twin when /v2 is empty', async () => {
-    const { client, calls } = clientAnswering({ v2: { code: 0, data: [] }, v1: { code: 0, data: [ROW] } });
+  it('reads the saved position off a row, none for an unwatched one', async () => {
+    const { client } = clientAnswering({ code: 0, data: [
+      { ...ROW, user_progress: { progress_current: '2300', progress_overall: '2300' } },
+      { ...ROW, id: 850102, user_progress: [] },
+    ] });
     const sessions = await client.getCourseSessions('70101', 'tok');
-    expect(calls[1]).toBe('https://cbiz.yanhekt.cn/v1/course/session/list?course_id=70101');
-    expect(sessions[0]).toMatchObject({ session_id: 850101, video_id: 450101, duration: 5936, main_url: 'm.m3u8' });
+    expect(sessions.map((s) => s.watched_seconds)).toEqual([2300, undefined]);
   });
 
-  it.each([12121028, '12121028'])('tries /v1 when /v2 reports expiry code %s', async (code) => {
-    const { client, calls } = clientAnswering({ v2: { code, message: '课程已过期' }, v1: { code: 0, data: [ROW] } });
+  it('falls back to /v2 when /v1 is empty for a current-term course', async () => {
+    const { client, calls } = clientAnswering(EMPTY, { code: 0, data: [ROW] });
     const sessions = await client.getCourseSessions('70101', 'tok');
-    expect(sessions[0]).toMatchObject({ session_id: 850101, main_url: 'm.m3u8', vga_url: 'v.m3u8' });
-    expect(calls).toEqual([
-      'https://cbiz.yanhekt.cn/v2/course/session/list?course_id=70101',
-      'https://cbiz.yanhekt.cn/v1/course/session/list?course_id=70101',
-    ]);
+    expect(calls).toEqual([V1, V2]);
+    expect(sessions[0]).toMatchObject({ session_id: 850101, main_url: 'm.m3u8' });
   });
 
-  it('does not hide expiry from /v1 or fall through to the Index', async () => {
-    const { client } = clientAnswering({ v2: { code: 12121028, message: '课程已过期' }, v1: { code: 12121028, message: '课程已过期' } });
+  it('never asks /v2 for an earlier term', async () => {
+    const { client, calls } = clientAnswering(EMPTY, { code: 0, data: [ROW] });
+    vi.spyOn(client, 'isEarlierTermCourse').mockResolvedValue(true);
+    expect(await client.getCourseSessions('70101', 'tok')).toEqual([]);
+    expect(calls).toEqual([V1]);
+  });
+
+  it('throws a /v1 failure without asking /v2 or the Index', async () => {
+    const { client, calls } = clientAnswering({ code: 61101113, message: '用户未登录' }, { code: 0, data: [ROW] });
     const index = vi.fn(async () => []);
     client.setSessionIdSource(index);
-    await expect(client.getCourseSessions('70101', 'tok')).rejects.toThrow('课程已过期');
+    await expect(client.getCourseSessions('70101', 'tok')).rejects.toThrow('用户未登录');
+    expect(calls).toEqual([V1]);
     expect(index).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { code: 13001001, message: 'invalid token' },
-    { code: 99151011, message: 'upstream unavailable' },
-    { code: 61101113, message: '课程已过期' },
-  ])('does not fall back on another /v2 failure ($code)', async (answer) => {
-    const { client, calls } = clientAnswering({ v2: answer, v1: { code: 0, data: [ROW] } });
-    await expect(client.getCourseSessions('70101', 'tok')).rejects.toThrow(answer.message);
-    expect(calls).toHaveLength(1);
+  it('keeps the empty answer when /v2 fails, then asks the Index', async () => {
+    const { client } = clientAnswering(EMPTY, { code: 99151011, message: 'upstream unavailable' });
+    const index = vi.fn(async () => []);
+    client.setSessionIdSource(index);
+    expect(await client.getCourseSessions('70101', 'tok')).toEqual([]);
+    expect(index).toHaveBeenCalled();
+  });
+
+  it.each([12121028, '12121028'])('skips the Index when /v2 reports expiry code %s', async (code) => {
+    const { client } = clientAnswering(EMPTY, { code, message: '课程已过期' });
+    const index = vi.fn(async () => ['850101']);
+    client.setSessionIdSource(index);
+    expect(await client.getCourseSessions('70101', 'tok')).toEqual([]);
+    expect(index).not.toHaveBeenCalled();
   });
 
   it('returns [] when both are empty and the Index has no sessions', async () => {
     clearIndexMemo();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ course: 70101, sessions: [] }))));
-    const { client, calls } = clientAnswering({ v2: { code: 0, data: [] }, v1: { code: 0, data: [] } });
+    const { client, calls } = clientAnswering(EMPTY);
     expect(await client.getCourseSessions('70101', 'tok')).toEqual([]);
-    expect(calls).toHaveLength(2);
+    expect(calls).toEqual([V1, V2]);
     vi.unstubAllGlobals();
-  });
-
-  it('throws on a non-zero code from the fallback', async () => {
-    const { client } = clientAnswering({ v2: { code: 0, data: [] }, v1: { code: 61101113, message: '用户未登录' } });
-    await expect(client.getCourseSessions('70101', 'tok')).rejects.toThrow('用户未登录');
   });
 });
 
@@ -102,11 +116,9 @@ describe('getCourseInfo expired metadata', () => {
   function setup(
     courseAnswer: unknown,
     sessionAnswer: unknown = { code: 0, data: [ROW] },
-    v2Answer: unknown = { code: 0, data: [] },
   ) {
     const client = new ApiClient();
     const makeRequest = vi.fn(async (_method: string, url: string) => {
-      if (url.includes('/v2/course/session/list')) return v2Answer;
       if (url.includes('/v1/course/session/list')) return sessionAnswer;
       if (url.includes('/v1/course?')) return courseAnswer;
       throw new Error(`unexpected request ${url}`);
@@ -125,21 +137,10 @@ describe('getCourseInfo expired metadata', () => {
     expect(info.videos).toEqual([
       expect.objectContaining({ session_id: 850101, video_id: 450101, main_url: 'm.m3u8', vga_url: 'v.m3u8' }),
     ]);
-    // The expiry answer marks the course as an earlier term's: `/v2` is not asked.
     expect(makeRequest.mock.calls.map(([, url]) => new URL(url).pathname)).toEqual([
       '/v1/course', '/v1/course/session/list',
     ]);
     expect(makeRequest).toHaveBeenNthCalledWith(2, 'GET', expect.any(String), 'tok');
-  });
-
-  it.each([12121028, '12121028'])('loads /v1 recordings when only /v2 returns expiry code %s', async (code) => {
-    const expired = { code, message: '课程已过期', data: null };
-    const { client, makeRequest } = setup({ code: 0, data: { name_zh: '测试课程', professors: [] } }, { code: 0, data: [ROW] }, expired);
-    const info = await client.getCourseInfo('70101', 'tok');
-    expect(info.videos[0]).toMatchObject({ main_url: 'm.m3u8', vga_url: 'v.m3u8' });
-    expect(makeRequest.mock.calls.map(([, url]) => new URL(url).pathname)).toEqual([
-      '/v1/course', '/v2/course/session/list', '/v1/course/session/list',
-    ]);
   });
 
   it.each([12121028, '12121028'])('represents expired metadata as unavailable for enrichment (%s)', async (code) => {
@@ -305,17 +306,6 @@ describe('getCourseSessions → Index fallback', () => {
       url.includes('/v1/') ? { code: 0, data: [ROW] } : { code: 0, data: [] });
     expect(await client.getCourseSessions('70101', 'tok')).toHaveLength(1);
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('expired courses skip the by-id Index fallback', () => {
-  it('answers [] without reading Index sessions when /v2 expired and /v1 is empty', async () => {
-    const { client, calls } = clientAnswering({ v2: { code: 12121028, message: '课程已过期' }, v1: { code: 0, data: [] } });
-    const index = vi.fn(async () => ['850101']);
-    client.setSessionIdSource(index);
-    expect(await client.getCourseSessions('70101', 'tok')).toEqual([]);
-    expect(index).not.toHaveBeenCalled();
-    expect(calls).toHaveLength(2);
   });
 });
 
@@ -562,7 +552,7 @@ describe('earlier-term courses skip what Yanhekt refuses', () => {
     expect(calls).toEqual([]);
   });
 
-  it('keeps /v2 first for a current-term course', async () => {
+  it('does not mark a current-term course as earlier', async () => {
     const { c } = client(CURRENT_TERM);
     expect(await c.isEarlierTermCourse('70101')).toBe(false);
   });

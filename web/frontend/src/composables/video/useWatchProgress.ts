@@ -44,6 +44,7 @@ import Hls, {
 import { getResumePosition, reportWatchProgress } from "../../lib/api";
 import { authStore } from "../../stores/authStore";
 import { progressBucket } from "../../lib/watchProgress";
+import { noteWatchedPosition } from "../../lib/watchedPositions";
 
 /**
  * Purely local tick — it never issues a request. It remembers where the viewer
@@ -60,6 +61,8 @@ export interface WatchProgressOptions {
    * whose session refuses by id and is read off the course's session list.
    */
   courseId?: () => string | undefined;
+  /** The recording's length in seconds, when known (see `resumePositionFor`). */
+  duration?: () => number | undefined;
   /** The user's opt-in, re-read on every call. */
   enabled: () => boolean;
   /** Current playhead in seconds (covers single *and* dual playback). */
@@ -127,6 +130,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
     if (lastReported?.sessionId === now.sessionId && lastReported.bucket === now.bucket) return;
 
     lastReported = { sessionId: now.sessionId, bucket: now.bucket };
+    noteWatchedPosition(now.token, now.sessionId, now.bucket);
     void reportWatchProgress(now.sessionId, now.bucket, now.token);
   };
 
@@ -135,7 +139,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
       const ctx = context();
       if (!ctx) return null;
 
-      const position = await getResumePosition(ctx.sessionId, ctx.token, opts.courseId?.());
+      const position = await getResumePosition(ctx.sessionId, ctx.token, opts.courseId?.(), opts.duration?.());
       // The seek we are about to perform is already known to the server; a
       // fresh start clears the slate so the first report always lands.
       lastReported =
@@ -168,6 +172,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
           if (now && context_.url.includes("sid=")) {
             context_.url = `${context_.url}&p=${now.bucket}`;
             lastReported = { sessionId: now.sessionId, bucket: now.bucket };
+            noteWatchedPosition(now.token, now.sessionId, now.bucket);
           }
           super.load(context_, config, callbacks);
         }

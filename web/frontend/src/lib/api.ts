@@ -131,6 +131,8 @@ export interface SessionData {
   ended_at: string;
   main_url?: string;
   vga_url?: string;
+  /** This account's saved position, from `/v1` list rows' `user_progress`. */
+  watched_seconds?: number;
 }
 
 export interface CourseInfoResponse {
@@ -242,6 +244,8 @@ interface SessionListApiResponse extends BaseApiResponse {
     day: number;
     started_at: string;
     ended_at: string;
+    /** `/v1` rows only: `[]` until this account has watched. */
+    user_progress?: unknown;
     videos: Array<{
       id: string;
       duration: string;
@@ -348,7 +352,7 @@ const GET_TTL_MS: ReadonlyArray<readonly [prefix: string, ttlMs: number]> = [
   // getCourseInfo runs a single lecture open used to make (session page, then
   // PlayerRoute, then PlaybackPage) into one.
   ["/v2/course/session/list", 5 * 60 * 1000],
-  // The v1 twin (fallback when v2 is empty). Must stay above /v1/course/session.
+  // The list the app reads. Must stay above /v1/course/session.
   ["/v1/course/session/list", 5 * 60 * 1000],
   ["/v1/course/subscription/list", 60 * 1000],
   ["/v2/course/private/list", 60 * 1000],
@@ -765,10 +769,7 @@ async function expiredSessionById(sessionId: string, token: string, courseId: st
   if (!courseId || !token) return { kind: "expired" };
   let rows: SessionListApiResponse["data"];
   try {
-    rows = await request<SessionListApiResponse["data"]>(
-      `/v1/course/session/list?course_id=${encodeURIComponent(courseId)}`,
-      token,
-    );
+    rows = await fetchSessionRows("v1", courseId, token);
   } catch (error) {
     if (error instanceof CourseExpiredError) return { kind: "expired" };
     throw error;
@@ -798,6 +799,7 @@ function sessionOfListRow(video: SessionListRow): SessionData {
     ended_at: video.ended_at,
     main_url: videoData?.main?.trim() || "",
     vga_url: videoData?.vga?.trim() || "",
+    watched_seconds: parseUserProgress(video.user_progress)?.current,
     id: realVideoId,
   };
 }
@@ -865,47 +867,42 @@ function readSessionsFromIndex(courseId: string, token: string): Promise<Session
 }
 
 /**
+ * One course's raw session-list rows. The app asks `v1` only (it carries the
+ * mic URLs and `user_progress`, and answers for earlier terms); `v2` stays
+ * callable to compare the two again.
+ */
+function fetchSessionRows(
+  version: "v1" | "v2",
+  courseId: string,
+  token: string,
+): Promise<SessionListApiResponse["data"]> {
+  return request<SessionListApiResponse["data"]>(
+    `/${version}/course/session/list?course_id=${encodeURIComponent(courseId)}`,
+    token,
+  );
+}
+
+/**
  * A course's facts and recorded sessions. `term` is the caller's term key when
  * it knows it (else the detail's own term is used).
  *
+ * The sessions come from the `/v1` list ({@link fetchSessionRows}).
+ *
  * An earlier term's course (a term before the current one, or one Yanhekt
  * answered as expired) skips everything Yanhekt refuses for it: its detail
- * (empty facts instead), the `/v2` list and the Index's per-id reads. Its
- * signed-in `/v1` list is read alone, and that list's mic URLs answer the mic
- * question for its videos (`/v1/video` refuses too).
- *
- * Otherwise: `/v2` first; when it is empty or reports expiry, the `/v1` twin.
- * Other failures are not suppressed.
+ * (empty facts instead) and the Index's per-id reads. The list's mic URLs
+ * answer the mic question for its videos (`/v1/video` refuses too).
  */
 export async function getCourseInfo(courseId: string, token: string, term?: string | null): Promise<CourseInfoResponse> {
   const detail = await getCourseDetailIfAvailable(courseId, token, term);
   const earlier = await isEarlierTermCourse(courseId, token, term ?? courseTermKey(detail));
 
-  let videoList: SessionListApiResponse["data"] = [];
-  let expired = earlier;
-  if (!earlier) {
-    try {
-      videoList = await request<SessionListApiResponse["data"]>(
-        `/v2/course/session/list?course_id=${courseId}`,
-        token,
-      );
-    } catch (error) {
-      if (!(error instanceof CourseExpiredError)) throw error;
-      noteExpired(courseId, error);
-      expired = true;
-    }
-  }
-  if (!videoList || videoList.length === 0) {
-    videoList = await request<SessionListApiResponse["data"]>(
-      `/v1/course/session/list?course_id=${courseId}`,
-      token,
-    );
-  }
-  if (expired) rememberListAudio(videoList ?? []);
-  // Last: the Index's session ids, each read by id. Both lists are empty for a
+  const videoList = await fetchSessionRows("v1", courseId, token);
+  if (earlier) rememberListAudio(videoList ?? []);
+  // Last: the Index's session ids, each read by id. The list is empty for a
   // course this account may not list, but its sessions still play by id. Not
   // for an earlier term's course: its sessions refuse by id too.
-  if (!expired && (!videoList || videoList.length === 0)) {
+  if (!earlier && (!videoList || videoList.length === 0)) {
     const fromIndex = await sessionsFromIndex(String(courseId), token);
     if (fromIndex.length > 0) return { ...detail, videos: fromIndex };
   }
@@ -940,8 +937,8 @@ function rememberListAudio(rows: SessionListRow[]): void {
 }
 
 /**
- * Classroom mic sidecar for a recorded video. The URL lives only on
- * GET /v1/video (anonymous upstream); the session list does not carry it.
+ * Classroom mic sidecar for a recorded video, from GET /v1/video (anonymous
+ * upstream).
  * Memoised by video id, including known-absent, so a playback tab, a
  * stream switch and a re-open of the same lecture share one request.
  * Network failures are not cached.
@@ -954,10 +951,7 @@ export async function getMicAudioUrl(videoId: string, token: string, courseId?: 
   try {
     // An earlier term's video refuses `/v1/video`; its course's list has the answer.
     if (courseId && (await isEarlierTermCourse(courseId, token))) {
-      const rows = await request<SessionListApiResponse["data"]>(
-        `/v1/course/session/list?course_id=${encodeURIComponent(courseId)}`,
-        token,
-      );
+      const rows = await fetchSessionRows("v1", courseId, token);
       rememberListAudio(rows ?? []);
       return audioUrlCache.get(id);
     }
@@ -990,6 +984,7 @@ export async function getResumePosition(
   sessionId: string,
   token: string,
   courseId?: string,
+  durationSeconds?: number,
 ): Promise<number | null> {
   const id = String(sessionId || "").trim();
   if (!id || !token) return null;
@@ -1008,7 +1003,7 @@ export async function getResumePosition(
 
   try {
     if (course && (await isEarlierTermCourse(course, token))) {
-      return resumePositionFor(parseUserProgress(await readFromList()));
+      return resumePositionFor(parseUserProgress(await readFromList()), durationSeconds);
     }
     let raw: unknown;
     try {
@@ -1022,7 +1017,7 @@ export async function getResumePosition(
       noteExpired(course, error);
       raw = await readFromList();
     }
-    return resumePositionFor(parseUserProgress(raw));
+    return resumePositionFor(parseUserProgress(raw), durationSeconds);
   } catch (error) {
     console.warn("Failed to read server watch progress:", error);
     return null;

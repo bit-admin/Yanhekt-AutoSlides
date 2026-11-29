@@ -242,6 +242,7 @@ export function useLocalLecturePlayer(options: LocalLecturePlayerOptions = {}) {
   const progressSync = createWatchProgressSync({
     sessionId: () => session.value?.sessionId,
     courseId: () => options.courseId?.(),
+    duration: () => session.value?.duration,
     enabled: () => configStore.resumeFromServerProgressLectures === true,
     getCurrentTime: () => masterVideo()?.currentTime ?? currentTime.value,
     isPlaying: () => isPlaying.value,

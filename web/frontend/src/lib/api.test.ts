@@ -176,11 +176,9 @@ describe('getCourseInfo expired metadata', () => {
   function setup(
     courseAnswer: unknown,
     sessionAnswer: unknown = { code: 0, data: [row] },
-    v2Answer: unknown = { code: 0, data: [] },
   ) {
     stubYanhekt({
       '/v1/course?id=701': courseAnswer,
-      '/v2/course/session/list?course_id=701': v2Answer,
       '/v1/course/session/list?course_id=701': sessionAnswer,
     });
     const fetchMock = vi.fn(globalThis.fetch);
@@ -197,7 +195,6 @@ describe('getCourseInfo expired metadata', () => {
     expect(info.videos).toEqual([
       expect.objectContaining({ session_id: '801', video_id: '901', main_url: 'm.m3u8', vga_url: 'v.m3u8' }),
     ]);
-    // The expiry answer marks the course as an earlier term's: `/v2` is not asked.
     expect(fetchMock.mock.calls.map(([url]) => String(url).split('?')[0])).toEqual([
       '/api/yanhekt/v1/course', '/api/yanhekt/v1/course/session/list',
     ]);
@@ -206,19 +203,9 @@ describe('getCourseInfo expired metadata', () => {
     }));
   });
 
-  it.each([12121028, '12121028'])('loads /v1 recordings when only /v2 returns expiry code %s', async (code) => {
-    const expired = { code, message: '课程已过期', data: null };
-    const fetchMock = setup({ code: 0, data: { name_zh: '测试课程', professors: [] } }, { code: 0, data: [row] }, expired);
-    const info = await getCourseInfo('701', token);
-    expect(info.videos[0]).toMatchObject({ main_url: 'm.m3u8', vga_url: 'v.m3u8' });
-    expect(fetchMock.mock.calls.map(([url]) => String(url).split('?')[0])).toEqual([
-      '/api/yanhekt/v1/course', '/api/yanhekt/v2/course/session/list', '/api/yanhekt/v1/course/session/list',
-    ]);
-  });
-
-  it('does not hide expiry from /v1 or fall through to the Index', async () => {
+  it('does not hide expiry from the list or fall through to the Index', async () => {
     const expired = { code: 12121028, message: '课程已过期' };
-    const fetchMock = setup(expired, expired, expired);
+    const fetchMock = setup(expired, expired);
     await expect(getCourseInfo('701', token)).rejects.toThrow('课程已过期');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -227,8 +214,8 @@ describe('getCourseInfo expired metadata', () => {
     { code: 13001001, message: 'invalid token' },
     { code: 99151011, message: 'upstream unavailable' },
     { code: 61101113, message: '课程已过期' },
-  ])('does not fall back on another /v2 failure ($code)', async (answer) => {
-    const fetchMock = setup({ code: 0, data: { name_zh: '测试课程', professors: [] } }, { code: 0, data: [row] }, answer);
+  ])('throws another list failure ($code)', async (answer) => {
+    const fetchMock = setup({ code: 0, data: { name_zh: '测试课程', professors: [] } }, answer);
     await expect(getCourseInfo('701', token)).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -285,14 +272,13 @@ describe('getCourseInfo expired metadata', () => {
 describe('getCourseInfo session list fallback', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('falls back to the Index session ids when both Yanhekt lists are empty, reading each session by id', async () => {
+  it('falls back to the Index session ids when the Yanhekt list is empty, reading each session by id', async () => {
     const detail = (id: number) => ({
       code: 0,
       data: { id, course_id: 702, title: `S${id}`, week_number: 1, day: 1, started_at: 'a', ended_at: 'b', video_ids: [id * 10] },
     });
     stubYanhekt({
       '/v1/course?id=702': { code: 0, data: { name_zh: '课', professors: [] } },
-      '/v2/course/session/list?course_id=702': { code: 0, data: [] },
       '/v1/course/session/list?course_id=702': { code: 0, data: [] },
       '/v1/course/session?session_id=811': detail(811),
       '/v1/course/session?session_id=812': detail(812),
@@ -388,7 +374,7 @@ describe('earlier-term courses', () => {
     expect(paths(fetchMock)).toEqual(['/v1/tag/semester/default', '/v1/course/session/list']);
   });
 
-  it('skips /v2 when the course detail names an earlier term', async () => {
+  it('reads the list when the course detail names an earlier term', async () => {
     const fetchMock = setup({
       '/v1/course?id=701': { code: 0, data: { name_zh: '测试课程', professors: [], school_year: '2025-2026', semester: 2 } },
     });
@@ -396,13 +382,18 @@ describe('earlier-term courses', () => {
     expect(paths(fetchMock)).toEqual(['/v1/course', '/v1/tag/semester/default', '/v1/course/session/list']);
   });
 
-  it('keeps /v2 first for a current-term course', async () => {
+  it('reads the saved position off a list row', async () => {
+    setup();
+    const info = await getCourseInfo('701', token, '2025-2026-2');
+    expect(info.videos[0].watched_seconds).toBe(2300);
+  });
+
+  it('reads the /v1 list for a current-term course too', async () => {
     const fetchMock = setup({
       '/v1/course?id=701': { code: 0, data: { name_zh: '测试课程', professors: [], school_year: '2026-2027', semester: 1 } },
-      '/v2/course/session/list?course_id=701': { code: 0, data: [row] },
     });
     await getCourseInfo('701', token);
-    expect(paths(fetchMock)).toEqual(['/v1/course', '/v1/tag/semester/default', '/v2/course/session/list']);
+    expect(paths(fetchMock)).toEqual(['/v1/course', '/v1/tag/semester/default', '/v1/course/session/list']);
   });
 
   it('answers the session, its position and its mic from the list once the course is known', async () => {

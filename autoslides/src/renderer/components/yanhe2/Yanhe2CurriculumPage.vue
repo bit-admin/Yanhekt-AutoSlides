@@ -864,6 +864,7 @@ const clockLine = (s: Yanhe2CalendarSession) => {
 
 /* The Recorded sessions page's batch row and spacing; its buttons share the row equally. */
 .sessions-container {
+  container-type: inline-size;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1090,5 +1091,39 @@ const clockLine = (s: Yanhe2CalendarSession) => {
 .status-upcoming {
   background-color: var(--warning-bg);
   color: var(--warning);
+}
+
+/* Measured on the list, since the side panels decide its width, not the window.
+   Narrow: the five batch buttons share one two-column grid (the last spans it),
+   and each row's status and chips move under its text. */
+@container (max-width: 700px) {
+  .batch-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .batch-actions {
+    display: contents;
+  }
+
+  .batch-actions:last-child .batch-btn:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .session-item {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  /* Lined up with the text: past the 22px icon and its 12px gap. */
+  .session-actions {
+    box-sizing: border-box;
+    flex-basis: 100%;
+    min-width: 0;
+    row-gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding-left: 34px;
+  }
 }
 </style>

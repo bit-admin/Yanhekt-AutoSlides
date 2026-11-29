@@ -140,6 +140,8 @@ export interface SessionData {
    * Lets an expired course offer its mic, whose `/v1/video` hop refuses.
    */
   audio_url?: string;
+  /** This account's saved position, from `/v1` list rows' `user_progress`. */
+  watched_seconds?: number;
 }
 
 /**

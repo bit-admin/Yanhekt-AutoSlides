@@ -161,17 +161,27 @@
                 <div class="session-info">
                   <div class="session-title">{{ session.title }}</div>
                   <div class="session-meta" :title="session.started_at ? formatDate(session.started_at) : undefined">
-                    <span v-if="session.week_number && session.day" class="session-time">
-                      {{ $t('sessions.weekNumber', { n: session.week_number }) }}, {{ getDayName(session.day) }}
+                    <!-- When it was, then how long and how far watched. -->
+                    <span class="session-when">
+                      <span v-if="session.week_number && session.day" class="session-time">
+                        {{ $t('sessions.weekNumber', { n: session.week_number }) }}, {{ getDayName(session.day) }}
+                      </span>
+                      <span v-if="session.started_at" class="session-date session-date--full">
+                        {{ formatDate(session.started_at) }}
+                      </span>
+                      <span v-if="session.started_at" class="session-date session-date--short">
+                        {{ formatShortDate(session.started_at) }}
+                      </span>
                     </span>
                     <span v-if="session.duration" class="session-duration">
                       {{ formatDuration(session.duration) }}
                     </span>
-                    <span v-if="session.started_at" class="session-date session-date--full">
-                      {{ formatDate(session.started_at) }}
-                    </span>
-                    <span v-if="session.started_at" class="session-date session-date--short">
-                      {{ formatShortDate(session.started_at) }}
+                    <span v-if="watchStates.has(String(session.session_id))" class="session-watched">
+                      <span class="watched-track" aria-hidden="true">
+                        <span class="watched-fill" :style="{ width: `${watchStates.get(String(session.session_id))?.percent}%` }"></span>
+                      </span>
+                      <span class="watched-text--full">{{ watchedLabel(String(session.session_id)) }}</span>
+                      <span class="watched-text--short">{{ watchStates.get(String(session.session_id))?.percent }}%</span>
                     </span>
                   </div>
                 </div>
@@ -282,6 +292,7 @@ const {
   downloadAllCamera,
   downloadAllScreen,
   downloadAllAudio,
+  watchStates,
   formatDuration,
   getDayName,
   formatDate,
@@ -294,6 +305,12 @@ const {
   onSwitchToDownload: (downloadItemId?: string) => emit('switchToDownload', downloadItemId),
   onSwitchToTask: (taskId?: string) => emit('switchToTask', taskId)
 })
+
+const watchedLabel = (sessionId: string): string => {
+  const state = watchStates.value.get(sessionId)
+  if (!state) return ''
+  return state.finished ? t('sessions.watched') : t('sessions.watchedPercent', { percent: state.percent })
+}
 
 const pinned = computed(() => !!props.course?.id && isPinned(props.course.id))
 
@@ -483,6 +500,7 @@ watch([isLoggedIn, userId], () => {
   cursor: pointer;
   transition: border-color 0.2s, box-shadow 0.2s;
   min-height: 48px;
+  flex-shrink: 0;
 }
 
 .session-item:hover {
@@ -524,7 +542,7 @@ watch([isLoggedIn, userId], () => {
 
 .session-meta {
   display: flex;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
   overflow: hidden;
   font-size: 12px;
@@ -533,6 +551,12 @@ watch([isLoggedIn, userId], () => {
 
 .session-meta span {
   white-space: nowrap;
+}
+
+.session-when {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
 }
 
 .session-time {
@@ -552,7 +576,29 @@ watch([isLoggedIn, userId], () => {
   color: var(--text-muted);
 }
 
-.session-date--short {
+.session-watched {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.watched-track {
+  width: 48px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: var(--control-accent-bg);
+}
+
+.watched-fill {
+  display: block;
+  height: 100%;
+  background-color: var(--control-accent);
+}
+
+.session-date--short,
+.watched-text--short {
   display: none;
 }
 
@@ -653,18 +699,52 @@ watch([isLoggedIn, userId], () => {
   }
 }
 
-/* The title already names the week and day, so that goes first. The date
-   shortens to month and day; the full one stays in the meta line's tooltip. */
-@container (max-width: 640px) {
-  .session-time,
-  .session-date--full {
+/* The date shortens to month and day (the full one stays in the meta line's
+   tooltip) and the watched text to its percent. */
+@container (max-width: 780px) {
+  .session-date--full,
+  .watched-text--full {
     display: none;
   }
 
-  .session-date--short {
+  .session-date--short,
+  .watched-text--short {
     display: inline;
   }
 }
 
+/* The title already names the week and day, so that goes next. */
+@container (max-width: 680px) {
+  .session-time {
+    display: none;
+  }
+}
+
+/* Too narrow to share a line with the actions: they move under the text,
+   which then has room for the week and day again. */
+@container (max-width: 560px) {
+  .session-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  /* Lined up with the text: past the 22px icon and its 12px gap. */
+  .session-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    padding-left: 34px;
+  }
+
+  .session-time {
+    display: inline;
+  }
+}
+
+@container (max-width: 420px) {
+  .session-time {
+    display: none;
+  }
+}
 
 </style>

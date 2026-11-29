@@ -421,7 +421,7 @@
     "showMorePlaybackSpeedDescription": "在播放页面显示完整播放速度列表。适用于延河课堂和延河 2.0。",
     "enableShowMorePlaybackSpeed": "启用扩展速度列表",
     "resumeServerProgress": "从上次位置继续播放",
-    "resumeServerProgressDescription": "打开录播课程时跳转到延河课堂为你的账号记录的播放位置，并在观看过程中持续上报。仅在观看时生效，队列任务始终从头开始。适用于延河课堂。",
+    "resumeServerProgressDescription": "打开录播课程时跳转到延河课堂为你的账号记录的播放位置，并在观看过程中持续上报。仅在观看时生效，队列任务始终从头开始。适用于延河课堂。课时列表也会显示观看进度。",
     "enableResumeServerProgress": "按延河课堂的播放位置继续录播",
     "resumeServerProgressLectures": "在课程库中从上次位置继续播放",
     "resumeServerProgressLecturesDescription": "在课程库播放器中同样生效，本地文件与在线流均适用。需要登录。适用于延河课堂。",
@@ -1007,7 +1007,9 @@
     "noCourseSelected": "未选择课程",
     "signInToView": "登录后查看课时",
     "failedToLoadSessions": "加载课程课时失败",
-    "unknownCourse": "未知课程"
+    "unknownCourse": "未知课程",
+    "watched": "已看完",
+    "watchedPercent": "已观看 {percent}%"
   },
   "titlebar": {
     "resizeLeftPanel": "调整左侧面板宽度",

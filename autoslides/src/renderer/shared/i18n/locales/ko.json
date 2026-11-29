@@ -421,7 +421,7 @@
     "showMorePlaybackSpeedDescription": "재생 페이지에 전체 재생 속도 목록을 표시합니다. 옌허커탕과 연하 2.0에 적용됩니다.",
     "enableShowMorePlaybackSpeed": "확장 속도 목록 사용",
     "resumeServerProgress": "이어서 재생",
-    "resumeServerProgressDescription": "녹화 강의를 열 때 옌허커탕이 이 계정에 대해 저장한 위치에서 시작하고, 시청하는 동안 그 위치를 계속 갱신합니다. 시청할 때만 적용되며 대기열 작업은 항상 처음부터 시작합니다. 옌허커탕에 적용됩니다.",
+    "resumeServerProgressDescription": "녹화 강의를 열 때 옌허커탕이 이 계정에 대해 저장한 위치에서 시작하고, 시청하는 동안 그 위치를 계속 갱신합니다. 시청할 때만 적용되며 대기열 작업은 항상 처음부터 시작합니다. 옌허커탕에 적용됩니다. 세션 목록에도 시청 진행률이 표시됩니다.",
     "enableResumeServerProgress": "옌허커탕에 저장된 위치에서 녹화 이어보기",
     "resumeServerProgressLectures": "강의 보관함에서도 이어서 재생",
     "resumeServerProgressLecturesDescription": "강의 보관함 플레이어에서도 동일하게 동작하며 로컬 파일과 온라인 스트림 모두에 적용됩니다. 로그인이 필요합니다. 옌허커탕에 적용됩니다.",
@@ -1007,7 +1007,9 @@
     "noCourseSelected": "선택된 강의가 없습니다",
     "signInToView": "로그인하여 세션 보기",
     "failedToLoadSessions": "강의 세션 로드에 실패했습니다",
-    "unknownCourse": "알 수 없는 강의"
+    "unknownCourse": "알 수 없는 강의",
+    "watched": "시청 완료",
+    "watchedPercent": "{percent}% 시청"
   },
   "titlebar": {
     "resizeLeftPanel": "왼쪽 패널 크기 조정",

@@ -7,7 +7,7 @@ import { parseUserProgress, progressBucket, resumePositionFor } from './watchPro
 interface Cases {
   version: number;
   parseUserProgress: Array<{ name: string; raw: unknown; expected: unknown }>;
-  resumePositionFor: Array<{ name: string; progress: { current: number; overall: number } | null; expected: number | null }>;
+  resumePositionFor: Array<{ name: string; progress: { current: number } | null; duration?: number; expected: number | null }>;
   progressBucket: Array<{ seconds: number | 'NaN' | 'Infinity'; expected: number }>;
 }
 
@@ -19,7 +19,7 @@ describe(`watch progress, shared cases v${cases.version}`, () => {
     expect(parseUserProgress(c.raw)).toEqual(c.expected);
   });
   it.each(cases.resumePositionFor.map((c) => [c.name, c] as const))('resumePositionFor: %s', (_name, c) => {
-    expect(resumePositionFor(c.progress)).toBe(c.expected);
+    expect(resumePositionFor(c.progress, c.duration)).toBe(c.expected);
   });
   it.each(cases.progressBucket.map((c) => [String(c.seconds), c] as const))('progressBucket(%s)', (_name, c) => {
     expect(progressBucket(number(c.seconds))).toBe(c.expected);

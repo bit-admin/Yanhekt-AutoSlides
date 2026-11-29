@@ -743,7 +743,7 @@ Almost every cbiz response is:
 `data` is **not** always an object:
 
 - Laravel paginator: `{ current_page, data: [...], last_page, per_page, total, … }` (`/v2/course/list`, public `/v2/live/list`, `/v1/note/list`, …).
-- Bare array: authenticated session list (`/v1/course/session/list`; the `/v2` twin is currently empty — [§9.5.1](#9x-v1-twins-of-the-v2-endpoints)), `/v1/note/group/list`, `/v1/tag/list`.
+- Bare array: authenticated session list (`/v1/course/session/list`, [§9.5.1](#9x-v1-twins-of-the-v2-endpoints)), `/v1/note/group/list`, `/v1/tag/list`.
 - Single tag row: `/v1/tag/semester/default`.
 - Silent empty array **and** `code: 0`: unauth session list, unauth personal live, unauth private course list.
 - Single object: `/v1/course`, `/v1/course/session`, `/v1/video`, `/v1/user`, `/v1/auth/video/token`.
@@ -795,7 +795,7 @@ Two failure modes when Bearer is missing:
 | `GET /v1/live?id=&with_session=true&with_course=true` | Full broadcast detail | Same |
 | `GET /v1/video?id=` | VOD URLs + duration | Same |
 | `GET /v1/auth/video/token?id=0` | 16-char token, TTL **600s** | Same |
-| `GET /v2/course/session/list?course_id=` | `code: 0`, `data: []` | **Currently `data: []` even authed** — a platform regression, see [v1 twins](#9x-v1-twins-of-the-v2-endpoints). Use the `/v1` twin, which returns the sessions **with** `videos[]` |
+| `GET /v2/course/session/list?course_id=` | `code: 0`, `data: []` | Only the desktop app's fallback for an empty `/v1` list — see [v1 twins](#9x-v1-twins-of-the-v2-endpoints) |
 | `GET /v2/live/list?user_relationship_type=1` | `code: 0`, `data: []` (bare array) | Paginated personal lives. `/v1` twin: unauth is `12131112`, not silent-empty |
 | `GET /v2/course/private/list?…` | `code: 0`, `data: []` (bare array) | Paginated enrolled courses (v2 currently returns a **subset**). `/v1` twin is richer and complete, but unauth is strict `61101113`, not silent-empty |
 | `GET /v1/user` | `61101113` | Profile |
@@ -910,9 +910,9 @@ Desktop `getCourseInfo` uses this hop (anonymous-ok) then the session **list** (
 
 **Auth required** (`data: []` if not). Bare array (not a paginator). This is how desktop/web hydrate playback: `videos[].main` / `videos[].vga` are the unsigned VOD URLs we later sign.
 
-> **Regression (2026-10-22):** `/v2` now returns `data: []` **even with a valid token**, for every course. Fetch the `/v1` twin (`GET /v1/course/session/list?course_id=`) instead — same bare-array shape, and the v1 rows are richer. See [§9.5.1](#9x-v1-twins-of-the-v2-endpoints). When both are empty, the desktop app and the web app fall back to the Index's session ids (`share.ruc.edu.kg/api/courses/{id}/sessions`, share/docs/api.md) and read each session by id.
+> **The apps read the `/v1` twin** (`GET /v1/course/session/list?course_id=`): same bare-array shape, richer rows (`user_progress`, mic `audio`), and it answers for earlier terms. From 2026-10-22, `/v2` was seen answering `data: []` for courses that have sessions. See [§9.5.1](#9x-v1-twins-of-the-v2-endpoints). The desktop app also asks `/v2` when `/v1` is empty for a course that is not from an earlier term. When the lists are empty, the desktop app and the web app fall back to the Index's session ids (`share.ruc.edu.kg/api/courses/{id}/sessions`, share/docs/api.md) and read each session by id.
 >
-> **Earlier terms (2026-11):** for a course of a term before the current one, `/v1/course`, `/v2/course/session/list`, `/v1/course/session` and `/v1/video` all answer `12121028` 课程已过期. Both apps therefore read only the signed-in `/v1` list for such a course: its rows carry the playback URLs, the mic URL (`audio`) and `user_progress`. A course counts as earlier when its term (the caller's, the course detail's, or on desktop the course index on this computer's) is before the current term (`/v1/tag/semester/default`; both apps keep the last answer, desktop in its store and web in local storage, and use it without asking while it is under an hour old), or once any of those four answered with the expiry code. The shape below is the v1 twin's (and what v2 returned before the regression).
+> **Earlier terms (2026-11):** for a course of a term before the current one, `/v1/course`, `/v2/course/session/list`, `/v1/course/session` and `/v1/video` all answer `12121028` 课程已过期. For such a course both apps use only the signed-in `/v1` list for such a course: its rows carry the playback URLs, the mic URL (`audio`) and `user_progress`. A course counts as earlier when its term (the caller's, the course detail's, or on desktop the course index on this computer's) is before the current term (`/v1/tag/semester/default`; both apps keep the last answer, desktop in its store and web in local storage, and use it without asking while it is under an hour old), or once any of those four answered with the expiry code. The shape below is common to both versions.
 
 Probe: **29** sessions; first row is `850101`:
 
@@ -1007,13 +1007,13 @@ Finished `live.target*` URLs 404 on the CDN; they are useful while `status` is l
 }
 ```
 
-`progress_overall` / `progress_current` are decimal **strings** of integer seconds. `overall` matches session duration; `current` is the playhead.
+`progress_overall` / `progress_current` are decimal **strings** of integer seconds. `current` is the playhead. `overall` is **not** the session duration: in account samples it is never below `current` and is often far under the recording's length, which fits the furthest point reached. The apps read `current` only.
 
-Desktop reads it through `ApiClient.getSessionProgress` — the same hop as `getSessionById` but **never** `allowAnonymous`, since the field only exists for the account holding the Bearer. Parsing (`[]` vs object, the strings, the "already finished" rule) is pure and lives in `@common/watchProgress`; a saved position under 10 s, or within 15 s of `overall`, resolves to "start at 0".
+Desktop reads it through `ApiClient.getSessionProgress` — the same hop as `getSessionById` but **never** `allowAnonymous`, since the field only exists for the account holding the Bearer. Parsing (`[]` vs object, the strings, the resume rule) is pure and lives in `@common/watchProgress`: a position under 10 s, or within 15 s of the end of the recording (`videos[].duration`), starts at 0.
 
 #### `PUT /v1/course/session/user/progress`
 
-Official SPA, while a recorded session is playing. **Auth required.** Used by both AutoSlides clients (opt-in, default off); allowlisted as an exact-match `PUT` on the web Worker.
+Official SPA, while a recorded session is playing. **Auth required.** Used by both AutoSlides clients (a setting per surface, default on); allowlisted as an exact-match `PUT` on the web Worker.
 
 ```http
 PUT /v1/course/session/user/progress
@@ -1105,17 +1105,17 @@ The term picker's only source (2026-10-22). Yanhekt dropped the `semesters` row 
 
 **Every cbiz `/v2` endpoint the official SPA calls also answers under `/v1`, and as of 2026-10-22 the `/v1` twin is equal-or-better on all five.** There is no `/v3` twin — those answer `61101114 系统繁忙` (route does not exist). The SPA itself calls only the `/v2` form; the `/v1` twins are undocumented upstream but live. Probe matrix (token / no token / bogus token) saved reasoning below.
 
-This matters because a platform-side change broke `/v2/course/session/list` for all users: it returns `code: 0, data: []` **even with a valid token**, for every course. A playback page already open keeps working, but session enumeration via `/v2` is dead until upstream fixes it. The `/v1` twin is unaffected. **Prefer the `/v1` twin for session enumeration; the others are safe to switch too but watch the unauth failure mode (below).**
+The switch was prompted by `/v2/course/session/list` returning `code: 0, data: []` **even with a valid token** for courses that have sessions, from 2026-10-22. **Session lists use the `/v1` twin; the other endpoints are safe to switch too but watch the unauth failure mode (below).**
 
 | Endpoint | `/v1` vs `/v2` today | Unauth (`/v1` → `/v2`) |
 |---|---|---|
-| `course/session/list?course_id=` | **v2 returns `[]` even authed (regression); v1 returns the sessions.** v1 rows also carry `user_progress`, `parent_id`, `section_group`/`section_group_title`, `weight`, and `videos[]` with `audio`/`audio_origin` + `session_id`. v2 rows have `is_live`/`is_record`/`section_big_*`/`week_type` but **no `user_progress` and no audio sidecar** | both silent-empty; a real token is required, bogus does not unlock |
+| `course/session/list?course_id=` | **The apps use v1 first** (v2 has been seen empty since 2026-10-22). v1 rows carry `user_progress`, `parent_id`, `section_group`/`section_group_title`, `weight`, and `videos[]` with `audio`/`audio_origin` + `session_id`. v2 rows have `is_live`/`is_record`/`section_big_*`/`week_type` but **no `user_progress` and no audio sidecar** | both silent-empty; a real token is required, bogus does not unlock |
 | `course/private/list` (enrolled) | v2 returns a **subset** of enrolled courses with fewer fields; v1 returns **all**, with `college`, `session_count`, `professor_names`, `introduction`, … | **v1 strict `61101113`** → v2 silent-empty |
 | `course/list` (catalog) | v1 is a **superset**: more rows, same ids where they overlap, plus 12 fields per row v2 drops (`college`/`college_id`, `session_count`, `session_ongoing`, `type`/`type_name`, `video_status`, `visibility`, `professor_names`, `professor_badges`, `is_record_room`, `lx_state`). v2 has no field v1 lacks | both anonymous |
 | `live/list` | **different list**: v1 rows carry `session_id` (v2 drops it); v2 adds `started_at`/`ended_at`/`code_required`. Different order (v1 ascending id, v2 descending) and totals | public: both anonymous. `user_relationship_type=1`: **v1 `12131112`** → v2 silent-empty |
 | `course/graph/list` (college-grouped catalog; **unused by us**) | college-bucketed `{ college, list[] }`; v1 returns one more college group than v2 | both anonymous |
 
-**What we do (23.70):** desktop `ApiClient.getCourseSessions` and web `getCourseInfo` ask `/v2/course/session/list` first and, when it answers an empty list, the `/v1` twin. A non-zero `code` from either still throws. The other twins are not switched yet. The web then asks the Index for the course's session ids and reads each by id (`/v1/course/session`, anonymous upstream), so a course the account may not list still shows its sessions; those rows carry no stream URLs and the player resolves them by session id.
+**What we do:** desktop `ApiClient.getCourseSessions` and web `getCourseInfo` ask the `/v1` twin. Desktop only: when it answers an empty list for a course that is not from an earlier term, `/v2` is asked too, in case `/v1` later goes the way `/v2` did; a `/v2` failure leaves the list empty. The web asks `/v1` only. A non-zero `code` from `/v1` throws. The other twins are not switched yet. When the lists are empty, both apps ask the Index for the course's session ids and read each by id (`/v1/course/session`, anonymous upstream), so a course the account may not list still shows its sessions; on the web those rows carry no stream URLs and the player resolves them by session id.
 
 **The trap when switching:** the `/v1` twins of the *personal* lists fail **loudly** (`61101113` / `12131112`) where the `/v2` forms fail **silently** (`code: 0, data: []`). Code that moves to a `/v1` twin must treat those codes as "not logged in / retry auth", not as "no results".
 
@@ -1310,7 +1310,7 @@ Anonymous. Desktop calls it for the mic URL (`getVideoAssets`) and for download 
 
 `main` = camera, `vga` = screen. Those two `.m3u8` URLs are **not** playable raw (CDN **403** until path-encrypt + query signature). Course pages take `main` / `vga` from the authenticated session **list**; download-by-session-id and the web's cold player link (`/player/recorded/{course}/{session}` opened directly) read them from here, so such a link plays even for a course the account's list does not show. The list then only fills the player's playlist.
 
-**`audio` / `audio_origin` — classroom SubAudio sidecar.** Among the cbiz hops this repo uses, **only** `GET /v1/video` returns them. They are absent from:
+**`audio` / `audio_origin` — classroom SubAudio sidecar.** `GET /v1/video` and the `/v1/course/session/list` rows' `videos[]` return them. They are absent from:
 
 - authenticated `/v2/course/session/list` `videos[]` (same video id `450101` has `main`/`vga`/`start_*` but no `audio*`)
 - anonymous `/v1/course/session` (no `videos[]` at all, only `video_ids`)

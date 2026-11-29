@@ -329,6 +329,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   const progressSync = createWatchProgressSync({
     sessionId: () => (mode === 'recorded' ? session.value?.session_id : undefined),
     courseId: () => options.courseId?.(),
+    duration: () => Number(session.value?.duration) || undefined,
     enabled: () => options.resumeProgressEnabled?.() === true,
     getCurrentTime: getCurrentPlaybackTime,
     isPlaying: isAnyVideoPlaying,

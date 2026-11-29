@@ -204,6 +204,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       const id = course.value?.courseId ?? course.value?.id;
       return id != null ? String(id) : undefined;
     },
+    duration: () => Number(session.value?.duration) || undefined,
     enabled: resumeProgressEnabled,
     getCurrentTime: getCurrentPlaybackTime,
     isPlaying: isAnyVideoPlaying,

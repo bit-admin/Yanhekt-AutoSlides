@@ -421,7 +421,7 @@
     "showMorePlaybackSpeedDescription": "Show the full playback speed list in the playback page. Applies to Yanhekt and Yanhe 2.0.",
     "enableShowMorePlaybackSpeed": "Enable Extended Speed List",
     "resumeServerProgress": "Resume Where You Left Off",
-    "resumeServerProgressDescription": "Start recorded lectures at the position Yanhekt has for your account, and keep it updated while you watch. Watching only — queued tasks always start from the beginning. Applies to Yanhekt.",
+    "resumeServerProgressDescription": "Start recorded lectures at the position Yanhekt has for your account, and keep it updated while you watch. Watching only — queued tasks always start from the beginning. Applies to Yanhekt. Session lists also show how far you have watched.",
     "enableResumeServerProgress": "Resume recordings from your Yanhekt position",
     "resumeServerProgressLectures": "Resume Where You Left Off in Lectures",
     "resumeServerProgressLecturesDescription": "Same for the Lectures player, local files and online streams alike. Requires sign-in. Applies to Yanhekt.",
@@ -1007,7 +1007,9 @@
     "noCourseSelected": "No Course Selected",
     "signInToView": "Sign In to View Sessions",
     "failedToLoadSessions": "Failed to Load Course Sessions",
-    "unknownCourse": "Unknown Course"
+    "unknownCourse": "Unknown Course",
+    "watched": "Watched",
+    "watchedPercent": "{percent}% watched"
   },
   "titlebar": {
     "resizeLeftPanel": "Resize Left Panel",

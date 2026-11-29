@@ -1,3 +1,4 @@
+import { parseUserProgress } from '@common/watchProgress';
 import { VERIFY_TOKEN_URL } from '@common/serviceUrls';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { httpClient } from '@main/infra/http';
@@ -660,7 +661,10 @@ export class ApiClient {
     }
   }
 
-  /** One raw session-list hop (`/v2` or its `/v1` twin). Throws on a non-zero `code`. */
+  /**
+   * One raw session-list hop (`/v1`, or `/v2` as its fallback). Throws on a
+   * non-zero `code`.
+   */
   private async fetchSessionRows(
     version: 'v1' | 'v2',
     courseId: string,
@@ -677,12 +681,13 @@ export class ApiClient {
   }
 
   /**
-   * A course's raw session-list rows. An earlier term's course
-   * ({@link isEarlierTermCourse}) reads its signed-in `/v1` list alone, and
-   * its rows' mic URLs are kept. Otherwise `/v2` first; when it is empty or
-   * reports course expiry, the `/v1` twin (same bare-array shape), which still
-   * carries embedded playback URLs when `/v2` refuses an expired course. Other
-   * failures are not suppressed. `earlier` says which case it was.
+   * A course's raw session-list rows, from the `/v1` list: it carries the
+   * playback and mic URLs and `user_progress`, and still answers for an earlier
+   * term's course ({@link isEarlierTermCourse}), whose rows' mic URLs are kept.
+   * For any other course an empty `/v1` answer is checked against `/v2`. A
+   * `/v2` failure leaves the list empty, and its expiry answer marks the course
+   * as an earlier term's. A `/v1` failure is thrown. `earlier` says which case
+   * it was.
    */
   private async listSessionRows(
     courseId: string,
@@ -690,17 +695,16 @@ export class ApiClient {
     term?: string | null,
   ): Promise<{ rows: SessionListApiResponse['data']; earlier: boolean }> {
     let earlier = await this.isEarlierTermCourse(courseId, term);
-    let rows: SessionListApiResponse['data'] = [];
-    if (!earlier) {
+    let rows = await this.fetchSessionRows('v1', courseId, token);
+    if (rows.length === 0 && !earlier) {
       try {
         rows = await this.fetchSessionRows('v2', courseId, token);
       } catch (error: unknown) {
-        if (!(error instanceof CourseExpiredError)) throw error;
         this.noteExpired(courseId, error);
-        earlier = true;
+        earlier = error instanceof CourseExpiredError;
+        log.debug('/v2 session list unavailable for course', courseId, error instanceof Error ? error.message : error);
       }
     }
-    if (rows.length === 0) rows = await this.fetchSessionRows('v1', courseId, token);
     if (earlier) this.rememberListAudio(rows);
     return { rows, earlier };
   }
@@ -740,6 +744,7 @@ export class ApiClient {
         main_url: mainUrl,
         vga_url: vgaUrl,
         audio_url: videoData?.audio?.trim() || undefined,
+        watched_seconds: parseUserProgress(video.user_progress)?.current,
         id: realVideoId
       };
     });
@@ -1257,11 +1262,11 @@ export class ApiClient {
   /**
    * Recover the classroom **mic audio** URL for one video id.
    *
-   * `GET /v1/video?id=` is the only hop that carries `audio` — it is absent
-   * from the authenticated `/v2/course/session/list` `videos[]` that
-   * {@link getCourseInfo} reads, and from `/v1/course/session`. So a mic track
-   * costs one extra request per video and cannot be a field passthrough;
-   * callers are expected to memoise by video id.
+   * `GET /v1/video?id=` answers `audio` by video id — it is absent
+   * from `/v1/course/session`. The `/v1` session list carries it too, so a row
+   * {@link getCourseInfo} read with a mic needs no request (the renderer keeps
+   * it); otherwise a mic track costs one request per video, and callers are
+   * expected to memoise by video id.
    *
    * Proved anonymous-ok (2026-09-09), hence `allowAnonymous`. Yanhekt only
    * populates `audio` when the room recorded a Bluetooth mic, so an empty

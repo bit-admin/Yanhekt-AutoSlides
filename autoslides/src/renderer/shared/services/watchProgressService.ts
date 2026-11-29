@@ -2,6 +2,7 @@ import { ApiClient } from './apiClient'
 import { tokenManager } from './authService'
 import { PROGRESS_BUCKET_SECONDS, progressBucket } from '@common/watchProgress'
 import { createLogger } from '@shared/utils/logger'
+import { noteWatchedPosition } from './watchedPositions'
 
 const log = createLogger('WatchProgressService')
 
@@ -27,6 +28,8 @@ export interface WatchProgressSyncOptions {
    * whose session refuses by id and is read off the course's session list.
    */
   courseId?: () => string | undefined
+  /** The recording's length in seconds, when known (see `resumePositionFor`). */
+  duration?: () => number | undefined
   /** The user's opt-in for this surface, re-read on every call. */
   enabled: () => boolean
   /** Current playhead in seconds. */
@@ -79,6 +82,7 @@ export function createWatchProgressSync(opts: WatchProgressSyncOptions): WatchPr
     ) return
 
     lastReported = { ...ctx, bucket }
+    noteWatchedPosition(ctx.token, ctx.sessionId, bucket)
     void apiClient.reportWatchProgress(ctx.sessionId, bucket, ctx.token)
   }
 
@@ -92,6 +96,7 @@ export function createWatchProgressSync(opts: WatchProgressSyncOptions): WatchPr
         ctx.sessionId,
         ctx.token,
         courseId != null && courseId !== '' ? String(courseId) : undefined,
+        opts.duration?.(),
       )
       // Answered for a lecture or an account that is no longer the one playing:
       // nothing to seek to and nothing to record.
