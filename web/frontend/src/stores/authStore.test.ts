@@ -21,12 +21,12 @@ const TOKEN_A = "a".repeat(32);
 const TOKEN_B = "b".repeat(32);
 
 /** A fresh store per test: its state is module-level, and hydration runs once per load. */
-async function freshStore(stored: string | null, session?: string) {
+async function freshStore(storedToken: string | null, record?: string) {
   vi.resetModules();
   pending.length = 0;
   localStorage.clear();
-  if (stored) localStorage.setItem("autoslides.token", stored);
-  if (session !== undefined) localStorage.setItem("autoslides.yanhektSession", session);
+  const session = record ?? (storedToken && JSON.stringify({ v: 1, account: "", token: storedToken }));
+  if (session !== null) localStorage.setItem("autoslides.yanhektSession", session);
   const { authStore, onIdentityReady } = await import("./authStore");
   const ready: string[] = [];
   onIdentityReady(() => ready.push(authStore.userId.value));
@@ -39,31 +39,29 @@ beforeEach(() => {
 
 describe("Yanhekt session persistence", () => {
   const key = "autoslides.yanhektSession";
-  const legacy = "autoslides.token";
 
-  it("upgrades a bare token after verification without a new sign-in", async () => {
-    const { authStore } = await freshStore(TOKEN_A);
-    const hydration = authStore.ensureStoredSession();
-    expect(localStorage.getItem(key)).toBeNull();
-    expect(pending[0].token).toBe(TOKEN_A);
-    pending[0].answer(user("A"));
-    await hydration;
-    // An upgraded legacy token has no known sign-in time.
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", token: TOKEN_A, name: "A" });
-    expect(localStorage.getItem(legacy)).toBeNull();
-    authStore.signOut();
+  it("deletes the retired bare token unread, signing that browser out", async () => {
+    await freshStore(null);
+    localStorage.setItem("autoslides.token", TOKEN_A);
+    vi.resetModules();
+    const { authStore } = await import("./authStore");
+    await authStore.ensureStoredSession();
+    expect(pending).toHaveLength(0);
+    expect(authStore.isLoggedIn.value).toBe(false);
+    expect(localStorage.getItem("autoslides.token")).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
   });
 
-  it("verifies the new record ahead of any leftover raw token, never trusting the account hint", async () => {
-    const { authStore } = await freshStore(TOKEN_B, JSON.stringify({ account: "B", token: TOKEN_A }));
+  it("verifies the stored token, never trusting the account hint", async () => {
+    const { authStore } = await freshStore(null, JSON.stringify({ account: "B", token: TOKEN_A }));
     const hydration = authStore.ensureStoredSession();
     expect(authStore.userId.value).toBe("");
     expect(pending[0].token).toBe(TOKEN_A);
     pending[0].answer(user("A"));
     await hydration;
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", token: TOKEN_A, name: "A" });
-    expect(localStorage.getItem(legacy)).toBeNull();
+    authStore.signOut();
+    expect(localStorage.getItem(key)).toBeNull();
   });
 
   it("keeps the sign-in time across reloads and leaves a newer build's record alone", async () => {
@@ -75,26 +73,25 @@ describe("Yanhekt session persistence", () => {
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", token: TOKEN_A, name: "A", signedInAt: 123 });
 
     const future = JSON.stringify({ v: 2, account: "A", token: TOKEN_A });
-    const next = await freshStore(TOKEN_B, future);
+    const next = await freshStore(null, future);
     await next.authStore.ensureStoredSession();
     expect(pending).toHaveLength(0);
     expect(localStorage.getItem(key)).toBe(future);
   });
 
-  it.each(["invalid JSON", JSON.stringify({ account: "A", token: "bad" })])("ignores a malformed record without resurrecting an old credential", async raw => {
-    const { authStore } = await freshStore(TOKEN_B, raw);
+  it.each(["invalid JSON", JSON.stringify({ account: "A", token: "bad" })])("drops a malformed record", async raw => {
+    const { authStore } = await freshStore(null, raw);
     await authStore.ensureStoredSession();
     expect(pending).toHaveLength(0);
     expect(authStore.isLoggedIn.value).toBe(false);
-    expect(localStorage.getItem(legacy)).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
   });
 
-  it("does not migrate over a different tab's sign-in while verification is pending", async () => {
+  it("does not save over a different tab's sign-in while verification is pending", async () => {
     const { authStore, ready } = await freshStore(TOKEN_A);
     const hydration = authStore.ensureStoredSession();
     const newer = JSON.stringify({ account: "B", token: TOKEN_B });
     localStorage.setItem(key, newer);
-    localStorage.removeItem(legacy);
     pending[0].answer(user("A"));
     await hydration;
     expect(ready).toEqual([]);
@@ -232,7 +229,6 @@ describe("Yanhe 2.0 session persistence", () => {
     authStore.signOut();
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(newer);
     expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({ v: 1, account: "B", token: TOKEN_B });
-    expect(localStorage.getItem("autoslides.token")).toBeNull();
   });
 
   it.each([
@@ -430,7 +426,6 @@ describe("identity across overlapping verifications", () => {
     expect(authStore.token.value).toBe(TOKEN_B);
     expect(authStore.userId.value).toBe("B");
     expect(JSON.parse(localStorage.getItem("autoslides.yanhektSession")!)).toEqual({ v: 1, account: "B", token: TOKEN_B, name: "B", signedInAt: expect.any(Number) });
-    expect(localStorage.getItem("autoslides.token")).toBeNull();
   });
 
   it("an old token's user data does not replace the account signed in since", async () => {
@@ -465,7 +460,6 @@ describe("identity across overlapping verifications", () => {
     pending[0].answer(user("A"));
     expect((await adopt).success).toBe(false);
     expect(authStore.isLoggedIn.value).toBe(false);
-    expect(localStorage.getItem("autoslides.token")).toBeNull();
   });
 
   it("a dead stored token being dropped does not cancel a sign-in in progress", async () => {

@@ -353,10 +353,10 @@ async function hydrateStoredSession(): Promise<void> {
       if (result.valid && result.userData) {
         // Read before notifyIdentityReady refreshes the Yanhe 2.0 session.
         const yanhe2Lapsed = hasLapsedYanhe2Session(result.userData.badge);
-        // Upgrade legacy storage (or refresh its account and name) only after verification.
+        // Refresh the stored account and name only after verification.
         try {
           saveYanhektSession({ account: result.userData.badge, token: token.value, name: result.userData.nickname });
-        } catch { /* storage full: keep the verified session and retry migration next visit */ }
+        } catch { /* storage full: keep the verified session */ }
         userData.value = result.userData;
         notifyIdentityReady();
         void keepYanhe2Current(yanhe2Lapsed);

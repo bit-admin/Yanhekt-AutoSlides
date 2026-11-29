@@ -1,5 +1,9 @@
 export const YANHEKT_SESSION_KEY = "autoslides.yanhektSession";
-const LEGACY_TOKEN_KEY = "autoslides.token";
+/**
+ * The bare token older builds stored. Deleted unread, never upgraded: those
+ * browsers sign in again, which also brings a Yanhe 2.0 session.
+ */
+const RETIRED_TOKEN_KEY = "autoslides.token";
 /** Bump when the record changes shape; a reader skips versions it does not know. */
 const VERSION = 1;
 
@@ -8,7 +12,7 @@ export interface YanhektSession {
   token: string;
   /** `/v1/user` nickname at the last check, for display; never identity. */
   name?: string;
-  /** Epoch ms of the sign-in that produced the token; unknown for upgraded legacy tokens. */
+  /** Epoch ms of the sign-in that produced the token. */
   signedInAt?: number;
 }
 
@@ -27,18 +31,14 @@ function parseRecord(raw: string): Partial<StoredRecord> | null {
 
 /** Read only the credential. /v1/user, not the account hint on disk, establishes identity. */
 export function readYanhektToken(): string | null {
+  // Here, not at import: the demo imports this module before it isolates storage.
+  localStorage.removeItem(RETIRED_TOKEN_KEY);
   const raw = localStorage.getItem(YANHEKT_SESSION_KEY);
-  let token: unknown;
-  if (raw === null) {
-    token = localStorage.getItem(LEGACY_TOKEN_KEY);
-    if (token === null) return null;
-  } else {
-    const record = parseRecord(raw);
-    // A newer build's record: not ours to read, and not ours to delete.
-    if (record && record.v !== undefined && record.v !== VERSION) return null;
-    // Malformed: don't fall back to a superseded credential.
-    token = record?.token;
-  }
+  if (raw === null) return null;
+  const record = parseRecord(raw);
+  // A newer build's record: not ours to read, and not ours to delete.
+  if (record && record.v !== undefined && record.v !== VERSION) return null;
+  const token: unknown = record?.token;
   if (typeof token === "string" && /^[a-f\d]{32}$/i.test(token)) return token;
   clearYanhektSession();
   return null;
@@ -70,11 +70,8 @@ export function saveYanhektSession({ account, token, name, signedInAt }: Yanhekt
   };
   const raw = JSON.stringify(record);
   if (current !== raw) localStorage.setItem(YANHEKT_SESSION_KEY, raw);
-  // Write first so a quota failure during migration doesn't lose a working token.
-  localStorage.removeItem(LEGACY_TOKEN_KEY);
 }
 
 export function clearYanhektSession(): void {
   localStorage.removeItem(YANHEKT_SESSION_KEY);
-  localStorage.removeItem(LEGACY_TOKEN_KEY);
 }
