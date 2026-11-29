@@ -205,7 +205,7 @@ node scripts/check-drift.mjs --update   # re-stamp AFTER porting (or a conscious
 |---|---|
 | `shareLink` | `autoslides/src/shared/shareLink.ts` ↔ `web/frontend/src/lib/notes/shareLink.ts` ↔ `share/src/lib/shareLink.ts` (share's copy is the desktop file unchanged) |
 | `shareTimeline` | desktop `shareTimeline.ts` + `sidecars/timeline/types.ts` ↔ web `lib/notes/shareLink.ts` (its encode side) ↔ `share/src/lib/shareTimeline.ts` (decode only) |
-| `shareResolve` | `autoslides/src/shared/shareResolve.ts` ↔ `web/frontend/src/lib/notes/shareResolve.ts` ↔ `share/src/lib/shareResolve.ts` |
+| `shareResolve` | `autoslides/src/shared/shareResolve.ts` ↔ `share/src/lib/shareResolve.ts` |
 | `academicTerm` | `autoslides/src/shared/academicTerm.ts` ↔ `share/src/lib/term.ts` |
 | `sanitizeFileName` | `autoslides/src/shared/sanitizeFileName.ts` ↔ `web/frontend/src/lib/sanitizeFileName.ts` |
 | `slideMetadataTypes` | `autoslides/src/shared/sidecars/metadata/types.ts` ↔ `web/frontend/src/lib/slideMetadataTypes.ts` (the desktop `slideMetadataTypes.ts` is only a re-export) |
@@ -528,6 +528,8 @@ A Worker cannot park a half-finished CAS flow. `/api/login` answers **202** `sms
 
 Mirrors the Electron **shell** (left navigator, no right panel) and playback. Vue Router **history** mode in production (`frontend/src/router/`). Routes include `/`, `/live`, `/recorded/:courseId?`, `/search`, `/slides/:folderName?`, `/notes/:noteId?`, `/settings`, `/login`, `/player/live|recorded/...`, plus `/terms` `/privacy` `/disclosure`. SPA fallback is on the Worker asset side (`not_found_handling: "single-page-application"`).
 
+Sign-in can connect Yanhekt and Yanhe 2.0 at once (combined CAS sign-in or the bookmarklet). The browser keeps both sessions; Yanhe 2.0 requests go through `/api/yanhe2/*`. With it the web adds earlier-term enrolled courses, bookmark sync for Subscribed, and on recorded lectures Server Slides (with Post-process and Save) and Server Transcript with captions.
+
 Recorded playback goes through the relay as above; live uses raw CDN URLs. Safari/iOS falls back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`) — Electron never needed that.
 
 Slide extraction is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`). **Never re-`put` a `Blob`** — WebKit detaches it; later reads throw `NotFoundError` / `WebKitBlobResource error 1`. Store `ArrayBuffer`; rebuild a short-lived `Blob` on read. `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files.
@@ -540,7 +542,7 @@ PDF bookmarks use UTF-16 hex outlines so CJK folder names need no embedded font;
 
 ### Demo at `/demo/`
 
-A **second** static build of the same frontend (`vite.demo.config.ts` → `dist/demo`), run after the main build. Compile-time `__DEMO__` switches the router to **hash** history — Workers' SPA fallback would otherwise serve the **root** `index.html` for `/demo/live`. `demo/isolateStorage.ts` swaps `localStorage` for an in-memory copy and suffixes every IndexedDB name `-demo` (same origin as the real app). `demo/main.ts` must run **before** `main.ts` is evaluated: stores read `localStorage` at import time. Deleting `frontend/src/demo/` + `vite.demo.config.ts` leaves a fully real app.
+A **second** static build of the same frontend (`vite.demo.config.ts` → `dist/demo`), run after the main build. Compile-time `__DEMO__` switches the router to **hash** history — Workers' SPA fallback would otherwise serve the **root** `index.html` for `/demo/live`. `demo/isolateStorage.ts` swaps `localStorage` for an in-memory copy and suffixes every IndexedDB name `-demo` (same origin as the real app). `demo/main.ts` must run **before** `main.ts` is evaluated: stores read `localStorage` at import time. The demo makes no API request: `demo/transport.ts` answers every `/api/*` path (Yanhe 2.0 data in `demo/demoYanhe2.ts`) and 404s the rest. What `fetch` never sees goes through the slots in `lib/demoRegistry.ts`. Deleting `frontend/src/demo/` + `vite.demo.config.ts` leaves a fully real app.
 
 ### Tests
 

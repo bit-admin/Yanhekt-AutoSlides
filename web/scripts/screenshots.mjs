@@ -41,6 +41,7 @@ const skipped = [];
 const COURSE = "501";
 const WEEK = 12;
 const SESSION = `${COURSE}${String(WEEK).padStart(2, "0")}`;
+const IDLE_SESSION = `${COURSE}${WEEK - 1}`;
 const LIVE = `${COURSE}${WEEK}0`;
 const NOTE = "1201";
 
@@ -185,7 +186,7 @@ async function captureDesktop(browser, shared) {
   });
 
   await step("subscriptions", async () => {
-    await open(page, "#/subscriptions", ".course-page");
+    await open(page, "#/subscriptions", ".course-page", 3000);
     await shot("subscriptions");
   });
 
@@ -206,6 +207,8 @@ async function captureDesktop(browser, shared) {
   await step("player", async () => {
     await open(page, `#/player/recorded/${COURSE}/${SESSION}`, ".playback-page", 2000);
     await page.locator(".playback-page select").first().selectOption("__dual__");
+    // Close the chapter strip, which covers most of both panes.
+    await page.locator(".playback-page .chapter-trigger:visible").first().click();
     await page.waitForTimeout(1500);
     await shot("player");
   });
@@ -221,6 +224,36 @@ async function captureDesktop(browser, shared) {
     await panel.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(800);
     await shot("player-extract");
+  });
+
+  // Server Slides and Server Transcript: any lecture but WEEK, which opens with
+  // an extraction running and so hides the switch between the views.
+  const openPanel = async () => {
+    await open(page, `#/player/recorded/${COURSE}/${IDLE_SESSION}`, ".playback-page", 2000);
+    const panel = page.locator(".playback-page .slide-extraction-panel").first();
+    await panel.locator("img").first().waitFor();
+    return panel;
+  };
+  // The panel's top just under the header, so its list fills the shot.
+  const scrollTo = async (panel) => {
+    await panel.evaluate((el) => {
+      el.style.scrollMarginTop = "72px";
+      el.scrollIntoView({ block: "start" });
+    });
+    await page.waitForTimeout(800);
+  };
+
+  await step("player-server", async () => {
+    await scrollTo(await openPanel());
+    await shot("player-server");
+  });
+
+  await step("player-transcript", async () => {
+    const panel = await openPanel();
+    await panel.getByText("Server Transcript", { exact: true }).click();
+    await page.waitForTimeout(800);
+    await scrollTo(panel);
+    await shot("player-transcript");
   });
 
   // The workspace opens with the first album already selected, so one shot
