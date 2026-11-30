@@ -280,6 +280,18 @@ export function courseTermKey(course: { school_year?: string | number | null; se
   return termKey(year, semester);
 }
 
+/**
+ * The course a session or video belongs to, as the caller knows it (same
+ * shape as the desktop's `CourseRef`). With `term` an earlier term's course
+ * goes straight to its `/v1` list, without a request Yanhekt refuses: the web
+ * has no local course index to look the term up in. docs/yanhekt-requests.md §5.
+ */
+export interface CourseRef {
+  courseId?: string | null;
+  /** A term key (`2025-2026-1`), from {@link courseTermKey}; null when unknown. */
+  term?: string | null;
+}
+
 /** The current term's key (stored, see {@link getAvailableSemesters}); null when it cannot be read. */
 async function currentTermKey(token: string): Promise<string | null> {
   try {
@@ -898,7 +910,9 @@ export async function getCourseInfo(courseId: string, token: string, term?: stri
   const earlier = await isEarlierTermCourse(courseId, token, term ?? courseTermKey(detail));
 
   const videoList = await fetchSessionRows("v1", courseId, token);
-  if (earlier) rememberListAudio(videoList ?? []);
+  // Every `/v1` list answers the mic question for its rows (any term), so the
+  // course page and the player ask no `/v1/video` for them.
+  rememberListAudio(videoList ?? []);
   // Last: the Index's session ids, each read by id. The list is empty for a
   // course this account may not list, but its sessions still play by id. Not
   // for an earlier term's course: its sessions refuse by id too.
@@ -926,8 +940,9 @@ interface VideoDetailData {
 const audioUrlCache = new Map<string, string | undefined>();
 
 /**
- * An earlier term's `/v1` list rows answer the mic question for their videos,
- * a row without `audio` included: `/v1/video` refuses those videos.
+ * A `/v1` list's rows answer the mic question for their videos, a row without
+ * `audio` included (any term; `/v1/video` refuses an earlier term's videos).
+ * Saves one billed Worker request per video on a course page.
  */
 function rememberListAudio(rows: SessionListRow[]): void {
   for (const row of rows) {
@@ -937,25 +952,34 @@ function rememberListAudio(rows: SessionListRow[]): void {
 }
 
 /**
- * Classroom mic sidecar for a recorded video, from GET /v1/video (anonymous
- * upstream).
+ * Classroom mic sidecar for a recorded video (D6): a `/v1` list row already
+ * read answers it; an earlier term's course (`course.term`, or an expiry seen
+ * on this page) reads its list; otherwise GET /v1/video (anonymous upstream),
+ * and an expiry there reads the list.
  * Memoised by video id, including known-absent, so a playback tab, a
  * stream switch and a re-open of the same lecture share one request.
  * Network failures are not cached.
  */
-export async function getMicAudioUrl(videoId: string, token: string, courseId?: string): Promise<string | undefined> {
+export async function getMicAudioUrl(videoId: string, token: string, course: CourseRef = {}): Promise<string | undefined> {
   const id = String(videoId || "").trim();
   if (!id) return undefined;
   if (audioUrlCache.has(id)) return audioUrlCache.get(id);
+  const courseId = String(course.courseId ?? "").trim();
+  const fromList = async (): Promise<string | undefined> => {
+    rememberListAudio((await fetchSessionRows("v1", courseId, token)) ?? []);
+    return audioUrlCache.get(id);
+  };
 
   try {
-    // An earlier term's video refuses `/v1/video`; its course's list has the answer.
-    if (courseId && (await isEarlierTermCourse(courseId, token))) {
-      const rows = await fetchSessionRows("v1", courseId, token);
-      rememberListAudio(rows ?? []);
-      return audioUrlCache.get(id);
+    if (courseId && (await isEarlierTermCourse(courseId, token, course.term))) return await fromList();
+    let data: VideoDetailData;
+    try {
+      data = await request<VideoDetailData>(`/v1/video?id=${encodeURIComponent(id)}`, token);
+    } catch (error) {
+      if (!(error instanceof CourseExpiredError) || !courseId) throw error;
+      noteExpired(courseId, error);
+      return await fromList();
     }
-    const data = await request<VideoDetailData>(`/v1/video?id=${encodeURIComponent(id)}`, token);
     const audioUrl = data?.audio?.trim() || undefined;
     audioUrlCache.set(id, audioUrl);
     return audioUrl;
@@ -983,13 +1007,13 @@ export async function getMicAudioUrl(videoId: string, token: string, courseId?: 
 export async function getResumePosition(
   sessionId: string,
   token: string,
-  courseId?: string,
+  courseRef: CourseRef = {},
   durationSeconds?: number,
 ): Promise<number | null> {
   const id = String(sessionId || "").trim();
   if (!id || !token) return null;
 
-  const course = String(courseId ?? "").trim();
+  const course = String(courseRef.courseId ?? "").trim();
   // An earlier term's session refuses by id; its row on the course's `/v1` list
   // carries the same `user_progress`. Past the list's memo (see above).
   const readFromList = async (): Promise<unknown> => {
@@ -1002,7 +1026,7 @@ export async function getResumePosition(
   };
 
   try {
-    if (course && (await isEarlierTermCourse(course, token))) {
+    if (course && (await isEarlierTermCourse(course, token, courseRef.term))) {
       return resumePositionFor(parseUserProgress(await readFromList()), durationSeconds);
     }
     let raw: unknown;

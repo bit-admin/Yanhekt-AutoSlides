@@ -41,7 +41,7 @@ import Hls, {
   type LoaderCallbacks,
   type LoaderConfiguration,
 } from "hls.js";
-import { getResumePosition, reportWatchProgress } from "../../lib/api";
+import { getResumePosition, reportWatchProgress, type CourseRef } from "../../lib/api";
 import { authStore } from "../../stores/authStore";
 import { progressBucket } from "../../lib/watchProgress";
 import { noteWatchedPosition } from "../../lib/watchedPositions";
@@ -57,10 +57,11 @@ export interface WatchProgressOptions {
   /** Recorded session id, or undefined when there is nothing to sync against. */
   sessionId: () => string | undefined;
   /**
-   * The session's course id, when known. Only used for an expired course,
-   * whose session refuses by id and is read off the course's session list.
+   * The session's course, term included when known. An earlier term's
+   * session refuses by id and is read off its course's session list; with
+   * the term that happens without a refused request first.
    */
-  courseId?: () => string | undefined;
+  course?: () => CourseRef | undefined;
   /** The recording's length in seconds, when known (see `resumePositionFor`). */
   duration?: () => number | undefined;
   /** The user's opt-in, re-read on every call. */
@@ -139,7 +140,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
       const ctx = context();
       if (!ctx) return null;
 
-      const position = await getResumePosition(ctx.sessionId, ctx.token, opts.courseId?.(), opts.duration?.());
+      const position = await getResumePosition(ctx.sessionId, ctx.token, opts.course?.(), opts.duration?.());
       // The seek we are about to perform is already known to the server; a
       // fresh start clears the slate so the first report always lands.
       lastReported =

@@ -1,7 +1,8 @@
-# Yanhekt requests on the desktop: layers, decisions, callers
+# Yanhekt requests: layers, decisions, callers
 
 How the desktop main process asks Yanhekt (`cbiz.yanhekt.cn`) and the course
 index, which source answers what, and what each feature knows when it asks.
+The web app follows the same decisions with fewer layers (§5).
 The endpoint contract itself (envelopes, headers, payloads) is
 [architecture.md §9](architecture.md#9-yanhekt-api). Code:
 `autoslides/src/main/platform/yanhekt/`. Yanhe 2.0 has its own: [yanhe2-requests.md](yanhe2-requests.md).
@@ -190,3 +191,50 @@ Starting from **a course**:
 Callers with no term to give (share links, Lectures metadata from a folder
 name) rely on T2: the course index, else assume current and let the first
 refusal mark the course.
+
+## 5. The web app
+
+The web (`web/`) keeps the same decisions; where they differ is below.
+
+**Layers.** No split is needed: `web/frontend/src/lib/api.ts` is the one
+sender in the browser (`request` / `requestMethod`; `notes/notesClient.ts`
+sends through it) and holds the source order. The Bearer rule (A1) lives in
+the Worker, `web/src/lib/yanhektEndpoints.ts`: the `/api/yanhekt` allowlist
+with `forward` / `omit` / `omit-unless-personal` per endpoint. Its test fails
+when `api.ts` or `notesClient.ts` names a path the table lacks, which does
+the job of the desktop's `CBIZ_BAN`. Every web request is a billed Worker
+request, so a request saved matters more than on the desktop.
+
+**Differences:**
+
+- **No local course index.** T1 has only the caller's term and the
+  expiry answers seen on this page; an unknown term costs one refused
+  request (T2). So callers must pass the term: `courseTermKey(course)` from
+  `lib/api.ts` (same rule as the desktop's).
+- **Session lists: `/v1` only** (owner), no `/v2` check (D2). An empty list
+  for a course not known to be earlier still falls back to the Index's
+  session ids (through the Worker's `SHARE` binding), each read by id.
+- **A session by id needs its course from the caller** (`getSessionById(id,
+  token, knownCourseId?, term?)`, a player link carries both). Without a
+  course id an earlier term's session is `expired`: there is no session →
+  course lookup on the web (D5 step 1 does not exist).
+- **Mic (D6):** `getMicAudioUrl(videoId, token, course)`; every `/v1` list
+  read (`getCourseInfo`) puts its rows' answers, "no mic" included, in the
+  page's mic memo, which also keeps `/v1/video` answers for the page's
+  lifetime (no separate main-process memo).
+- **Watch position (D5′):** `getResumePosition(sessionId, token, course,
+  duration?)` reads the list row past the list's 5-minute memo (a memo would
+  resurrect a stale playhead), and the write is the relay piggyback or the
+  edge `PUT`, never a wall-clock heartbeat.
+- **Current term:** `getAvailableSemesters` stores it in localStorage
+  (`autoslides.currentTerm`) and uses it without a request while under an
+  hour old.
+
+| Feature | Passes |
+|---|---|
+| Course page (`useSessionPage` → `getCourseInfo`) | course id + `courseTermKey(course)` |
+| Playback page session list (`PlaybackPage` → `getCourseInfo`) | course id + term |
+| Player cold link (`PlayerRoute` → `getCourseDetailIfAvailable`, `getSessionById`) | the link's course id + term |
+| Player mic and resume (`useVideoPlayer` → `getMicAudioUrl`, `useWatchProgress` → `getResumePosition`) | `CourseRef` (course id + `courseTermKey(course)`) |
+| Yanhe 2.0 twin (`courseTwins` → `getCourseDetailIfAvailable`) | course id + the row's term |
+

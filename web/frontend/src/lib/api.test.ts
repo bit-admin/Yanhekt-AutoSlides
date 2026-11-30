@@ -308,7 +308,7 @@ describe('getResumePosition', () => {
 
   it('reads user_progress off the session detail', async () => {
     stubYanhekt({ '/v1/course/session?': { code: 0, data: { user_progress: progress } } });
-    await expect(getResumePosition('801', 'tok', '701')).resolves.toBe(2300);
+    await expect(getResumePosition('801', 'tok', { courseId: '701' })).resolves.toBe(2300);
   });
 
   it('reads the /v1 list row when the course has expired', async () => {
@@ -316,7 +316,7 @@ describe('getResumePosition', () => {
       '/v1/course/session/list?': { code: 0, data: [{ id: 800, user_progress: [] }, { id: 801, user_progress: progress }] },
       '/v1/course/session?': expired,
     });
-    await expect(getResumePosition('801', 'tok', '701')).resolves.toBe(2300);
+    await expect(getResumePosition('801', 'tok', { courseId: '701' })).resolves.toBe(2300);
   });
 
   it('is fresh on every read, not the list memo', async () => {
@@ -327,9 +327,9 @@ describe('getResumePosition', () => {
         : expired;
       return new Response(JSON.stringify(body), { status: 200 });
     });
-    await expect(getResumePosition('801', 'tok', '701')).resolves.toBe(2300);
+    await expect(getResumePosition('801', 'tok', { courseId: '701' })).resolves.toBe(2300);
     current = '3000';
-    await expect(getResumePosition('801', 'tok', '701')).resolves.toBe(3000);
+    await expect(getResumePosition('801', 'tok', { courseId: '701' })).resolves.toBe(3000);
   });
 
   it('starts at the beginning when expired and no course id is known', async () => {
@@ -403,10 +403,44 @@ describe('earlier-term courses', () => {
 
     const lookup = await getSessionById('801', token, '701');
     expect(lookup).toMatchObject({ kind: 'found', session: { session_id: '801', main_url: 'm.m3u8' } });
-    await expect(getResumePosition('801', token, '701')).resolves.toBe(2300);
+    await expect(getResumePosition('801', token, { courseId: '701' })).resolves.toBe(2300);
     // The list already answered the mic question for its videos.
-    await expect(getMicAudioUrl('901', token, '701')).resolves.toBe('a.aac');
+    await expect(getMicAudioUrl('901', token, { courseId: '701' })).resolves.toBe('a.aac');
     expect(paths(fetchMock).every((p) => p === '/v1/course/session/list')).toBe(true);
+  });
+
+  const listOf = (videoId: number, audio?: string) => ({
+    code: 0,
+    data: [{ ...row, id: 820 + (videoId % 10), videos: [{ ...row.videos[0], id: videoId, audio }] }],
+  });
+
+  it('answers a current-term video\'s mic from the list, a missing mic included, without /v1/video', async () => {
+    const fetchMock = setup({
+      '/v1/course?id=703': { code: 0, data: { name_zh: '本学期', professors: [], school_year: '2026-2027', semester: 1 } },
+      '/v1/course/session/list?course_id=703': { code: 0, data: [listOf(931, 'm.aac').data[0], listOf(932).data[0]] },
+    });
+    await getCourseInfo('703', token);
+    fetchMock.mockClear();
+    await expect(getMicAudioUrl('931', token, { courseId: '703' })).resolves.toBe('m.aac');
+    await expect(getMicAudioUrl('932', token, { courseId: '703' })).resolves.toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('with the caller\'s earlier term reads the position and the mic off the list, asking nothing refused', async () => {
+    const fetchMock = setup({ '/v1/course/session/list?course_id=704': listOf(941, 'e.aac') });
+    await expect(getResumePosition('821', token, { courseId: '704', term: '2025-2026-2' })).resolves.toBe(2300);
+    await expect(getMicAudioUrl('941', token, { courseId: '704', term: '2025-2026-2' })).resolves.toBe('e.aac');
+    expect(paths(fetchMock)).not.toContain('/v1/course/session');
+    expect(paths(fetchMock)).not.toContain('/v1/video');
+  });
+
+  it('follows a refused /v1/video to the course list when the course is known', async () => {
+    const fetchMock = setup({
+      '/v1/video?id=951': { code: 12121028, message: '课程已过期' },
+      '/v1/course/session/list?course_id=705': listOf(951, 'r.aac'),
+    });
+    await expect(getMicAudioUrl('951', token, { courseId: '705' })).resolves.toBe('r.aac');
+    expect(paths(fetchMock)).toEqual(['/v1/video', '/v1/course/session/list']);
   });
 });
 

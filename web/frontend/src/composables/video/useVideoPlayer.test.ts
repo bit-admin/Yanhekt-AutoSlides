@@ -48,7 +48,7 @@ vi.mock("../../stores/runtimeConfigStore", () => ({
   ensureRuntimeConfig: vi.fn(async () => undefined),
 }));
 vi.mock("../../lib/relayDiagnostics", () => ({ probeRelayReach: mocks.probe }));
-vi.mock("../../lib/api", () => ({ getMicAudioUrl: vi.fn(async () => undefined) }));
+vi.mock("../../lib/api", () => ({ getMicAudioUrl: vi.fn(async () => undefined), courseTermKey: () => null }));
 vi.mock("./useWatchProgress", () => ({
   createWatchProgressSync: () => ({
     resume: async () => mocks.state.resume,

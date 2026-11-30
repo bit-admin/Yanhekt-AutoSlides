@@ -1287,7 +1287,7 @@ Anonymous. `id=0` is what we send (the official site sometimes sends a badge; `0
 
 #### `GET /v1/video?id=450101`
 
-Anonymous. Desktop calls it for the mic URL of a video no `/v1` session list read has answered (`getVideoAssets`: rows from the `/v2` or index fallback, or a video whose list was not read; [yanhekt-requests.md](yanhekt-requests.md) D6) and for download by session id (`getSessionDownloadInfo`, session-by-id → `video_ids[0]` → here), since session-by-id only returns `video_ids`. The web calls it for the mic URL and for a cold player link (`getSessionById`, same two hops):
+Anonymous. Desktop calls it for the mic URL of a video no `/v1` session list read has answered (`getVideoAssets`: rows from the `/v2` or index fallback, or a video whose list was not read; [yanhekt-requests.md](yanhekt-requests.md) D6) and for download by session id (`getSessionDownloadInfo`, session-by-id → `video_ids[0]` → here), since session-by-id only returns `video_ids`. The web calls it for the mic URL of a video no `/v1` list read on the page has answered ([yanhekt-requests.md](yanhekt-requests.md) §5) and for a cold player link (`getSessionById`, same two hops):
 
 ```json
 {

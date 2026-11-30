@@ -15,7 +15,7 @@ import { ensureRuntimeConfig, runtimeConfigStore } from "../../stores/runtimeCon
 import { probeRelayReach } from "../../lib/relayDiagnostics";
 import { demoHooks } from "../../lib/demoRegistry";
 import type { Course } from "../useCourseList";
-import { getMicAudioUrl, type SessionData } from "../../lib/api";
+import { courseTermKey, getMicAudioUrl, type CourseRef, type SessionData } from "../../lib/api";
 import { createWatchProgressSync } from "./useWatchProgress";
 import { configStore } from "../../stores/configStore";
 import { i18n } from "../../i18n";
@@ -199,12 +199,15 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   const resumeProgressEnabled = () =>
     mode === "recorded" && configStore.resumeFromServerProgress === true;
 
+  /** The open course as the lookups should know it: id and term (docs/yanhekt-requests.md §5). */
+  const courseRef = (): CourseRef | undefined => {
+    const id = course.value?.courseId ?? course.value?.id;
+    return id != null ? { courseId: String(id), term: courseTermKey(course.value) } : undefined;
+  };
+
   const progressSync = createWatchProgressSync({
     sessionId: () => (mode === "recorded" ? session.value?.session_id : undefined),
-    courseId: () => {
-      const id = course.value?.courseId ?? course.value?.id;
-      return id != null ? String(id) : undefined;
-    },
+    course: courseRef,
     duration: () => Number(session.value?.duration) || undefined,
     enabled: resumeProgressEnabled,
     getCurrentTime: getCurrentPlaybackTime,
@@ -463,18 +466,13 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // the app's only reason to fetch `/api/config`, so it is not fetched at
         // startup — it runs here, in parallel with the other lookups.
         const configPromise = configStore.relayEndpoint.trim() ? null : ensureRuntimeConfig();
-        // The mic URL is not on the session — only GET /v1/video carries it.
-        // Memoised, so re-opening the same lecture costs nothing. Live has no
+        // The mic URL: a session from a `/v1` list costs no request (its row
+        // already answered); otherwise GET /v1/video, memoised by video id. Live has no
         // mic track at all. A failed resolve must not fail video playback.
         // Kicked off alongside the mic lookup so honoring the saved position
         // adds no serial latency to opening a lecture.
         const resumePromise = progressSync.resume();
-        const micCourseId = course.value?.courseId ?? course.value?.id;
-        const resolvedMicUrl = await getMicAudioUrl(
-          String(session.value.video_id),
-          token,
-          micCourseId != null ? String(micCourseId) : undefined,
-        );
+        const resolvedMicUrl = await getMicAudioUrl(String(session.value.video_id), token, courseRef());
         await configPromise;
         // `sid` is what opts the relay into reporting: without it the segment
         // requests stay exactly what they were.
