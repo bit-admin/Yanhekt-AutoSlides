@@ -237,7 +237,8 @@ export class CourseLookup {
       participant_count: 0,
     };
     try {
-      const detail = await this.apiClient.getCourseDetail(row.id, token ?? '');
+      // The index row's term: an earlier term's course is refused without asking.
+      const detail = await this.apiClient.getCourseDetail(row.id, token ?? '', row.term);
       return {
         ...base,
         name_zh: detail.title || base.name_zh,

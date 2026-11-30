@@ -18,6 +18,7 @@ import { configStore } from '@shared/services/configStore'
 import { i18n } from '@shared/i18n'
 import { overrides } from '@shared/overrideRegistry'
 import { createLogger } from '@shared/utils/logger';
+import type { CourseRef } from '@common/apiTypes'
 const log = createLogger('VideoPlayer');
 
 const apiClient = new ApiClient()
@@ -75,8 +76,12 @@ export interface UseVideoPlayerOptions {
    * tab (task tabs must always start from 0) — see PlaybackPage.
    */
   resumeProgressEnabled?: () => boolean
-  /** The recorded session's course id; lets an expired course still resume. */
-  courseId?: () => string | undefined
+  /**
+   * The recorded session's course, term included when known
+   * (docs/yanhekt-requests.md §4): an earlier term's session resumes and
+   * finds its mic through its course's list, without a refused request.
+   */
+  course?: () => CourseRef | undefined
   /**
    * Whether a stream that cannot be played may be swapped for another. False
    * while a task runs: it needs the screen, and the camera in its place would
@@ -329,7 +334,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
    */
   const progressSync = createWatchProgressSync({
     sessionId: () => (mode === 'recorded' ? session.value?.session_id : undefined),
-    courseId: () => options.courseId?.(),
+    course: () => options.course?.(),
     duration: () => Number(session.value?.duration) || undefined,
     enabled: () => options.resumeProgressEnabled?.() === true,
     getCurrentTime: getCurrentPlaybackTime,
@@ -578,11 +583,11 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // In flight while the proxy resolves the stream URLs — a resume must not
         // cost the user a second round trip before playback starts.
         const resumePromise = progressSync.resume()
-        // The mic URL is not on the session — only GET /v1/video carries it —
-        // so resolve it here and hand it to the proxy alongside the streams.
-        // ApiClient memoises, so re-opening the same lecture costs nothing.
+        // The mic URL is resolved here and handed to the proxy alongside the
+        // streams. A session from a `/v1` list costs no request (main kept the
+        // row's answer, docs/yanhekt-requests.md D6); ApiClient memoises the rest.
         // Live has no mic track at all (the live list has no audio field).
-        const resolvedMicUrl = await apiClient.getMicAudioUrl(serializableSession.video_id, token, options.courseId?.())
+        const resolvedMicUrl = await apiClient.getMicAudioUrl(serializableSession.video_id, token, options.course?.() ?? { courseId: '' })
         result = await window.electronAPI.video.getVideoPlaybackUrls(
           { ...serializableSession, audio_url: resolvedMicUrl },
           token,

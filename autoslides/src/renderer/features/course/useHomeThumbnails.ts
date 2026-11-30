@@ -4,6 +4,7 @@ import { tokenManager } from '@shared/services/authService'
 import { configStore } from '@shared/services/configStore'
 import type { Course } from './useCourseList'
 import { createLogger } from '@shared/utils/logger';
+import { courseTermKey } from '@common/searchSources'
 const log = createLogger('HomeThumbnails');
 
 // Lazy screen-recording previews for the Home page rows. Keyed by course id and
@@ -45,7 +46,8 @@ async function loadThumbnail(mode: 'live' | 'recorded', course: Course): Promise
       // the screen, so a swapped live answer still previews the screen.
     } else {
       // Recorded: preview the latest session's screen recording at 1 min in.
-      const info = await apiClient.getCourseInfo(id, token)
+      // My Courses rows carry their term (always the current one).
+      const info = await apiClient.getCourseInfo(id, token, courseTermKey(course))
       const sessions = info.videos || []
       const last = sessions[sessions.length - 1]
       if (!last?.vga_url) return

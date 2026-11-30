@@ -665,6 +665,7 @@
 </template>
 
 <script setup lang="ts">
+import { courseTermKey } from '@common/searchSources'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('PlaybackPage');
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, toRef } from 'vue'
@@ -828,9 +829,10 @@ const videoPlayerComposable = useVideoPlayer({
     props.mode === 'recorded'
     && configStore.resumeFromServerProgress === true
     && isManualWatchTab(),
-  courseId: () => {
+  // The course as this tab knows it, term included (docs/yanhekt-requests.md §4).
+  course: () => {
     const id = props.course?.courseId ?? props.course?.id
-    return id != null ? String(id) : undefined
+    return id != null ? { courseId: String(id), term: courseTermKey(props.course) } : undefined
   },
   // `taskQueue` is created below; this runs only when a stream fails, long after setup.
   canFallBack: () => !taskQueue.isTaskMode.value,

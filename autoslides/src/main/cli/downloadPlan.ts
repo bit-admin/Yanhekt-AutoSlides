@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { SessionData, SessionDownloadInfo } from '@common/apiTypes';
 import { buildDownloadFileName } from '@common/downloadNaming';
 import { lectureLabel } from '@common/lectureNaming';
+import { courseTermKey } from '@common/searchSources';
 import type { ApiClient } from '@main/platform/apiClient';
 import type { OptionSpec } from './args';
 import { toCliError } from './classifyError';
@@ -90,7 +91,8 @@ export async function collectTargets(
   const courseId = parseCourseTarget(courseArg, input.program);
   const listToken = deps.listToken();
   const detail = await deps.apiClient.getCourseDetailOrIndex(courseId, deps.lookupToken);
-  const sessions = await deps.apiClient.getCourseSessions(courseId, listToken);
+  // The term the detail (or the index) just gave: an earlier term's course reads only its `/v1` list.
+  const sessions = await deps.apiClient.getCourseSessions(courseId, listToken, courseTermKey(detail));
   if (sessions.length === 0) {
     throw new CliError(
       'not_found',
@@ -195,7 +197,10 @@ export async function resolveStreamUrl(
   const videoId = String(lecture.session.video_id ?? '');
   if (!videoId) return '';
   try {
-    const { audioUrl } = await apiClient.getVideoAssets(videoId, token, String(lecture.course.id));
+    const { audioUrl } = await apiClient.getVideoAssets(videoId, token, {
+      courseId: String(lecture.course.id),
+      term: courseTermKey(lecture.course),
+    });
     return audioUrl ?? '';
   } catch {
     return '';

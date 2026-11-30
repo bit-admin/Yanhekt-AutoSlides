@@ -64,6 +64,18 @@ const MAIN_NETWORK_BAN = [
   { selector: "CallExpression[callee.object.name=/^https?$/][callee.property.name=/^(request|get)$/]", message: MAIN_NETWORK_MESSAGE },
 ];
 
+// Yanhekt API requests go through src/main/platform/yanhekt/ (CbizClient +
+// CbizEndpoints): no cbiz URL is written anywhere else in main. Exceptions:
+// the Developer API console (sends what was typed), campus SSO (a CAS
+// service URL, owner: do not touch), the intranet table and the catalog's
+// host filter (names, not requests).
+const CBIZ_MESSAGE = 'Ask Yanhekt through ApiClient / CbizEndpoints (src/main/platform/yanhekt/), not by URL.';
+const CBIZ_BAN = [
+  { selector: 'Literal[value=/cbiz\\.yanhekt\\.cn/]', message: CBIZ_MESSAGE },
+  { selector: 'TemplateElement[value.raw=/cbiz\\.yanhekt\\.cn/]', message: CBIZ_MESSAGE },
+];
+const MAIN_NETWORK_IGNORES = ['src/main/infra/http.ts', 'src/main/platform/intranetProbe.ts', 'src/main/platform/campusNetworkProbe.ts', '**/*.test.ts'];
+
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -208,8 +220,20 @@ export default tseslint.config(
 
   {
     files: ['src/main/**/*.ts', 'src/main.ts'],
-    ignores: ['src/main/infra/http.ts', 'src/main/platform/intranetProbe.ts', 'src/main/platform/campusNetworkProbe.ts', '**/*.test.ts'],
+    ignores: MAIN_NETWORK_IGNORES,
     rules: { 'no-restricted-syntax': ['error', ...MAIN_NETWORK_BAN] },
+  },
+  {
+    files: ['src/main/**/*.ts', 'src/main.ts'],
+    ignores: [
+      ...MAIN_NETWORK_IGNORES,
+      'src/main/platform/yanhekt/**',
+      'src/main/platform/devApiConsole.ts',
+      'src/main/platform/campusSso/**',
+      'src/main/platform/intranetMappingService.ts',
+      'src/main/platform/yanhektCatalog.ts',
+    ],
+    rules: { 'no-restricted-syntax': ['error', ...MAIN_NETWORK_BAN, ...CBIZ_BAN] },
   },
 
   {

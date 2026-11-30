@@ -26,7 +26,7 @@ import type { Yanhe2SubtitleTarget } from '@common/yanhe2Subtitles';
 import type { ApiClient } from '../apiClient';
 import type { ConfigService } from '../configService';
 import type { CourseLookup } from '../courseIndex/courseLookup';
-import { termKeyOf } from '@common/searchSources';
+import { courseTermKey, termKeyOf } from '@common/searchSources';
 import { createLogger } from '@main/infra/logger';
 import type { Yanhe2Service } from './yanhe2Service';
 import { pickTwinSession } from './yanhe2Twin';
@@ -111,7 +111,7 @@ export class Yanhe2TwinResolver {
       try {
         course = await this.courseLookup.findCourse({ number: courseCode }, term, token);
         if (course && startAt && token) {
-          session = pickTwinSession(await this.apiClient.getCourseSessions(String(course.id), token), startAt);
+          session = pickTwinSession(await this.apiClient.getCourseSessions(String(course.id), token, courseTermKey(course) ?? term), startAt);
         }
       } catch (error) {
         if (isHttpError(error) && !error.response) return { kind: 'network' };

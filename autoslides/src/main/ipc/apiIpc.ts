@@ -2,7 +2,19 @@ import { ipcMain } from 'electron';
 import { formatSessionLookupProblem } from '@common/sessionLookupProblem';
 import { YanhektLookupError } from '@main/platform/apiClient';
 import type { DevApiRequest } from '@common/devApi';
+import type { CourseRef } from '@common/apiTypes';
+import { TERM_KEY_PATTERN } from '@common/searchSources';
 import type { IpcServices } from './types';
+
+/** A term key from the renderer (`2025-2026-1`); anything else is unknown. */
+const termArg = (term: unknown): string | null =>
+  typeof term === 'string' && TERM_KEY_PATTERN.test(term) ? term : null;
+
+/** The course a session or video belongs to, from positional IPC arguments. */
+const courseRefArg = (courseId: unknown, term: unknown): CourseRef => ({
+  courseId: typeof courseId === 'string' || typeof courseId === 'number' ? String(courseId).trim() : '',
+  term: termArg(term),
+});
 
 export function registerApiIpcHandlers(services: IpcServices): void {
   const { apiClient, courseLookup, courseIndex, courseIndexUpdater, devApiConsole } = services;
@@ -59,12 +71,12 @@ export function registerApiIpcHandlers(services: IpcServices): void {
     return await apiClient.getCourseDetailIfAvailable(String(courseId), token);
   });
 
-  ipcMain.handle('api:getCourseInfo', async (_event, courseId: string, token: string) => {
-    return await apiClient.getCourseInfo(courseId, token);
+  ipcMain.handle('api:getCourseInfo', async (_event, courseId: string, token: string, term?: unknown) => {
+    return await apiClient.getCourseInfo(courseId, token, termArg(term));
   });
 
-  ipcMain.handle('api:getVideoAssets', async (_event, videoId: string, token: string, courseId?: string) => {
-    return apiClient.getVideoAssets(videoId, token, typeof courseId === 'string' && courseId ? courseId : undefined);
+  ipcMain.handle('api:getVideoAssets', async (_event, videoId: string, token: string, courseId: unknown, term?: unknown) => {
+    return apiClient.getVideoAssets(videoId, token, courseRefArg(courseId, term));
   });
 
   ipcMain.handle('api:getSessionDownloadInfo', async (_event, sessionId: string, token: string) => {
@@ -77,8 +89,8 @@ export function registerApiIpcHandlers(services: IpcServices): void {
     }
   });
 
-  ipcMain.handle('api:getSessionProgress', async (_event, sessionId: string, token: string, courseId?: string) => {
-    return apiClient.getSessionProgress(sessionId, token, courseId);
+  ipcMain.handle('api:getSessionProgress', async (_event, sessionId: string, token: string, courseId: unknown, term?: unknown) => {
+    return apiClient.getSessionProgress(sessionId, token, courseRefArg(courseId, term));
   });
 
   ipcMain.handle('api:reportSessionProgress', async (_event, sessionId: string, seconds: number, token: string) => {

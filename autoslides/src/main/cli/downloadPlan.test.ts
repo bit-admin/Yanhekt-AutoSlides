@@ -53,7 +53,7 @@ describe('resolveStreamUrl', () => {
     expect(await resolveStreamUrl(lecture({}, { audio_url: 'https://example.invalid/row.aac' }), 'audio', client, 't')).toBe('https://example.invalid/row.aac');
     expect(getVideoAssets).not.toHaveBeenCalled();
     expect(await resolveStreamUrl(lecture(), 'audio', client, 't')).toBe('https://example.invalid/asked.aac');
-    expect(getVideoAssets).toHaveBeenCalledWith('1', 't', '70101');
+    expect(getVideoAssets).toHaveBeenCalledWith('1', 't', { courseId: '70101', term: null });
   });
 
   it('reads a failed mic lookup as no mic', async () => {

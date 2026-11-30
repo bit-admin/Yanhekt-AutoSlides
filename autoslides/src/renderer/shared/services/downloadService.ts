@@ -8,6 +8,7 @@ import { configStore } from './configStore'
 import { overrides } from '../overrideRegistry'
 import type { SessionSnapshot } from './sessionSnapshot'
 import { createLogger } from '@shared/utils/logger';
+import { courseTermKey } from '@common/searchSources'
 const log = createLogger('Download');
 
 const apiClient = new ApiClient()
@@ -388,11 +389,14 @@ class DownloadServiceClass {
         return null
       }
 
-      // Mic audio is not in the stored session data at all — the session list
-      // endpoint does not carry it, so it has to be resolved from the video id.
+      // The stored session data has no mic URL (the snapshot drops it), so it
+      // is resolved from the video id; main answers a listed one without a request.
       if (videoType === 'audio') {
         const token = tokenManager.getToken()
-        const audioUrl = await apiClient.getMicAudioUrl(sessionData.video_id, token || '', item.courseId)
+        const audioUrl = await apiClient.getMicAudioUrl(sessionData.video_id, token || '', {
+          courseId: String(item.courseId ?? item.session?.course?.id ?? ''),
+          term: courseTermKey(item.session?.course),
+        })
         if (!audioUrl) {
           log.error('No mic audio for session:', sessionId)
           return null

@@ -9,6 +9,7 @@ import { notifyManualTabLimit, openCourse } from './courseSelection'
 import { lookupCourseById } from './lookupCourseById'
 import { navigationStore } from './navigationStore'
 import { openPlaybackTab } from './tabStore'
+import { courseTermKey } from '@common/searchSources'
 
 const log = createLogger('OpenById')
 const apiClient = new ApiClient()
@@ -54,7 +55,7 @@ export async function openSessionById(sessionId: string): Promise<boolean> {
 
   const courseId = resolved.course.id
   const [info, list] = await Promise.all([
-    apiClient.getCourseInfo(courseId, token).catch((error: unknown) => {
+    apiClient.getCourseInfo(courseId, token, courseTermKey(resolved.course)).catch((error: unknown) => {
       log.warn('Course detail failed:', courseId, error)
       return null
     }),

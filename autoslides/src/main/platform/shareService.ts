@@ -23,9 +23,10 @@ import { timelineFromSharePayload } from '@common/shareTimeline';
 import { SLIDE_METADATA_FILENAME } from '@common/slideMetadataTypes';
 import type { ConfigService } from './configService';
 import type { IntranetApiTransport } from './intranetApiTransport';
+import { CbizClient } from './yanhekt/cbizClient';
+import { CbizEndpoints } from './yanhekt/cbizEndpoints';
 
 const log = createLogger('ShareService');
-const UPLOAD_TIMEOUT_MS = 120_000;
 const COSS_TIMEOUT_MS = 30_000;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -51,13 +52,6 @@ export class ShareAuthError extends Error {
     super('Not signed in');
     this.name = 'ShareAuthError';
   }
-}
-
-interface UploadEnvelope {
-  code: number;
-  message?: string;
-  displayable?: boolean;
-  data: { host: string; path: string };
 }
 
 /**
@@ -94,24 +88,19 @@ export function mergeShareLectureMeta(
 
 /** Upload slides for Share, resolve public links and rebuild local slide folders. */
 export class ShareService {
+  /** The cbiz upload endpoint (yanhekt/cbizEndpoints.ts). */
+  private readonly cbiz: CbizEndpoints;
+
   constructor(
     private readonly configService: Pick<ConfigService, 'getAuthToken' | 'getConfig'>,
-    /** Yanhekt hosts (the cbiz upload, COSS reads), through the intranet when it is reachable. */
+    /**
+     * Yanhekt hosts through the intranet when it is reachable: the cbiz
+     * upload (through `cbiz`) and COSS reads (public files, sent as they are).
+     */
     private readonly transport: Pick<IntranetApiTransport, 'send'>,
     private readonly lectureTitles: LectureTitleLookup = async () => null,
-  ) {}
-
-  /** Headers for multipart upload — no manual Content-Type (FormData sets the boundary). */
-  private uploadHeaders(): Record<string, string> {
-    const token = this.configService.getAuthToken();
-    if (!token) throw new ShareAuthError();
-    return {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json, text/plain, */*',
-      Origin: 'https://www.yanhekt.cn',
-      Referer: 'https://www.yanhekt.cn/',
-      'Xdomain-Client': 'web_user',
-    };
+  ) {
+    this.cbiz = new CbizEndpoints(new CbizClient(transport));
   }
 
   // ── Image upload ───────────────────────────────────────────────────────
@@ -144,19 +133,13 @@ export class ShareService {
     form.append('file', new Blob([data as BlobPart], { type: mime || 'application/octet-stream' }), filename || 'image.png');
     form.append('bucket', 'notes');
 
-    const res = await this.transport.send<UploadEnvelope>({
-      method: 'POST',
-      url: 'https://cbiz.yanhekt.cn/v1/minio/upload',
-      headers: this.uploadHeaders(),
-      data: form,
-      timeout: UPLOAD_TIMEOUT_MS,
-      maxBodyLength: Infinity,
-      validateStatus: () => true,
-    });
+    const token = this.configService.getAuthToken();
+    if (!token) throw new ShareAuthError();
+    const res = await this.cbiz.minioUpload(token, form);
     if (res.status < 200 || res.status >= 300) {
       throw new Error(`Image upload failed (${res.status})`);
     }
-    const payload = res.data;
+    const payload = res.body;
     if (!payload || typeof payload !== 'object') {
       throw new Error('Image upload returned no data');
     }

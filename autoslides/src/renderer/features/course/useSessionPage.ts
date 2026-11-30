@@ -25,6 +25,8 @@ import { createLatest } from '@shared/utils/latest'
 import { watchStateFor, type WatchState } from '@common/watchProgress'
 import { watchedPositionSince } from '@shared/services/watchedPositions'
 import { configStore } from '@shared/services/configStore'
+import { courseTermKey } from '@common/searchSources'
+import type { CourseRef } from '@common/apiTypes'
 const log = createLogger('SessionPage');
 
 /** The slice of `Course` the sessions page consumes (a thin/pinned course may carry only this). */
@@ -129,6 +131,12 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
       classrooms: base.classrooms && base.classrooms.length > 0 ? base.classrooms : extra.classrooms,
       participant_count: base.participant_count ?? extra.participant_count,
     }
+  })
+
+  /** This page's course as main should know it: id and term (docs/yanhekt-requests.md §4). */
+  const courseRefOf = (): CourseRef => ({
+    courseId: course.value?.id != null ? String(course.value.id) : '',
+    term: courseTermKey(courseDetails.value),
   })
 
   // The session as queued, with the merged course facts, for the item to carry.
@@ -274,7 +282,8 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
       const courseId = course.value.id
       // Sessions always need getCourseInfo. List lookup runs in parallel only
       // when classrooms are missing — grid/search handoffs already have them.
-      const infoPromise = apiClient.getCourseInfo(courseId, token)
+      // The term this page was opened with (a row, a pin, a search card), when it has one.
+      const infoPromise = apiClient.getCourseInfo(courseId, token, courseTermKey(course.value))
       const listPromise = needsListHydration(course.value)
         ? lookupCourseById(token, courseId)
         : Promise.resolve(null)
@@ -373,18 +382,17 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
   /**
    * Mic audio is resolved lazily, on click.
    *
-   * The session list does not carry the mic URL — only GET /v1/video does — so
-   * the button cannot know in advance whether this lecture has one. Probing
-   * every row up front would cost one request per session on every course-page
-   * open, for a track most lectures do not have. Resolving here costs one
-   * request, and ApiClient memoises the answer (including "none") for the rest
-   * of the session, so the queue's own later lookup is free.
+   * The `/v1` list rows this page was built from carry the mic URL, and main
+   * kept each row's answer (docs/yanhekt-requests.md D6), so this costs no
+   * request for them; a row from the `/v2` or index fallback asks `/v1/video`
+   * once. ApiClient memoises the answer (including "none"), so the queue's own
+   * later lookup is free.
    */
   const downloadAudio = async (session: Session): Promise<void> => {
     const audioUrl = await apiClient.getMicAudioUrl(
       session.video_id,
       tokenManager.getToken() || '',
-      course.value?.id != null ? String(course.value.id) : undefined,
+      courseRefOf(),
     )
     if (!audioUrl) {
       notify(t('sessions.noMicAudio'))
@@ -456,7 +464,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
    */
   const downloadAllAudio = async (): Promise<void> => {
     const token = tokenManager.getToken() || ''
-    const courseId = course.value?.id != null ? String(course.value.id) : undefined
+    const ref = courseRefOf()
     const all = [...sessions.value]
     const withAudio: Session[] = []
 
@@ -465,7 +473,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     const worker = async (): Promise<void> => {
       while (cursor < all.length) {
         const session = all[cursor++]
-        if (await apiClient.getMicAudioUrl(session.video_id, token, courseId)) {
+        if (await apiClient.getMicAudioUrl(session.video_id, token, ref)) {
           withAudio.push(session)
         }
       }

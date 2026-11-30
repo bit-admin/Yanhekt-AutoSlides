@@ -1426,19 +1426,21 @@ Desktop parks the live CAS cookie jar in memory for 300s (dies on renderer reloa
 |---|---|---|---|---|---|
 | Course list / detail / tags | `ApiClient` | `/api/yanhekt/…` | proxy; Bearer stripped | anonymous `fetchCourse` | — |
 | Session list | `getCourseInfo` (auth) | same | proxy; Bearer kept | — | — |
-| Session by id | `getSessionDownloadInfo` (download-by-id; anonymous-ok) + `getSessionProgress` (auth, `user_progress`). `getSessionById` itself is unused | `getResumePosition` reads `user_progress` | allowlisted; **Bearer kept** (it carries `user_progress`) | `fetchSession` | — |
+| Session by id | `getSessionDownloadInfo` (download-by-id; anonymous-ok) + `getSessionProgress` (auth, `user_progress`) | `getResumePosition` reads `user_progress` | allowlisted; **Bearer kept** (it carries `user_progress`) | `fetchSession` | — |
 | Watch progress PUT | `reportSessionProgress` (watch + Lectures, opt-in) | tail + native-HLS only; the rest rides `/segment` | exact-match `PUT` allowlist | — | piggybacked on `/segment?…&sid=&p=` |
 | Public live / search | anonymous-ok | proxy; stripped | stripped | — | — |
 | Personal live / private courses / subscribe | auth | proxy; kept | kept | — | — |
 | `/v1/user` | `verifyToken` | proxy | kept | — | — |
 | Logout | `revokeToken` | proxy | kept | — | — |
-| Notes | — (retired) | `/api/yanhekt/v1/note*` | kept | — | — |
+| Notes | course notes sync only (`CourseCloudStore`) | `/api/yanhekt/v1/note*` | kept | — | — |
 | MinIO upload | `shareService` | `/api/yanhekt/v1/minio/upload` | kept | — | — |
 | Video token | `getVideoToken` (anonymous-ok) | — | not allowlisted | — | anonymous mint `id=0` |
 | Sign VOD | main-process proxy / LAN relay | — | — | — | `/playlist` `/segment` |
 | Live HLS | optional intranet map | **direct CDN** | — | — | — |
 | COSS list/get | `shareService` / `shareResolve` | `shareResolve` | — | `resolver.ts` | — |
 | CAS | `campusSso/` | `/api/login` | `campusSso.ts` | — | — |
+
+**Desktop layers (2026-11-30).** Every desktop cbiz request goes through `src/main/platform/yanhekt/`: `CbizClient` is the only sender (headers, Bearer policy per §9.3, the developer catalog), `CbizEndpoints` has one method per endpoint with its auth and earlier-term rule in a table at the top, `CourseTerms` decides which courses are from an earlier term, and `LectureSource` holds the source order for courses, sessions, mic tracks and watch positions (its header lists the decisions D1–D8). `ApiClient` composes them; `ShareService` (upload) and `CourseCloudStore` (notes) use `CbizEndpoints`. ESLint refuses a cbiz URL anywhere else in main, except the Developer API console, campus SSO, the intranet table and the catalog's host filter. Media (CDN, mic `.aac`, COSS) is fetched by the video and download services from URLs this layer handed out. Decisions, endpoint table and what each feature passes: [yanhekt-requests.md](yanhekt-requests.md).
 
 ---
 

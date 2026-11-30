@@ -25,6 +25,7 @@ let time = 0
 const sync = () =>
   createWatchProgressSync({
     sessionId: () => sessionId,
+    course: () => ({ courseId: '70109' }),
     enabled: () => true,
     getCurrentTime: () => time,
     isPlaying: () => true,

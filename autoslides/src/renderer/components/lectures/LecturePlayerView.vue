@@ -608,6 +608,7 @@
 </template>
 
 <script setup lang="ts">
+import { courseTermKey } from '@common/searchSources'
 import { activeDialog } from '@shared/ui/dialog'
 import { isPressable } from '@features/video/useVideoKeyboard'
 import { vReleasePointerFocus } from '@features/video/releasePointerFocus'
@@ -685,7 +686,12 @@ const {
   destroy,
   onTimeUpdate,
   onPlayStateChanged,
-} = useLocalLecturePlayer({ courseId: () => String(props.course.courseId) })
+} = useLocalLecturePlayer({
+  course: () => ({
+    courseId: String(props.course.courseId),
+    term: courseTermKey({ school_year: props.course.schoolYear, semester: props.course.semester }),
+  }),
+})
 
 // Pause local lecture playback whenever leaving the Lectures page (e.g. navigating to Home/Search or opening a tab).
 const isPageActive = computed(

@@ -3,6 +3,7 @@ import { tokenManager } from './authService'
 import { PROGRESS_BUCKET_SECONDS, progressBucket } from '@common/watchProgress'
 import { createLogger } from '@shared/utils/logger'
 import { noteWatchedPosition } from './watchedPositions'
+import type { CourseRef } from '@common/apiTypes'
 
 const log = createLogger('WatchProgressService')
 
@@ -24,10 +25,12 @@ export interface WatchProgressSyncOptions {
   /** Recorded session id, or undefined when there is nothing to sync against. */
   sessionId: () => string | undefined
   /**
-   * The session's course id, when known. Only used for an expired course,
-   * whose session refuses by id and is read off the course's session list.
+   * The session's course, term included when the caller holds it
+   * (docs/yanhekt-requests.md §4). An earlier term's session refuses by id
+   * and is read off its course's session list. Undefined only when the
+   * caller really does not know it: then a refusal starts at 0.
    */
-  courseId?: () => string | undefined
+  course: () => CourseRef | undefined
   /** The recording's length in seconds, when known (see `resumePositionFor`). */
   duration?: () => number | undefined
   /** The user's opt-in for this surface, re-read on every call. */
@@ -91,11 +94,11 @@ export function createWatchProgressSync(opts: WatchProgressSyncOptions): WatchPr
       const ctx = context()
       if (!ctx) return null
 
-      const courseId = opts.courseId?.()
+      const course = opts.course()
       const position = await apiClient.getResumePosition(
         ctx.sessionId,
         ctx.token,
-        courseId != null && courseId !== '' ? String(courseId) : undefined,
+        { courseId: String(course?.courseId ?? ''), term: course?.term ?? null },
         opts.duration?.(),
       )
       // Answered for a lecture or an account that is no longer the one playing:

@@ -12,12 +12,12 @@ import {
 } from '@common/courseCloud';
 import { createLogger } from '@main/infra/logger';
 import type { IntranetApiTransport } from '../intranetApiTransport';
+import { CbizClient } from '../yanhekt/cbizClient';
+import { CbizEndpoints } from '../yanhekt/cbizEndpoints';
 import { planCloudWrites, type CloudNote } from './courseCloudPlan';
 
 const log = createLogger('CourseCloud');
 
-const BASE = 'https://cbiz.yanhekt.cn';
-const TIMEOUT_MS = 15000;
 const PAGE_SIZE = 500;
 const MAX_PAGES = 20;
 /** Writes one run makes at most; the rest go out with the next sync. */
@@ -35,26 +35,17 @@ export interface CloudSnapshot {
 
 export type CloudSnapshots = Record<CourseCloudKind, CloudSnapshot>;
 
-interface Envelope<T> {
-  code: number;
-  message?: string;
-  data: T;
-}
-
-interface NoteRow {
-  id: number;
-  title: string;
-  note_group_id: number;
-  deleted?: number;
-}
-
 export class CourseCloudStore {
   private readonly walks = new Map<string, { at: number; value: Promise<CloudSnapshots> }>();
+  /** The note endpoints (yanhekt/cbizEndpoints.ts); each throws unless 2xx with `code: 0`. */
+  private readonly notes: CbizEndpoints;
 
   constructor(
     private readonly configService: { getCourseCloudSync(): boolean },
-    private readonly transport: Pick<IntranetApiTransport, 'send'>,
-  ) {}
+    transport: Pick<IntranetApiTransport, 'send'>,
+  ) {
+    this.notes = new CbizEndpoints(new CbizClient(transport));
+  }
 
   enabled(): boolean {
     return this.configService.getCourseCloudSync();
@@ -89,14 +80,7 @@ export class CourseCloudStore {
     for (const kind of KINDS) for (const id of groups[kind]) kindOf.set(id, kind);
     const notes: Record<CourseCloudKind, CloudNote[]> = { enrolled: [], subscribed: [] };
     for (let page = 1; kindOf.size; page++) {
-      const qs = new URLSearchParams({
-        with_brief: 'false',
-        keyword: '',
-        page: String(page),
-        page_size: String(PAGE_SIZE),
-        with_page: 'true',
-      });
-      const result = await this.request<{ data: NoteRow[]; last_page: number }>(token, 'GET', `/v1/note/list?${qs}`);
+      const result = await this.notes.noteList(token, page, PAGE_SIZE);
       for (const row of result.data ?? []) {
         const kind = kindOf.get(row.note_group_id);
         if (row.deleted || !kind) continue;
@@ -133,7 +117,7 @@ export class CourseCloudStore {
 
     let groupId = current.groupId;
     if (groupId === null && plan.create.length) {
-      await this.request(token, 'POST', '/v1/note/group', { name: COURSE_CLOUD_GROUPS[kind] });
+      await this.notes.createNoteGroup(token, COURSE_CLOUD_GROUPS[kind]);
       [groupId] = (await this.groupsByKind(token))[kind];
       if (!groupId) throw new Error('Created note group was not listed');
     }
@@ -145,7 +129,7 @@ export class CourseCloudStore {
         continue;
       }
       try {
-        await this.request(token, 'PUT', '/v1/note', { id: item.id, title: item.title });
+        await this.notes.updateNote(token, { id: item.id, title: item.title });
       } catch (error) {
         log.warn('Course note update failed:', message(error));
       }
@@ -163,7 +147,7 @@ export class CourseCloudStore {
       let gone = false;
       if (budget-- > 0) {
         try {
-          await this.request(token, 'DELETE', '/v1/note', { id });
+          await this.notes.deleteNote(token, id);
           gone = true;
         } catch (error) {
           log.warn('Course note delete failed:', message(error));
@@ -180,51 +164,24 @@ export class CourseCloudStore {
   private async createNote(token: string, groupId: number, title: string): Promise<boolean> {
     let id: number | null = null;
     try {
-      ({ id } = await this.request<{ id: number }>(token, 'POST', '/v1/note', { content: '', version: 2 }));
-      await this.request(token, 'PUT', '/v1/note', { id, title, note_group_id: groupId });
+      ({ id } = await this.notes.createNote(token));
+      await this.notes.updateNote(token, { id, title, note_group_id: groupId });
       return true;
     } catch (error) {
       log.warn('Course note create failed:', message(error));
       // Do not leave a blank note in the student's list.
-      if (id !== null) await this.request(token, 'DELETE', '/v1/note', { id }).catch(() => undefined);
+      if (id !== null) await this.notes.deleteNote(token, id).catch(() => undefined);
       return false;
     }
   }
 
   /** Ids of each kind's groups, oldest first (two computers may each create one). */
   private async groupsByKind(token: string): Promise<Record<CourseCloudKind, number[]>> {
-    const groups = await this.request<Array<{ id: number; name: string }>>(
-      token,
-      'GET',
-      '/v1/note/group/list?with_note=false',
-    );
+    const groups = await this.notes.noteGroups(token);
     const list = Array.isArray(groups) ? groups : [];
     const idsOf = (kind: CourseCloudKind) =>
       list.filter((g) => g.name === COURSE_CLOUD_GROUPS[kind]).map((g) => g.id).sort((a, b) => a - b);
     return { enrolled: idsOf('enrolled'), subscribed: idsOf('subscribed') };
-  }
-
-  private async request<T>(token: string, method: string, path: string, data?: Record<string, unknown>): Promise<T> {
-    const res = await this.transport.send<Envelope<T>>({
-      method,
-      url: `${BASE}${path}`,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/plain, */*',
-        Origin: 'https://www.yanhekt.cn',
-        Referer: 'https://www.yanhekt.cn/',
-        'Xdomain-Client': 'web_user',
-      },
-      data,
-      timeout: TIMEOUT_MS,
-      validateStatus: () => true,
-    });
-    if (res.status < 200 || res.status >= 300) throw new Error(`Note API ${res.status}: ${method}`);
-    const payload = res.data;
-    if (!payload || typeof payload !== 'object') throw new Error(`Note API returned no data: ${method}`);
-    if (payload.code !== 0) throw new Error(`Note API code ${payload.code}: ${method}`);
-    return payload.data;
   }
 }
 

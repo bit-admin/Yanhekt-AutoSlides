@@ -145,6 +145,18 @@ export interface SessionData {
 }
 
 /**
+ * The course a session or video belongs to, as the caller knows it. Callers
+ * pass every fact they hold (docs/yanhekt-requests.md §4): with `term`, main
+ * knows at once whether Yanhekt still serves the course by id or only through
+ * its `/v1` session list. `term` is a term key (`2025-2026-1`), null or absent
+ * when unknown.
+ */
+export interface CourseRef {
+  courseId: string;
+  term?: string | null;
+}
+
+/**
  * One recorded session resolved from its id alone — the "download by session
  * id" path. Built from two anonymous-ok hops (`GET /v1/course/session` for the
  * session + nested course, then `GET /v1/video` for the VOD/mic URLs), so it

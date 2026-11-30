@@ -8,13 +8,14 @@ vi.mock('electron', () => ({
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 
 import { ApiClient } from '@main/platform/apiClient';
+import { cbizStub } from '@main/platform/yanhekt/cbizStub.testkit';
 import { registerApiIpcHandlers } from './apiIpc';
 import type { IpcServices } from './types';
 
 function setup(answer: unknown) {
   const apiClient = new ApiClient();
   const makeRequest = vi.fn(async () => answer);
-  (apiClient as unknown as { makeRequest: typeof makeRequest }).makeRequest = makeRequest;
+  cbizStub(apiClient).makeRequest = makeRequest;
   registerApiIpcHandlers({ apiClient } as IpcServices);
   const handler = handlers.get('api:getCourseDetail');
   if (!handler) throw new Error('detail handler not registered');
@@ -27,10 +28,7 @@ describe('api:getCourseDetail enrichment', () => {
   it.each([12121028, '12121028'])('resolves null for expiry (%s) instead of rejecting the IPC handler', async (code) => {
     const { handler, makeRequest } = setup({ code, message: '课程已过期', data: null });
     await expect(handler(undefined, 70101, 'tok')).resolves.toBeNull();
-    expect(makeRequest).toHaveBeenCalledWith(
-      'GET', 'https://cbiz.yanhekt.cn/v1/course?id=70101&with_professor_badges=true', 'tok',
-      undefined, { allowAnonymous: true },
-    );
+    expect(makeRequest).toHaveBeenCalledWith('GET', 'https://cbiz.yanhekt.cn/v1/course?id=70101&with_professor_badges=true', 'tok');
   });
 
   it('still returns available metadata', async () => {
@@ -49,7 +47,7 @@ describe('api:getSessionDownloadInfo problems', () => {
 
   it('carries the lookup kind across IPC in the message', async () => {
     const apiClient = new ApiClient();
-    (apiClient as unknown as { makeRequest: unknown }).makeRequest = vi.fn(async () => ({ code: 12121028, message: '课程已过期' }));
+    cbizStub(apiClient).makeRequest = vi.fn(async () => ({ code: 12121028, message: '课程已过期' }));
     registerApiIpcHandlers({ apiClient } as IpcServices);
     const handler = handlers.get('api:getSessionDownloadInfo');
     const error = await handler?.(undefined, '850101', 'tok').catch((e: unknown) => e);

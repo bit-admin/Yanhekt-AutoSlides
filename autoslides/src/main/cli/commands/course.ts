@@ -4,6 +4,7 @@
 // Yanhekt request that needs a login token, so this is the only place a token
 // is read — and `--no-sessions` skips it altogether.
 import type { CourseInfoResponse, SessionData } from '@common/apiTypes';
+import { courseTermKey } from '@common/searchSources';
 import type { ApiClient } from '@main/platform/apiClient';
 import { announceCredentials, credentialsJson, readCredentials } from '../auth';
 import { englishTitle, formatDuration, formatTime, table } from '../format';
@@ -61,7 +62,8 @@ export async function showCourse(input: CommandInput, deps: CourseDeps): Promise
 
   let sessions: ReturnType<typeof sessionRowJson>[] | null = null;
   if (deps.listToken !== null) {
-    sessions = (await deps.apiClient.getCourseSessions(courseId, deps.listToken)).map(sessionRowJson);
+    // The term the detail (or the index) just gave: an earlier term's course reads only its `/v1` list.
+    sessions = (await deps.apiClient.getCourseSessions(courseId, deps.listToken, courseTermKey(detail))).map(sessionRowJson);
   }
 
   const data = {

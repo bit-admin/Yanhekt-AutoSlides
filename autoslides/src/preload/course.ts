@@ -22,14 +22,14 @@ export const api: ElectronAPI['api'] = {
     invoke('api:searchCourseIndex', token, term, keyword, page, pageSize),
   getCourseIndexStatus: () => invoke('courseIndex:getStatus'),
   updateCourseIndex: () => invoke('courseIndex:update'),
-  getCourseInfo: (courseId: string, token: string) =>
-    invoke('api:getCourseInfo', courseId, token),
-  getVideoAssets: (videoId: string, token: string, courseId?: string) =>
-    invoke('api:getVideoAssets', videoId, token, courseId),
+  getCourseInfo: (courseId: string, token: string, term?: string | null) =>
+    invoke('api:getCourseInfo', courseId, token, term ?? null),
+  getVideoAssets: (videoId: string, token: string, courseId: string, term?: string | null) =>
+    invoke('api:getVideoAssets', videoId, token, courseId, term ?? null),
   getSessionDownloadInfo: (sessionId: string, token: string) =>
     invoke('api:getSessionDownloadInfo', sessionId, token),
-  getSessionProgress: (sessionId: string, token: string, courseId?: string) =>
-    invoke('api:getSessionProgress', sessionId, token, courseId),
+  getSessionProgress: (sessionId: string, token: string, courseId: string, term?: string | null) =>
+    invoke('api:getSessionProgress', sessionId, token, courseId, term ?? null),
   reportSessionProgress: (sessionId: string, seconds: number, token: string) =>
     invoke('api:reportSessionProgress', sessionId, seconds, token),
   getAvailableSemesters: () => invoke('api:getAvailableSemesters'),

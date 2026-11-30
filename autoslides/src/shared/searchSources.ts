@@ -49,6 +49,12 @@ export function termKeyOf(schoolYear: number | string, semester: number | string
   return `${year}-${year + 1}-${sem}`;
 }
 
+/** A course's term key from its `school_year` + `semester` (Yanhekt rows, pins, snapshots); null when either is missing. */
+export function courseTermKey(course: { school_year?: number | string | null; semester?: number | string | null } | null | undefined): string | null {
+  if (!course || course.school_year == null || course.school_year === '' || course.semester == null || course.semester === '') return null;
+  return termKeyOf(course.school_year, course.semester);
+}
+
 /** The oldest term the index and the term pickers go back to. */
 export const FIRST_INDEX_TERM = '2023-2024-1';
 

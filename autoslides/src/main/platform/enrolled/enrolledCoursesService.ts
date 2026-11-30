@@ -21,7 +21,7 @@
  */
 import { cloudCourseOf, type CloudCourse } from '@common/courseCloud';
 import type { CloudSnapshot } from '../courseCloud/courseCloudStore';
-import { termKeyOf } from '@common/searchSources';
+import { courseTermKey, termKeyOf } from '@common/searchSources';
 import type { CourseData } from '@common/apiTypes';
 import type { EnrolledCourse, EnrolledRefreshResult } from '@common/types';
 import type { Yanhe2Course } from '@common/yanhe2Curriculum';
@@ -346,7 +346,7 @@ export class EnrolledCoursesService {
 
   private async fillTitle(course: CloudCourse, token: string): Promise<CloudCourse | null> {
     try {
-      const detail = await this.apiClient.getCourseDetailOrIndex(course.yanhektId, token);
+      const detail = await this.apiClient.getCourseDetailOrIndex(course.yanhektId, token, courseTermKey(course));
       return detail.title ? { ...course, title: detail.title } : null;
     } catch {
       return null;

@@ -20,7 +20,7 @@
  */
 import { belongsTo, yanhe2PinKey, yanhektIdOf, type PinRequest } from '@common/pins';
 import { cloudCourseOf, courseCloudKey, type CloudCourse } from '@common/courseCloud';
-import { termKeyOf } from '@common/searchSources';
+import { courseTermKey, termKeyOf } from '@common/searchSources';
 import type { PinnedCourse } from '@common/types';
 import type { CourseData, SubscriptionCourseRow } from '@common/apiTypes';
 import type { Yanhe2Course } from '@common/yanhe2Curriculum';
@@ -350,7 +350,7 @@ export class PinSyncService {
       if (entry.pin.title || !id) continue;
       if (budget-- <= 0) break;
       try {
-        const detail = await this.apiClient.getCourseDetailOrIndex(id, token);
+        const detail = await this.apiClient.getCourseDetailOrIndex(id, token, courseTermKey(entry.pin));
         entry.pin = {
           ...entry.pin,
           title: detail.title || entry.pin.title,

@@ -4,8 +4,8 @@ import { parseUserProgress, progressBucket, resumePositionFor, type SessionWatch
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('ServicesApiClient');
 
-import type { TokenVerificationResult, LiveListResponse, CourseListResponse, CourseInfoResponse, CourseDetailResponse, SemesterOption, SessionDownloadInfo, LiveDetailIds } from '@common/apiTypes';
-export type { UserData, TokenVerificationResult, LiveStream, LiveListResponse, CourseData, CourseListResponse, SubscriptionCourseRow, SubscriptionListResponse, SessionData, CourseInfoResponse, CourseDetailResponse, SemesterOption, SessionDownloadInfo } from '@common/apiTypes';
+import type { TokenVerificationResult, LiveListResponse, CourseListResponse, CourseInfoResponse, CourseDetailResponse, CourseRef, SemesterOption, SessionDownloadInfo, LiveDetailIds } from '@common/apiTypes';
+export type { CourseRef, UserData, TokenVerificationResult, LiveStream, LiveListResponse, CourseData, CourseListResponse, SubscriptionCourseRow, SubscriptionListResponse, SessionData, CourseInfoResponse, CourseDetailResponse, SemesterOption, SessionDownloadInfo } from '@common/apiTypes';
 export type { SessionWatchProgress };
 import type { CourseIndexSearchResult } from '@common/courseIndexTypes';
 export type { CourseIndexRow, CourseIndexSearchResult } from '@common/courseIndexTypes';
@@ -19,14 +19,14 @@ export interface ApiTransport {
   searchLiveList(token: string, keyword: string, page?: number, pageSize?: number): Promise<LiveListResponse>;
   getCourseList(token: string, options?: { semesters?: number[]; page?: number; pageSize?: number; keyword?: string }): Promise<CourseListResponse>;
   getPersonalCourseList(token: string, options?: { page?: number; pageSize?: number }): Promise<CourseListResponse>;
-  getCourseInfo(courseId: string, token: string): Promise<CourseInfoResponse>;
+  getCourseInfo(courseId: string, token: string, term?: string | null): Promise<CourseInfoResponse>;
   getCourseDetail(courseId: string, token: string): Promise<CourseDetailResponse | null>;
   /** A course index search in one term (main picks local or online per Settings → Search). */
   searchCourseIndex(token: string, term: string, keyword: string, page?: number, pageSize?: number): Promise<CourseIndexSearchResult>;
   getLiveDetail(liveId: string, token: string): Promise<LiveDetailIds | null>;
-  getVideoAssets(videoId: string, token: string, courseId?: string): Promise<{ audioUrl?: string }>;
+  getVideoAssets(videoId: string, token: string, courseId: string, term?: string | null): Promise<{ audioUrl?: string }>;
   getSessionDownloadInfo(sessionId: string, token: string): Promise<SessionDownloadInfo>;
-  getSessionProgress(sessionId: string, token: string, courseId?: string): Promise<unknown>;
+  getSessionProgress(sessionId: string, token: string, courseId: string, term?: string | null): Promise<unknown>;
   reportSessionProgress(sessionId: string, seconds: number, token: string): Promise<void>;
   getAvailableSemesters(): Promise<SemesterOption[]>;
 }
@@ -37,14 +37,14 @@ const realApiTransport: ApiTransport = {
   searchLiveList: (token, keyword, page = 1, pageSize = 16) => window.electronAPI.api.searchLiveList(token, keyword, page, pageSize),
   getCourseList: (token, options = {}) => window.electronAPI.api.getCourseList(token, options),
   getPersonalCourseList: (token, options = {}) => window.electronAPI.api.getPersonalCourseList(token, options),
-  getCourseInfo: (courseId, token) => window.electronAPI.api.getCourseInfo(courseId, token),
+  getCourseInfo: (courseId, token, term) => window.electronAPI.api.getCourseInfo(courseId, token, term ?? null),
   getCourseDetail: (courseId, token) => window.electronAPI.api.getCourseDetail(courseId, token),
   getLiveDetail: (liveId, token) => window.electronAPI.api.getLiveDetail(liveId, token),
   searchCourseIndex: (token, term, keyword, page = 1, pageSize = 16) => window.electronAPI.api.searchCourseIndex(token, term, keyword, page, pageSize),
   getAvailableSemesters: () => window.electronAPI.api.getAvailableSemesters(),
-  getVideoAssets: (videoId, token, courseId) => window.electronAPI.api.getVideoAssets(videoId, token, courseId),
+  getVideoAssets: (videoId, token, courseId, term) => window.electronAPI.api.getVideoAssets(videoId, token, courseId, term ?? null),
   getSessionDownloadInfo: (sessionId, token) => window.electronAPI.api.getSessionDownloadInfo(sessionId, token),
-  getSessionProgress: (sessionId, token, courseId) => window.electronAPI.api.getSessionProgress(sessionId, token, courseId),
+  getSessionProgress: (sessionId, token, courseId, term) => window.electronAPI.api.getSessionProgress(sessionId, token, courseId, term ?? null),
   reportSessionProgress: (sessionId, seconds, token) =>
     window.electronAPI.api.reportSessionProgress(sessionId, seconds, token),
 };
@@ -124,10 +124,10 @@ const cachedRealTransport = withRequestCache(realApiTransport);
 /**
  * Memo for mic-audio lookups, keyed by video id.
  *
- * A mic URL costs a whole extra request (GET /v1/video is the only hop that
- * carries it), and three separate surfaces ask for the same one: the session
- * page's per-row download, "Download All Audio", and opening playback. The
- * answer is immutable for a finished recording, so it is cached for the life
+ * Several surfaces ask for the same one (the session page's per-row download,
+ * "Download All Audio", the download queue, opening playback), and each ask is
+ * an IPC round trip even when main answers from a `/v1` list it already read.
+ * The answer is immutable for a finished recording, so it is kept for the life
  * of the renderer — including the negative answer, which is the common case.
  */
 const audioUrlCache = new Map<string, string | undefined>();
@@ -193,9 +193,10 @@ export class ApiClient {
     }
   }
 
-  async getCourseInfo(courseId: string, token: string): Promise<CourseInfoResponse> {
+  /** `term`: the course's term key when the caller holds it (`courseTermKey(course)`). */
+  async getCourseInfo(courseId: string, token: string, term?: string | null): Promise<CourseInfoResponse> {
     try {
-      const info = await this.transport.getCourseInfo(courseId, token);
+      const info = await this.transport.getCourseInfo(courseId, token, term ?? null);
       // A list row's mic URL answers the mic question without `/v1/video`,
       // which refuses for an expired course. Only a present one: a row
       // without it says nothing about the video record.
@@ -225,17 +226,18 @@ export class ApiClient {
    *
    * Never throws: a missing mic track is ordinary, and every caller treats a
    * failure the same way as an absent one. A network failure is deliberately
-   * NOT cached, so a retry can still succeed. `courseId` lets an earlier
-   * term's video (which `/v1/video` refuses) answer from its course's list.
+   * NOT cached, so a retry can still succeed. `course` is the video's course
+   * as the caller knows it, term included when it has one: an earlier term's
+   * video (which `/v1/video` refuses) answers from its course's list.
    */
-  async getMicAudioUrl(videoId: string, token: string, courseId?: string): Promise<string | undefined> {
+  async getMicAudioUrl(videoId: string, token: string, course: CourseRef): Promise<string | undefined> {
     if (!videoId) return undefined;
     // Ids are numbers at runtime; the memo is keyed by string.
     const key = String(videoId);
     if (audioUrlCache.has(key)) return audioUrlCache.get(key);
 
     try {
-      const { audioUrl } = await this.transport.getVideoAssets(key, token, courseId ? String(courseId) : undefined);
+      const { audioUrl } = await this.transport.getVideoAssets(key, token, String(course.courseId ?? ''), course.term ?? null);
       audioUrlCache.set(key, audioUrl);
       return audioUrl;
     } catch (error) {
@@ -245,9 +247,10 @@ export class ApiClient {
   }
 
   /**
-   * Resolve a recorded session for download from its id alone (no course page,
-   * no session list). Throws with a user-readable message when the session does
-   * not exist or has no recording.
+   * Resolve a recorded session from its id alone: only for features that start
+   * from a bare session id (Open by ID, the Download panel's session-id box).
+   * Throws with a user-readable message when the session does not exist or has
+   * no recording.
    *
    * The same `/v1/video` hop already answered the mic question, so the answer
    * is dropped into the mic memo — the download queue's own later lookup for an
@@ -265,17 +268,18 @@ export class ApiClient {
    *
    * Never throws: an unwatched session, a logged-out account and a network
    * failure are all the same answer to the only caller that asks.
-   * `courseId` is how an expired course's session still finds its position;
-   * `durationSeconds` (the recording's length) is how a finished one starts over.
+   * `course` is the session's course as the caller knows it (an earlier
+   * term's session is read off its course's list); `durationSeconds` (the
+   * recording's length) is how a finished one starts over.
    */
   async getResumePosition(
     sessionId: string,
     token: string,
-    courseId?: string,
+    course: CourseRef,
     durationSeconds?: number,
   ): Promise<number | null> {
     try {
-      const raw = await this.transport.getSessionProgress(sessionId, token, courseId);
+      const raw = await this.transport.getSessionProgress(sessionId, token, String(course.courseId ?? ''), course.term ?? null);
       return resumePositionFor(parseUserProgress(raw), durationSeconds);
     } catch (error) {
       log.warn('Failed to read server watch progress:', error);

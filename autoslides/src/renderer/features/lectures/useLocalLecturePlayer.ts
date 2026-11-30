@@ -25,6 +25,7 @@ import {
 } from './libraryModel'
 import { overrides } from '@shared/overrideRegistry'
 import { createLogger } from '@shared/utils/logger'
+import type { CourseRef } from '@common/apiTypes'
 
 const log = createLogger('LocalLecturePlayer')
 
@@ -44,8 +45,12 @@ function findStreamUrl(
 }
 
 export interface LocalLecturePlayerOptions {
-  /** The open course's id; lets a session of an expired course still resume. */
-  courseId?: () => string | undefined
+  /**
+   * The open course, term included when the library knows it
+   * (docs/yanhekt-requests.md §4): an earlier term's session resumes and
+   * finds its mic through its course's list.
+   */
+  course?: () => CourseRef | undefined
 }
 
 export function useLocalLecturePlayer(options: LocalLecturePlayerOptions = {}) {
@@ -241,7 +246,7 @@ export function useLocalLecturePlayer(options: LocalLecturePlayerOptions = {}) {
    */
   const progressSync = createWatchProgressSync({
     sessionId: () => session.value?.sessionId,
-    courseId: () => options.courseId?.(),
+    course: () => options.course?.(),
     duration: () => session.value?.duration,
     enabled: () => configStore.resumeFromServerProgressLectures === true,
     getCurrentTime: () => masterVideo()?.currentTime ?? currentTime.value,
@@ -541,7 +546,7 @@ export function useLocalLecturePlayer(options: LocalLecturePlayerOptions = {}) {
     if (!token) return
 
     try {
-      const audioUrl = await apiClient.getMicAudioUrl(String(sess.videoId), token, options.courseId?.())
+      const audioUrl = await apiClient.getMicAudioUrl(String(sess.videoId), token, options.course?.() ?? { courseId: '' })
       if (!audioUrl) return
 
       await ensureProxyClient()

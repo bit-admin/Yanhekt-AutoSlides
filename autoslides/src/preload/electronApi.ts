@@ -698,17 +698,20 @@ export interface ElectronAPI {
     getCourseIndexStatus: () => Promise<CourseIndexStatus>;
     /** Check the index release now; resolves with the new status. */
     updateCourseIndex: () => Promise<CourseIndexStatus>;
-    getCourseInfo: (courseId: string, token: string) => Promise<CourseInfoResponse>;
+    /** `term`: the course's term key when the caller holds it (docs/yanhekt-requests.md §4). */
+    getCourseInfo: (courseId: string, token: string, term?: string | null) => Promise<CourseInfoResponse>;
     /** Mic-audio URL for one video id (GET /v1/video). Absent when the room recorded no mic. */
     /** `courseId` lets an earlier term's video answer from its course's session list. */
-    getVideoAssets: (videoId: string, token: string, courseId?: string) => Promise<{ audioUrl?: string }>;
+    /** The mic URL of a video of a known course; `term` when the caller holds it. */
+    getVideoAssets: (videoId: string, token: string, courseId: string, term?: string | null) => Promise<{ audioUrl?: string }>;
     /** Download-by-session-id: session detail + VOD/mic URLs from two anonymous-ok hops. */
     getSessionDownloadInfo: (sessionId: string, token: string) => Promise<SessionDownloadInfo>;
     /**
      * Raw `user_progress` off GET /v1/course/session — `[]`, an object, or null. Parse with `@common/watchProgress`.
      * `courseId` lets an expired course's session read it off the `/v1` session list instead.
      */
-    getSessionProgress: (sessionId: string, token: string, courseId?: string) => Promise<unknown>;
+    /** The watch position of a session of a known course; `term` when the caller holds it. */
+    getSessionProgress: (sessionId: string, token: string, courseId: string, term?: string | null) => Promise<unknown>;
     /** PUT the playhead for a recorded session (5-second grid, like the official player). */
     reportSessionProgress: (sessionId: string, seconds: number, token: string) => Promise<void>;
     getAvailableSemesters: () => Promise<SemesterOption[]>;
