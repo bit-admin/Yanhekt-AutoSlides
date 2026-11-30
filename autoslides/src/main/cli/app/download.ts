@@ -17,9 +17,10 @@ import {
   collectTargets,
   failureOf,
   itemBase,
+  missingStreamMessage,
   plannedFile,
   resolveLecture,
-  streamUrl,
+  resolveStreamUrl,
   streamsOf,
   unresolvedItem,
   type CliStream,
@@ -122,8 +123,11 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
       // What is already queued keeps going in the app.
       if (ctx.signal.aborted) break;
       const base = itemBase(target, lecture, stream);
-      if (!streamUrl(lecture, stream)) {
-        const message = `this session has no ${stream} recording`;
+      // The panel finds the mic address again when the row starts; asked here
+      // only so a session without one is reported instead of failing in the panel.
+      if (!(await resolveStreamUrl(lecture, stream, ctx.apiClient, token))) {
+        if (ctx.signal.aborted) break;
+        const message = missingStreamMessage(stream);
         ctx.term.info(message);
         items.push({ ...base, status: 'failed', path: null, error: { code: 'no_recording', message } });
         continue;
@@ -181,6 +185,8 @@ export const appDownloadCommand: AppCommand = {
     'Queue recorded Yanhekt lectures in the AutoSlides Download panel and wait',
     'until they finish. The app\'s account, network settings, output folder and',
     'auto-extraction apply. Ctrl-C stops waiting; the downloads keep going.',
+    'With --stream audio, queue the classroom mic track (.aac) instead; only some',
+    'rooms record one, and a session without it fails with no_recording.',
     '',
     'Give one or more session ids or session links (https://www.yanhekt.cn/session/<id>),',
     'or "-" to read them from stdin. A bare number is always a session id.',
@@ -189,6 +195,7 @@ export const appDownloadCommand: AppCommand = {
   examples: [
     'download https://www.yanhekt.cn/session/850101',
     'download 850101 850102 --stream both',
+    'download --course 70101 --stream audio',
     'download --course 70101 --dry-run',
     'download --course 70101 --no-wait --json',
   ],

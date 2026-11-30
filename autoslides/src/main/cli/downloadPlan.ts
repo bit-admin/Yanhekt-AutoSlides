@@ -13,11 +13,13 @@ import { CliError, type CliErrorCode } from './errors';
 import { parseCourseTarget, parseSessionTarget } from './targets';
 import type { CommandInput } from './types';
 
-export type CliStream = 'screen' | 'camera';
+/** `audio` is the classroom mic stem (a plain `.aac`), which only some rooms record. */
+export type CliStream = 'screen' | 'camera' | 'audio';
 
 const STREAM_CHOICES: Record<string, CliStream[]> = {
   screen: ['screen'],
   camera: ['camera'],
+  audio: ['audio'],
   both: ['screen', 'camera'],
 };
 
@@ -26,7 +28,7 @@ export const STREAM_OPTION: OptionSpec = {
   short: 's',
   value: 'which',
   choices: Object.keys(STREAM_CHOICES),
-  description: 'screen (default), camera, or both',
+  description: 'screen (default), camera, audio (classroom mic), or both (screen + camera)',
 };
 
 export const streamsOf = (input: CommandInput): CliStream[] =>
@@ -36,6 +38,11 @@ export interface Lecture {
   /** `title` is the canonical Chinese name: it becomes part of the file name. */
   course: SessionDownloadInfo['course'];
   session: SessionData;
+  /**
+   * The mic stem's address when the lookup already answered it ('' = none);
+   * undefined = not asked yet (a course list row), see {@link resolveStreamUrl}.
+   */
+  audioUrl?: string;
 }
 
 /** One session to fetch: already known (from a course list) or resolved by id when its turn comes. */
@@ -55,7 +62,7 @@ export interface Item {
 }
 
 export const ITEM_SHAPE =
-  '{ session_id, course_id, course_title, session_title, stream: "screen"|"camera"|null, status: ItemStatus, path: string|null, error?: { code, message } }';
+  '{ session_id, course_id, course_title, session_title, stream: "screen"|"camera"|"audio"|null, status: ItemStatus, path: string|null, error?: { code, message } }';
 
 export interface PlanDeps {
   apiClient: ApiClient;
@@ -131,8 +138,12 @@ export async function resolveLecture(
   listToken?: () => string,
 ): Promise<Lecture> {
   if (target.lecture) return target.lecture;
-  const { session, course } = await apiClient.getSessionDownloadInfo(target.sessionId, token, listToken);
-  return { course: { ...course, id: String(course.id), title: course.title || 'Unknown Course' }, session };
+  const { session, course, audioUrl } = await apiClient.getSessionDownloadInfo(target.sessionId, token, listToken);
+  return {
+    course: { ...course, id: String(course.id), title: course.title || 'Unknown Course' },
+    session,
+    audioUrl: audioUrl ?? '',
+  };
 }
 
 /** The item for a session that could not be resolved. */
@@ -159,8 +170,41 @@ export function itemBase(target: Target, lecture: Lecture, stream: CliStream) {
   };
 }
 
-export const streamUrl = (lecture: Lecture, stream: CliStream): string =>
-  (stream === 'camera' ? lecture.session.main_url : lecture.session.vga_url) ?? '';
+/**
+ * The address of one stream, '' when the session has none.
+ *
+ * The mic, by where the lecture came from (no request the term refuses):
+ * - by session id: `getSessionDownloadInfo` already answered it (`audioUrl`),
+ *   from `/v1/video` for the current term or the course's `/v1` list for an
+ *   earlier one;
+ * - from `--course`: the list row's `audio_url`; a row without one is asked
+ *   through `getVideoAssets` with the course id, which picks the source
+ *   (the course's `/v1` list for an earlier term, else `/v1/video`).
+ * A failed ask reads as "no mic".
+ */
+export async function resolveStreamUrl(
+  lecture: Lecture,
+  stream: CliStream,
+  apiClient: ApiClient,
+  token: string,
+): Promise<string> {
+  if (stream === 'camera') return lecture.session.main_url ?? '';
+  if (stream === 'screen') return lecture.session.vga_url ?? '';
+  if (lecture.audioUrl !== undefined) return lecture.audioUrl;
+  if (lecture.session.audio_url) return lecture.session.audio_url;
+  const videoId = String(lecture.session.video_id ?? '');
+  if (!videoId) return '';
+  try {
+    const { audioUrl } = await apiClient.getVideoAssets(videoId, token, String(lecture.course.id));
+    return audioUrl ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** What a missing stream is called in a message. */
+export const missingStreamMessage = (stream: CliStream): string =>
+  stream === 'audio' ? 'this session has no classroom mic audio' : `this session has no ${stream} recording`;
 
 /** File name (no extension) and path the app gives this stream, so the Lectures library finds it. */
 export function plannedFile(outputDir: string, lecture: Lecture, stream: CliStream): { fileName: string; filePath: string } {
@@ -169,7 +213,7 @@ export function plannedFile(outputDir: string, lecture: Lecture, stream: CliStre
     courseId: lecture.course.id,
     sessionId: String(lecture.session.session_id),
   });
-  return { fileName, filePath: path.join(outputDir, `${fileName}.mp4`) };
+  return { fileName, filePath: path.join(outputDir, `${fileName}${stream === 'audio' ? '.aac' : '.mp4'}`) };
 }
 
 /** The run's error when any item failed: one reason keeps its own exit code (3 for not found…); a mix is 1. */

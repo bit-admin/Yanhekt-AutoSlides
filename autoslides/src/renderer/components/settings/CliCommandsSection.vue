@@ -213,7 +213,7 @@ const USAGE_ROWS: UsageRow[] = [
   { code: '--token', argKey: 'advanced.addons.cliArgToken', descriptionKey: 'advanced.addons.cliOptToken', option: true },
   { code: 'yhdl session', argKey: 'advanced.addons.cliArgSession', descriptionKey: 'advanced.addons.cliUsageSession' },
   { code: 'yhdl download', argKey: 'advanced.addons.cliArgSession', descriptionKey: 'advanced.addons.cliUsageDownload' },
-  { code: '-s, --stream', arg: 'screen|camera|both', descriptionKey: 'advanced.addons.cliOptStream', option: true },
+  { code: '-s, --stream', arg: 'screen|camera|audio|both', descriptionKey: 'advanced.addons.cliOptStream', option: true },
   { code: '-o, --output', argKey: 'advanced.addons.cliArgFolder', descriptionKey: 'advanced.addons.cliOptOutput', option: true },
   { code: '--course', argKey: 'advanced.addons.cliArgCourse', descriptionKey: 'advanced.addons.cliOptCourse', option: true },
   { code: '-f, --force', descriptionKey: 'advanced.addons.cliOptForce', option: true },

@@ -20,10 +20,10 @@ import { isHttpCancel } from '@main/infra/http';
 import { expandTilde } from '@main/infra/pathUtils';
 import { createIntranetAxios } from '@main/infra/intranetTransport';
 import type { ConfigService } from '@main/platform/configService';
-import type { IntranetMappingService } from '@main/platform/intranetMappingService';
+import type { IntranetMappingService, IntranetRoute } from '@main/platform/intranetMappingService';
 import { createLogger } from '@main/infra/logger';
 import { ensureCopyrightNotice } from '@main/infra/copyrightNoticeFile';
-import type { DownloadProgress } from './m3u8DownloadService';
+import type { DownloadOverrides, DownloadProgress } from './m3u8DownloadService';
 
 const log = createLogger('AudioDownload');
 
@@ -63,16 +63,24 @@ export class AudioDownloadService {
     audioUrl: string,
     outputName: string,
     progressCallback: (progress: DownloadProgress) => void,
+    overrides: DownloadOverrides = {},
   ): Promise<string> {
     if (this.activeDownloads.has(downloadId)) {
       throw new Error('Download already in progress');
     }
 
-    const outputDir = expandTilde(this.configService.getConfig().outputDirectory);
-    await this.intranetMapping.ensureFresh();
-    const route = this.intranetMapping.route();
+    // Same overrides as an HLS download: `yhdl download --output / --intranet`.
+    const configured = expandTilde(this.configService.getConfig().outputDirectory);
+    const outputDir = expandTilde(overrides.outputDir ?? configured);
+    let route: IntranetRoute;
+    if (overrides.isIntranetMode !== undefined) {
+      route = { intranet: overrides.isIntranetMode, publicFallback: false };
+    } else {
+      await this.intranetMapping.ensureFresh();
+      route = this.intranetMapping.route();
+    }
 
-    await ensureWritableOutputDir(outputDir);
+    await ensureWritableOutputDir(configured, outputDir);
     void ensureCopyrightNotice(outputDir);
 
     const finalPath = path.join(outputDir, `${outputName}.aac`);

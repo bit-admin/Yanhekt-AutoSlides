@@ -1,11 +1,12 @@
 // `yhdl download`: fetch recorded sessions' videos.
 //
 // Deliberately narrower than the app's Download panel: recordings from
-// cvideo.yanhekt.cn only, no extraction, no queue — and no sign-in for the
-// video itself. A session is resolved from its id through the two lookups that
+// cvideo.yanhekt.cn only (the two streams and the classroom mic stem), no
+// extraction, no queue — and no sign-in for the media itself. A session is resolved from its id through the two lookups that
 // need no account (session detail by id, then the video record), and the CDN
 // is signed with an anonymously minted video token, so an empty login token is
-// passed all the way down and no download request carries a Bearer.
+// passed all the way down and no download request carries a Bearer. The mic
+// `.aac` is unsigned and world-readable (AudioDownloadService).
 //
 // `--course` is the one exception, and only for finding the sessions: the
 // course's session list is the single Yanhekt request that needs a token.
@@ -22,9 +23,10 @@ import {
   collectTargets,
   failureOf,
   itemBase,
+  missingStreamMessage,
   plannedFile,
   resolveLecture,
-  streamUrl,
+  resolveStreamUrl,
   streamsOf,
   unresolvedItem,
   type CliStream,
@@ -120,9 +122,10 @@ async function run(rawInput: CommandInput, ctx: CliContext): Promise<CommandResu
 
     for (const stream of streams) {
       const base = itemBase(target, lecture, stream);
-      const url = streamUrl(lecture, stream);
+      // A mic lookup for an earlier term's course reads its list, which needs the token.
+      const url = await resolveStreamUrl(lecture, stream, ctx.apiClient, token ?? ANONYMOUS);
       if (!url) {
-        const message = `this session has no ${stream} recording`;
+        const message = missingStreamMessage(stream);
         info(message);
         items.push({ ...base, status: 'failed', path: null, error: { code: 'no_recording', message } });
         continue;
@@ -173,36 +176,54 @@ async function downloadStream(
   ctx: CliContext
 ): Promise<{ status: 'done' | 'interrupted' } | { status: 'failed'; error: CliError }> {
   const downloadId = `cli-${stream}`;
+  const audio = stream === 'audio';
+  const service = audio ? ctx.audioDownloadService : ctx.m3u8DownloadService;
   let interrupted = false;
   // Ctrl-C stops the workers and leaves the fetched segments in place, so the
-  // same command run again picks up where this one stopped.
+  // same command run again picks up where this one stopped. The mic stem is
+  // one file written to `.part`, which its service removes itself.
   const onInterrupt = (): void => {
     interrupted = true;
-    ctx.m3u8DownloadService.cancelDownload(downloadId);
+    service.cancelDownload(downloadId);
   };
   const stopListening = ctx.onInterrupt(onInterrupt);
   // A merge that is cut short leaves a truncated .mp4 behind; the next run
   // would take it for a finished download.
   const removePartialFile = (): void => {
-    fs.rmSync(path.join(outputDir, `${fileName}.mp4`), { force: true });
+    if (!audio) fs.rmSync(path.join(outputDir, `${fileName}.mp4`), { force: true });
   };
 
   try {
-    await ctx.m3u8DownloadService.startDownload(
-      downloadId,
-      url,
-      fileName,
-      (progress) => {
-        if (progress.phase === 0) {
-          const percent = progress.total > 0 ? Math.floor((progress.current / progress.total) * 100) : 0;
-          status(`Downloading ${stream}  ${progress.current}/${progress.total}  ${percent}%`);
-        } else if (progress.phase === 1) {
-          status(`Merging ${stream}…`);
-        }
-      },
-      ANONYMOUS,
-      { outputDir, isIntranetMode }
-    );
+    if (audio) {
+      await ctx.audioDownloadService.startDownload(
+        downloadId,
+        url,
+        fileName,
+        (progress) => {
+          if (progress.phase !== 0) return;
+          const mb = (bytes: number): string => (bytes / 1048576).toFixed(1);
+          const percent = progress.total > 0 ? `  ${Math.floor((progress.current / progress.total) * 100)}%` : '';
+          status(`Downloading audio  ${mb(progress.current)}${progress.total > 0 ? `/${mb(progress.total)}` : ''} MB${percent}`);
+        },
+        { outputDir, isIntranetMode }
+      );
+    } else {
+      await ctx.m3u8DownloadService.startDownload(
+        downloadId,
+        url,
+        fileName,
+        (progress) => {
+          if (progress.phase === 0) {
+            const percent = progress.total > 0 ? Math.floor((progress.current / progress.total) * 100) : 0;
+            status(`Downloading ${stream}  ${progress.current}/${progress.total}  ${percent}%`);
+          } else if (progress.phase === 1) {
+            status(`Merging ${stream}…`);
+          }
+        },
+        ANONYMOUS,
+        { outputDir, isIntranetMode }
+      );
+    }
     endStatusLine();
     // Ctrl-C in a terminal reaches FFmpeg as well; if it lost that race the
     // merge "finished" with whatever it had written.
@@ -222,10 +243,12 @@ async function downloadStream(
 }
 
 export const downloadCommand: CliCommand = {
-  summary: 'Download recorded sessions as .mp4 (no sign-in)',
+  summary: 'Download recorded sessions as .mp4, or their classroom mic as .aac (no sign-in)',
   args: '<session link or id…>',
   description: [
     'Download recorded Yanhekt lectures as .mp4. No sign-in is needed.',
+    'With --stream audio, download the classroom mic track as .aac instead',
+    '(only some rooms record one; a session without it fails with no_recording).',
     '',
     'Give one or more session ids or session links (https://www.yanhekt.cn/session/<id>),',
     'or "-" to read them from stdin. A bare number is always a session id.',
@@ -235,6 +258,7 @@ export const downloadCommand: CliCommand = {
   examples: [
     'download https://www.yanhekt.cn/session/850101',
     'download 850101 850102 --stream both -o ~/Lectures',
+    'download 850101 --stream audio',
     'download --course 70101 --dry-run',
     "course 70101 --json | jq -r '.data.sessions[].id' | {program} download - --json",
   ],
@@ -247,7 +271,7 @@ export const downloadCommand: CliCommand = {
   ],
   positionals: { min: 0, max: Infinity },
   network: true,
-  tokenUse: 'With --course, or for a session of an earlier term\'s course, to list the course\'s sessions; the videos are always fetched anonymously',
+  tokenUse: 'With --course, or for a session of an earlier term\'s course, to list the course\'s sessions; the videos and mic audio are always fetched anonymously',
   data: `{ output_dir, dry_run, items: [${ITEM_SHAPE}] }; ItemStatus: "downloaded"|"skipped"|"planned"|"failed"|"interrupted"`,
   dataSchema: DOWNLOAD_SCHEMA_TERMINAL,
   run,

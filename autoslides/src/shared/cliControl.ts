@@ -64,9 +64,9 @@ export interface CliYanhe2Queue {
 export interface CliControlMethods {
   /** Waits for the launch-time sign-in (and auto sign-in) to finish. */
   signInState: { params: Record<string, never>; result: { signedIn: boolean } };
-  /** Add one stream of a resolved session to the Download panel, as its session-id row does. */
+  /** Add one stream (or the mic stem) of a resolved session to the Download panel, as its session-id row does. */
   queueDownload: {
-    params: { lecture: Pick<SessionDownloadInfo, 'session' | 'course'>; stream: CliDownloadStream };
+    params: { lecture: Pick<SessionDownloadInfo, 'session' | 'course'>; stream: CliQueueKind };
     /**
      * `blocked`: the panel already holds this lecture's stream as a row the
      * command line does not see, so nothing was added and nothing is followed.

@@ -106,7 +106,7 @@ const downloadItem = (statuses: string[]): JsonSchema =>
       course_id: strOrNull,
       course_title: strOrNull,
       session_title: strOrNull,
-      stream: orNull(oneOfStrings('screen', 'camera')),
+      stream: orNull(oneOfStrings('screen', 'camera', 'audio')),
       status: oneOfStrings(...statuses),
       path: strOrNull,
       error: obj({ code: str, message: str }),

@@ -559,6 +559,7 @@ app.whenReady().then(() => {
       courseLookup,
       intranetMappingService,
       m3u8DownloadService,
+      audioDownloadService,
       controlSocketPath: cliSocketPath,
       launchApp: () => launchApp(app.isPackaged),
       setVerbose: () => setLoggerConsoleMode('all'),

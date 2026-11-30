@@ -12,7 +12,7 @@ Every command takes `--json` and `-h/--help`. `autoslides schema` and `yhdl sche
 | `session <session id or link>` | — | yes | the session and which recordings it has |
 | `terms` | — | yes | `{ terms }`, the values `search --term` accepts: the current term (`current: true`) and every earlier one back to `2023-2024-1` |
 | `whoami` | — | yes | `{ signed_in: true, account, badge }` |
-| `download <session…\|->` | `-s/--stream screen\|camera\|both` (default screen), `--course <id or link>`, `--dry-run`, `-f/--force`, `--no-wait` | yes | `{ output_dir, dry_run, waited, items: [Item] }` |
+| `download <session…\|->` | `-s/--stream screen\|camera\|audio\|both` (default screen; audio = the classroom mic as `.aac`; both = screen + camera), `--course <id or link>`, `--dry-run`, `-f/--force`, `--no-wait` | yes | `{ output_dir, dry_run, waited, items: [Item] }` |
 | `downloads [action] [row…]` | actions `list` (default), `wait`, `cancel`, `retry`, `clear`; `--all` with cancel or retry | only `retry` | see below |
 | `config [key [value]]` | — | no | see below |
 | `yanhe2 <action>` | see "`yanhe2`" below | yes, plus a Yanhe 2.0 session | by action |
@@ -36,7 +36,9 @@ Both commands read the selected saved account's cached enrolled courses (all kno
 
 ### `download` items
 
-`Item = { session_id, course_id, course_title, session_title, stream: "screen"|"camera"|null, status, path, error?: { code, message } }`
+`Item = { session_id, course_id, course_title, session_title, stream: "screen"|"camera"|"audio"|null, status, path, error?: { code, message } }`
+
+Only some rooms record a classroom mic. With `--stream audio`, a session without one is `failed` with `no_recording` (exit 3 when it is the only reason). `session` reports whether it has one (`session.mic`). A mic track can be silence when the room's microphone was off; the command line does not check.
 
 `status` is `downloaded`, `skipped` (the file already exists), `planned` (`--dry-run`), `queued` (`--no-wait`) or `failed`. The command exits 1 if any item failed; the other items are still in `data.items`.
 

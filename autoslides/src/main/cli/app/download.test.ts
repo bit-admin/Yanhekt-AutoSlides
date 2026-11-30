@@ -23,8 +23,9 @@ afterEach(() => {
 });
 
 /** The app as `download` uses it: one resolvable session, and a panel that answers `queueDownload`. */
-function fakeApp(queueAnswer: CliControlMethods['queueDownload']['result'], writtenTo?: string) {
+function fakeApp(queueAnswer: CliControlMethods['queueDownload']['result'], writtenTo?: string, audioUrl?: string) {
   const calls: string[] = [];
+  const queued: unknown[] = [];
   const output = { out: [] as string[], info: [] as string[] };
   const watched: string[] = [];
   const ctx = {
@@ -36,11 +37,13 @@ function fakeApp(queueAnswer: CliControlMethods['queueDownload']['result'], writ
       getSessionDownloadInfo: async (sessionId: string) => ({
         session: { id: '1', session_id: sessionId, video_id: '1', title: '第1讲', vga_url: 'https://example.invalid/screen.m3u8' },
         course: { id: '70101', title: '课程' },
+        audioUrl,
       }),
     },
     renderer: {
-      request: async (method: keyof CliControlMethods) => {
+      request: async (method: keyof CliControlMethods, params: unknown) => {
         calls.push(method);
+        if (method === 'queueDownload') queued.push(params);
         if (method === 'signInState') return { signedIn: true };
         if (method === 'queueDownload') return queueAnswer;
         throw new Error(method);
@@ -61,7 +64,7 @@ function fakeApp(queueAnswer: CliControlMethods['queueDownload']['result'], writ
     },
     signal: new AbortController().signal,
   } as unknown as AppCommandContext;
-  return { ctx, calls, output, watched };
+  return { ctx, calls, output, watched, queued };
 }
 
 const input = (json: boolean): CommandInput => ({ program: 'autoslides', positionals: ['850101'], options: {}, json });
@@ -102,6 +105,28 @@ describe('autoslides download', () => {
     expect(item).toMatchObject({ status: 'failed', path: null, error: { code: 'failed' } });
     expect(result.error?.code).toBe('failed');
     expect(app.output.out).toEqual([]);
+  });
+});
+
+describe('autoslides download --stream audio', () => {
+  const audio = (json: boolean): CommandInput => ({ ...input(json), options: { stream: 'audio' } });
+
+  it('queues the mic stem as an audio row with its .aac name', async () => {
+    const app = fakeApp({ itemId: 'i1', state: 'queued', progress: 0, added: true }, undefined, 'https://example.invalid/mic.aac');
+    const result = await appDownloadCommand.serve(audio(false), app.ctx);
+    const file = path.join(outputDir, 'audio_课程_第1讲__c70101s850101.aac');
+    expectMatchesSchema(appDownloadCommand.dataSchema, result.data);
+    expect(app.queued).toMatchObject([{ stream: 'audio' }]);
+    expect((result.data as Data).items).toMatchObject([{ stream: 'audio', status: 'downloaded', path: file }]);
+    expect(result.error).toBeUndefined();
+  });
+
+  it('reports a session without a mic track and queues nothing', async () => {
+    const app = fakeApp({ itemId: 'i1', state: 'queued', progress: 0, added: true });
+    const result = await appDownloadCommand.serve(audio(true), app.ctx);
+    expect(app.calls).not.toContain('queueDownload');
+    expect((result.data as Data).items).toMatchObject([{ status: 'failed', error: { code: 'no_recording' } }]);
+    expect(result.error?.code).toBe('no_recording');
   });
 });
 

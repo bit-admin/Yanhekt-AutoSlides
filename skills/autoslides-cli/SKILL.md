@@ -59,6 +59,9 @@ autoslides download 850101 --json
 # A whole course, screen and camera, without waiting
 autoslides download --course 70101 --stream both --no-wait --json
 
+# The classroom mic track (.aac) of every session of a course
+autoslides download --course 70101 --stream audio --json
+
 # See what would be written first; queues nothing
 autoslides download --course 70101 --dry-run --json
 

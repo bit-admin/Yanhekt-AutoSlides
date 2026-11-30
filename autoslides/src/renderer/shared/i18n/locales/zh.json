@@ -228,7 +228,7 @@
       "cliOptJson": "输出一个 JSON 结果，便于脚本和 AI 智能体使用。",
       "cliOptToken": "本次使用此登录令牌，而不是 AutoSlides 中的登录。也可通过 YANHEKT_TOKEN 提供。",
       "cliUsageDownload": "将延河课堂的录播课下载为 .mp4，无需登录。",
-      "cliOptStream": "选择要下载的录像。默认：screen。",
+      "cliOptStream": "选择要下载的录像；audio 为教室麦克风音频，both 为屏幕和摄像头。默认：screen。",
       "cliOptOutput": "本次保存到此文件夹，而不是 AutoSlides 的输出文件夹。",
       "cliOptIntranet": "使用校园内网线路。默认：公网。",
       "cliOptInterface": "配合 --intranet：从此网络接口发送，而不是 AutoSlides 中设置的接口。",

@@ -2,6 +2,7 @@ import type { ApiClient } from '@main/platform/apiClient';
 import type { CourseLookup } from '@main/platform/courseIndex/courseLookup';
 import type { ConfigService } from '@main/platform/configService';
 import type { IntranetMappingService } from '@main/platform/intranetMappingService';
+import type { AudioDownloadService } from '@main/video/audioDownloadService';
 import type { M3u8DownloadService } from '@main/video/m3u8DownloadService';
 import type { OptionSpec } from './args';
 import type { CliError } from './errors';
@@ -16,6 +17,8 @@ export interface CliContext {
   courseLookup: CourseLookup;
   intranetMappingService: IntranetMappingService;
   m3u8DownloadService: M3u8DownloadService;
+  /** The classroom mic stem (`--stream audio`). */
+  audioDownloadService: AudioDownloadService;
   /** Where the running app listens for `autoslides` commands. */
   controlSocketPath: string;
   /** Start the app in the background; false when this build cannot (a dev run). */

@@ -228,7 +228,7 @@
       "cliOptJson": "Print one JSON result, for scripts and AI agents.",
       "cliOptToken": "Use this login token for this run instead of your AutoSlides sign-in. Also read from YANHEKT_TOKEN.",
       "cliUsageDownload": "Download a recorded Yanhekt lecture as an .mp4. No sign-in needed.",
-      "cliOptStream": "Which recording to download. Default: screen.",
+      "cliOptStream": "Which recording to download; audio is the classroom mic, both is screen and camera. Default: screen.",
       "cliOptOutput": "Save to this folder for this run instead of the AutoSlides output folder.",
       "cliOptIntranet": "Use the campus intranet route. Default: public network.",
       "cliOptInterface": "With --intranet: send from this network interface instead of the one set in AutoSlides.",

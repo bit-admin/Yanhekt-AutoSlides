@@ -228,7 +228,7 @@
       "cliOptJson": "スクリプトや AI エージェント向けに、JSON の結果を 1 つ出力します。",
       "cliOptToken": "今回だけ、AutoSlides のサインインではなくこのログイントークンを使います。YANHEKT_TOKEN からも読み取ります。",
       "cliUsageDownload": "Yanhekt の録画授業を .mp4 としてダウンロードします。サインインは不要です。",
-      "cliOptStream": "ダウンロードする録画を選びます。デフォルト：screen。",
+      "cliOptStream": "ダウンロードする録画を選びます。audio は教室マイクの音声、both は画面とカメラです。デフォルト：screen。",
       "cliOptOutput": "今回だけ、AutoSlides の出力フォルダではなくこのフォルダに保存します。",
       "cliOptIntranet": "学内イントラネット経路を使います。デフォルト：公衆ネットワーク。",
       "cliOptInterface": "--intranet と併用：AutoSlides で設定したものではなく、このネットワークインターフェースから送信します。",
