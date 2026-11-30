@@ -74,6 +74,31 @@ const CBIZ_BAN = [
   { selector: 'Literal[value=/cbiz\\.yanhekt\\.cn/]', message: CBIZ_MESSAGE },
   { selector: 'TemplateElement[value.raw=/cbiz\\.yanhekt\\.cn/]', message: CBIZ_MESSAGE },
 ];
+// Yanhe 2.0 JSON goes through src/main/platform/yanhe2/ (`readYanhe2` /
+// `writeYanhe2` on the path tables in yanhe2Http.ts), which takes the
+// intranet route and keeps the bearer off redirects: no aita URL is written,
+// and `YANHE2_ORIGIN` is not imported, anywhere else in main. Exceptions:
+// the media proxy (`yanhe2Play.ts`, `devPlaybackUrl.ts`: files, not JSON),
+// the Developer API console, campus SSO (owner: do not touch) and the
+// intranet table (a host name).
+const YANHE2_MESSAGE = 'Ask Yanhe 2.0 through Yanhe2Service / readYanhe2 (src/main/platform/yanhe2/), not by URL.';
+const YANHE2_BAN = [
+  { selector: 'Literal[value=/https?:\\/\\/aita\\.yanhekt\\.cn/]', message: YANHE2_MESSAGE },
+  { selector: 'TemplateElement[value.raw=/https?:\\/\\/aita\\.yanhekt\\.cn/]', message: YANHE2_MESSAGE },
+  { selector: "ImportSpecifier[imported.name='YANHE2_ORIGIN']", message: YANHE2_MESSAGE },
+];
+// Allowed to write a cbiz URL, an aita URL, or both (the last group gets only the network ban).
+const CBIZ_ONLY_EXEMPT = ['src/main/platform/yanhekt/**', 'src/main/platform/yanhektCatalog.ts'];
+const YANHE2_ONLY_EXEMPT = [
+  'src/main/platform/yanhe2/**',
+  'src/main/video/videoProxy/yanhe2Play.ts',
+  'src/main/video/videoProxy/devPlaybackUrl.ts',
+];
+const API_HOSTS_EXEMPT = [
+  'src/main/platform/devApiConsole.ts',
+  'src/main/platform/campusSso/**',
+  'src/main/platform/intranetMappingService.ts',
+];
 const MAIN_NETWORK_IGNORES = ['src/main/infra/http.ts', 'src/main/platform/intranetProbe.ts', 'src/main/platform/campusNetworkProbe.ts', '**/*.test.ts'];
 
 export default tseslint.config(
@@ -225,14 +250,17 @@ export default tseslint.config(
   },
   {
     files: ['src/main/**/*.ts', 'src/main.ts'],
-    ignores: [
-      ...MAIN_NETWORK_IGNORES,
-      'src/main/platform/yanhekt/**',
-      'src/main/platform/devApiConsole.ts',
-      'src/main/platform/campusSso/**',
-      'src/main/platform/intranetMappingService.ts',
-      'src/main/platform/yanhektCatalog.ts',
-    ],
+    ignores: [...MAIN_NETWORK_IGNORES, ...CBIZ_ONLY_EXEMPT, ...YANHE2_ONLY_EXEMPT, ...API_HOSTS_EXEMPT],
+    rules: { 'no-restricted-syntax': ['error', ...MAIN_NETWORK_BAN, ...CBIZ_BAN, ...YANHE2_BAN] },
+  },
+  {
+    files: CBIZ_ONLY_EXEMPT,
+    ignores: MAIN_NETWORK_IGNORES,
+    rules: { 'no-restricted-syntax': ['error', ...MAIN_NETWORK_BAN, ...YANHE2_BAN] },
+  },
+  {
+    files: YANHE2_ONLY_EXEMPT,
+    ignores: MAIN_NETWORK_IGNORES,
     rules: { 'no-restricted-syntax': ['error', ...MAIN_NETWORK_BAN, ...CBIZ_BAN] },
   },
 

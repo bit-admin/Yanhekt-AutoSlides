@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AxiosResponse } from 'axios';
-import { YANHE2_READ_PATHS, getYanhe2Json, readYanhe2, routeYanhe2Through, type Yanhe2Send } from './yanhe2Http';
+import { YANHE2_READ_PATHS, readYanhe2, readYanhe2Response, routeYanhe2Through, type Yanhe2Send } from './yanhe2Http';
 import { fetchYanhe2Profile } from './yanhe2Api';
 
 const answer = (status: number, data: unknown = '') => ({ status, data }) as AxiosResponse;
@@ -40,9 +40,9 @@ describe('Yanhe 2.0 JSON requests', () => {
 
   it('reports no answer as null, and a status as itself', async () => {
     route(new Error('socket hang up'));
-    expect(await getYanhe2Json('jwt', 'https://aita.yanhekt.cn/x')).toBeNull();
+    expect(await readYanhe2Response('jwt', YANHE2_READ_PATHS.profile)).toBeNull();
     route(answer(302));
-    expect(await getYanhe2Json('jwt', 'https://aita.yanhekt.cn/x')).toEqual({ status: 302, data: '' });
+    expect(await readYanhe2Response('jwt', YANHE2_READ_PATHS.profile)).toEqual({ status: 302, data: '' });
   });
 
   it('sorts a read into ok, rejected, network and failed', async () => {

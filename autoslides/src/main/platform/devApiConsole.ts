@@ -38,7 +38,7 @@ export function buildDevApiHeaders(
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   if (request.clientHeaders && request.platform === 'yanhe2') {
-    // What getYanhe2Json sends besides the bearer.
+    // What yanhe2Http.ts sends besides the bearer.
     setHeader(headers, 'Accept', 'application/json');
     setHeader(headers, 'tenant-id', String(YANHE2_TENANT_ID));
   } else if (request.clientHeaders) {
@@ -109,7 +109,7 @@ export class DevApiConsole {
     let token = request.token;
     const yanhe2Account = typeof request.yanhe2Account === 'string' ? request.yanhe2Account.trim() : '';
     if (yanhe2Account) {
-      // The stored token goes to aita only, like getYanhe2Json's.
+      // The stored token goes to aita only, like yanhe2Http.ts sends it.
       if (!isYanhe2ApiUrl(request.url)) return refuse('A Yanhe 2.0 token is only sent to https://aita.yanhekt.cn.');
       token = this.yanhe2Jwt(yanhe2Account);
       if (!token) return refuse('That account is not signed in to Yanhe 2.0.');

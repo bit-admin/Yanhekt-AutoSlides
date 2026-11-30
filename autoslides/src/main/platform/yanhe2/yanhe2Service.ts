@@ -161,9 +161,7 @@ export class Yanhe2Service {
     const { date, keyword, periodId } = (query && typeof query === 'object' ? query : {}) as Record<string, unknown>;
     if (!isCalendarDate(date)) return { kind: 'failed' };
     if (periodId !== undefined && !Number.isInteger(periodId)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Day(stored.jwt, {
+    return this.read(account, (stored) => fetchYanhe2Day(stored.jwt, {
       date,
       keyword: typeof keyword === 'string' ? keyword.trim().slice(0, 64) : '',
       periodId: periodId as number | undefined,
@@ -176,9 +174,7 @@ export class Yanhe2Service {
     if (!isCalendarDate(startDate) || !isCalendarDate(endDate) || endDate < startDate) return { kind: 'failed' };
     // The page asks for one week; nothing needs more than a month.
     if (endDate > shiftDate(startDate, 31)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Week(stored.jwt, {
+    return this.read(account, (stored) => fetchYanhe2Week(stored.jwt, {
       userId: stored.userId,
       tenantId: stored.tenantId,
       startDate,
@@ -188,25 +184,19 @@ export class Yanhe2Service {
 
   /** Curriculum: every course this account is enrolled in, past terms included. */
   async getMyCourses(account: string): Promise<Yanhe2ReadResult<Yanhe2Course[]>> {
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Courses(stored.jwt));
+    return this.read(account, (stored) => fetchYanhe2Courses(stored.jwt));
   }
 
   /** Curriculum: one course and its sessions. */
   async getCourseDetail(account: string, query: unknown): Promise<Yanhe2ReadResult<Yanhe2CourseDetail>> {
     const { courseId } = (query && typeof query === 'object' ? query : {}) as Record<string, unknown>;
     if (typeof courseId !== 'string' || !/^\d{1,12}$/.test(courseId)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2CourseDetail(stored.jwt, courseId));
+    return this.read(account, (stored) => fetchYanhe2CourseDetail(stored.jwt, courseId));
   }
 
   /** Search: the terms the catalogue can be filtered by, newest first as aita sends them. */
   async getTerms(account: string): Promise<Yanhe2ReadResult<Yanhe2Term[]>> {
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Terms(stored.jwt));
+    return this.read(account, (stored) => fetchYanhe2Terms(stored.jwt));
   }
 
   /** Search: one page of the catalogue matching a keyword, in one term or all of them. */
@@ -215,9 +205,7 @@ export class Yanhe2Service {
     if (typeof keyword !== 'string') return { kind: 'failed' };
     if (termId !== null && !(Number.isInteger(termId) && (termId as number) > 0)) return { kind: 'failed' };
     if (!Number.isInteger(page) || (page as number) < 1 || (page as number) > 10_000) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2CourseSearch(stored.jwt, {
+    return this.read(account, (stored) => fetchYanhe2CourseSearch(stored.jwt, {
       keyword: keyword.trim().slice(0, 64),
       termId: termId as number | null,
       page: page as number,
@@ -229,9 +217,7 @@ export class Yanhe2Service {
    * Main only: the key is built from a Yanhekt course row, not by the renderer.
    */
   async findCourseByCode(account: string, key: Yanhe2CourseKey): Promise<Yanhe2ReadResult<Yanhe2Course | null>> {
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2CourseByCode(stored.jwt, key));
+    return this.read(account, (stored) => fetchYanhe2CourseByCode(stored.jwt, key));
   }
 
   /**
@@ -243,9 +229,7 @@ export class Yanhe2Service {
     const { courseId, subId } = (query && typeof query === 'object' ? query : {}) as Partial<Yanhe2PlaybackQuery>;
     if (typeof courseId !== 'string' || typeof subId !== 'string') return { kind: 'failed' };
     if (!/^\d{1,12}$/.test(courseId) || !/^\d{1,12}$/.test(subId)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2SubInfo(stored.jwt, { courseId, subId }));
+    return this.read(account, (stored) => fetchYanhe2SubInfo(stored.jwt, { courseId, subId }));
   }
 
   /**
@@ -257,9 +241,7 @@ export class Yanhe2Service {
     const { courseId, subId } = (query && typeof query === 'object' ? query : {}) as Partial<Yanhe2PlaybackQuery>;
     if (typeof courseId !== 'string' || typeof subId !== 'string') return { kind: 'failed' };
     if (!/^\d{1,12}$/.test(courseId) || !/^\d{1,12}$/.test(subId)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Slides(stored.jwt, { courseId, subId }));
+    return this.read(account, (stored) => fetchYanhe2Slides(stored.jwt, { courseId, subId }));
   }
 
   /**
@@ -295,17 +277,13 @@ export class Yanhe2Service {
 
   /** Every course the account bookmarked (「我的收藏」), every term. Main only: pin sync. */
   async getBookmarks(account: string): Promise<Yanhe2ReadResult<Yanhe2Bookmark[]>> {
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Bookmarks(stored.jwt));
+    return this.read(account, (stored) => fetchYanhe2Bookmarks(stored.jwt));
   }
 
   /** Bookmark a course or remove its bookmark. Main only: pin sync. */
   async setBookmark(account: string, courseId: string, on: boolean): Promise<Yanhe2ReadResult<true>> {
     if (!/^\d{1,12}$/.test(courseId)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await setYanhe2Bookmark(stored.jwt, courseId, on));
+    return this.read(account, (stored) => setYanhe2Bookmark(stored.jwt, courseId, on));
   }
 
   /** Whether the account has a live Yanhe 2.0 session. */
@@ -316,9 +294,7 @@ export class Yanhe2Service {
   /** One session's speech-recognition transcript, in time order; empty when it has none. */
   async getTranscript(account: string, subId: unknown): Promise<Yanhe2ReadResult<Yanhe2TranscriptLine[]>> {
     if (typeof subId !== 'string' || !/^\d{1,12}$/.test(subId)) return { kind: 'failed' };
-    const stored = this.liveSession(account);
-    if (!stored) return { kind: 'signed_out' };
-    return this.settle(account, stored.jwt, await fetchYanhe2Transcript(stored.jwt, subId));
+    return this.read(account, (stored) => fetchYanhe2Transcript(stored.jwt, subId));
   }
 
   /**
@@ -329,6 +305,20 @@ export class Yanhe2Service {
     const stored = this.liveSession(account);
     if (!stored?.playSigningPhone) return null;
     return { userId: stored.userId, tenantId: stored.tenantId, playSigningPhone: stored.playSigningPhone, jwt: stored.jwt };
+  }
+
+  /**
+   * One read for a live session: signed out without one, else `request` with
+   * that session, its refusal settled (`settle`). Input checks come first, in
+   * the caller.
+   */
+  private async read<T>(
+    account: string,
+    request: (stored: NonNullable<ReturnType<Yanhe2Service['liveSession']>>) => Promise<Yanhe2Fetched<T>>,
+  ): Promise<Yanhe2ReadResult<T>> {
+    const stored = this.liveSession(account);
+    if (!stored) return { kind: 'signed_out' };
+    return this.settle(account, stored.jwt, await request(stored));
   }
 
   private liveSession(account: string) {

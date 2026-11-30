@@ -4,7 +4,7 @@ How the desktop main process asks Yanhekt (`cbiz.yanhekt.cn`) and the course
 index, which source answers what, and what each feature knows when it asks.
 The endpoint contract itself (envelopes, headers, payloads) is
 [architecture.md §9](architecture.md#9-yanhekt-api). Code:
-`autoslides/src/main/platform/yanhekt/`.
+`autoslides/src/main/platform/yanhekt/`. Yanhe 2.0 has its own: [yanhe2-requests.md](yanhe2-requests.md).
 
 ## 1. Layers
 

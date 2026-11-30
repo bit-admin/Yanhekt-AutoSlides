@@ -1442,6 +1442,8 @@ Desktop parks the live CAS cookie jar in memory for 300s (dies on renderer reloa
 
 **Desktop layers (2026-11-30).** Every desktop cbiz request goes through `src/main/platform/yanhekt/`: `CbizClient` is the only sender (headers, Bearer policy per §9.3, the developer catalog), `CbizEndpoints` has one method per endpoint with its auth and earlier-term rule in a table at the top, `CourseTerms` decides which courses are from an earlier term, and `LectureSource` holds the source order for courses, sessions, mic tracks and watch positions (its header lists the decisions D1–D8). `ApiClient` composes them; `ShareService` (upload) and `CourseCloudStore` (notes) use `CbizEndpoints`. ESLint refuses a cbiz URL anywhere else in main, except the Developer API console, campus SSO, the intranet table and the catalog's host filter. Media (CDN, mic `.aac`, COSS) is fetched by the video and download services from URLs this layer handed out. Decisions, endpoint table and what each feature passes: [yanhekt-requests.md](yanhekt-requests.md).
 
+**Yanhe 2.0 (aita).** Its JSON goes through `src/main/platform/yanhe2/yanhe2Http.ts` alone (allowlisted read and write paths, the same intranet transport), `Yanhe2Service` in front; ESLint refuses an aita URL elsewhere in main. Layers, answer kinds and routes: [yanhe2-requests.md](yanhe2-requests.md); endpoint contract: [aita-yanhekt.md](aita-yanhekt.md).
+
 ---
 
 ## 10. Cross-cutting protocols

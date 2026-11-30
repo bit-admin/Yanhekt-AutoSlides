@@ -1,6 +1,6 @@
 // A guard, not a behaviour test: Yanhe 2.0 code must not open its own
 // connections. Everything it requests goes through the intranet route
-// (`getYanhe2Json` for JSON, `getAlongRoute` / the intranet transport for
+// (`readYanhe2` / `writeYanhe2` for JSON, `getAlongRoute` / the intranet transport for
 // media and files), so a student on campus gets the intranet address and
 // everyone else gets the public host. A bare `fetch` or `axios` call would
 // work in testing and quietly skip all of that.
@@ -35,7 +35,7 @@ describe('Yanhe 2.0 requests', () => {
       const direct = /\bfetch\s*\(|\bhttpFetch\s*\(|\bhttpClient\s*\.\s*(get|post|put|delete|request)\s*\(|\bcreateHttpClient\s*\(|\baxios\s*(\.\s*(get|post|put|delete|request|create)\s*)?\(|\bhttps?\.(request|get)\s*\(/.test(code);
       if (direct && !ALLOWED.has(file)) offenders.push(path.relative(MAIN, file));
     }
-    expect(offenders, 'use getYanhe2Json or getAlongRoute; see .claude/rules/yanhe2.md').toEqual([]);
+    expect(offenders, 'use readYanhe2 or getAlongRoute; see docs/yanhe2-requests.md').toEqual([]);
   });
 
   it('finds the files it is meant to guard', () => {

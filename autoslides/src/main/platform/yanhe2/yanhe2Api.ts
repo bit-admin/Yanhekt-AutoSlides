@@ -6,10 +6,7 @@
  * also carries the real name and phone number, so the body is never logged —
  * only the fields below leave this module.
  */
-import { YANHE2_ORIGIN } from '@common/yanhe2';
-import { getYanhe2Json } from './yanhe2Http';
-
-const INFO_URL = `${YANHE2_ORIGIN}/userapi/v1/infosimple`;
+import { YANHE2_READ_PATHS, readYanhe2Response } from './yanhe2Http';
 
 export interface Yanhe2Profile {
   userId: number;
@@ -37,7 +34,7 @@ export function parseInfoSimple(body: unknown): Yanhe2Profile | null {
 }
 
 export async function fetchYanhe2Profile(jwt: string): Promise<Yanhe2ProfileResult> {
-  const response = await getYanhe2Json(jwt, INFO_URL);
+  const response = await readYanhe2Response(jwt, YANHE2_READ_PATHS.profile);
   if (!response) return { kind: 'network' };
   // A bad or expired token is a bare 403 with an empty body.
   if (response.status === 401 || response.status === 403) return { kind: 'rejected' };

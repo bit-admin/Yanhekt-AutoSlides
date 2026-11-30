@@ -14,6 +14,9 @@ import { httpClient } from '@main/infra/http';
 import { YANHE2_ORIGIN, YANHE2_TENANT_ID } from '@common/yanhe2';
 
 export const YANHE2_READ_PATHS = {
+  // The account behind a token (`yanhe2Api.ts`): the liveness check and the
+  // play-signing identity. Its body carries the real name; never logged.
+  profile: '/userapi/v1/infosimple',
   dayList: '/courseapi/v3/course-live-role/search-role-course-list',
   weekSchedule: '/courseapi/v2/schedule/get-week-schedules',
   subInfo: '/courseapi/v3/portal-home-setting/get-sub-info',
@@ -75,9 +78,10 @@ export function routeYanhe2Through(sender: Yanhe2Send): void {
 /**
  * GET one Yanhe 2.0 JSON URL with the account's bearer. Every JSON request to
  * aita goes through here, so a new endpoint takes the intranet route without
- * doing anything for it. Returns null when no answer came back.
+ * doing anything for it. Returns null when no answer came back. Not exported:
+ * callers name a path from the tables above, never a URL.
  */
-export async function getYanhe2Json(
+async function sendYanhe2(
   jwt: string,
   url: string,
   effect: 'read' | 'write' = 'read',
@@ -126,15 +130,32 @@ export function writeYanhe2(
   return requestYanhe2(jwt, path, params, 'write');
 }
 
+/**
+ * One read with the status and body as they came, for the one caller that
+ * judges them itself (the profile check, which treats a non-JSON answer as
+ * "could not reach", not as a failed read). Null when no answer came back.
+ */
+export function readYanhe2Response(
+  jwt: string,
+  path: Yanhe2ReadPath,
+  params: Record<string, string> = {},
+): Promise<{ status: number; data: unknown } | null> {
+  return sendYanhe2(jwt, yanhe2Url(path, params), 'read');
+}
+
+function yanhe2Url(path: Yanhe2ReadPath | Yanhe2WritePath, params: Record<string, string>): string {
+  const url = new URL(path, YANHE2_ORIGIN);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.toString();
+}
+
 async function requestYanhe2(
   jwt: string,
   path: Yanhe2ReadPath | Yanhe2WritePath,
   params: Record<string, string>,
   effect: 'read' | 'write',
 ): Promise<Yanhe2Fetched<unknown>> {
-  const url = new URL(path, YANHE2_ORIGIN);
-  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  const response = await getYanhe2Json(jwt, url.toString(), effect);
+  const response = await sendYanhe2(jwt, yanhe2Url(path, params), effect);
   if (!response) return { kind: 'network' };
   // A bad or expired token is a bare 403 with an empty body.
   if (response.status === 401 || response.status === 403) return { kind: 'rejected' };
