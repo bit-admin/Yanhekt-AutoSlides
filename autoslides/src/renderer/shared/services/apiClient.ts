@@ -114,9 +114,26 @@ function withRequestCache(transport: ApiTransport): ApiTransport {
     }
     const ttl = READ_TTL_MS[name] ?? 0;
     wrapped[name] = (...args: unknown[]) =>
-      cached(`${name}|${JSON.stringify(args)}`, ttl, () => fn(...args));
+      cached(requestCacheKey(name, args), ttl, () => fn(...args));
   }
   return wrapped as unknown as ApiTransport;
+}
+
+/**
+ * How many leading arguments name the answer, for methods whose trailing
+ * argument only steers main's route. The course term (docs/yanhekt-requests.md
+ * §4) picks which endpoints main asks, not what comes back, so a caller with
+ * the term and one without share an entry instead of reading the list twice.
+ */
+const KEY_ARG_COUNT: Partial<Record<keyof ApiTransport, number>> = {
+  getCourseInfo: 2, // courseId, token (not term)
+  getVideoAssets: 3, // videoId, token, courseId (not term)
+};
+
+/** The cache key of one transport call. Exported for tests. */
+export function requestCacheKey(name: keyof ApiTransport, args: unknown[]): string {
+  const count = KEY_ARG_COUNT[name];
+  return `${name}|${JSON.stringify(count === undefined ? args : args.slice(0, count))}`;
 }
 
 const cachedRealTransport = withRequestCache(realApiTransport);

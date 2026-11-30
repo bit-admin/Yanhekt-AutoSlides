@@ -950,7 +950,7 @@ Probe: **29** sessions; first row is `850101`:
 
 #### `GET /v1/course/session?session_id=850101&with_video=true`
 
-Anonymous. Desktop `getSessionById` is **unused**, but the same hop backs `getSessionDownloadInfo` (Download panel → download by session id/URL). Share `fetchSession` / `fetchLectureMeta` use this. Nested `course` has **no professors** and empty `image_url`; overlay `/v1/course` for those. `with_video=true` still does **not** attach `videos[]` — only `video_ids`. Recover VOD via `/v1/video?id=` or the authenticated list.
+Anonymous. Desktop: `getSessionDownloadInfo` (Open by ID, Download panel → download by session id/URL, the CLI) and the course page's index fallback (rows rebuilt by id) send it without the Bearer when "prefer anonymous" is on; `getSessionProgress` sends the same URL with it (see `user_progress` below). Share `fetchSession` / `fetchLectureMeta` use this. Nested `course` has **no professors** and empty `image_url`; overlay `/v1/course` for those. `with_video=true` still does **not** attach `videos[]` — only `video_ids`. Recover VOD via `/v1/video?id=` or the authenticated list.
 
 ```json
 {
@@ -1009,7 +1009,7 @@ Finished `live.target*` URLs 404 on the CDN; they are useful while `status` is l
 
 `progress_overall` / `progress_current` are decimal **strings** of integer seconds. `current` is the playhead. `overall` is **not** the session duration: in account samples it is never below `current` and is often far under the recording's length, which fits the furthest point reached. The apps read `current` only.
 
-Desktop reads it through `ApiClient.getSessionProgress` — the same hop as `getSessionById` but **never** `allowAnonymous`, since the field only exists for the account holding the Bearer. Parsing (`[]` vs object, the strings, the resume rule) is pure and lives in `@common/watchProgress`: a position under 10 s, or within 15 s of the end of the recording (`videos[].duration`), starts at 0.
+Desktop reads it through `ApiClient.getSessionProgress` — the same URL as the by-id lookup, but its endpoint rule is `bearer` (never anonymous, [yanhekt-requests.md](yanhekt-requests.md) A2), since the field only exists for the account holding the Bearer. Parsing (`[]` vs object, the strings, the resume rule) is pure and lives in `@common/watchProgress`: a position under 10 s, or within 15 s of the end of the recording (`videos[].duration`), starts at 0.
 
 #### `PUT /v1/course/session/user/progress`
 
@@ -1287,7 +1287,7 @@ Anonymous. `id=0` is what we send (the official site sometimes sends a badge; `0
 
 #### `GET /v1/video?id=450101`
 
-Anonymous. Desktop calls it for the mic URL (`getVideoAssets`) and for download by session id (`getSessionDownloadInfo`, session-by-id → `video_ids[0]` → here), since session-by-id only returns `video_ids`. The web calls it for the mic URL and for a cold player link (`getSessionById`, same two hops):
+Anonymous. Desktop calls it for the mic URL of a video no `/v1` session list read has answered (`getVideoAssets`: rows from the `/v2` or index fallback, or a video whose list was not read; [yanhekt-requests.md](yanhekt-requests.md) D6) and for download by session id (`getSessionDownloadInfo`, session-by-id → `video_ids[0]` → here), since session-by-id only returns `video_ids`. The web calls it for the mic URL and for a cold player link (`getSessionById`, same two hops):
 
 ```json
 {
@@ -1539,7 +1539,7 @@ If `RELAY_PUBLIC_ORIGIN` is set, the web Worker's own `/playlist`+`/segment` mus
 
 ### Anonymous vs authenticated Yanhekt
 
-The matrix is [§9.3](#93-auth-vs-anonymous). Two unauth failure modes: `code: 61101113` (`用户未登录`) on strict endpoints (`/v1/user`, notes, subscription list), versus `code: 0` + `data: []` on session **list** / personal live / private course list. Marking a personal endpoint `allowAnonymous` (desktop) or stripping Bearer (web) yields empty data or `61101113`, not HTTP 401. Session **detail by id** is anonymous-ok. Index uses it. Desktop course pages do not; `getSessionDownloadInfo` does. `getSessionById` itself stays unused. `getSessionProgress` is the same URL and must stay authenticated. Copy the allowlists; don't guess.
+The matrix is [§9.3](#93-auth-vs-anonymous). Two unauth failure modes: `code: 61101113` (`用户未登录`) on strict endpoints (`/v1/user`, notes, subscription list), versus `code: 0` + `data: []` on session **list** / personal live / private course list. Giving a personal endpoint the `anonymous-ok` rule (desktop `CbizEndpoints`) or stripping Bearer (web) yields empty data or `61101113`, not HTTP 401. Session **detail by id** is anonymous-ok. Index uses it. Desktop course pages use it only for index-fallback rows; `getSessionDownloadInfo` does. `getSessionProgress` is the same URL and must stay authenticated. Copy the allowlists; don't guess.
 
 ### Multi-account stale UI
 

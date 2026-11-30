@@ -106,9 +106,12 @@ positions.
   2. an earlier term's course (T1, with the caller's term) reads its `/v1` list;
   3. otherwise `/v1/video`; a refusal there reads the list.
 
-  `/v1/video` answers are not kept (a new recording's mic may appear later;
-  the renderer keeps its own memo). With an empty course id a refusal cannot
-  be followed: video ids are not in the index.
+  A list row's answer, "no mic" included, stands until that list is read
+  again, which replaces it. A `/v1/video` answer is not kept in main: no
+  list read would ever replace it, and a new recording's mic may appear
+  later. The renderer keeps every answer for its lifetime anyway
+  (`getMicAudioUrl`). With an empty course id a refusal cannot be followed:
+  video ids are not in the index.
 - **D7.** Titles for a cloned share link come from the lists and the course
   facts only, never by id or from the online Index.
 - **D8.** An empty list is an answer (no recordings, or no permission:
@@ -126,9 +129,9 @@ positions.
 | `GET /v2/course/private/list` | bearer | — | enrolled courses, `mine` |
 | `GET /v1/course/subscription/list`, `POST/DELETE /v1/course/subscription` | bearer | — | Pinned sync |
 | `GET /v1/course` | anonymous-ok | refused | D4, course names |
-| `GET /v1/course/session/list` | bearer | answers | D1, D5, D6 |
+| `GET /v1/course/session/list` | bearer | answers | D1, D5, D5′, D6, D7 |
 | `GET /v2/course/session/list` | bearer | refused | D2 |
-| `GET /v1/course/session` | anonymous-ok / bearer (A2) | refused | D2 (index rows), D5 |
+| `GET /v1/course/session` | anonymous-ok / bearer (A2) | refused | D2 (index rows), D5, D5′ |
 | `GET /v1/video` | anonymous-ok | refused | D2, D5, D6 |
 | `PUT /v1/course/session/user/progress` | bearer | — | watch progress heartbeat |
 | `GET /v1/tag/semester/default` | never | — | current term (T1) |
@@ -182,6 +185,7 @@ Starting from **a course**:
 | Pinned / enrolled title fill (`getCourseDetailOrIndex`) | the pin / cloud entry | course id + its term when it has one |
 | Share link titles (`getLectureTitles`) | course id, session id from the link | both (no term in a link) |
 | Search page index cards (`CourseLookup` → `getCourseDetail`) | index row | course id + the row's term |
+| Search page index card fill, renderer (`fillIndexCourses` → `api:getCourseDetail`) | index row of the current term (earlier terms are not filled) | course id (the term is the current one; passing it would only skip a lookup in the local index) |
 
 Callers with no term to give (share links, Lectures metadata from a folder
 name) rely on T2: the course index, else assume current and let the first

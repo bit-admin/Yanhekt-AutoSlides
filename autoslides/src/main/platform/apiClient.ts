@@ -39,11 +39,12 @@ const CURRENT_TERM_TTL_MS = 60 * 60 * 1000;
 export class ApiClient {
   private readonly cbiz: CbizClient;
   /**
-   * Every endpoint. Nothing in main sends to cbiz except through these (the
-   * Developer API console and campus SSO excepted, see yanhekt/cbizClient.ts);
-   * ShareService and CourseCloudStore use them directly for upload and notes.
+   * Every endpoint this client asks. ShareService (upload) and
+   * CourseCloudStore (notes) build their own CbizEndpoints over the same
+   * transport: their calls always carry the Bearer and use `plain` headers,
+   * so "prefer anonymous" and the catalog never apply to them.
    */
-  readonly endpoints: CbizEndpoints;
+  private readonly endpoints: CbizEndpoints;
   private readonly terms: CourseTerms;
   private readonly lectures: LectureSource;
   /**
