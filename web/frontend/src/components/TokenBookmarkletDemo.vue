@@ -7,15 +7,26 @@
       </svg>
     </button>
 
-    <!-- One looping scene, four acts: drag to bar → sign in on aita.yanhekt.cn → on www.yanhekt.cn, click the bookmark and choose OK → both fields fill in. -->
+    <!-- One looping scene, four acts: drag to bar → sign in on aita.yanhekt.cn
+         → sign in on www.yanhekt.cn, click the bookmark, choose OK → both fields
+         fill in. Each sign-in is shown the same way (click Sign In, an avatar
+         with a check appears) so the two acts read as a pair. -->
     <svg class="bm-demo-art" viewBox="0 0 520 242" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
         <filter id="bmDemoShadow" x="-25%" y="-25%" width="150%" height="170%">
           <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.16" />
         </filter>
+        <!-- One avatar with a check badge, reused by both sites -->
+        <g id="bmDemoAvatar">
+          <circle class="d-avatar-face" cx="440" cy="87" r="9" />
+          <circle class="d-avatar-glyph" cx="440" cy="84.5" r="3" />
+          <path class="d-avatar-glyph" d="M434.5 92.5 a5.5 4.5 0 0 1 11 0 z" />
+          <circle class="d-check-badge" cx="447.5" cy="93.5" r="5" />
+          <path class="d-check-mark" d="M445.3 93.6 l1.5 1.5 l2.9 -3" />
+        </g>
       </defs>
 
-      <!-- Browser scene: bar, yanhekt page, bookmark, confirm dialog (fades out for act 4) -->
+      <!-- Browser scene: bar, the two sites, bookmark, confirm dialog (fades out for act 4) -->
       <g class="d-scene">
         <!-- Acts 2–3 backdrop: address pill, then one page per site -->
         <g class="d-site">
@@ -28,32 +39,42 @@
           <!-- Page-load bar under the address while navigating to www -->
           <rect class="d-progress" x="172" y="31" width="176" height="2" rx="1" />
 
-          <!-- aita: side navigation and a grid of course cards -->
+          <!-- aita (Yanhe 2.0): brand, Sign In, side navigation and course cards -->
           <g class="d-page-aita">
-            <rect class="d-thumb" x="70" y="80" width="58" height="70" rx="8" />
-            <rect class="d-line d-line--head" x="79" y="90" width="40" height="6" rx="3" />
-            <rect class="d-line" x="79" y="104" width="34" height="6" rx="3" />
-            <rect class="d-line" x="79" y="118" width="38" height="6" rx="3" />
-            <rect class="d-line" x="79" y="132" width="30" height="6" rx="3" />
-            <rect class="d-line d-line--head" x="142" y="80" width="120" height="10" rx="5" />
-            <rect class="d-thumb" x="142" y="98" width="96" height="52" rx="8" />
-            <rect class="d-line" x="151" y="106" width="78" height="20" rx="4" />
-            <rect class="d-line" x="151" y="134" width="48" height="6" rx="3" />
-            <rect class="d-thumb" x="246" y="98" width="96" height="52" rx="8" />
-            <rect class="d-line" x="255" y="106" width="78" height="20" rx="4" />
-            <rect class="d-line" x="255" y="134" width="56" height="6" rx="3" />
-            <rect class="d-thumb" x="350" y="98" width="96" height="52" rx="8" />
-            <rect class="d-line" x="359" y="106" width="78" height="20" rx="4" />
-            <rect class="d-line" x="359" y="134" width="42" height="6" rx="3" />
+            <text class="d-brand" x="72" y="91">{{ $t('webAuth.tokenHintYanhe2') }}</text>
+            <g class="d-signin d-signin-aita">
+              <rect class="d-signin-face" x="404" y="77" width="56" height="20" rx="10" />
+              <text class="d-signin-text" x="432" y="90.5" text-anchor="middle">{{ $t('webAuth.signIn') }}</text>
+            </g>
+            <use class="d-avatar d-avatar-aita" href="#bmDemoAvatar" />
+            <rect class="d-thumb" x="70" y="104" width="58" height="52" rx="8" />
+            <rect class="d-line d-line--head" x="79" y="113" width="40" height="6" rx="3" />
+            <rect class="d-line" x="79" y="125" width="34" height="6" rx="3" />
+            <rect class="d-line" x="79" y="137" width="38" height="6" rx="3" />
+            <rect class="d-thumb" x="142" y="104" width="96" height="52" rx="8" />
+            <rect class="d-line" x="151" y="111" width="78" height="20" rx="4" />
+            <rect class="d-line" x="151" y="140" width="48" height="6" rx="3" />
+            <rect class="d-thumb" x="246" y="104" width="96" height="52" rx="8" />
+            <rect class="d-line" x="255" y="111" width="78" height="20" rx="4" />
+            <rect class="d-line" x="255" y="140" width="56" height="6" rx="3" />
+            <rect class="d-thumb" x="350" y="104" width="96" height="52" rx="8" />
+            <rect class="d-line" x="359" y="111" width="78" height="20" rx="4" />
+            <rect class="d-line" x="359" y="140" width="42" height="6" rx="3" />
           </g>
 
-          <!-- www: a lecture video with its title and details -->
+          <!-- www (Yanhekt): brand, Sign In, a lecture video with its details -->
           <g class="d-page-www">
-            <rect class="d-thumb" x="70" y="84" width="112" height="62" rx="8" />
-            <polygon class="d-play" points="120,105 137,115 120,125" />
-            <rect class="d-line d-line--head" x="198" y="86" width="200" height="11" rx="5.5" />
-            <rect class="d-line" x="198" y="106" width="150" height="8" rx="4" />
-            <rect class="d-line" x="198" y="122" width="180" height="8" rx="4" />
+            <text class="d-brand" x="72" y="91">{{ $t('webAuth.tokenHintYanhekt') }}</text>
+            <g class="d-signin d-signin-www">
+              <rect class="d-signin-face" x="404" y="77" width="56" height="20" rx="10" />
+              <text class="d-signin-text" x="432" y="90.5" text-anchor="middle">{{ $t('webAuth.signIn') }}</text>
+            </g>
+            <use class="d-avatar d-avatar-www" href="#bmDemoAvatar" />
+            <rect class="d-thumb" x="70" y="104" width="112" height="56" rx="8" />
+            <polygon class="d-play" points="119,122 136,132 119,142" />
+            <rect class="d-line d-line--head" x="198" y="106" width="200" height="11" rx="5.5" />
+            <rect class="d-line" x="198" y="126" width="150" height="8" rx="4" />
+            <rect class="d-line" x="198" y="142" width="180" height="8" rx="4" />
           </g>
         </g>
 
@@ -64,40 +85,47 @@
         <rect class="d-mark" x="132" y="52" width="26" height="8" rx="4" />
         <rect class="d-slot" x="250" y="49" width="120" height="14" rx="4" />
 
-        <!-- The bookmark that appears in the bar after the drop -->
+        <!-- The bookmark that appears in the bar after the drop; dimmed on aita,
+             where it is not used yet -->
         <g class="d-bookmark">
           <path class="d-bookmark-glyph" d="M258 52.5 a1.5 1.5 0 0 1 1.5 -1.5 h4.5 a1.5 1.5 0 0 1 1.5 1.5 v9.5 l-3.75 -2.9 -3.75 2.9 z" />
           <text class="d-bookmark-text" x="318" y="60" text-anchor="middle">{{ $t('webAuth.bookmarkletLabel') }}</text>
         </g>
 
-        <!-- The bookmarklet's confirm: OK returns here, Cancel shows the values to copy -->
+        <!-- The bookmarklet's confirm: says what it found, OK returns here -->
         <g class="d-modal">
           <g filter="url(#bmDemoShadow)">
-            <rect class="d-modal-face" x="130" y="78" width="260" height="76" rx="10" />
+            <rect class="d-modal-face" x="116" y="78" width="288" height="76" rx="10" />
           </g>
-          <text class="d-modal-source" x="146" y="94">www.yanhekt.cn</text>
-          <text class="d-modal-line" x="146" y="109">{{ $t('webAuth.demoModalLine1') }}</text>
-          <text class="d-modal-line" x="146" y="122">{{ $t('webAuth.demoModalLine2') }}</text>
-          <rect class="d-modal-btn d-modal-btn--cancel" x="284" y="129" width="48" height="17" rx="8.5" />
-          <text class="d-modal-btn-text d-modal-btn-text--cancel" x="308" y="140.5" text-anchor="middle">{{ $t('webAuth.demoModalCancel') }}</text>
-          <rect class="d-modal-btn d-modal-btn--ok" x="340" y="129" width="44" height="17" rx="8.5" />
-          <text class="d-modal-btn-text d-modal-btn-text--ok" x="362" y="140.5" text-anchor="middle">{{ $t('webAuth.demoModalOk') }}</text>
+          <text class="d-modal-source" x="132" y="94">www.yanhekt.cn</text>
+          <text class="d-modal-line" x="132" y="109">{{ $t('webAuth.demoModalLine1') }}</text>
+          <text class="d-modal-line" x="132" y="122">{{ $t('webAuth.demoModalLine2') }}</text>
+          <rect class="d-modal-btn d-modal-btn--cancel" x="292" y="129" width="50" height="17" rx="8.5" />
+          <text class="d-modal-btn-text d-modal-btn-text--cancel" x="317" y="140.5" text-anchor="middle">{{ $t('webAuth.demoModalCancel') }}</text>
+          <rect class="d-modal-btn d-modal-btn--ok" x="348" y="129" width="44" height="17" rx="8.5" />
+          <text class="d-modal-btn-text d-modal-btn-text--ok" x="370" y="140.5" text-anchor="middle">{{ $t('webAuth.demoModalOk') }}</text>
         </g>
       </g>
 
-      <!-- Act 4: back in AutoSlides, the paste step fills itself in (Yanhekt, then Yanhe 2.0) -->
+      <!-- Act 4: back in AutoSlides, the paste step fills itself in, one labelled field per platform -->
       <g class="d-paste">
-        <rect class="d-input" x="110" y="56" width="300" height="32" rx="8" />
-        <text class="d-input-text d-fill-text" x="126" y="77">c9f2a41e8b73d05f6aa1</text>
-        <rect class="d-input" x="110" y="96" width="300" height="32" rx="8" />
-        <text class="d-input-text d-fill-text" x="126" y="117">eyJhbGciOiJIUzI1NiJ9…</text>
-        <text class="d-paste-back" x="310" y="157" text-anchor="middle">{{ $t('webAuth.back') }}</text>
-        <rect class="d-paste-verify" x="336" y="138" width="74" height="28" rx="14" />
-        <text class="d-paste-verify-text" x="373" y="156" text-anchor="middle">{{ $t('webAuth.tokenConfirm') }}</text>
+        <text class="d-input-label" x="112" y="50">{{ $t('webAuth.tokenHintYanhekt') }}</text>
+        <rect class="d-input" x="110" y="55" width="300" height="30" rx="8" />
+        <text class="d-input-text d-fill-text d-fill-text--1" x="126" y="75">c9f2a41e8b73d05f6aa1</text>
+        <text class="d-input-label" x="112" y="103">{{ $t('webAuth.tokenHintYanhe2') }}</text>
+        <rect class="d-input" x="110" y="108" width="300" height="30" rx="8" />
+        <text class="d-input-text d-fill-text d-fill-text--2" x="126" y="128">eyJhbGciOiJIUzI1NiJ9…</text>
+        <text class="d-paste-back" x="310" y="166" text-anchor="middle">{{ $t('webAuth.back') }}</text>
+        <rect class="d-paste-verify" x="336" y="147" width="74" height="28" rx="14" />
+        <text class="d-paste-verify-text" x="373" y="165" text-anchor="middle">{{ $t('webAuth.tokenConfirm') }}</text>
       </g>
 
-      <!-- Click feedback ring (bookmark, OK, then Verify) -->
-      <circle class="d-ring" cx="310" cy="56" r="24" />
+      <!-- Click feedback rings, one per click -->
+      <circle class="d-ring d-ring-aita" cx="432" cy="87" r="22" />
+      <circle class="d-ring d-ring-www" cx="432" cy="87" r="22" />
+      <circle class="d-ring d-ring-bookmark" cx="310" cy="56" r="22" />
+      <circle class="d-ring d-ring-ok" cx="370" cy="137.5" r="22" />
+      <circle class="d-ring d-ring-verify" cx="373" cy="161" r="22" />
 
       <!-- The draggable button, drawn at its resting spot; keyframes carry it into the slot -->
       <g class="d-btn">
@@ -113,10 +141,23 @@
         <path class="d-cursor-shape" d="M0 0 l 0 26 l 6.5 -6.5 l 4.5 10 l 5 -2 l -4.5 -10 l 9 -0.5 z" />
       </g>
 
-      <!-- Captions, one per act -->
+      <!-- Step dots: which of the four acts is playing -->
+      <g class="d-dots">
+        <rect class="d-dot" x="239" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot" x="251" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot" x="263" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot" x="275" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot-on d-dot-on-1" x="239" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot-on d-dot-on-2" x="251" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot-on d-dot-on-3" x="263" y="201" width="6" height="6" rx="3" />
+        <rect class="d-dot-on d-dot-on-4" x="275" y="201" width="6" height="6" rx="3" />
+      </g>
+
+      <!-- Captions: one per act, act 3 has two (sign in and click, then OK) -->
       <text class="d-cap d-cap-1" x="260" y="232" text-anchor="middle">{{ $t('webAuth.demoStep1') }}</text>
       <text class="d-cap d-cap-2" x="260" y="232" text-anchor="middle">{{ $t('webAuth.demoStep2') }}</text>
       <text class="d-cap d-cap-3" x="260" y="232" text-anchor="middle">{{ $t('webAuth.demoStep3') }}</text>
+      <text class="d-cap d-cap-3b" x="260" y="232" text-anchor="middle">{{ $t('webAuth.demoStepConfirm') }}</text>
       <text class="d-cap d-cap-4" x="260" y="232" text-anchor="middle">{{ $t('webAuth.demoStep4') }}</text>
     </svg>
   </div>
@@ -132,7 +173,7 @@ const emit = defineEmits<{ close: [] }>()
 .bm-demo {
   position: relative;
   pointer-events: none;
-  --demo-dur: 18s;
+  --demo-dur: 27s;
 }
 
 .bm-demo-close {
@@ -195,6 +236,48 @@ const emit = defineEmits<{ close: [] }>()
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
+}
+
+.d-brand {
+  fill: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.d-signin-face {
+  fill: transparent;
+  stroke: var(--text-secondary);
+  stroke-width: 1.25;
+}
+
+.d-signin-text {
+  fill: var(--text-primary);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.d-avatar-face {
+  fill: var(--border-strong);
+}
+
+.d-avatar-glyph {
+  fill: var(--bg-page);
+}
+
+.d-check-badge {
+  fill: var(--success);
+  stroke: var(--bg-page);
+  stroke-width: 1.5;
+}
+
+.d-check-mark {
+  fill: none;
+  stroke: var(--bg-page);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .d-thumb {
@@ -271,6 +354,13 @@ html[data-theme='dark'] .d-modal-face {
   font-weight: 600;
 }
 
+.d-input-label {
+  fill: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
 .d-input {
   fill: var(--bg-surface);
   stroke: var(--border-input);
@@ -334,6 +424,14 @@ html[data-theme='dark'] .d-input {
   stroke-linejoin: round;
 }
 
+.d-dot {
+  fill: var(--border-strong);
+}
+
+.d-dot-on {
+  fill: var(--text-primary);
+}
+
 .d-cap {
   fill: var(--text-secondary);
   font-family: inherit;
@@ -342,24 +440,24 @@ html[data-theme='dark'] .d-input {
 }
 
 /* ===== Timeline =====
-   One 18s loop, all keyframe percentages synchronized:
-   0–9%   cursor reaches the button              (caption 1)
-   9–23%  drags it into the dashed slot, drop    (caption 1)
-   23–31% aita.yanhekt.cn page fades in          (caption 2)
-   36–44% load bar; aita page slides out, www in (caption 3)
-   48–54% cursor clicks the bookmark             (caption 3)
-   53–63% confirm dialog: read, then click OK    (caption 3)
-   64–86% paste step: both fields fill, Verify   (caption 4)
-   88–100% reset for the next loop */
+   One 27s loop (1% = 0.27s), all keyframe percentages synchronized:
+   Act 1   0–20%  cursor grabs the button, drags it into the slot   (caption 1)
+   Act 2  21–46%  aita page in; bookmark dims; click Sign In, avatar (caption 2)
+   Act 3  46–76%  load bar, www page in; click Sign In, avatar      (caption 3)
+                  bookmark lights up; click it; dialog; click OK    (caption 3b)
+   Act 4  77–95%  paste step: both labelled fields fill, Verify     (caption 4)
+                  fades out completely by 95% before the scene and
+          95–100% the drag button return for the next loop
+   Clicks: aita Sign In 33.8, www Sign In 55.3, bookmark 63.8, OK 71.8, Verify 89. */
 
 .d-scene {
   animation: d-scene var(--demo-dur) ease-in-out infinite;
 }
 
 @keyframes d-scene {
-  0%, 62% { opacity: 1; }
-  66%, 88% { opacity: 0; }
-  94%, 100% { opacity: 1; }
+  0%, 73.5% { opacity: 1; }
+  77%, 95% { opacity: 0; }
+  99%, 100% { opacity: 1; }
 }
 
 .d-slot {
@@ -371,11 +469,11 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-slot {
-  0%, 9% { opacity: 1; stroke-width: 1.5; }
+  0%, 10% { opacity: 1; stroke-width: 1.5; }
   12% { stroke-width: 2.4; }
-  20% { opacity: 1; stroke-width: 2.4; }
-  25%, 90% { opacity: 0; stroke-width: 1.5; }
-  96%, 100% { opacity: 1; stroke-width: 1.5; }
+  18% { opacity: 1; stroke-width: 2.4; }
+  21%, 95% { opacity: 0; stroke-width: 1.5; }
+  99%, 100% { opacity: 1; stroke-width: 1.5; }
 }
 
 .d-btn {
@@ -386,13 +484,15 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-btn {
-  0%, 9% { transform: translate(0, 0) scale(1); opacity: 1; }
-  20% { transform: translate(50px, -107px) scale(0.62); opacity: 1; }
-  23% { transform: translate(50px, -107px) scale(0.5); opacity: 0; }
-  90% { transform: translate(0, 0) scale(1); opacity: 0; }
-  96%, 100% { transform: translate(0, 0) scale(1); opacity: 1; }
+  0%, 10% { transform: translate(0, 0) scale(1); opacity: 1; }
+  18% { transform: translate(50px, -107px) scale(0.62); opacity: 1; }
+  20% { transform: translate(50px, -107px) scale(0.5); opacity: 0; }
+  92%, 95% { transform: translate(0, 0) scale(1); opacity: 0; }
+  99%, 100% { transform: translate(0, 0) scale(1); opacity: 1; }
 }
 
+/* Pops in on the drop, dims while on aita (not used there), lights up again
+   on www just before it is clicked. */
 .d-bookmark {
   opacity: 0;
   transform-box: view-box;
@@ -401,11 +501,15 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-bookmark {
-  0%, 20% { opacity: 0; transform: scale(0.6); }
-  24% { opacity: 1; transform: scale(1.12); }
-  27% { transform: scale(1); }
-  85% { opacity: 1; transform: scale(1); }
-  90%, 100% { opacity: 0; transform: scale(0.6); }
+  0%, 18% { opacity: 0; transform: scale(0.6); }
+  21% { opacity: 1; transform: scale(1.12); }
+  23% { opacity: 1; transform: scale(1); }
+  27% { opacity: 0.3; transform: scale(1); }
+  58% { opacity: 0.3; transform: scale(1); }
+  60.5% { opacity: 1; transform: scale(1.1); }
+  62.5% { opacity: 1; transform: scale(1); }
+  92% { opacity: 1; transform: scale(1); }
+  95%, 100% { opacity: 0; transform: scale(0.6); }
 }
 
 .d-site {
@@ -414,13 +518,13 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-site {
-  0%, 25% { opacity: 0; transform: translateY(6px); }
-  31% { opacity: 1; transform: translateY(0); }
-  80% { opacity: 1; transform: translateY(0); }
-  88%, 100% { opacity: 0; transform: translateY(6px); }
+  0%, 21% { opacity: 0; transform: translateY(6px); }
+  25% { opacity: 1; transform: translateY(0); }
+  76% { opacity: 1; transform: translateY(0); }
+  80%, 100% { opacity: 0; transform: translateY(6px); }
 }
 
-/* Navigating from aita to www (36–44%): the load bar runs, the address
+/* Navigating from aita to www (46–52.5%): the load bar runs, the address
    crossfades, and the aita page slides out left as the www page slides in. */
 .d-progress {
   fill: var(--accent-deep);
@@ -431,10 +535,10 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-progress {
-  0%, 36% { opacity: 0; transform: scaleX(0); }
-  37% { opacity: 1; transform: scaleX(0.1); }
-  42% { opacity: 1; transform: scaleX(1); }
-  44%, 100% { opacity: 0; transform: scaleX(1); }
+  0%, 46% { opacity: 0; transform: scaleX(0); }
+  47% { opacity: 1; transform: scaleX(0.1); }
+  50% { opacity: 1; transform: scaleX(1); }
+  52%, 100% { opacity: 0; transform: scaleX(1); }
 }
 
 .d-address-aita {
@@ -442,8 +546,8 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-address-aita {
-  0%, 37% { opacity: 1; }
-  40%, 92% { opacity: 0; }
+  0%, 47% { opacity: 1; }
+  49.5%, 92% { opacity: 0; }
   94%, 100% { opacity: 1; }
 }
 
@@ -453,8 +557,8 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-address-www {
-  0%, 37% { opacity: 0; }
-  40%, 92% { opacity: 1; }
+  0%, 47% { opacity: 0; }
+  49.5%, 92% { opacity: 1; }
   94%, 100% { opacity: 0; }
 }
 
@@ -463,8 +567,8 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-page-aita {
-  0%, 38% { opacity: 1; transform: translateX(0); }
-  42%, 92% { opacity: 0; transform: translateX(-18px); }
+  0%, 47.5% { opacity: 1; transform: translateX(0); }
+  50.5%, 92% { opacity: 0; transform: translateX(-18px); }
   94%, 100% { opacity: 1; transform: translateX(0); }
 }
 
@@ -474,10 +578,61 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-page-www {
-  0%, 39.5% { opacity: 0; transform: translateX(18px); }
-  44% { opacity: 1; transform: translateX(0); }
+  0%, 49% { opacity: 0; transform: translateX(18px); }
+  52.5% { opacity: 1; transform: translateX(0); }
   92% { opacity: 1; transform: translateX(0); }
   94%, 100% { opacity: 0; transform: translateX(18px); }
+}
+
+/* Sign In → avatar with a check, on aita (click 33.8) then on www (click 55.3) */
+.d-avatar {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.d-signin-aita {
+  animation: d-signin-aita var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-signin-aita {
+  0%, 34.6% { opacity: 1; }
+  36.5%, 92% { opacity: 0; }
+  94%, 100% { opacity: 1; }
+}
+
+.d-avatar-aita {
+  animation: d-avatar-aita var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-avatar-aita {
+  0%, 35.5% { opacity: 0; transform: scale(0.5); }
+  37.5% { opacity: 1; transform: scale(1.15); }
+  39% { opacity: 1; transform: scale(1); }
+  92% { opacity: 1; transform: scale(1); }
+  94%, 100% { opacity: 0; transform: scale(0.5); }
+}
+
+.d-signin-www {
+  animation: d-signin-www var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-signin-www {
+  0%, 56.1% { opacity: 1; }
+  58%, 92% { opacity: 0; }
+  94%, 100% { opacity: 1; }
+}
+
+.d-avatar-www {
+  animation: d-avatar-www var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-avatar-www {
+  0%, 57% { opacity: 0; transform: scale(0.5); }
+  59% { opacity: 1; transform: scale(1.15); }
+  60.5% { opacity: 1; transform: scale(1); }
+  92% { opacity: 1; transform: scale(1); }
+  94%, 100% { opacity: 0; transform: scale(0.5); }
 }
 
 .d-modal {
@@ -488,10 +643,10 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-modal {
-  0%, 53% { opacity: 0; transform: scale(0.94); }
-  55.5% { opacity: 1; transform: scale(1); }
-  61% { opacity: 1; transform: scale(1); }
-  63%, 100% { opacity: 0; transform: scale(0.97); }
+  0%, 64.6% { opacity: 0; transform: scale(0.94); }
+  66.6% { opacity: 1; transform: scale(1); }
+  72.6% { opacity: 1; transform: scale(1); }
+  74.6%, 100% { opacity: 0; transform: scale(0.97); }
 }
 
 .d-paste {
@@ -500,40 +655,86 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-paste {
-  0%, 64% { opacity: 0; transform: translateY(8px); }
-  69% { opacity: 1; transform: translateY(0); }
-  86% { opacity: 1; transform: translateY(0); }
-  92%, 100% { opacity: 0; transform: translateY(8px); }
+  0%, 76% { opacity: 0; transform: translateY(8px); }
+  80% { opacity: 1; transform: translateY(0); }
+  92% { opacity: 1; transform: translateY(0); }
+  95%, 100% { opacity: 0; transform: translateY(8px); }
 }
 
-/* Token characters sweep in left-to-right, like an auto-fill */
-.d-fill-text {
-  animation: d-fill-text var(--demo-dur) ease-out infinite;
+/* Token characters sweep in left-to-right, like an auto-fill, one field after the other */
+.d-fill-text--1 {
+  animation: d-fill-text-1 var(--demo-dur) ease-out infinite;
 }
 
-@keyframes d-fill-text {
-  0%, 69% { clip-path: inset(0 100% 0 0); }
-  78%, 100% { clip-path: inset(0 -5% 0 0); }
+@keyframes d-fill-text-1 {
+  0%, 80% { clip-path: inset(0 100% 0 0); }
+  84%, 100% { clip-path: inset(0 -5% 0 0); }
 }
 
-/* Ring pulses three times: bookmark click, OK click, Verify click */
+.d-fill-text--2 {
+  animation: d-fill-text-2 var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-fill-text-2 {
+  0%, 83% { clip-path: inset(0 100% 0 0); }
+  87%, 100% { clip-path: inset(0 -5% 0 0); }
+}
+
+/* Rings: each pulses once at its own click */
 .d-ring {
   opacity: 0;
-  transform-box: view-box;
-  transform-origin: 310px 56px;
-  animation: d-ring var(--demo-dur) ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-@keyframes d-ring {
-  0%, 49.5% { opacity: 0; transform: translate(0, 0) scale(0.15); }
-  51.5% { opacity: 0.85; transform: translate(0, 0) scale(0.4); }
-  55% { opacity: 0; transform: translate(0, 0) scale(1.1); }
-  59.5% { opacity: 0; transform: translate(52px, 80px) scale(0.12); }
-  60.5% { opacity: 0.7; transform: translate(52px, 80px) scale(0.3); }
-  62.5% { opacity: 0; transform: translate(52px, 80px) scale(0.6); }
-  76.5% { opacity: 0; transform: translate(63px, 96px) scale(0.12); }
-  79% { opacity: 0.7; transform: translate(63px, 96px) scale(0.3); }
-  82%, 100% { opacity: 0; transform: translate(63px, 96px) scale(0.65); }
+.d-ring-aita {
+  animation: d-ring-aita var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-ring-aita {
+  0%, 33.8% { opacity: 0; transform: scale(0.15); }
+  34.6% { opacity: 0.85; transform: scale(0.4); }
+  37%, 100% { opacity: 0; transform: scale(1.1); }
+}
+
+.d-ring-www {
+  animation: d-ring-www var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-ring-www {
+  0%, 55.3% { opacity: 0; transform: scale(0.15); }
+  56.1% { opacity: 0.85; transform: scale(0.4); }
+  58.5%, 100% { opacity: 0; transform: scale(1.1); }
+}
+
+.d-ring-bookmark {
+  animation: d-ring-bookmark var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-ring-bookmark {
+  0%, 63.8% { opacity: 0; transform: scale(0.15); }
+  64.6% { opacity: 0.85; transform: scale(0.4); }
+  67%, 100% { opacity: 0; transform: scale(1.1); }
+}
+
+.d-ring-ok {
+  animation: d-ring-ok var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-ring-ok {
+  0%, 71.8% { opacity: 0; transform: scale(0.12); }
+  72.6% { opacity: 0.7; transform: scale(0.3); }
+  74.6%, 100% { opacity: 0; transform: scale(0.65); }
+}
+
+.d-ring-verify {
+  animation: d-ring-verify var(--demo-dur) ease-out infinite;
+}
+
+@keyframes d-ring-verify {
+  0%, 89% { opacity: 0; transform: scale(0.12); }
+  89.8% { opacity: 0.7; transform: scale(0.3); }
+  92.3%, 100% { opacity: 0; transform: scale(0.7); }
 }
 
 .d-cursor {
@@ -542,24 +743,74 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-cursor {
-  0% { transform: translate(420px, 190px); opacity: 0; }
-  4% { opacity: 1; }
-  7%, 9% { transform: translate(266px, 168px); }
-  20%, 23% { transform: translate(318px, 58px); }
-  32% { transform: translate(406px, 128px); }
-  40% { transform: translate(380px, 110px); }
-  48%, 51% { transform: translate(316px, 60px); }
-  52.5% { transform: translate(316px, 60px) scale(0.85); }
-  54% { transform: translate(316px, 60px) scale(1); }
-  57%, 59% { transform: translate(358px, 132px); }
-  60% { transform: translate(358px, 132px) scale(0.85); }
-  61% { transform: translate(358px, 132px) scale(1); }
-  64% { transform: translate(444px, 170px); }
-  73%, 77% { transform: translate(368px, 160px); }
-  78.5% { transform: translate(368px, 160px) scale(0.85); }
-  80% { transform: translate(368px, 160px) scale(1); }
-  85% { transform: translate(420px, 190px); opacity: 1; }
-  88%, 100% { transform: translate(420px, 190px); opacity: 0; }
+  0% { transform: translate(430px, 190px) scale(1); opacity: 0; }
+  3% { opacity: 1; }
+  8%, 10% { transform: translate(266px, 168px) scale(1); }
+  18%, 20% { transform: translate(318px, 58px) scale(1); }
+  31%, 33% { transform: translate(428px, 88px) scale(1); }
+  33.8% { transform: translate(428px, 88px) scale(0.85); }
+  34.6% { transform: translate(428px, 88px) scale(1); }
+  40%, 47% { transform: translate(470px, 150px) scale(1); }
+  53%, 54.5% { transform: translate(428px, 88px) scale(1); }
+  55.3% { transform: translate(428px, 88px) scale(0.85); }
+  56.1% { transform: translate(428px, 88px) scale(1); }
+  59% { transform: translate(428px, 88px) scale(1); }
+  62%, 63% { transform: translate(316px, 60px) scale(1); }
+  63.8% { transform: translate(316px, 60px) scale(0.85); }
+  64.6%, 68% { transform: translate(316px, 60px) scale(1); }
+  71%, 71.2% { transform: translate(366px, 136px) scale(1); }
+  71.8% { transform: translate(366px, 136px) scale(0.85); }
+  72.6% { transform: translate(366px, 136px) scale(1); }
+  76%, 85% { transform: translate(450px, 180px) scale(1); }
+  88%, 88.3% { transform: translate(370px, 160px) scale(1); }
+  89% { transform: translate(370px, 160px) scale(0.85); }
+  89.8% { transform: translate(370px, 160px) scale(1); }
+  92% { transform: translate(430px, 190px) scale(1); opacity: 1; }
+  95%, 100% { transform: translate(430px, 190px) scale(1); opacity: 0; }
+}
+
+.d-dot-on {
+  opacity: 0;
+}
+
+.d-dot-on-1 {
+  animation: d-dot-on-1 var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-dot-on-1 {
+  0%, 19.5% { opacity: 1; }
+  21%, 96% { opacity: 0; }
+  98%, 100% { opacity: 1; }
+}
+
+.d-dot-on-2 {
+  animation: d-dot-on-2 var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-dot-on-2 {
+  0%, 20.5% { opacity: 0; }
+  22%, 45.5% { opacity: 1; }
+  47%, 100% { opacity: 0; }
+}
+
+.d-dot-on-3 {
+  animation: d-dot-on-3 var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-dot-on-3 {
+  0%, 46.5% { opacity: 0; }
+  48%, 75.5% { opacity: 1; }
+  77%, 100% { opacity: 0; }
+}
+
+.d-dot-on-4 {
+  animation: d-dot-on-4 var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-dot-on-4 {
+  0%, 76.5% { opacity: 0; }
+  78%, 92.5% { opacity: 1; }
+  94%, 100% { opacity: 0; }
 }
 
 .d-cap {
@@ -571,8 +822,8 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-cap-1 {
-  0%, 20% { opacity: 1; }
-  26%, 92% { opacity: 0; }
+  0%, 19% { opacity: 1; }
+  21%, 96% { opacity: 0; }
   98%, 100% { opacity: 1; }
 }
 
@@ -581,9 +832,9 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-cap-2 {
-  0%, 26% { opacity: 0; }
-  30%, 37% { opacity: 1; }
-  41%, 100% { opacity: 0; }
+  0%, 21% { opacity: 0; }
+  23.5%, 45% { opacity: 1; }
+  47%, 100% { opacity: 0; }
 }
 
 .d-cap-3 {
@@ -591,9 +842,19 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-cap-3 {
-  0%, 41% { opacity: 0; }
-  45%, 61% { opacity: 1; }
-  65%, 100% { opacity: 0; }
+  0%, 47% { opacity: 0; }
+  49.5%, 64.6% { opacity: 1; }
+  66.6%, 100% { opacity: 0; }
+}
+
+.d-cap-3b {
+  animation: d-cap-3b var(--demo-dur) ease-in-out infinite;
+}
+
+@keyframes d-cap-3b {
+  0%, 65.6% { opacity: 0; }
+  67.6%, 75% { opacity: 1; }
+  77%, 100% { opacity: 0; }
 }
 
 .d-cap-4 {
@@ -601,9 +862,9 @@ html[data-theme='dark'] .d-input {
 }
 
 @keyframes d-cap-4 {
-  0%, 65% { opacity: 0; }
-  68%, 84% { opacity: 1; }
-  89%, 100% { opacity: 0; }
+  0%, 77% { opacity: 0; }
+  79.5%, 92% { opacity: 1; }
+  94%, 100% { opacity: 0; }
 }
 
 /* Reduced motion: freeze on a composed "how it ends up" scene */
@@ -618,38 +879,41 @@ html[data-theme='dark'] .d-input {
   .d-address-www,
   .d-page-aita,
   .d-page-www,
+  .d-signin-aita,
+  .d-signin-www,
+  .d-avatar-aita,
+  .d-avatar-www,
   .d-modal,
   .d-paste,
-  .d-fill-text,
+  .d-fill-text--1,
+  .d-fill-text--2,
   .d-ring,
   .d-cursor,
-  .d-cap-1,
-  .d-cap-2,
-  .d-cap-3,
-  .d-cap-4 {
+  .d-dot-on,
+  .d-cap {
     animation: none;
   }
 
   .d-site,
   .d-address-www,
   .d-page-www,
+  .d-avatar-www,
   .d-bookmark,
-  .d-cap-1 {
+  .d-cap-3 {
     opacity: 1;
     transform: none;
   }
 
   .d-address-aita,
   .d-page-aita,
-  .d-progress {
-    opacity: 0;
-  }
-
+  .d-signin-www,
+  .d-progress,
   .d-slot,
   .d-modal,
   .d-paste,
   .d-ring,
-  .d-cursor {
+  .d-cursor,
+  .d-dots {
     opacity: 0;
   }
 }

@@ -262,9 +262,13 @@
                     </svg>
                   </div>
                   <div class="login-note-group">
-                    <!-- Sign in on aita first, then click the bookmark on www (it reads both there). -->
+                    <!-- Sign in on aita, then on www, then click the bookmark on www (it reads both there). -->
                     <i18n-t :keypath="yanhe2Only ? 'webAuth.yanhe2OnlyTokenHint' : 'webAuth.tokenHint'" tag="p" class="login-note login-note--center">
                       <template #yanhekt>
+                        <a class="login-inline-link" href="https://www.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhekt') }}</a>
+                      </template>
+                      <!-- tokenHint names Yanhekt twice; one slot per placeholder, never one vnode reused -->
+                      <template #yanhektPage>
                         <a class="login-inline-link" href="https://www.yanhekt.cn/" target="_blank" rel="noopener noreferrer">{{ $t('webAuth.tokenHintYanhekt') }}</a>
                       </template>
                       <template #yanhe2>
