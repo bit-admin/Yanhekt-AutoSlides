@@ -369,13 +369,13 @@
                     {{ $t('playback.clearAll') }}
                   </button>
                 </div>
-                <!-- Offered on the captions' terms: no button on a lecture whose timing could not be measured. -->
+                <!-- Offered wherever there is a transcript; a lecture whose timing could not be measured asks first. -->
                 <div v-else-if="galleryView === 'transcript'" class="slide-actions">
                   <template v-if="captionTimingUnknown">
                     <span class="timing-note" role="status">{{ $t('yanhe2Playback.timingUnknown') }}</span>
                     <button class="btn" @click="retryCaptionTiming">{{ $t('playback.retry') }}</button>
                   </template>
-                  <button v-if="captionsAvailable" class="btn btn--primary" :disabled="preparingSubtitles" @click="downloadSubtitles">
+                  <button v-if="hasTranscript" class="btn btn--primary" :disabled="preparingSubtitles" @click="downloadSubtitles">
                     <svg v-if="!preparingSubtitles" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                       <polyline points="7,10 12,15 17,10"/>
@@ -685,8 +685,9 @@ const slidesNote = computed(() => {
 })
 
 // The transcript as a subtitle file, through the download list, with the
-// delay the captions use. Offered where captions are; a lecture not measured
-// yet is measured first, and one that gives no answer gets a message box.
+// delay the captions use. Offered wherever there is a transcript; a lecture
+// not measured yet is measured first, and one that gives no answer asks
+// whether to download it anyway with the fixed delay.
 const preparingSubtitles = computed(() => isPreparingYanhe2Subtitles(props.session.subId))
 const downloadSubtitles = () => {
   void downloadYanhe2Subtitles({ account: props.account, courseId: props.session.courseId, subId: props.session.subId })

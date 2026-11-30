@@ -48,7 +48,7 @@ interface Row {
 }
 
 const ROW_SHAPE =
-  '{ item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id }|null, status: RowStatus, progress: 0-100, path: string|null (the file written; null until completed), error?, added_at, completed_at: string|null, extraction: { state, progress, error? }|null }';
+  '{ item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio"|"subtitles", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id }|null, status: RowStatus, progress: 0-100, path: string|null (the file written; null until completed), error?, added_at, completed_at: string|null, extraction: { state, progress, error? }|null }';
 
 function statusOf(update: Pick<CliDownloadUpdate, 'state' | 'error'>): Status {
   if (update.state === 'error') return update.error === CANCELLED ? 'cancelled' : 'failed';

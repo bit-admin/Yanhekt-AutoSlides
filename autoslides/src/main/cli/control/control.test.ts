@@ -215,6 +215,7 @@ describe('a command sent to the app', () => {
       enrolledCoursesService: {} as never,
       yanhe2Service: {} as never,
       yanhe2DownloadService: {} as never,
+      yanhe2SubtitleService: {} as never,
       renderer: {} as never,
       commands: { echo },
       version: 'test',

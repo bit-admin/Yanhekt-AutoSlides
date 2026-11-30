@@ -67,6 +67,7 @@ export const yanhe2: ElectronAPI['yanhe2'] = {
     };
   },
   prepareSubtitles: (account, query) => invoke('yanhe2:prepareSubtitles', account, query),
+  subtitleShift: (account, query) => invoke('yanhe2:subtitleShift', account, query),
   saveSubtitles: (account, query, shift) => invoke('yanhe2:saveSubtitles', account, query, shift),
   prepareDownload: (account, query) => invoke('yanhe2:prepareDownload', account, query),
   prepareExtraction: (account, query) => invoke('yanhe2:prepareExtraction', account, query),

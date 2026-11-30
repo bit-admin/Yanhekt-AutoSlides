@@ -26,6 +26,8 @@ const storedConfig = {
   localRelayTokenWhitelist: [TOKEN],
   obsidianVaultPath: '/Users/someone/Vault',
   yanhe2CaptionMode: 'auto',
+  yanhe2CaptionOffsetSeconds: 24,
+  // Never shown.
   yanhe2SignInWithMain: true,
 };
 
@@ -40,6 +42,7 @@ const writer = new Proxy({} as Record<string, (value: unknown) => void>, {
     const key = field.charAt(0).toLowerCase() + field.slice(1);
     if (key === 'qtExtractorAutoRun') current.qtExtractor = { ...(current.qtExtractor as object), autoRunAfterDownload: value };
     else if (key === 'qtExtractorAutoPostProcess') current.qtExtractor = { ...(current.qtExtractor as object), autoPostProcessAfter: value };
+    else if (key === 'yanhe2CaptionOffset') current.yanhe2CaptionOffsetSeconds = value;
     else if (key === 'intranetInterfaceIp') current.intranetInterfaceIp = value ?? '';
     else if (key === 'proxySettings') {
       const next = value as { campus?: string; other?: string; customUrl?: string };
@@ -86,18 +89,20 @@ describe('autoslides config', () => {
         download_retries: 5,
         extract_after_download: true,
         post_process_after_extraction: false,
+        yanhe2_caption_mode: 'auto',
+        yanhe2_caption_delay: 24,
       },
     });
   });
 
-  it('never shows a token, a personal path or a Yanhe 2.0 setting', async () => {
+  it('never shows a token, a personal path or a Yanhe 2.0 sign-in setting', async () => {
     const { data, text } = await appConfigCommand.serve(input([]), context());
     const everything = JSON.stringify(data) + text;
     expect(everything).not.toContain(TOKEN);
     expect(everything).not.toContain('secret');
     expect(everything).not.toContain('Vault');
     expect(everything).not.toContain('/opt/extractor');
-    expect(everything.toLowerCase()).not.toContain('yanhe2');
+    expect(everything).not.toMatch(/sign_?in/i);
   });
 
   it('prints one value bare, for scripts', async () => {
@@ -146,6 +151,8 @@ describe('autoslides config', () => {
         ['download_retries', '30', 'setDownloadNumRetries', 30, 30],
         ['extract_after_download', 'false', 'setQtExtractorAutoRun', false, false],
         ['post_process_after_extraction', 'yes', 'setQtExtractorAutoPostProcess', true, true],
+        ['yanhe2_caption_mode', 'offset', 'setYanhe2CaptionMode', 'offset', 'offset'],
+        ['yanhe2_caption_delay', '-12.34', 'setYanhe2CaptionOffset', -12.3, -12.3],
       ];
       for (const [key, raw, method, written, shown] of cases) {
         applied.length = 0;
@@ -204,6 +211,9 @@ describe('autoslides config', () => {
       ['intranet_interface', 'no-such-interface-0'],
       ['proxy_campus', 'on'],
       ['proxy_url', 'ftp://127.0.0.1:21'],
+      ['yanhe2_caption_mode', 'mic'],
+      ['yanhe2_caption_delay', '601'],
+      ['yanhe2_caption_delay', '24s'],
     ];
     for (const [key, raw] of wrong) {
       await expect(appConfigCommand.serve(input([key, raw]), context()), `${key} ${raw}`).rejects.toMatchObject({ code: 'usage' });

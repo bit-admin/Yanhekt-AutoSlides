@@ -10,6 +10,8 @@
  *
  * The times are the transcript's own plus `shift`, the delay the player's
  * captions use for this lecture (measured, or the fixed one from Settings).
+ * `shiftFor` is that choice, made once here for the Download Subtitles buttons
+ * and `autoslides yanhe2 download --stream subtitles` alike.
  */
 import * as fs from 'fs/promises';
 import { ensureWritableOutputDir } from '@main/infra/outputDir';
@@ -17,13 +19,20 @@ import * as path from 'path';
 import { buildDownloadFileName } from '@common/downloadNaming';
 import { lectureLabel } from '@common/lectureNaming';
 import { transcriptToSrt } from '@common/yanhe2Transcript';
-import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleResult, Yanhe2SubtitleTarget } from '@common/yanhe2Subtitles';
+import { YANHE2_CAPTION_OFFSET_DEFAULT } from '@common/types';
+import type {
+  Yanhe2SubtitlePrepared,
+  Yanhe2SubtitleResult,
+  Yanhe2SubtitleShift,
+  Yanhe2SubtitleTarget,
+} from '@common/yanhe2Subtitles';
 import { createLogger } from '@main/infra/logger';
 import { ensureCopyrightNotice } from '@main/infra/copyrightNoticeFile';
 import { expandTilde } from '@main/infra/pathUtils';
 import type { ConfigService } from '@main/platform/configService';
 import type { Yanhe2Service } from '@main/platform/yanhe2/yanhe2Service';
 import type { Yanhe2TwinResolver } from '@main/platform/yanhe2/yanhe2TwinResolver';
+import type { Yanhe2CaptionSyncService } from './yanhe2CaptionSyncService';
 
 const log = createLogger('Yanhe2Subtitles');
 
@@ -51,7 +60,24 @@ export class Yanhe2SubtitleService {
     private readonly yanhe2Service: Yanhe2Service,
     private readonly twinResolver: Yanhe2TwinResolver,
     private readonly configService: ConfigService,
+    private readonly captionSync: Pick<Yanhe2CaptionSyncService, 'measure'>,
   ) {}
+
+  /**
+   * The delay the subtitles take: Settings' fixed one in `offset` caption
+   * mode, otherwise this lecture's measured one (kept once measured; the first
+   * measurement reads minutes of the recording's audio). A lecture that cannot
+   * be measured answers with the fixed one as `fallback`, for a download anyway.
+   */
+  async shiftFor(account: string, query: unknown): Promise<Yanhe2SubtitleShift> {
+    const config = this.configService.getConfig();
+    const fixed = config.yanhe2CaptionOffsetSeconds ?? YANHE2_CAPTION_OFFSET_DEFAULT;
+    if (config.yanhe2CaptionMode === 'offset') return { kind: 'ok', shift: fixed, source: 'fixed' };
+    const measured = await this.captionSync.measure(account, query);
+    if (measured.kind === 'ok') return { kind: 'ok', shift: measured.delay, source: 'measured' };
+    if (measured.kind === 'unknown') return { kind: 'timing_unknown', fallback: fixed };
+    return { kind: measured.kind };
+  }
 
   /** Check the session has a transcript and find the Yanhekt lecture. Writes nothing. */
   async prepare(account: string, query: unknown): Promise<Yanhe2SubtitlePrepared> {

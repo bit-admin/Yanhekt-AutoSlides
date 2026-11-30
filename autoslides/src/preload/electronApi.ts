@@ -64,7 +64,7 @@ import type {
   Yanhe2SlideSaveResult,
 } from '../shared/yanhe2SlideSave';
 import type { Yanhe2CaptionSyncResult } from '../shared/yanhe2CaptionSync';
-import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleQuery, Yanhe2SubtitleResult } from '../shared/yanhe2Subtitles';
+import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleQuery, Yanhe2SubtitleResult, Yanhe2SubtitleShift } from '../shared/yanhe2Subtitles';
 import type { Yanhe2DownloadKind, Yanhe2DownloadPrepared, Yanhe2DownloadQuery } from '../shared/yanhe2Download';
 import type { Yanhe2ExtractionPrepared, Yanhe2ExtractionQuery } from '../shared/yanhe2Extraction';
 import type { Yanhe2TranscriptLine } from '../shared/yanhe2Transcript';
@@ -500,6 +500,11 @@ export interface ElectronAPI {
     onSlideSaveProgress: (callback: (progress: Yanhe2SlideSaveProgress) => void) => () => void;
     /** Find the Yanhekt lecture a session's subtitles would be filed under. Writes nothing. */
     prepareSubtitles: (account: string, query: Yanhe2SubtitleQuery) => Promise<Yanhe2SubtitlePrepared>;
+    /**
+     * The delay a lecture's subtitles take: the fixed one in `offset` caption
+     * mode, else the measured one (`captionSync`). `timing_unknown` = no file.
+     */
+    subtitleShift: (account: string, query: Yanhe2SubtitleQuery) => Promise<Yanhe2SubtitleShift>;
     /** Write the transcript as an `.srt` in the output folder, its times held back by `shift` seconds. */
     saveSubtitles: (account: string, query: Yanhe2SubtitleQuery, shift: number) => Promise<Yanhe2SubtitleResult>;
     /** What a recording has to download, and the Yanhekt lecture it is filed under. Writes nothing. */

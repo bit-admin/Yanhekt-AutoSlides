@@ -50,7 +50,7 @@ Name rows by `item_id` (from `downloads --json`) or by a Yanhekt session id or l
 - `cancel` and `retry`: `{ action, items: [Row & { changed: boolean }] }`. `changed: false` means the row was already finished (cancel) or was not failed or cancelled (retry). One of `--all` or a row is required.
 - `clear`: `{ removed }`. It removes every finished and failed row, like the panel's Clear Completed.
 
-`Row = { item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id } | null, status, progress: 0-100, path, error?, added_at, completed_at, extraction: { state, progress, error? } | null }`
+`Row = { item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio"|"subtitles", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id } | null, status, progress: 0-100, path, error?, added_at, completed_at, extraction: { state, progress, error? } | null }`
 
 Row `status` is `queued`, `downloading`, `processing`, `completed`, `failed`, `cancelled` or `removed`. A row's `path` is the file the download wrote, in the folder it started with (`output_dir` cannot change while a row is unfinished); it is `null` until the row is `completed`. On a `yanhe2` row, `session_id` and `course_id` are the same lecture's Yanhekt ids (`""` / empty when Yanhekt lacks it); its Yanhe 2.0 ids are in `yanhe2`.
 
@@ -67,9 +67,11 @@ Yanhe 2.0 as the account signed in to the app. That account needs a Yanhe 2.0 se
 | `course <course>` | — | `{ course: Course, sessions: [Session], note? }` |
 | `session <course> <session>` | — | `{ session: Session & { duration, streams: { screen, camera, mic } } }` |
 | `calendar [YYYY-MM-DD]` | the Calendar page's two views. Default **My Courses**: your classes in the Monday-Sunday week of that date (today in Beijing). `--all` **All Courses**: every class that day, often hundreds, paged with `--limit <1-100>` (default 20) and `--page <n>` | `{ view: "my_courses", start, end, days: [{ date, sessions }] }`, or with `--all` `{ view: "all_courses", date, page, last_page, total, periods: [{ name, begin, end, sessions }] }` |
-| `download <course> <session…>` or `download <course> --all` | `-s/--stream screen\|camera\|audio\|both` (default screen; both = screen + camera), `--dry-run`, `-f/--force`, `--no-wait` | `{ output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, error? }] }` |
+| `download <course> <session…>` or `download <course> --all` | `-s/--stream screen\|camera\|audio\|both\|subtitles` (default screen; both = screen + camera; subtitles = the transcript as `.srt`), `--fallback-delay` (subtitles), `--dry-run`, `-f/--force`, `--no-wait` | `{ output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, error? }] }` |
 
 `Course = { id, title, teacher, college, term }`. `Session = { id, course_id, title, subtitle, teacher, room, started_at, ended_at, status }`, with `status` one of `upcoming`, `live`, `processing`, `playable`, `ended`, `unknown`. Only `playable` sessions can be downloaded; `--all` takes those. Yanhe 2.0 can list a stream it does not have: `session` still shows it, and its download fails with `no_recording` (exit 3), so try another `--stream`. In `download` items, `course_id` and `session_id` are Yanhe 2.0's, and `item_id` is the Download panel row (null when nothing was queued). Files are named as the same lecture's Yanhekt download, so both sites share one file; a lecture Yanhekt lacks has no ids in its name.
+
+`--stream subtitles` saves the session's transcript as a SubRip `.srt` with the same stem as the screen file (`screen_….srt`), so players load it with the video. Its times carry the delay the app's captions use: the fixed one when the user set Yanhe 2.0 captions to a fixed delay, otherwise one measured for that lecture against the recording's audio. The first measurement of a lecture reads minutes of audio, so expect a wait before the row is queued; after that (or once the player has shown captions for it) it is instant. A lecture whose delay cannot be measured is `failed` with `caption_timing_unknown` (exit 1) and no file is written; one with no transcript is `failed` with `no_transcript` (exit 3). `--dry-run` measures nothing. With `--fallback-delay` (subtitles only), a lecture whose delay cannot be measured is written anyway with the fixed delay (`yanhe2_caption_delay`); its times may be early or late, so use it only when the user accepts that. A queued subtitles item carries `delay: { seconds, source }`, `source` being `measured`, `fixed` (`yanhe2_caption_mode` is `offset`) or `fallback`. Subtitle rows appear in `downloads` with `kind: "subtitles"`.
 
 ### `config`
 
@@ -91,6 +93,8 @@ Yanhe 2.0 as the account signed in to the app. That account needs a Yanhe 2.0 se
 | `download_retries` | Download & Playback > Download Retry Count | 1-30 |
 | `extract_after_download` | Download & Playback > Run C++ Slide Extraction Automatically After Download | `true` / `false` |
 | `post_process_after_extraction` | Download & Playback > Run Post-Processing After Extraction | `true` / `false` |
+| `yanhe2_caption_mode` | Download & Playback > Yanhe 2.0 Captions | `auto` (each lecture's delay measured) or `offset` (`yanhe2_caption_delay` on every lecture). Applies to the player's captions and to subtitles |
+| `yanhe2_caption_delay` | Download & Playback > Caption Delay | seconds, -600 to 600, kept to a tenth (negative: earlier). Used in `offset` mode and by `--fallback-delay` |
 
 Booleans also take `on`/`off`, `yes`/`no` and `1`/`0`. `custom` uses `proxy_url`; `system` follows the operating system's proxy settings, then `HTTPS_PROXY`. Campus addresses never go through a proxy. No other setting can be read or changed from the command line.
 

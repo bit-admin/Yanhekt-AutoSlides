@@ -2,13 +2,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CliControlMethods, CliDownloadUpdate, CliYanhe2Queue } from '@common/cliControl';
+import type { CliControlMethods, CliDownloadUpdate, CliYanhe2Queue, CliYanhe2SubtitleQueue } from '@common/cliControl';
 import type { Yanhe2DownloadPrepared } from '@common/yanhe2Download';
+import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleShift } from '@common/yanhe2Subtitles';
 import { CliError } from '../errors';
 import type { CommandInput } from '../types';
 import { expectMatchesSchema } from '../dataSchemas.testkit';
 import type { AppCommandContext } from './types';
-import { allCoursesText, appYanhe2Command, calendarHeading, downloadFailure, myCoursesText, pageOfPeriods, yanhe2PlannedFile } from './yanhe2';
+import {
+  allCoursesText,
+  appYanhe2Command,
+  calendarHeading,
+  downloadFailure,
+  myCoursesText,
+  pageOfPeriods,
+  yanhe2PlannedFile,
+  yanhe2PlannedSubtitles,
+} from './yanhe2';
 
 vi.mock('@main/infra/logger', () => ({
   createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
@@ -31,8 +41,15 @@ const row = (subId: string, status: string) => ({
   courseId: '9001', subId, title: '课程', subTitle: '第1-2节', teacher: '老师', room: '教室', college: '', courseCode: '', startAt: 1790000000, endAt: 1790005000, status,
 });
 
-function fakeApp(over: { signedIn?: boolean; prepare?: (subId: string) => Yanhe2DownloadPrepared } = {}) {
+function fakeApp(over: {
+  signedIn?: boolean;
+  prepare?: (subId: string) => Yanhe2DownloadPrepared;
+  prepareSubtitles?: (subId: string) => Yanhe2SubtitlePrepared;
+  shift?: (subId: string) => Yanhe2SubtitleShift;
+} = {}) {
   const queued: CliYanhe2Queue[] = [];
+  const queuedSubtitles: CliYanhe2SubtitleQueue[] = [];
+  const measured: string[] = [];
   const prepared: string[] = [];
   const output = { out: [] as string[], info: [] as string[] };
   const ctx = {
@@ -57,6 +74,16 @@ function fakeApp(over: { signedIn?: boolean; prepare?: (subId: string) => Yanhe2
         return over.prepare ? over.prepare(query.subId) : okPrepared;
       },
     },
+    yanhe2SubtitleService: {
+      prepare: async (_account: string, query: { subId: string }) => {
+        prepared.push(query.subId);
+        return over.prepareSubtitles ? over.prepareSubtitles(query.subId) : { kind: 'ok', target };
+      },
+      shiftFor: async (_account: string, query: { subId: string }) => {
+        measured.push(query.subId);
+        return over.shift ? over.shift(query.subId) : { kind: 'ok', shift: 12.5, source: 'measured' };
+      },
+    },
     renderer: {
       request: async (method: keyof CliControlMethods, params: unknown) => {
         if (method === 'signInState') return { signedIn: true };
@@ -64,6 +91,10 @@ function fakeApp(over: { signedIn?: boolean; prepare?: (subId: string) => Yanhe2
         if (method === 'queueYanhe2Download') {
           queued.push(params as CliYanhe2Queue);
           return { itemId: `i${queued.length}`, state: 'queued', progress: 0, added: true };
+        }
+        if (method === 'queueYanhe2Subtitles') {
+          queuedSubtitles.push(params as CliYanhe2SubtitleQueue);
+          return { itemId: `s${queuedSubtitles.length}`, state: 'queued', progress: 0, added: true };
         }
         throw new Error(method);
       },
@@ -82,7 +113,7 @@ function fakeApp(over: { signedIn?: boolean; prepare?: (subId: string) => Yanhe2
     },
     signal: new AbortController().signal,
   } as unknown as AppCommandContext;
-  return { ctx, queued, prepared, output };
+  return { ctx, queued, queuedSubtitles, measured, prepared, output };
 }
 
 const input = (positionals: string[], options: CommandInput['options'] = {}, json = true): CommandInput => ({ program: 'autoslides', positionals, options, json });
@@ -280,5 +311,79 @@ describe('autoslides yanhe2 download', () => {
     const result = await appYanhe2Command.serve(input(['download', '9001', '1']), app.ctx);
     expect((result.data as Items).items[0]).toMatchObject({ status: 'failed', error: { code: 'no_recording' } });
     expect(result.error?.code).toBe('no_recording');
+  });
+});
+
+describe('autoslides yanhe2 download --stream subtitles', () => {
+  const subtitles = { stream: 'subtitles' };
+
+  it('queues the transcript with the player\'s caption delay, named beside the screen file', async () => {
+    const app = fakeApp();
+    const result = await appYanhe2Command.serve(input(['download', '9001', '1'], subtitles), app.ctx);
+    expectMatchesSchema(appYanhe2Command.dataSchema, result.data);
+    expect(app.queuedSubtitles).toEqual([{ account: '1120000000', courseId: '9001', subId: '1', target, shift: 12.5 }]);
+    expect(app.queued).toEqual([]);
+    expect((result.data as Items).items).toMatchObject([
+      {
+        stream: 'subtitles',
+        status: 'downloaded',
+        path: path.join(outputDir, 'screen_课程_第1讲__c70101s850101.srt'),
+        delay: { seconds: 12.5, source: 'measured' },
+      },
+    ]);
+    expect(result.error).toBeUndefined();
+  });
+
+  it('writes nothing for a lecture whose delay cannot be measured, and goes on to the next', async () => {
+    const app = fakeApp({ shift: (subId) => (subId === '1' ? { kind: 'timing_unknown', fallback: 24 } : { kind: 'ok', shift: -3, source: 'measured' }) });
+    const result = await appYanhe2Command.serve(input(['download', '9001'], { ...subtitles, all: true }), app.ctx);
+    expectMatchesSchema(appYanhe2Command.dataSchema, result.data);
+    expect(app.queuedSubtitles.map((q) => [q.subId, q.shift])).toEqual([['3', -3]]);
+    expect((result.data as Items).items).toMatchObject([
+      { status: 'failed', path: null, error: { code: 'caption_timing_unknown' } },
+      { status: 'downloaded' },
+    ]);
+    expect(result.error?.code).toBe('caption_timing_unknown');
+  });
+
+  it('--fallback-delay writes an unmeasured lecture with the fixed delay, and says so', async () => {
+    const app = fakeApp({ shift: () => ({ kind: 'timing_unknown', fallback: 24 }) });
+    const result = await appYanhe2Command.serve(input(['download', '9001', '1'], { ...subtitles, 'fallback-delay': true }), app.ctx);
+    expectMatchesSchema(appYanhe2Command.dataSchema, result.data);
+    expect(app.queuedSubtitles.map((q) => q.shift)).toEqual([24]);
+    expect((result.data as Items).items).toMatchObject([{ status: 'downloaded', delay: { seconds: 24, source: 'fallback' } }]);
+    expect(result.error).toBeUndefined();
+  });
+
+  it('refuses --fallback-delay on a recording stream', async () => {
+    await usageError(['download', '9001', '1'], { stream: 'screen', 'fallback-delay': true });
+  });
+
+  it('reports a lecture with no transcript without measuring it', async () => {
+    const app = fakeApp({ prepareSubtitles: () => ({ kind: 'no_transcript' }) });
+    const result = await appYanhe2Command.serve(input(['download', '9001', '1'], subtitles), app.ctx);
+    expect(app.measured).toEqual([]);
+    expect(result.error?.code).toBe('no_transcript');
+  });
+
+  it('stops when signed out, since every later lecture would be refused too', async () => {
+    const app = fakeApp({ shift: () => ({ kind: 'signed_out' }) });
+    const result = await appYanhe2Command.serve(input(['download', '9001'], { ...subtitles, all: true }), app.ctx);
+    expect(app.measured).toEqual(['1']);
+    expect(result.error?.code).toBe('yanhe2_sign_in_required');
+  });
+
+  it('a dry run and a file already there measure nothing', async () => {
+    const dry = fakeApp();
+    const planned = await appYanhe2Command.serve(input(['download', '9001', '1'], { ...subtitles, 'dry-run': true }), dry.ctx);
+    expect((planned.data as Items).items[0]).toMatchObject({ status: 'planned', path: yanhe2PlannedSubtitles(outputDir, target) });
+    expect(dry.measured).toEqual([]);
+
+    fs.writeFileSync(yanhe2PlannedSubtitles(outputDir, target), 'x');
+    const there = fakeApp();
+    const skipped = await appYanhe2Command.serve(input(['download', '9001', '1'], subtitles), there.ctx);
+    expect((skipped.data as Items).items[0].status).toBe('skipped');
+    expect(there.measured).toEqual([]);
+    expect(there.queuedSubtitles).toEqual([]);
   });
 });

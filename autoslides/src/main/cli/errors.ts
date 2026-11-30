@@ -16,6 +16,8 @@ export const CLI_ERROR_CODES = {
   usage: { exit: EXIT.usage, meaning: 'The command line was wrong; nothing was requested' },
   not_found: { exit: EXIT.notFound, meaning: 'Yanhekt has no course or session with that id, or the app\'s download list has nothing for it' },
   no_recording: { exit: EXIT.notFound, meaning: 'The session exists but has no recording (yet), or not the stream asked for' },
+  no_transcript: { exit: EXIT.notFound, meaning: 'The Yanhe 2.0 session has no transcript, so there are no subtitles to download' },
+  caption_timing_unknown: { exit: EXIT.failed, meaning: 'The Yanhe 2.0 transcript\'s delay against the recording could not be measured, so no subtitles were written (the player shows no captions for it either)' },
   expired: { exit: EXIT.notFound, meaning: 'The session is from an earlier term\'s course, which Yanhekt no longer serves by id, and neither the course index on this computer nor the course\'s session list could stand in' },
   auth_required: { exit: EXIT.auth, meaning: 'A personal list (a course\'s sessions, your enrolled courses) or the AutoSlides Index online needs a Yanhekt token and none was found' },
   sign_in_required: { exit: EXIT.auth, meaning: 'AutoSlides is not signed in to Yanhekt; every app command that talks to Yanhekt needs it' },

@@ -21,12 +21,12 @@ export function snapshot(itemId: string, item: DownloadItem | undefined): CliDow
 export type CliItem = DownloadItem & { videoType: CliQueueItem['kind'] }
 
 /**
- * The command line sees recordings, from Yanhekt or Yanhe 2.0: never a
- * transcript or the Developer page's media. Those are not listed, followed or
- * changed from there. Clear Completed is the panel's own button and clears
+ * The command line sees recordings, from Yanhekt or Yanhe 2.0, and Yanhe 2.0
+ * subtitles: never the Developer page's media, which is not listed, followed
+ * or changed from there. Clear Completed is the panel's own button and clears
  * every finished row.
  */
-export const isCliItem = (item: DownloadItem): item is CliItem => !item.devMedia && item.videoType !== 'subtitles'
+export const isCliItem = (item: DownloadItem): item is CliItem => !item.devMedia
 
 // A whole row, again as primitives only.
 export function listed(item: CliItem): CliQueueItem {

@@ -122,6 +122,8 @@ export function useGeneralSettings(options: UseGeneralSettingsOptions) {
   followOutsideChange(() => configStore.maxConcurrentDownloads, tempMaxConcurrentDownloads)
   followOutsideChange(() => configStore.downloadMaxWorkers, tempDownloadMaxWorkers)
   followOutsideChange(() => configStore.downloadNumRetries, tempDownloadNumRetries)
+  followOutsideChange(() => configStore.yanhe2CaptionMode, tempYanhe2CaptionMode)
+  followOutsideChange(() => configStore.yanhe2CaptionOffsetSeconds, tempYanhe2CaptionOffsetSeconds)
 
   const resetTemp = () => {
     tempMaxConcurrentDownloads.value = maxConcurrentDownloads.value

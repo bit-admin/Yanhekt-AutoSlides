@@ -14,7 +14,7 @@ AutoSlides installs two commands (Settings > Add-ons > Command Line > Install):
 
 Prefer `autoslides` unless the user asks for a separate folder or route for one run, or the app is unavailable. `autoslides` takes no per-run overrides (no `--output`, `--intranet`, `--token`); those exist only on `yhdl`.
 
-Yanhe 2.0 (aita.yanhekt.cn) is under `autoslides yanhe2` only: browsing and recording downloads. `yhdl` is Yanhekt only. Yanhe 2.0 subtitles, server slides and tasks are not available from either command. Its ids are not Yanhekt ids, so never pass one to a command outside `yanhe2`.
+Yanhe 2.0 (aita.yanhekt.cn) is under `autoslides yanhe2` only: browsing, recording downloads and subtitles (`--stream subtitles`). `yhdl` is Yanhekt only. Yanhe 2.0 server slides and tasks are not available from either command. Its ids are not Yanhekt ids, so never pass one to a command outside `yanhe2`.
 
 ## Always use `--json`
 
@@ -30,9 +30,9 @@ Progress and notices go to stderr; ignore them or show them to the user. Branch 
 | Exit | `error.code` | What to do |
 |---|---|---|
 | 0 | — | done |
-| 1 | `failed`, `output_folder_busy` | read the message; for downloads, `data.items` says which failed. `output_folder_busy`: `output_dir` was not changed because downloads, extractions, tasks, post-processing or Lectures slide videos are still running; wait for them (`autoslides downloads wait`) or ask the user before cancelling anything |
+| 1 | `failed`, `output_folder_busy`, `caption_timing_unknown` | read the message; for downloads, `data.items` says which failed. `caption_timing_unknown`: the Yanhe 2.0 transcript could not be matched to the recording, so no subtitles were written; retrying gives the same answer. Ask the user before rerunning with `--fallback-delay`, which writes them with a fixed, guessed delay. `output_folder_busy`: `output_dir` was not changed because downloads, extractions, tasks, post-processing or Lectures slide videos are still running; wait for them (`autoslides downloads wait`) or ask the user before cancelling anything |
 | 2 | `usage` | the command line was wrong and nothing ran; fix the arguments (see `--help`) |
-| 3 | `not_found`, `no_recording`, `expired`, `term_unavailable` | wrong id, the session has no recording yet, an earlier-term session that the course index on this computer or its course's session list cannot supply, or the course index does not hold that term; do not retry unchanged |
+| 3 | `not_found`, `no_recording`, `no_transcript`, `expired`, `term_unavailable` | wrong id, the session has no recording yet (or, for subtitles, no transcript), an earlier-term session that the course index on this computer or its course's session list cannot supply, or the course index does not hold that term; do not retry unchanged |
 | 4 | `sign_in_required` (autoslides), `auth_required` (yhdl), `yanhe2_sign_in_required` (`autoslides yanhe2`) | ask the user to sign in to Yanhekt, or for the last code to Yanhe 2.0, in the AutoSlides window, then run it again |
 | 5 | `network` | Yanhekt, Yanhe 2.0 or the AutoSlides Index could not be reached; check the connection or `connection_mode` |
 | 6 | `app_not_running`, `cli_control_disabled`, `app_version_mismatch` | the app could not start, the user turned off Allow Command-Line Control, or the running app is another version than the command (an update waiting for a restart); ask the user |
@@ -75,6 +75,7 @@ autoslides yanhe2 status --json
 autoslides yanhe2 mine --json
 autoslides yanhe2 course 70101 --json
 autoslides yanhe2 download 70101 850101 --stream both --json
+autoslides yanhe2 download 70101 850101 --stream subtitles --json
 
 # Yanhe 2.0 Calendar: your classes this week, or one page of every class that day
 autoslides yanhe2 calendar --json
@@ -86,7 +87,7 @@ autoslides config output_dir ~/Lectures
 autoslides config connection_mode internal
 ```
 
-A finished download's `path` is the absolute path of the `.mp4` (`.aac` for audio rows) in the output folder it started with; in `downloads` it is `null` until the row is `completed`. Files that already exist are `skipped`, not downloaded again, unless you pass `--force`.
+A finished download's `path` is the absolute path of the `.mp4` (`.aac` for audio rows, `.srt` for subtitles) in the output folder it started with; in `downloads` it is `null` until the row is `completed`. Files that already exist are `skipped`, not downloaded again, unless you pass `--force`.
 
 ## Rules
 

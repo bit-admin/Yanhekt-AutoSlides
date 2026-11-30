@@ -3,9 +3,9 @@
 // Only the keys in `SETTINGS` are shown, never the whole config: the stored
 // config also holds account tokens (`accounts`, the relay whitelist), personal
 // paths and internal state. Each key is a setting the commands obey (where
-// files go, which route, what runs after a download), under a stable CLI name
-// independent of the store's. Yanhekt only: no Yanhe 2.0 setting is listed
-// (the CLI does not cover Yanhe 2.0 while it is in beta).
+// files go, which route, what runs after a download, how Yanhe 2.0 subtitles
+// are timed), under a stable CLI name independent of the store's. Yanhe 2.0
+// sign-in and session settings are never listed.
 //
 // Every listed key can be changed. A change goes through the app's
 // `SettingsWriter`, the same code Save in Settings runs: saved, put into effect,
@@ -16,7 +16,14 @@ import { describeOutputFolderWork, outputFolderWorkTotal, parseOutputFolderBusy 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PROXY_MODES, type AppConfig, type ConnectionMode, type ProxyMode } from '@common/types';
+import {
+  PROXY_MODES,
+  YANHE2_CAPTION_OFFSET_LIMIT,
+  type AppConfig,
+  type ConnectionMode,
+  type ProxyMode,
+  type Yanhe2CaptionMode,
+} from '@common/types';
 import { parseProxyUrl } from '@common/proxyUrl';
 import { expandTilde } from '@main/infra/pathUtils';
 import { CliError } from '../errors';
@@ -47,6 +54,16 @@ interface Setting {
 }
 
 const CONNECTION_MODES: readonly ConnectionMode[] = ['auto', 'internal', 'external'];
+const YANHE2_CAPTION_MODES: readonly Yanhe2CaptionMode[] = ['auto', 'offset'];
+
+/** Seconds, negative allowed, within the limit Settings takes; kept to a tenth as Settings keeps it. */
+function parseDelay(key: string, raw: string): number {
+  const value = Number(raw);
+  if (!/^-?\d+(\.\d+)?$/.test(raw) || Math.abs(value) > YANHE2_CAPTION_OFFSET_LIMIT) {
+    throw new CliError('usage', `${key} is a number of seconds from -${YANHE2_CAPTION_OFFSET_LIMIT} to ${YANHE2_CAPTION_OFFSET_LIMIT}, not ${raw}`);
+  }
+  return Math.round(value * 10) / 10;
+}
 
 const BOOLEAN_WORDS: Record<string, boolean> = { true: true, on: true, yes: true, '1': true, false: false, off: false, no: false, '0': false };
 
@@ -230,6 +247,26 @@ export const SETTINGS: readonly Setting[] = [
     // On unless turned off, as the Settings page reads it.
     read: (c) => c.qtExtractor?.autoPostProcessAfter !== false,
     write: (raw, ctx) => ctx.settings.setQtExtractorAutoPostProcess(parseBoolean('post_process_after_extraction', raw)),
+  },
+  {
+    key: 'yanhe2_caption_mode',
+    setting: 'Download & Playback > Yanhe 2.0 Captions',
+    type: '"auto"|"offset"',
+    accepts: `${YANHE2_CAPTION_MODES.join('|')} (auto: measured per lecture; offset: yanhe2_caption_delay on every lecture)`,
+    read: (c) => (c.yanhe2CaptionMode === 'offset' ? 'offset' : 'auto'),
+    write: (raw, ctx) => {
+      const mode = YANHE2_CAPTION_MODES.find((m) => m === raw);
+      if (!mode) throw new CliError('usage', `yanhe2_caption_mode is one of ${YANHE2_CAPTION_MODES.join(', ')}, not ${raw}`);
+      ctx.settings.setYanhe2CaptionMode(mode);
+    },
+  },
+  {
+    key: 'yanhe2_caption_delay',
+    setting: 'Download & Playback > Caption Delay',
+    type: 'number',
+    accepts: `seconds, -${YANHE2_CAPTION_OFFSET_LIMIT} to ${YANHE2_CAPTION_OFFSET_LIMIT} (negative: earlier)`,
+    read: (c) => c.yanhe2CaptionOffsetSeconds,
+    write: (raw, ctx) => ctx.settings.setYanhe2CaptionOffset(parseDelay('yanhe2_caption_delay', raw)),
   },
 ];
 

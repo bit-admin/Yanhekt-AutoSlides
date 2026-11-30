@@ -3,7 +3,7 @@
 // Each method saves through ConfigService (which checks and clamps), applies
 // whatever else the setting drives, and sends the new config to every window,
 // so neither writer can leave the app half-updated.
-import type { ConnectionMode, ProxySettings } from '@common/types';
+import type { ConnectionMode, ProxySettings, Yanhe2CaptionMode } from '@common/types';
 import type { ConfigService } from '@main/platform/configService';
 import type { IntranetMappingService } from '@main/platform/intranetMappingService';
 import { applyProxySettings } from '@main/platform/proxyControl';
@@ -41,6 +41,10 @@ export interface SettingsWriter {
   setDownloadNumRetries: (count: number) => void;
   setQtExtractorAutoRun: (enabled: boolean) => void;
   setQtExtractorAutoPostProcess: (enabled: boolean) => void;
+  /** Yanhe 2.0 captions and subtitles: measured per lecture (`auto`) or one fixed delay (`offset`). */
+  setYanhe2CaptionMode: (mode: Yanhe2CaptionMode) => void;
+  /** The fixed delay, in seconds (kept to a tenth and within ±600 by ConfigService). */
+  setYanhe2CaptionOffset: (seconds: number) => void;
 }
 
 export function createSettingsWriter(
@@ -85,5 +89,7 @@ export function createSettingsWriter(
     setDownloadNumRetries: saved((count) => configService.setDownloadNumRetries(count)),
     setQtExtractorAutoRun: saved((enabled) => configService.setQtExtractorAutoRun(enabled)),
     setQtExtractorAutoPostProcess: saved((enabled) => configService.setQtExtractorAutoPostProcess(enabled)),
+    setYanhe2CaptionMode: saved((mode) => configService.setYanhe2Captions(mode, undefined)),
+    setYanhe2CaptionOffset: saved((seconds) => configService.setYanhe2Captions(configService.getConfig().yanhe2CaptionMode, seconds)),
   };
 }

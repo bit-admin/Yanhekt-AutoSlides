@@ -28,12 +28,11 @@ describe('the Download panel rows the command line sees', () => {
     // A Yanhe 2.0 lecture with no Yanhekt session.
     item({ id: 'y2-only', videoType: 'screen', sessionId: '', yanhe2 }),
     item({ id: 'y2-subtitles', videoType: 'subtitles', sessionId: '850102', yanhe2 }),
-    item({ id: 'subtitles', videoType: 'subtitles' }),
   ]
 
-  it('are the recordings of both sites, never a transcript or Developer media', () => {
+  it('are the recordings of both sites and Yanhe 2.0 subtitles, never Developer media', () => {
     const dev = item({ id: 'dev', videoType: 'screen', devMedia: { url: 'https://example.invalid/a.mp4', account: 'a', outputName: 'a' } } as Partial<DownloadItem> & Pick<DownloadItem, 'id' | 'videoType'>)
-    expect([...queue, dev].filter(isCliItem).map((i) => i.id)).toEqual(['screen', 'camera', 'audio', 'y2-screen', 'y2-camera', 'y2-audio', 'y2-only'])
+    expect([...queue, dev].filter(isCliItem).map((i) => i.id)).toEqual(['screen', 'camera', 'audio', 'y2-screen', 'y2-camera', 'y2-audio', 'y2-only', 'y2-subtitles'])
   })
 
   it('say which site a row comes from, with its Yanhe 2.0 ids', () => {

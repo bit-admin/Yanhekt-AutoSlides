@@ -1,5 +1,11 @@
 import { watch } from 'vue'
-import { isFinalDownloadState, type CliControlRequest, type CliQueueChange, type CliYanhe2Queue } from '@common/cliControl'
+import {
+  isFinalDownloadState,
+  type CliControlRequest,
+  type CliQueueChange,
+  type CliYanhe2Queue,
+  type CliYanhe2SubtitleQueue,
+} from '@common/cliControl'
 import { tokenManager, whenStartupAuthSettled } from '@shared/services/authService'
 import { DownloadService, type DownloadItem, type DownloadQueueAddResult } from '@shared/services/downloadService'
 import { createLogger } from '@shared/utils/logger'
@@ -22,6 +28,7 @@ const findCliItem = (itemId: string): CliItem | undefined => {
 export interface CliYanhe2Side {
   whenSessionSettled: () => Promise<void>
   queueStream: (request: CliYanhe2Queue) => DownloadQueueAddResult
+  queueSubtitles: (request: CliYanhe2SubtitleQueue) => DownloadQueueAddResult
 }
 
 // The panel's per-row buttons, applied to one item.
@@ -91,6 +98,8 @@ export function installCliControlHandler(yanhe2: CliYanhe2Side): () => void {
       }
       case 'queueYanhe2Download':
         return answerQueued(yanhe2.queueStream(request.params as CliControlRequest<'queueYanhe2Download'>['params']))
+      case 'queueYanhe2Subtitles':
+        return answerQueued(yanhe2.queueSubtitles(request.params as CliControlRequest<'queueYanhe2Subtitles'>['params']))
       case 'outputFolderWork':
         return countOutputFolderWork()
       case 'listDownloads':

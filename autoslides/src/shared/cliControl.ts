@@ -12,16 +12,17 @@
 import type { SessionDownloadInfo } from './apiTypes';
 import type { OutputFolderWork } from './outputFolderWork';
 import type { Yanhe2DownloadKind, Yanhe2DownloadTarget } from './yanhe2Download';
+import type { Yanhe2SubtitleTarget } from './yanhe2Subtitles';
 
 export type CliDownloadStream = 'screen' | 'camera';
 
 /**
  * The rows the command line sees: the two streams and the mic stem, from
- * Yanhekt or Yanhe 2.0. Transcripts and the Developer page's media are not
- * listed, followed or changed; `clearDownloads` is the panel's button and
- * clears them like any finished row.
+ * Yanhekt or Yanhe 2.0, and Yanhe 2.0 subtitles. The Developer page's media is
+ * not listed, followed or changed; `clearDownloads` is the panel's button and
+ * clears it like any finished row.
  */
-export type CliQueueKind = CliDownloadStream | 'audio';
+export type CliQueueKind = CliDownloadStream | 'audio' | 'subtitles';
 
 /** One row of the Download panel, as `autoslides downloads` lists it. */
 export interface CliQueueItem extends CliDownloadUpdate {
@@ -61,6 +62,18 @@ export interface CliYanhe2Queue {
   courseNumber: string;
 }
 
+/** A Yanhe 2.0 lecture's subtitles, after main prepared them and chose their delay. */
+export interface CliYanhe2SubtitleQueue {
+  account: string;
+  /** aita course id. */
+  courseId: string;
+  /** aita session id. */
+  subId: string;
+  target: Yanhe2SubtitleTarget;
+  /** Seconds the transcript's times are moved by (`Yanhe2SubtitleService.shiftFor`). */
+  shift: number;
+}
+
 export interface CliControlMethods {
   /** Waits for the launch-time sign-in (and auto sign-in) to finish. */
   signInState: { params: Record<string, never>; result: { signedIn: boolean } };
@@ -81,7 +94,13 @@ export interface CliControlMethods {
     /** `blocked`: as for `queueDownload`. */
     result: (CliDownloadUpdate & { added: boolean }) | { blocked: true };
   };
-  /** The Download panel's recording rows, in order. */
+  /** Add a prepared Yanhe 2.0 lecture's subtitles to the Download panel, as its Download Subtitles button does. */
+  queueYanhe2Subtitles: {
+    params: CliYanhe2SubtitleQueue;
+    /** `blocked`: as for `queueDownload`. */
+    result: (CliDownloadUpdate & { added: boolean }) | { blocked: true };
+  };
+  /** The Download panel's recording and subtitles rows, in order. */
   listDownloads: { params: Record<string, never>; result: { items: CliQueueItem[] } };
   /** Report these items' progress until they end, as for a queued one. Answers their state now. */
   followDownloads: { params: { itemIds: string[] }; result: CliDownloadUpdate[] };

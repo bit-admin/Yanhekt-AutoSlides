@@ -32,7 +32,7 @@ const captionsOn = ref(false)
 export const yanhe2TranscriptView = ref(false)
 
 /** The fixed delay of `offset` mode, or null in `auto` mode, where each lecture has its own. */
-export function yanhe2FixedCaptionDelay(): number | null {
+function yanhe2FixedCaptionDelay(): number | null {
   return configStore.yanhe2CaptionMode === 'offset' ? (configStore.yanhe2CaptionOffsetSeconds ?? 0) : null
 }
 

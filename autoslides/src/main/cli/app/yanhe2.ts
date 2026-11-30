@@ -4,11 +4,15 @@
 //
 // Every read goes through `Yanhe2Service` and every download through the
 // Download panel, so the intranet route, session handling, file names, dedupe
-// and auto-extraction are the app's. Rows are built field by field here: the
+// and auto-extraction are the app's. Subtitles take the caption delay the
+// player uses (`Yanhe2SubtitleService.shiftFor`); a lecture whose delay cannot
+// be measured gets none unless `--fallback-delay` asks for the fixed one, as
+// Download Anyway does in the app. Rows are built field by field here: the
 // service's results carry upstream media URLs, which never leave main, and
 // neither does the JWT or the play-signing phone.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { CliDownloadUpdate } from '@common/cliControl';
 import { buildDownloadFileName } from '@common/downloadNaming';
 import { lectureLabel } from '@common/lectureNaming';
 import {
@@ -23,6 +27,8 @@ import {
 } from '@common/yanhe2Calendar';
 import type { Yanhe2Course } from '@common/yanhe2Curriculum';
 import type { Yanhe2DownloadKind, Yanhe2DownloadTarget } from '@common/yanhe2Download';
+import type { Yanhe2SubtitleTarget } from '@common/yanhe2Subtitles';
+import { yanhe2SubtitleStem } from '@main/video/yanhe2SubtitleService';
 import { YANHE2_SEARCH_PAGE_SIZE } from '@common/yanhe2Search';
 import { intOption, type OptionSpec } from '../args';
 import { YANHE2_SCHEMA } from '../dataSchemas';
@@ -44,13 +50,24 @@ const OPTIONS = {
     long: 'stream',
     short: 's',
     value: 'which',
-    choices: ['screen', 'camera', 'audio', 'both'],
-    description: 'download: screen (default), camera, audio (classroom mic), or both (screen + camera)',
+    choices: ['screen', 'camera', 'audio', 'both', 'subtitles'],
+    description:
+      'download: screen (default), camera, audio (classroom mic), both (screen + camera), or subtitles ' +
+      '(the transcript as .srt beside the screen file, with the player\'s caption timing)',
   },
   all: { long: 'all', description: 'download: every recorded session of the course; calendar: All Courses, every class that day' },
-  dryRun: { long: 'dry-run', description: 'download: resolve everything and print the files it would write; queue nothing' },
+  dryRun: {
+    long: 'dry-run',
+    description: 'download: resolve everything and print the files it would write; queue nothing (subtitles: caption timing is not measured)',
+  },
   force: { long: 'force', short: 'f', description: 'download: queue it even if the file is already in the output folder' },
   noWait: { long: 'no-wait', description: 'download: return once queued instead of waiting for the downloads' },
+  fallbackDelay: {
+    long: 'fallback-delay',
+    description:
+      'download --stream subtitles: a lecture whose timing cannot be measured is written anyway, ' +
+      'with the fixed delay (config yanhe2_caption_delay), instead of skipped',
+  },
 } satisfies Record<string, OptionSpec>;
 
 interface ActionSpec {
@@ -72,7 +89,7 @@ const ACTIONS = {
     args: '<course id> <session id…> | <course id> --all',
     min: 1,
     max: Infinity,
-    options: [OPTIONS.stream, OPTIONS.all, OPTIONS.dryRun, OPTIONS.force, OPTIONS.noWait],
+    options: [OPTIONS.stream, OPTIONS.all, OPTIONS.dryRun, OPTIONS.force, OPTIONS.noWait, OPTIONS.fallbackDelay],
   },
 } satisfies Record<string, ActionSpec>;
 
@@ -415,11 +432,16 @@ interface DownloadRow {
   session_id: string;
   course_title: string | null;
   session_title: string | null;
-  stream: Yanhe2DownloadKind | null;
+  stream: Yanhe2DownloadKind | 'subtitles' | null;
   status: 'downloaded' | 'skipped' | 'planned' | 'queued' | 'failed';
   path: string | null;
+  /** Subtitles only: the seconds their times were moved by, and where that came from. */
+  delay?: { seconds: number; source: 'measured' | 'fixed' | 'fallback' };
   error?: { code: CliErrorCode; message: string };
 }
+
+/** What the renderer answers a queue request with. */
+type CliQueueAnswer = (CliDownloadUpdate & { added: boolean }) | { blocked: true };
 
 interface Following extends Followed {
   index: number;
@@ -443,9 +465,21 @@ export function yanhe2PlannedFile(outputDir: string, target: Yanhe2DownloadTarge
   return path.join(outputDir, `${stem}${kind === 'audio' ? '.aac' : '.mp4'}`);
 }
 
-const REFUSALS: Record<'signed_out' | 'no_recording' | 'network' | 'failed', { code: CliErrorCode; message: string }> = {
+/** The subtitles the app will write for this lecture: the screen file's stem, `.srt`. */
+export function yanhe2PlannedSubtitles(outputDir: string, target: Yanhe2SubtitleTarget): string {
+  return path.join(outputDir, `${yanhe2SubtitleStem(target)}.srt`);
+}
+
+type Refusal = 'signed_out' | 'no_recording' | 'no_transcript' | 'timing_unknown' | 'network' | 'failed';
+
+const REFUSALS: Record<Refusal, { code: CliErrorCode; message: string }> = {
   signed_out: { code: 'yanhe2_sign_in_required', message: 'AutoSlides has no live Yanhe 2.0 session for this account' },
   no_recording: { code: 'no_recording', message: 'this session has no recording (yet)' },
+  no_transcript: { code: 'no_transcript', message: 'this session has no transcript, so there are no subtitles' },
+  timing_unknown: {
+    code: 'caption_timing_unknown',
+    message: 'the transcript\'s delay against the recording could not be measured, so no subtitles were written (--fallback-delay writes them with the fixed delay)',
+  },
   network: { code: 'network', message: 'could not reach Yanhe 2.0' },
   failed: { code: 'failed', message: 'Yanhe 2.0 did not return this recording' },
 };
@@ -468,7 +502,9 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
   const all = input.options.all === true;
   if (all && named.length > 0) throw new CliError('usage', '--all takes no session ids');
   if (!all && named.length === 0) throw new CliError('usage', 'say which sessions to download, or use --all');
-  const kinds = KINDS_OF[(input.options.stream as string | undefined) ?? 'screen'];
+  const stream = (input.options.stream as string | undefined) ?? 'screen';
+  const fallback = input.options['fallback-delay'] === true;
+  if (fallback && stream !== 'subtitles') throw new CliError('usage', '--fallback-delay only applies to --stream subtitles');
   const force = input.options.force === true;
   const dryRun = input.options['dry-run'] === true;
   const wait = input.options['no-wait'] !== true;
@@ -483,9 +519,91 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
 
   const items: DownloadRow[] = [];
   const following: Following[] = [];
+  const progressOf = (index: number): string => (subIds.length > 1 ? `[${index + 1}/${subIds.length}] ` : '');
+
+  /** Note a row the renderer answered for a queue request. */
+  const noteQueued = (
+    queued: CliQueueAnswer,
+    base: Pick<DownloadRow, 'course_id' | 'session_id' | 'course_title' | 'session_title' | 'delay'>,
+    kind: NonNullable<DownloadRow['stream']>,
+    filePath: string,
+  ): void => {
+    if ('blocked' in queued) {
+      const what = kind === 'subtitles' ? 'these subtitles' : 'this recording';
+      const message = `AutoSlides already has ${what} in a download row the command line cannot follow`;
+      ctx.term.info(message);
+      items.push({ ...base, item_id: null, stream: kind, status: 'failed', path: null, error: { code: 'failed', message } });
+      return;
+    }
+    if (!queued.added) ctx.term.info('Already in the download list in AutoSlides; following that one.');
+    if (queued.state === 'completed') {
+      const finished = queued.filePath ?? filePath;
+      items.push({ ...base, item_id: queued.itemId, stream: kind, status: 'downloaded', path: finished });
+      if (!input.json) ctx.term.out(finished);
+      return;
+    }
+    ctx.renderer.seedDownload(queued);
+    following.push({ index: items.length, itemId: queued.itemId, label: kind, filePath });
+    items.push({ ...base, item_id: queued.itemId, stream: kind, status: 'queued', path: filePath });
+  };
+
+  /**
+   * One lecture's subtitles: transcript and file name, then the caption delay
+   * (measured the first time, which reads minutes of the recording's audio),
+   * then a row in the Download panel. False when later lectures would be
+   * turned down the same way.
+   */
+  const queueSubtitles = async (index: number, subId: string): Promise<boolean> => {
+    const failed = (refusal: Refusal, base: Pick<DownloadRow, 'course_title' | 'session_title'> = { course_title: null, session_title: null }): boolean => {
+      const error = REFUSALS[refusal];
+      ctx.term.info(`${base.session_title ?? subId}: ${error.message}`);
+      items.push({ ...base, item_id: null, course_id: courseId, session_id: subId, stream: 'subtitles', status: 'failed', path: null, error });
+      return refusal !== 'signed_out' && refusal !== 'network';
+    };
+    const query = { courseId, subId };
+    const prepared = await ctx.yanhe2SubtitleService.prepare(badge, query);
+    if (ctx.signal.aborted) return false;
+    if (prepared.kind !== 'ok') return failed(prepared.kind);
+
+    const { target } = prepared;
+    ctx.term.info(`${progressOf(index)}${target.courseTitle} · ${target.sessionTitle}`);
+    const base = { course_id: courseId, session_id: subId, course_title: target.courseTitle, session_title: target.sessionTitle };
+    const filePath = yanhe2PlannedSubtitles(outputDir, target);
+    if (!force && fs.existsSync(filePath)) {
+      ctx.term.info('Already downloaded. Use --force to queue it again.');
+      items.push({ ...base, item_id: null, stream: 'subtitles', status: 'skipped', path: filePath });
+      if (!input.json) ctx.term.out(filePath);
+      return true;
+    }
+    if (dryRun) {
+      items.push({ ...base, item_id: null, stream: 'subtitles', status: 'planned', path: filePath });
+      if (!input.json) ctx.term.out(filePath);
+      return true;
+    }
+
+    ctx.term.status('Matching the transcript to the recording (the first time for a lecture reads minutes of its audio)…');
+    const timing = await ctx.yanhe2SubtitleService.shiftFor(badge, query).finally(() => ctx.term.endStatusLine());
+    // Measured and kept even so: the next run, or the player, answers at once.
+    if (ctx.signal.aborted) return false;
+    let delay: NonNullable<DownloadRow['delay']>;
+    if (timing.kind === 'ok') delay = { seconds: timing.shift, source: timing.source };
+    else if (timing.kind === 'timing_unknown' && fallback) {
+      delay = { seconds: timing.fallback, source: 'fallback' };
+      ctx.term.info(`Timing could not be measured; using the fixed delay of ${timing.fallback} s.`);
+    } else return failed(timing.kind, base);
+
+    const queued = await ctx.renderer.request('queueYanhe2Subtitles', { account: badge, courseId, subId, target, shift: delay.seconds });
+    noteQueued(queued, { ...base, delay }, 'subtitles', filePath);
+    return true;
+  };
 
   lectures: for (const [index, subId] of subIds.entries()) {
     if (ctx.signal.aborted) break;
+    if (stream === 'subtitles') {
+      if (!(await queueSubtitles(index, subId))) break;
+      continue;
+    }
+    const kinds = KINDS_OF[stream];
     const prepared = await ctx.yanhe2DownloadService.prepare(badge, { courseId, subId });
     if (ctx.signal.aborted) break;
     if (prepared.kind !== 'ok') {
@@ -498,7 +616,7 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
     }
 
     const { target, courseNumber, streams } = prepared;
-    ctx.term.info(`${subIds.length > 1 ? `[${index + 1}/${subIds.length}] ` : ''}${target.courseTitle} · ${target.sessionTitle}`);
+    ctx.term.info(`${progressOf(index)}${target.courseTitle} · ${target.sessionTitle}`);
     const base = { course_id: courseId, session_id: subId, course_title: target.courseTitle, session_title: target.sessionTitle };
 
     for (const kind of kinds) {
@@ -523,22 +641,7 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
       }
 
       const queued = await ctx.renderer.request('queueYanhe2Download', { account: badge, courseId, subId, kind, target, courseNumber });
-      if ('blocked' in queued) {
-        const message = 'AutoSlides already has this recording in a download row the command line cannot follow';
-        ctx.term.info(message);
-        items.push({ ...base, item_id: null, stream: kind, status: 'failed', path: null, error: { code: 'failed', message } });
-        continue;
-      }
-      if (!queued.added) ctx.term.info('Already in the download list in AutoSlides; following that one.');
-      if (queued.state === 'completed') {
-        const finished = queued.filePath ?? filePath;
-        items.push({ ...base, item_id: queued.itemId, stream: kind, status: 'downloaded', path: finished });
-        if (!input.json) ctx.term.out(finished);
-        continue;
-      }
-      ctx.renderer.seedDownload(queued);
-      following.push({ index: items.length, itemId: queued.itemId, label: kind, filePath });
-      items.push({ ...base, item_id: queued.itemId, stream: kind, status: 'queued', path: filePath });
+      noteQueued(queued, base, kind, filePath);
     }
   }
 
@@ -624,6 +727,12 @@ export const appYanhe2Command: AppCommand = {
     '  download <course> <session…>    Queue recordings in the Download panel and wait',
     '  download <course> --all         The same for every recorded session',
     '',
+    '--stream subtitles saves the transcript as an .srt named like the screen',
+    'file, with the delay the player\'s captions use: Settings\' fixed one, or',
+    'the one measured for that lecture (the first time reads minutes of its',
+    'audio). A lecture whose delay cannot be measured gets no file, unless',
+    '--fallback-delay asks for it with the fixed delay (config yanhe2_caption_delay).',
+    '',
     'Ctrl-C stops waiting; the downloads keep going.',
   ],
   examples: [
@@ -637,6 +746,8 @@ export const appYanhe2Command: AppCommand = {
     'yanhe2 calendar --all --page 2',
     'yanhe2 download 70101 850101 --stream both',
     'yanhe2 download 70101 --all --stream audio --dry-run',
+    'yanhe2 download 70101 850101 --stream subtitles',
+    'yanhe2 download 70101 --all --stream subtitles --fallback-delay',
   ],
   options: Object.values(OPTIONS),
   positionals: { min: 0, max: Infinity },
@@ -645,7 +756,8 @@ export const appYanhe2Command: AppCommand = {
     'search: { keyword, term_id, page, last_page, total, courses: [Course] }; mine: { account, page, last_page, total, courses: [Course] }; ' +
     'course: { course: Course, sessions: [Session], note? }; session: { session: Session & { duration, streams: { screen, camera, mic } } }; ' +
     'calendar: { view: "my_courses", start, end, days: [{ date, sessions }] } or, with --all, { view: "all_courses", date, page, last_page, total, periods: [{ name, begin, end, sessions }] }; ' +
-    'download: { output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, error? }] }. ' +
+    'download: { output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, delay?, error? }] }, ' +
+    'delay (subtitles that were queued) = { seconds, source: "measured"|"fixed"|"fallback" }. ' +
     'Course: { id, title, teacher, college, term }; Session: { id, course_id, title, subtitle, teacher, room, started_at, ended_at, status }.',
   dataSchema: YANHE2_SCHEMA,
   serve,

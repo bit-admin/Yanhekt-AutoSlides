@@ -53,3 +53,24 @@ describe('setOutputDirectory', () => {
     await expect(writer.assertOutputFolderIdle()).rejects.toThrow(/output folder/)
   })
 })
+
+describe('Yanhe 2.0 caption settings', () => {
+  const writerFor = (mode: 'auto' | 'offset') => {
+    const setYanhe2Captions = vi.fn()
+    const configService = { setYanhe2Captions, getConfig: () => ({ yanhe2CaptionMode: mode }) } as unknown as ConfigService
+    return { writer: createSettingsWriter(configService, {} as IntranetMappingService, async () => idle), setYanhe2Captions }
+  }
+
+  it('changes the mode and leaves the delay as saved', () => {
+    const { writer, setYanhe2Captions } = writerFor('auto')
+    writer.setYanhe2CaptionMode('offset')
+    expect(setYanhe2Captions).toHaveBeenCalledWith('offset', undefined)
+    expect(broadcastConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes the delay and keeps the mode as saved', () => {
+    const { writer, setYanhe2Captions } = writerFor('offset')
+    writer.setYanhe2CaptionOffset(-3.5)
+    expect(setYanhe2Captions).toHaveBeenCalledWith('offset', -3.5)
+  })
+})

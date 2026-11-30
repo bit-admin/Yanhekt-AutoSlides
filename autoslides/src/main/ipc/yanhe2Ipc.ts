@@ -5,7 +5,7 @@ import type { Yanhe2ReadResult } from '@common/yanhe2Calendar';
 import type { Yanhe2Playback, Yanhe2PlaybackResult, Yanhe2PlaybackStream } from '@common/yanhe2Playback';
 import type { Yanhe2Slide } from '@common/yanhe2Slides';
 import type { Yanhe2CaptionSyncResult } from '@common/yanhe2CaptionSync';
-import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleResult } from '@common/yanhe2Subtitles';
+import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleResult, Yanhe2SubtitleShift } from '@common/yanhe2Subtitles';
 import type { Yanhe2DownloadPrepared } from '@common/yanhe2Download';
 import type { Yanhe2ExtractionPrepared } from '@common/yanhe2Extraction';
 import { twinMetadataSource } from '@main/platform/yanhe2/yanhe2TwinResolver';
@@ -176,6 +176,14 @@ export function registerYanhe2IpcHandlers(services: IpcServices): void {
   // downloads. `shift` is the caption delay the player uses for this lecture.
   ipcMain.handle('yanhe2:prepareSubtitles', async (_event, account: string, query: unknown): Promise<Yanhe2SubtitlePrepared> => {
     const result = await yanhe2SubtitleService.prepare(str(account), query);
+    if (result.kind === 'signed_out') broadcast();
+    return result;
+  });
+
+  // The delay the subtitles take (fixed in `offset` mode, else measured, which
+  // the first time reads minutes of the recording's audio).
+  ipcMain.handle('yanhe2:subtitleShift', async (_event, account: string, query: unknown): Promise<Yanhe2SubtitleShift> => {
+    const result = await yanhe2SubtitleService.shiftFor(str(account), query);
     if (result.kind === 'signed_out') broadcast();
     return result;
   });

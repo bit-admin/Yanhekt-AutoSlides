@@ -437,7 +437,8 @@ const slideVideoService = new SlideVideoService(ffmpegService);
 const m3u8DownloadService = new M3u8DownloadService(ffmpegService, configService, intranetMappingService, apiClient);
 const audioDownloadService = new AudioDownloadService(configService, intranetMappingService);
 const yanhe2TwinResolver = new Yanhe2TwinResolver(yanhe2Service, apiClient, configService, courseLookup);
-const yanhe2SubtitleService = new Yanhe2SubtitleService(yanhe2Service, yanhe2TwinResolver, configService);
+const yanhe2CaptionSyncService = new Yanhe2CaptionSyncService(yanhe2Service, intranetMappingService, ffmpegService);
+const yanhe2SubtitleService = new Yanhe2SubtitleService(yanhe2Service, yanhe2TwinResolver, configService, yanhe2CaptionSyncService);
 const courseCloudStore = new CourseCloudStore(configService, apiTransport);
 const pinSyncService = new PinSyncService(
   configService,
@@ -463,7 +464,6 @@ const yanhe2DownloadService = new Yanhe2DownloadService(
   intranetMappingService,
   m3u8DownloadService,
 );
-const yanhe2CaptionSyncService = new Yanhe2CaptionSyncService(yanhe2Service, intranetMappingService, ffmpegService);
 const yanhe2SlideImportService = new Yanhe2SlideImportService({
   yanhe2Service,
   twinResolver: yanhe2TwinResolver,
@@ -510,6 +510,7 @@ const cliControlServer = new CliControlServer({
   enrolledCoursesService,
   yanhe2Service,
   yanhe2DownloadService,
+  yanhe2SubtitleService,
   renderer: cliControlBridge,
   commands: APP_COMMANDS,
   version: app.getVersion(),

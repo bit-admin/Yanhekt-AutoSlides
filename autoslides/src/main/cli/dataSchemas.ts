@@ -133,7 +133,7 @@ const downloadRow = obj(
     course_id: strOrNull,
     course_title: str,
     session_title: str,
-    kind: oneOfStrings('screen', 'camera', 'audio'),
+    kind: oneOfStrings('screen', 'camera', 'audio', 'subtitles'),
     source: oneOfStrings('yanhekt', 'yanhe2'),
     yanhe2: orNull(obj({ course_id: str, session_id: str })),
     status: oneOfStrings('queued', 'downloading', 'processing', 'completed', 'failed', 'cancelled', 'removed'),
@@ -176,12 +176,13 @@ const yanhe2Item = obj(
     session_id: str,
     course_title: strOrNull,
     session_title: strOrNull,
-    stream: orNull(oneOfStrings('screen', 'camera', 'audio')),
+    stream: orNull(oneOfStrings('screen', 'camera', 'audio', 'subtitles')),
     status: oneOfStrings('downloaded', 'skipped', 'planned', 'queued', 'failed'),
     path: strOrNull,
+    delay: obj({ seconds: num, source: oneOfStrings('measured', 'fixed', 'fallback') }),
     error: obj({ code: str, message: str }),
   },
-  ['error'],
+  ['delay', 'error'],
 );
 
 /** One shape per `yanhe2` action; a bare `yanhe2` answers with the action names. */

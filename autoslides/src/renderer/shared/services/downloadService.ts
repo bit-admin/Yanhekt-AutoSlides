@@ -50,6 +50,7 @@ export interface DownloadItem {
   // 'subtitles' is a Yanhe 2.0 transcript written as an `.srt`. It is not
   // fetched by this service at all: whoever adds it passes the function that
   // does the work (`addToQueue`'s second argument), and the queue only runs it.
+  // It carries `yanhe2` for dedupe and listing only.
   videoType: 'camera' | 'screen' | 'audio' | 'subtitles'
   // A Yanhe 2.0 recording: the stream comes from aita (main signs and fetches
   // it), while every other field is the same lecture's on Yanhekt, so the file,
@@ -69,7 +70,8 @@ export interface DownloadItem {
   startedAt?: number
   completedAt?: number
   // The finished file, as main reported it (the folder is fixed when the
-  // download starts). Absent until then, and on rows with their own runner.
+  // download starts). Absent until then; a row with its own runner sets it
+  // when that work names one (subtitles do).
   filePath?: string
 
   // Qt extractor state (populated only when auto-extract is enabled and the binary is ready)

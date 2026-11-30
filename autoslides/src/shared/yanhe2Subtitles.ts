@@ -37,6 +37,24 @@ export type Yanhe2SubtitlePrepared =
   | { kind: 'ok'; target: Yanhe2SubtitleTarget }
   | { kind: Yanhe2SubtitleRefusal };
 
+/**
+ * How far the subtitles' times are moved: the fixed delay in `offset` caption
+ * mode, otherwise the delay measured for this lecture (the player's captions
+ * use the same). `timing_unknown`: it could not be measured. No file is
+ * written unless the student asks for one anyway, which then takes `fallback`,
+ * the fixed delay from Settings.
+ */
+export type Yanhe2SubtitleShift =
+  | {
+    kind: 'ok';
+    /** Seconds the transcript's times are moved by. */
+    shift: number;
+    /** `measured` for this lecture, or the `fixed` delay of `offset` mode. */
+    source: 'measured' | 'fixed';
+  }
+  | { kind: 'timing_unknown'; /** Settings' fixed delay, for a download anyway. */ fallback: number }
+  | { kind: Yanhe2SubtitleRefusal };
+
 export type Yanhe2SubtitleResult =
   | { kind: 'ok'; /** The `.srt` that was written. */ filePath: string }
   | { kind: Yanhe2SubtitleRefusal };
