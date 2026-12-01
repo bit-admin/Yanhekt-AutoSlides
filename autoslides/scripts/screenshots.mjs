@@ -294,6 +294,9 @@ async function main() {
     await win.locator(`${page} .mode-pill`).nth(1).click()
   })
 
+  // Empty the sidebar search box so the query doesn't sit in every later shot.
+  await win.locator('.nav-search-input').fill('').catch(() => {})
+
   // --- Yanhe 2.0 (demoYanhe2.ts: this week's timetable, server slides, transcript)
   await step('yanhe2-calendar', async () => {
     const page = shownPage('yanhe2-calendar')
@@ -613,12 +616,14 @@ async function main() {
   // Slides Review: folder list → image grid → may_be_slide_edit preview → crop
   // mode (demo data; reads no real files).
   await step('results', async () => {
-    await gotoWorkspace('slides-review', '.folder-list')
+    const page = shownPage('slides-review')
+    await gotoWorkspace('slides-review', `${page} .folder-list`)
     await shot('results-folders')
 
-    // Open the "rich" folder (Functional Analysis week 9 sorts before week 10).
-    await win.locator('.folder-item', { hasText: 'Functional Analysis' }).first().click()
-    await win.waitForSelector('.results-grid', { timeout: 8000 })
+    // Open the "rich" folder: Functional Analysis week 9. With Group by Course
+    // on, a row shows only the lecture title (the course is the group header).
+    await win.locator(`${page} .folder-item`, { hasText: 'Orthonormal Bases' }).first().click()
+    await win.waitForSelector(`${page} .results-grid`, { timeout: 8000 })
     await win.waitForTimeout(700)
     await shot('results-grid')
 
@@ -644,15 +649,17 @@ async function main() {
   // (PDF/PPTX). The results step above left the page inside a folder, so go
   // back to the folder list first.
   await step('pdfmaker', async () => {
-    await win.locator('.results-window .back-btn').click()
-    await win.waitForSelector('.folder-list', { timeout: 8000 })
-    await win.locator('.edit-btn').click() // "Select"
-    await win.locator('.folder-item').first().click()
-    await win.locator('.folder-item').nth(1).click()
+    const page = shownPage('slides-review')
+    const back = win.locator(`${page} .results-window .back-btn`)
+    if (await back.count()) await back.click()
+    await win.waitForSelector(`${page} .folder-list`, { timeout: 8000 })
+    await win.locator(`${page} .edit-btn`).click() // "Select"
+    await win.locator(`${page} .folder-item`, { hasText: 'Orthonormal Bases' }).first().click()
+    await win.locator(`${page} .folder-item`, { hasText: 'Riesz' }).first().click()
     await win.waitForTimeout(500)
     await shot('pdfmaker')
     // Leave Select mode so later steps see the default page state.
-    await win.locator('.edit-btn').click()
+    await win.locator(`${page} .edit-btn`).click()
   })
 
   // Clone Slides from Link dialog (Share Slides' other half), empty.
