@@ -511,6 +511,8 @@ const cliControlServer = new CliControlServer({
   yanhe2Service,
   yanhe2DownloadService,
   yanhe2SubtitleService,
+  yanhe2SlideImportService,
+  lectureOutputs,
   renderer: cliControlBridge,
   commands: APP_COMMANDS,
   version: app.getVersion(),

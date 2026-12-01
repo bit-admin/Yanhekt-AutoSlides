@@ -2,11 +2,16 @@ import { watch } from 'vue'
 import {
   isFinalDownloadState,
   isSettled,
+  isTaskSettled,
   type CliControlRequest,
   type CliDownloadUpdate,
   type CliExtractionChange,
   type CliQueueChange,
   type CliQueued,
+  type CliTaskChange,
+  type CliTaskQueued,
+  type CliTaskUpdate,
+  type CliYanhe2TaskRefusal,
   type CliYanhe2Queue,
   type CliYanhe2SubtitleQueue,
 } from '@common/cliControl'
@@ -14,6 +19,8 @@ import { tokenManager, whenStartupAuthSettled } from '@shared/services/authServi
 import { DownloadService, type DownloadItem, type DownloadQueueAddResult } from '@shared/services/downloadService'
 import { ExtractionQueue } from '@shared/services/extractionQueueService'
 import { PostProcessingService } from '@shared/services/postProcessingService'
+import { TaskQueue, type TaskItem, type TaskQueueAddResult } from '@shared/services/taskQueueService'
+import type { Yanhe2CalendarSession } from '@common/yanhe2Calendar'
 import { createLogger } from '@shared/utils/logger'
 import {
   aiCancellable,
@@ -25,8 +32,9 @@ import {
   type CliItem,
   type JobOf,
 } from './cliQueueItems'
+import { listedTask, taskRemovable, taskSnapshot } from './cliTaskItems'
 import { countOutputFolderWork } from './outputFolderWork'
-import { queueSessionDownload } from './queueSessionDownload'
+import { queueSessionDownload, queueSessionTask } from './queueSessionDownload'
 
 const log = createLogger('CliControl')
 
@@ -44,11 +52,41 @@ const findCliItem = (itemId: string): CliItem | undefined => {
   return item && isCliItem(item) ? item : undefined
 }
 
+/** What the Yanhe 2.0 domain answers when asked for a lecture's task (`yanhe2SlideSave.askYanhe2Task`). */
+type Yanhe2TaskAnswer =
+  | { kind: 'added'; taskId: string; method: 'server_slides' | 'playback' }
+  | { kind: 'already_queued'; taskId: string }
+  | { kind: CliYanhe2TaskRefusal['refused']; extraction?: true }
+
 /** What `autoslides yanhe2` needs from the Yanhe 2.0 and account domains. */
 export interface CliYanhe2Side {
   whenSessionSettled: () => Promise<void>
   queueStream: (request: CliYanhe2Queue) => DownloadQueueAddResult
   queueSubtitles: (request: CliYanhe2SubtitleQueue) => DownloadQueueAddResult
+  queueTask: (request: { account: string; courseId: string; subId: string }, session: Yanhe2CalendarSession, serverOnly: boolean) => Promise<Yanhe2TaskAnswer>
+}
+
+const findTask = (taskId: string): TaskItem | undefined => TaskQueue.getTask(taskId) ?? undefined
+const taskUpdate = (taskId: string): CliTaskUpdate => taskSnapshot(taskId, findTask(taskId), TaskQueue.getPostProcessJob(taskId))
+
+// The Task panel's per-row buttons, applied to one task.
+function changeTask(action: 'remove' | 'cancel_ai', taskId: string): CliTaskChange {
+  const task = findTask(taskId)
+  if (!task) return { taskId, changed: false, task: taskUpdate(taskId) }
+  let changed = false
+  if (action === 'remove') {
+    if (taskRemovable(task)) {
+      TaskQueue.removeTask(taskId)
+      changed = true
+    }
+  } else {
+    const job = TaskQueue.getPostProcessJob(taskId)
+    if (aiCancellable(job)) {
+      PostProcessingService.cancelJob(job.id)
+      changed = job.cancelRequested === true
+    }
+  }
+  return { taskId, changed, task: taskUpdate(taskId) }
 }
 
 // The panel's per-row buttons, applied to one item.
@@ -112,6 +150,37 @@ export function installCliControlHandler(yanhe2: CliYanhe2Side): () => void {
     stopFollowing.set(itemId, stop)
   }
 
+  // One watcher per task too, until it settles (post-processing included).
+  const stopFollowingTasks = new Map<string, () => void>()
+  const followTask = (taskId: string): void => {
+    if (stopFollowingTasks.has(taskId)) return
+    let last = ''
+    const stop = watch(
+      () => taskUpdate(taskId),
+      (update) => {
+        const key = JSON.stringify(update)
+        if (key === last) return
+        last = key
+        window.electronAPI.cli.controlTaskUpdate(update)
+        if (isTaskSettled(update)) {
+          stop()
+          stopFollowingTasks.delete(taskId)
+        }
+      },
+    )
+    stopFollowingTasks.set(taskId, stop)
+  }
+
+  const answerTask = (taskId: string, added: boolean, kind: CliTaskQueued['kind']): CliTaskQueued => {
+    const current = taskUpdate(taskId)
+    if (!isTaskSettled(current)) followTask(taskId)
+    return { ...current, added, kind }
+  }
+  const answerTaskAdded = (result: TaskQueueAddResult): CliTaskQueued => {
+    const task = result.added ? result.item : result.existingItem
+    return answerTask(task.id, result.added, task.external ? 'server_slides' : 'playback')
+  }
+
   // The panel dedupes by lecture and stream, so the row already there may be
   // one the command line does not see: then it is not the command's to follow.
   const answerQueued = async (result: DownloadQueueAddResult): Promise<CliQueued | { blocked: true }> => {
@@ -166,6 +235,48 @@ export function installCliControlHandler(yanhe2: CliYanhe2Side): () => void {
         for (const itemId of itemIds) changes.push(await changeExtraction(action, itemId))
         return changes
       }
+      case 'queueTask': {
+        const { lecture } = request.params as CliControlRequest<'queueTask'>['params']
+        return answerTaskAdded(queueSessionTask(lecture, lecture.course.title))
+      }
+      case 'queueYanhe2Task': {
+        const { account, courseId, subId, session, serverOnly } = request.params as CliControlRequest<'queueYanhe2Task'>['params']
+        const asked = await yanhe2.queueTask({ account, courseId, subId }, session, serverOnly)
+        if (asked.kind === 'added') return answerTask(asked.taskId, true, asked.method)
+        if (asked.kind === 'already_queued') {
+          const task = findTask(asked.taskId)
+          return answerTask(asked.taskId, false, task?.external ? 'server_slides' : 'playback')
+        }
+        return { refused: asked.kind, extraction: asked.extraction === true } as CliYanhe2TaskRefusal
+      }
+      case 'listTasks':
+        return {
+          items: TaskQueue.tasks.map((task) => listedTask(task, TaskQueue.getPostProcessJob(task.id))),
+          running: TaskQueue.isProcessing,
+        }
+      case 'followTasks': {
+        const { taskIds } = request.params as CliControlRequest<'followTasks'>['params']
+        return taskIds.map((taskId) => {
+          const current = taskUpdate(taskId)
+          if (!isTaskSettled(current)) followTask(taskId)
+          return current
+        })
+      }
+      case 'runTasks': {
+        const { action } = request.params as CliControlRequest<'runTasks'>['params']
+        if (action === 'start') TaskQueue.startQueue()
+        else TaskQueue.pauseQueue()
+        return { running: TaskQueue.isProcessing }
+      }
+      case 'changeTasks': {
+        const { action, taskIds } = request.params as CliControlRequest<'changeTasks'>['params']
+        return taskIds.map((taskId) => changeTask(action, taskId))
+      }
+      case 'clearTasks': {
+        const before = TaskQueue.tasks.length
+        TaskQueue.clearCompleted()
+        return { removed: before - TaskQueue.tasks.length }
+      }
       case 'clearDownloads': {
         const before = DownloadService.downloadItems.length
         DownloadService.clearCompleted()
@@ -192,5 +303,7 @@ export function installCliControlHandler(yanhe2: CliYanhe2Side): () => void {
     unsubscribe()
     for (const stop of stopFollowing.values()) stop()
     stopFollowing.clear()
+    for (const stop of stopFollowingTasks.values()) stop()
+    stopFollowingTasks.clear()
   }
 }

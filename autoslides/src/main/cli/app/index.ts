@@ -4,8 +4,10 @@ import type { CliAppCommandId } from '@common/cliCommands';
 import { appConfigCommand } from './config';
 import { appDownloadCommand } from './download';
 import { appDownloadsCommand } from './downloads';
+import { appExtractCommand } from './extract';
 import { appCourseCommand, appMineCommand, appSessionCommand, appTermsCommand, appWhoamiCommand } from './lookups';
 import { appSearchCommand } from './search';
+import { appTasksCommand } from './tasks';
 import type { AppCommand } from './types';
 import { appYanhe2Command } from './yanhe2';
 
@@ -16,6 +18,8 @@ export const APP_COMMANDS: Record<Exclude<CliAppCommandId, 'schema'>, AppCommand
   session: appSessionCommand,
   download: appDownloadCommand,
   downloads: appDownloadsCommand,
+  extract: appExtractCommand,
+  tasks: appTasksCommand,
   terms: appTermsCommand,
   whoami: appWhoamiCommand,
   config: appConfigCommand,

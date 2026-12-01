@@ -2,10 +2,12 @@
 //
 // Only the keys in `SETTINGS` are shown, never the whole config: the stored
 // config also holds account tokens (`accounts`, the relay whitelist), personal
-// paths and internal state. Each key is a setting the commands obey (where
-// files go, which route, what runs after a download, how Yanhe 2.0 subtitles
-// are timed), under a stable CLI name independent of the store's. Yanhe 2.0
-// sign-in and session settings are never listed.
+// paths and internal state. Each key is one a command run needs (owner
+// 2026-12-01): where files go, which route, whether slides are extracted and
+// post-processed after a download or task, how Yanhe 2.0 subtitles are timed,
+// under a stable CLI name independent of the store's. Everything else stays in
+// Settings: sign-in (Yanhe 2.0's included), proxies, request details,
+// download and task tuning, image processing.
 //
 // Every listed key can be changed. A change goes through the app's
 // `SettingsWriter`, the same code Save in Settings runs: saved, put into effect,
@@ -16,15 +18,7 @@ import { describeOutputFolderWork, outputFolderWorkTotal, parseOutputFolderBusy 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  PROXY_MODES,
-  YANHE2_CAPTION_OFFSET_LIMIT,
-  type AppConfig,
-  type ConnectionMode,
-  type ProxyMode,
-  type Yanhe2CaptionMode,
-} from '@common/types';
-import { parseProxyUrl } from '@common/proxyUrl';
+import { YANHE2_CAPTION_OFFSET_LIMIT, type AppConfig, type ConnectionMode, type Yanhe2CaptionMode } from '@common/types';
 import { expandTilde } from '@main/infra/pathUtils';
 import { CliError } from '../errors';
 import { table } from '../format';
@@ -40,11 +34,6 @@ interface Setting {
   /** Where it is in the app, as the English UI names it. */
   setting: string;
   read: (config: AppConfig) => Value;
-  /**
-   * The value as stored, when `read` hides part of it: what tells a change
-   * from no change. Never shown.
-   */
-  stored?: (config: AppConfig) => Value;
   /** The JSON type, for `schema`. */
   type: string;
   /** What `config <key> <value>` takes, for help and errors. */
@@ -73,14 +62,6 @@ function parseBoolean(key: string, raw: string): boolean {
   return value;
 }
 
-/** A whole number in the range the Settings page offers (ConfigService clamps to the same). */
-function parseCount(key: string, raw: string, min: number, max: number): number {
-  const value = Number(raw);
-  if (!/^\d+$/.test(raw) || value < min || value > max) {
-    throw new CliError('usage', `${key} is a whole number from ${min} to ${max}, not ${raw}`);
-  }
-  return value;
-}
 
 /** An existing folder, given as an absolute path (the app does not know the terminal's working folder). */
 function parseFolder(raw: string): string {
@@ -99,30 +80,8 @@ function parseFolder(raw: string): string {
   return path.normalize(folder);
 }
 
-function parseProxyMode(key: string, raw: string): ProxyMode {
-  const mode = PROXY_MODES.find((m) => m === raw);
-  if (!mode) throw new CliError('usage', `${key} is one of ${PROXY_MODES.join(', ')}, not ${raw}`);
-  return mode;
-}
 
-/**
- * A proxy address (`none` clears it). Never printed back, not even when it is
- * refused: what was typed may hold a password.
- */
-function parseProxyAddress(raw: string): string {
-  if (['none', ''].includes(raw.toLowerCase())) return '';
-  if (!parseProxyUrl(raw)) {
-    throw new CliError('usage', 'proxy_url is http://, https:// or socks5:// with a host and port (no path), or none');
-  }
-  return raw.trim();
-}
 
-function maskProxyPassword(raw: string): string {
-  const url = parseProxyUrl(raw);
-  if (!url || !url.password) return raw;
-  url.password = '***';
-  return url.href.replace(/\/$/, '');
-}
 
 /** An interface name or one of this computer's IPv4 addresses; `default` goes back to the system default. */
 function parseInterface(raw: string): string | null {
@@ -175,63 +134,6 @@ export const SETTINGS: readonly Setting[] = [
     write: (raw, ctx) => ctx.settings.setIntranetInterfaceIp(parseInterface(raw)),
   },
   {
-    key: 'anonymous_requests',
-    setting: 'Network > Anonymous API requests',
-    type: 'boolean',
-    accepts: 'true|false',
-    read: (c) => c.preferAnonymousApiRequests,
-    write: (raw, ctx) => ctx.settings.setPreferAnonymousApiRequests(parseBoolean('anonymous_requests', raw)),
-  },
-  {
-    key: 'proxy_campus',
-    setting: 'Network > Proxy > Yanhekt and Campus SSO',
-    type: '"direct"|"system"|"custom"',
-    accepts: PROXY_MODES.join('|'),
-    read: (c) => c.proxyCampusMode,
-    write: (raw, ctx) => ctx.settings.setProxySettings({ campus: parseProxyMode('proxy_campus', raw) }),
-  },
-  {
-    key: 'proxy_other',
-    setting: 'Network > Proxy > Everything Else',
-    type: '"direct"|"system"|"custom"',
-    accepts: PROXY_MODES.join('|'),
-    read: (c) => c.proxyOtherMode,
-    write: (raw, ctx) => ctx.settings.setProxySettings({ other: parseProxyMode('proxy_other', raw) }),
-  },
-  {
-    key: 'proxy_url',
-    setting: 'Network > Proxy > Custom Proxy',
-    type: 'string|null',
-    accepts: 'http://, https:// or socks5:// host:port, or none',
-    read: (c) => (c.proxyCustomUrl ? maskProxyPassword(c.proxyCustomUrl) : null),
-    stored: (c) => c.proxyCustomUrl || null,
-    write: (raw, ctx) => ctx.settings.setProxySettings({ customUrl: parseProxyAddress(raw) }),
-  },
-  {
-    key: 'concurrent_downloads',
-    setting: 'Download & Playback > Concurrent Download Limit',
-    type: 'number',
-    accepts: '1-10',
-    read: (c) => c.maxConcurrentDownloads,
-    write: (raw, ctx) => ctx.settings.setMaxConcurrentDownloads(parseCount('concurrent_downloads', raw, 1, 10)),
-  },
-  {
-    key: 'download_workers',
-    setting: 'Download & Playback > Download Worker Threads',
-    type: 'number',
-    accepts: '1-32',
-    read: (c) => c.downloadMaxWorkers,
-    write: (raw, ctx) => ctx.settings.setDownloadMaxWorkers(parseCount('download_workers', raw, 1, 32)),
-  },
-  {
-    key: 'download_retries',
-    setting: 'Download & Playback > Download Retry Count',
-    type: 'number',
-    accepts: '1-30',
-    read: (c) => c.downloadNumRetries,
-    write: (raw, ctx) => ctx.settings.setDownloadNumRetries(parseCount('download_retries', raw, 1, 30)),
-  },
-  {
     key: 'extract_after_download',
     setting: 'Download & Playback > Run C++ Slide Extraction Automatically After Download',
     type: 'boolean',
@@ -247,6 +149,14 @@ export const SETTINGS: readonly Setting[] = [
     // On unless turned off, as the Settings page reads it.
     read: (c) => c.qtExtractor?.autoPostProcessAfter !== false,
     write: (raw, ctx) => ctx.settings.setQtExtractorAutoPostProcess(parseBoolean('post_process_after_extraction', raw)),
+  },
+  {
+    key: 'post_process_after_task',
+    setting: 'Image Processing > Auto Post-Processing > Task Mode (After Each Task Completes)',
+    type: 'boolean',
+    accepts: 'true|false',
+    read: (c) => c.autoPostProcessing !== false,
+    write: (raw, ctx) => ctx.settings.setAutoPostProcessing(parseBoolean('post_process_after_task', raw)),
   },
   {
     key: 'yanhe2_caption_mode',
@@ -282,20 +192,13 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
   const config = ctx.configService.getConfig();
 
   if (wanted && raw !== undefined) {
-    const stored = wanted.stored ?? wanted.read;
     const previous = wanted.read(config);
-    const storedBefore = stored(config);
     await wanted.write(raw, ctx);
     // As saved: ConfigService may have normalized it.
     const saved = ctx.configService.getConfig();
     const value = wanted.read(saved);
-    // Told from what is stored: two addresses that differ only in the password are shown alike.
-    const changed = stored(saved) !== storedBefore;
-    const text = !changed
-      ? `${wanted.key} is already ${shown(value)}.`
-      : value === previous
-        ? `${wanted.key}: updated (${shown(value)})`
-        : `${wanted.key}: ${shown(previous)} -> ${shown(value)}`;
+    const changed = value !== previous;
+    const text = changed ? `${wanted.key}: ${shown(previous)} -> ${shown(value)}` : `${wanted.key} is already ${shown(value)}.`;
     return { data: { key: wanted.key, value, previous, changed, setting: wanted.setting }, text };
   }
 
@@ -321,8 +224,10 @@ export const appConfigCommand: AppCommand = {
   args: '[key [value]]',
   description: [
     'Show the AutoSlides settings that decide what the commands do: where',
-    'files go, which network route, how downloads run and what runs after',
-    'them. Give a key to print just its value. Works while signed out.',
+    'files go, which network route, what runs after a download or task, and',
+    'how Yanhe 2.0 subtitles are timed. Give a key to print just its value.',
+    'Works while signed out. Every other setting (proxies, download and task',
+    'tuning, image processing) is changed in AutoSlides Settings.',
     '',
     'Give a key and a value to change it, as Save in Settings would: saved,',
     'in effect at once, and shown in the app. For one run with another folder',
@@ -336,7 +241,7 @@ export const appConfigCommand: AppCommand = {
     'config connection_mode internal',
     'config output_dir ~/Lectures',
     'config intranet_interface en0',
-    'config concurrent_downloads 3',
+    'config extract_after_download true',
     'config --json',
   ],
   options: [],

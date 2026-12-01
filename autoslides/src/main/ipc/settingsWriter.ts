@@ -45,6 +45,8 @@ export interface SettingsWriter {
   setYanhe2CaptionMode: (mode: Yanhe2CaptionMode) => void;
   /** The fixed delay, in seconds (kept to a tenth and within ±600 by ConfigService). */
   setYanhe2CaptionOffset: (seconds: number) => void;
+  /** Post-processing after each task completes (Task Mode). */
+  setAutoPostProcessing: (enabled: boolean) => void;
 }
 
 export function createSettingsWriter(
@@ -91,5 +93,6 @@ export function createSettingsWriter(
     setQtExtractorAutoPostProcess: saved((enabled) => configService.setQtExtractorAutoPostProcess(enabled)),
     setYanhe2CaptionMode: saved((mode) => configService.setYanhe2Captions(mode, undefined)),
     setYanhe2CaptionOffset: saved((seconds) => configService.setYanhe2Captions(configService.getConfig().yanhe2CaptionMode, seconds)),
+    setAutoPostProcessing: saved((enabled) => configService.setAutoPostProcessing(enabled)),
   };
 }

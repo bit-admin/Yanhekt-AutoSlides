@@ -69,6 +69,7 @@ import { useCacheManagement } from '@features/platform/useCacheManagement'
 import { reloadYanhe2JwtField, whenYanhe2SessionSettled } from '@features/platform/yanhe2AccountUi'
 import { queueYanhe2Stream } from '@features/yanhe2/yanhe2Download'
 import { queueYanhe2Subtitles } from '@features/yanhe2/yanhe2SubtitleDownload'
+import { askYanhe2Task } from '@features/yanhe2/yanhe2SlideSave'
 import { useAISettings } from '@features/ai/useAISettings'
 import { usePHashExclusion } from '@features/ai/usePHashExclusion'
 import { settingsContextKey } from '@features/settings/settingsContext'
@@ -454,6 +455,7 @@ onMounted(() => {
     whenSessionSettled: whenYanhe2SessionSettled,
     queueStream: queueYanhe2Stream,
     queueSubtitles: queueYanhe2Subtitles,
+    queueTask: askYanhe2Task,
   })
   // `autoslides://` links: main holds one until this says it is ready.
   const uninstallDeepLink = installDeepLinkHandler()

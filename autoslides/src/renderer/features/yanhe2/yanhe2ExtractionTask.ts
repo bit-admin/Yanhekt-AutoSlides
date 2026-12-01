@@ -24,8 +24,8 @@ export interface Yanhe2ExtractionTaskRequest {
 
 export type Yanhe2ExtractionTaskAsked =
   | { kind: 'added'; taskId: string }
-  /** The task list already has this lecture. */
-  | { kind: 'already_queued' }
+  /** The task list already has this lecture, as that task. */
+  | { kind: 'already_queued'; taskId: string }
   | { kind: Yanhe2ExtractionRefusal }
 
 /** Find the lecture and add its task row. Plays nothing: the queue starts it. */
@@ -45,7 +45,7 @@ export async function askYanhe2ExtractionTask(request: Yanhe2ExtractionTaskReque
       courseId: target.courseId,
       yanhe2: { account, session },
     })
-    return added.added ? { kind: 'added', taskId: added.item.id } : { kind: 'already_queued' }
+    return added.added ? { kind: 'added', taskId: added.item.id } : { kind: 'already_queued', taskId: added.existingItem.id }
   } catch (error) {
     log.error('Yanhe 2.0 extraction task could not be prepared:', error)
     return { kind: 'failed' }

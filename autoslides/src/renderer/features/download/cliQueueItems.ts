@@ -38,7 +38,8 @@ export const extractionCancellable = (item: DownloadItem): boolean => {
   return status === 'extracting' || status === 'normalizing'
 }
 
-function postProcessingOf(job: PostProcessJob): CliPostProcessing {
+/** A post-processing job, as primitives (a download row's or a task's). */
+export function postProcessingOf(job: PostProcessJob): CliPostProcessing {
   const p = job.progress
   const phase = p.phase === 'phase1' || p.phase === 'phase2' || p.phase === 'phase3' ? PHASES[p.phase] : null
   const running = job.status === 'processing' && phase !== null

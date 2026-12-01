@@ -8,11 +8,13 @@
 import type { BrowserWindow, WebContents } from 'electron';
 import {
   isSettled,
+  isTaskSettled,
   type CliControlMethod,
   type CliControlMethods,
   type CliControlRequest,
   type CliControlResponse,
   type CliDownloadUpdate,
+  type CliTaskUpdate,
 } from '@common/cliControl';
 import { CliError } from '../errors';
 
@@ -21,7 +23,7 @@ const READY_TIMEOUT_MS = 60_000;
 const interrupted = (): CliError => new CliError('interrupted', 'the command was stopped');
 
 /** What a command running in the app may ask of the renderer. */
-export type AppRenderer = Pick<RendererBridge, 'request' | 'seedDownload' | 'watchDownload' | 'onReset'>;
+export type AppRenderer = Pick<RendererBridge, 'request' | 'seedDownload' | 'watchDownload' | 'seedTask' | 'watchTask' | 'onReset'>;
 
 /**
  * The bridge as one command sees it: every request carries the command's
@@ -32,6 +34,8 @@ export function rendererFor(bridge: RendererBridge, signal: AbortSignal): AppRen
     request: (method, params, own) => bridge.request(method, params, own ?? signal),
     seedDownload: (update) => bridge.seedDownload(update),
     watchDownload: (itemId, onUpdate) => bridge.watchDownload(itemId, onUpdate),
+    seedTask: (update) => bridge.seedTask(update),
+    watchTask: (taskId, onUpdate) => bridge.watchTask(taskId, onUpdate),
     onReset: (listener) => bridge.onReset(listener),
   };
 }
@@ -40,14 +44,59 @@ type Waiter = { resolve: () => void; reject: (error: Error) => void };
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
 type DownloadListener = (update: CliDownloadUpdate) => void;
 
+/**
+ * The last update per followed row, and who listens to it. A row that has
+ * settled and that nobody follows is not kept.
+ */
+class Followers<U> {
+  private latest = new Map<string, U>();
+  private listeners = new Map<string, Set<(update: U) => void>>();
+
+  constructor(private readonly settled: (update: U) => boolean) {}
+
+  update(id: string, update: U): void {
+    const listeners = this.listeners.get(id);
+    if (!listeners && this.settled(update)) this.latest.delete(id);
+    else this.latest.set(id, update);
+    for (const listener of [...(listeners ?? [])]) listener(update);
+  }
+
+  seed(id: string, update: U): void {
+    this.latest.set(id, update);
+  }
+
+  watch(id: string, onUpdate: (update: U) => void): () => void {
+    let set = this.listeners.get(id);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(id, set);
+    }
+    set.add(onUpdate);
+    const current = this.latest.get(id);
+    if (current) onUpdate(current);
+    return () => {
+      set.delete(onUpdate);
+      if (set.size === 0) {
+        this.listeners.delete(id);
+        const last = this.latest.get(id);
+        if (last && this.settled(last)) this.latest.delete(id);
+      }
+    };
+  }
+
+  clear(): void {
+    this.latest.clear();
+  }
+}
+
 export class RendererBridge {
   private readyContents: WebContents | null = null;
   private readyWaiters: Waiter[] = [];
   private pending = new Map<number, Pending>();
   private nextId = 1;
-  // Last state per queued item, so a listener added after an update still sees it.
-  private latest = new Map<string, CliDownloadUpdate>();
-  private listeners = new Map<string, Set<DownloadListener>>();
+  // Last state per followed row, so a listener added after an update still sees it.
+  private downloads = new Followers<CliDownloadUpdate>(isSettled);
+  private tasks = new Followers<CliTaskUpdate>(isTaskSettled);
   private resetListeners = new Set<(reason: string) => void>();
 
   constructor(
@@ -81,7 +130,8 @@ export class RendererBridge {
     const error = new CliError('failed', reason);
     for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear();
-    this.latest.clear();
+    this.downloads.clear();
+    this.tasks.clear();
     for (const listener of [...this.resetListeners]) listener(reason);
   }
 
@@ -181,12 +231,14 @@ export class RendererBridge {
 
   handleDownloadUpdate(sender: WebContents, update: CliDownloadUpdate): void {
     if (sender !== this.readyContents) return;
-    const listeners = this.listeners.get(update.itemId);
     // A settled item nobody follows any more is not kept (the renderer still
     // reports an extraction after a command stopped waiting at its download).
-    if (!listeners && isSettled(update)) this.latest.delete(update.itemId);
-    else this.latest.set(update.itemId, update);
-    for (const listener of [...(listeners ?? [])]) listener(update);
+    this.downloads.update(update.itemId, update);
+  }
+
+  handleTaskUpdate(sender: WebContents, update: CliTaskUpdate): void {
+    if (sender !== this.readyContents) return;
+    this.tasks.update(update.taskId, update);
   }
 
   /**
@@ -196,7 +248,12 @@ export class RendererBridge {
    * item retried since its last update must not look finished.
    */
   seedDownload(update: CliDownloadUpdate): void {
-    this.latest.set(update.itemId, update);
+    this.downloads.seed(update.itemId, update);
+  }
+
+  /** As `seedDownload`, for a task (`queueTask`, `followTasks`). */
+  seedTask(update: CliTaskUpdate): void {
+    this.tasks.seed(update.taskId, update);
   }
 
   /**
@@ -204,22 +261,12 @@ export class RendererBridge {
    * once, then every change. Returns a function that stops listening.
    */
   watchDownload(itemId: string, onUpdate: DownloadListener): () => void {
-    let set = this.listeners.get(itemId);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(itemId, set);
-    }
-    set.add(onUpdate);
-    const current = this.latest.get(itemId);
-    if (current) onUpdate(current);
-    return () => {
-      set.delete(onUpdate);
-      if (set.size === 0) {
-        this.listeners.delete(itemId);
-        const last = this.latest.get(itemId);
-        if (last && isSettled(last)) this.latest.delete(itemId);
-      }
-    };
+    return this.downloads.watch(itemId, onUpdate);
+  }
+
+  /** Follow one task until it settles, as `watchDownload` does. */
+  watchTask(taskId: string, onUpdate: (update: CliTaskUpdate) => void): () => void {
+    return this.tasks.watch(taskId, onUpdate);
   }
 
   /** Called with a reason when the renderer goes away. Returns a function that stops listening. */

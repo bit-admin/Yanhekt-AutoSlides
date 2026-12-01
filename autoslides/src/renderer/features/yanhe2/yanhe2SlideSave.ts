@@ -39,10 +39,13 @@ export interface Yanhe2SlideSaveRequest {
   subId: string
 }
 
-type Asked =
-  | { kind: 'added'; taskId: string }
+/** How a lecture's task gets its slides: saved from the server, or extracted from the recording. */
+export type Yanhe2TaskMethod = 'server_slides' | 'playback'
+
+export type Asked =
+  | { kind: 'added'; taskId: string; method: Yanhe2TaskMethod }
   /** The task list already has this lecture, as a save or as an extraction. */
-  | { kind: 'already_queued' }
+  | { kind: 'already_queued'; taskId: string }
   | { kind: Yanhe2SlideSaveRefusal }
   /** Turned down while adding it as an extraction task instead. */
   | { kind: Yanhe2ExtractionRefusal; extraction: true }
@@ -115,7 +118,8 @@ async function ask(request: Yanhe2SlideSaveRequest, session?: Yanhe2CalendarSess
     const prepared = await window.electronAPI.yanhe2.prepareSlideSave(account, { courseId, subId })
     if (prepared.kind === 'no_slides' && session) {
       const asked = await askYanhe2ExtractionTask({ account, session })
-      return asked.kind === 'added' || asked.kind === 'already_queued' ? asked : { kind: asked.kind, extraction: true }
+      if (asked.kind === 'added') return { ...asked, method: 'playback' }
+      return asked.kind === 'already_queued' ? asked : { kind: asked.kind, extraction: true }
     }
     if (prepared.kind !== 'ok') return { kind: prepared.kind }
 
@@ -127,13 +131,14 @@ async function ask(request: Yanhe2SlideSaveRequest, session?: Yanhe2CalendarSess
       sessionTitle: target.sessionTitle,
       sessionId: target.sessionId,
       courseId: target.courseId,
+      yanhe2Lecture: { courseId, subId },
     })
-    if (!added.added) return { kind: 'already_queued' }
+    if (!added.added) return { kind: 'already_queued', taskId: added.existingItem.id }
 
     accepted = true
     jobs.push({ account, courseId, subId, taskId: added.item.id })
     void work()
-    return { kind: 'added', taskId: added.item.id }
+    return { kind: 'added', taskId: added.item.id, method: 'server_slides' }
   } catch (error) {
     log.error('Yanhe 2.0 slide save could not be prepared:', error)
     return { kind: 'failed' }
@@ -171,6 +176,7 @@ async function save({ account, courseId, subId, taskId }: Job): Promise<void> {
     if (configStore.autoPostProcessing !== false) {
       TaskQueue.startPostProcessing(taskId, result.target.folderPath, [...result.files])
     }
+    TaskQueue.recordOutput(taskId, result.target.folderPath)
     TaskQueue.updateTaskStatus(taskId, 'completed')
   } catch (error) {
     log.error('Yanhe 2.0 slide save failed:', error)
@@ -178,6 +184,14 @@ async function save({ account, courseId, subId, taskId }: Job): Promise<void> {
   } finally {
     runningTasks.delete(subId)
   }
+}
+
+/**
+ * `autoslides yanhe2 extract`: what Add to Tasks (or, `serverOnly`, Save
+ * Slides) does, without the message boxes; the command reports the answer.
+ */
+export function askYanhe2Task(request: Yanhe2SlideSaveRequest, session: Yanhe2CalendarSession, serverOnly: boolean): Promise<Asked> {
+  return ask(request, serverOnly ? undefined : session)
 }
 
 /** One lecture: a task row in Tasks, or a message box saying why not. */

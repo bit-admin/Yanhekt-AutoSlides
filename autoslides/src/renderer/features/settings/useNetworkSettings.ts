@@ -84,9 +84,8 @@ export function useNetworkSettings(options: UseNetworkSettingsOptions = {}) {
   // ---- Local relay (buffered; applied on Save) -----------------------------
   const preferAnonymousApiRequests = ref(false)
   const tempPreferAnonymousApiRequests = ref(false)
-  // The command line can change both (`autoslides config`).
+  // The command line can change the interface (`autoslides config intranet_interface`).
   followOutsideChange(() => configStore.intranetInterfaceIp ?? '', tempIntranetInterfaceIp)
-  followOutsideChange(() => configStore.preferAnonymousApiRequests, tempPreferAnonymousApiRequests)
 
   // ---- Proxy (buffered; applied on Save) -------------------------------------
   const proxyCampusMode = ref<ProxyMode>('direct')
@@ -95,9 +94,6 @@ export function useNetworkSettings(options: UseNetworkSettingsOptions = {}) {
   const tempProxyCampusMode = ref<ProxyMode>('direct')
   const tempProxyOtherMode = ref<ProxyMode>('system')
   const tempProxyCustomUrl = ref('')
-  followOutsideChange(() => configStore.proxyCampusMode, tempProxyCampusMode)
-  followOutsideChange(() => configStore.proxyOtherMode, tempProxyOtherMode)
-  followOutsideChange(() => configStore.proxyCustomUrl ?? '', tempProxyCustomUrl)
   /** Some group is set to Custom. */
   const proxyCustomInUse = computed(() => tempProxyCampusMode.value === 'custom' || tempProxyOtherMode.value === 'custom')
   /** The address does not parse; requests in a Custom group then connect directly. */

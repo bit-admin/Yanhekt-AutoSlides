@@ -119,9 +119,6 @@ export function useGeneralSettings(options: UseGeneralSettingsOptions) {
 
   // Settings the command line can change too (`autoslides config`).
   followOutsideChange(() => configStore.connectionMode, tempConnectionMode)
-  followOutsideChange(() => configStore.maxConcurrentDownloads, tempMaxConcurrentDownloads)
-  followOutsideChange(() => configStore.downloadMaxWorkers, tempDownloadMaxWorkers)
-  followOutsideChange(() => configStore.downloadNumRetries, tempDownloadNumRetries)
   followOutsideChange(() => configStore.yanhe2CaptionMode, tempYanhe2CaptionMode)
   followOutsideChange(() => configStore.yanhe2CaptionOffsetSeconds, tempYanhe2CaptionOffsetSeconds)
 

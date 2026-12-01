@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import type { CliControlResponse, CliDownloadUpdate } from '@common/cliControl';
+import type { CliControlResponse, CliDownloadUpdate, CliTaskUpdate } from '@common/cliControl';
 import type { IpcServices } from './types';
 
 /**
@@ -19,5 +19,8 @@ export function registerCliIpcHandlers(services: IpcServices): void {
   );
   ipcMain.on('cli:controlDownloadUpdate', (event, update: CliDownloadUpdate) =>
     cliControlBridge.handleDownloadUpdate(event.sender, update)
+  );
+  ipcMain.on('cli:controlTaskUpdate', (event, update: CliTaskUpdate) =>
+    cliControlBridge.handleTaskUpdate(event.sender, update)
   );
 }

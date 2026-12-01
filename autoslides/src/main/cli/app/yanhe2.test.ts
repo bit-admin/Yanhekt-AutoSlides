@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CliControlMethods, CliDownloadUpdate, CliYanhe2Queue, CliYanhe2SubtitleQueue } from '@common/cliControl';
+import type { CliControlMethods, CliDownloadUpdate, CliTaskUpdate, CliYanhe2Queue, CliYanhe2SubtitleQueue } from '@common/cliControl';
+import type { Yanhe2SlideSavePrepared } from '@common/yanhe2SlideSave';
 import type { Yanhe2DownloadPrepared } from '@common/yanhe2Download';
 import type { Yanhe2SubtitlePrepared, Yanhe2SubtitleShift } from '@common/yanhe2Subtitles';
 import { CliError } from '../errors';
@@ -46,7 +47,11 @@ function fakeApp(over: {
   prepare?: (subId: string) => Yanhe2DownloadPrepared;
   prepareSubtitles?: (subId: string) => Yanhe2SubtitlePrepared;
   shift?: (subId: string) => Yanhe2SubtitleShift;
+  task?: (subId: string, serverOnly: boolean) => CliControlMethods['queueYanhe2Task']['result'];
+  slides?: (subId: string) => Yanhe2SlideSavePrepared;
 } = {}) {
+  const tasked: Array<{ subId: string; serverOnly: boolean }> = [];
+  const started: string[] = [];
   const queued: CliYanhe2Queue[] = [];
   const queuedSubtitles: CliYanhe2SubtitleQueue[] = [];
   const measured: string[] = [];
@@ -67,6 +72,10 @@ function fakeApp(over: {
         kind: 'ok',
         data: { courseId: '9001', title: '课程', teacher: '老师', college: '学院', term: '2026-2027-1', schoolYear: '2026-2027', semester: '1', courseCode: '', sessions: [row('1', 'playable'), row('2', 'upcoming'), row('3', 'playable')] },
       }),
+    },
+    yanhe2SlideImportService: {
+      prepare: async (_account: string, query: { subId: string }) =>
+        over.slides ? over.slides(query.subId) : { kind: 'ok', target: { ...target, folderPath: `/out/slides_${query.subId}` } },
     },
     yanhe2DownloadService: {
       prepare: async (_account: string, query: { subId: string }) => {
@@ -92,6 +101,17 @@ function fakeApp(over: {
           queued.push(params as CliYanhe2Queue);
           return { itemId: `i${queued.length}`, state: 'queued', progress: 0, added: true, extraction: null, extractionPlan: { willExtract: false as const, reason: 'setting_off' as const } };
         }
+        if (method === 'queueYanhe2Task') {
+          const { subId, serverOnly } = params as { subId: string; serverOnly: boolean };
+          tasked.push({ subId, serverOnly });
+          return over.task
+            ? over.task(subId, serverOnly)
+            : { taskId: `t${subId}`, state: 'queued', progress: 0, slidesDir: null, postProcessing: null, added: true, kind: subId === '1' ? 'server_slides' : 'playback' };
+        }
+        if (method === 'runTasks') {
+          started.push((params as { action: string }).action);
+          return { running: true };
+        }
         if (method === 'queueYanhe2Subtitles') {
           queuedSubtitles.push(params as CliYanhe2SubtitleQueue);
           return { itemId: `s${queuedSubtitles.length}`, state: 'queued', progress: 0, added: true, extraction: null, extractionPlan: { willExtract: false as const, reason: 'setting_off' as const } };
@@ -99,6 +119,11 @@ function fakeApp(over: {
         throw new Error(method);
       },
       seedDownload: () => {},
+      seedTask: () => {},
+      watchTask: (taskId: string, onUpdate: (update: CliTaskUpdate) => void) => {
+        onUpdate({ taskId, state: 'completed', progress: 100, slidesDir: `/out/slides_${taskId}`, postProcessing: null });
+        return () => {};
+      },
       watchDownload: (itemId: string, onUpdate: (update: CliDownloadUpdate) => void) => {
         onUpdate({ itemId, state: 'completed', progress: 100, extraction: null });
         return () => {};
@@ -113,7 +138,7 @@ function fakeApp(over: {
     },
     signal: new AbortController().signal,
   } as unknown as AppCommandContext;
-  return { ctx, queued, queuedSubtitles, measured, prepared, output };
+  return { ctx, queued, queuedSubtitles, measured, prepared, output, tasked, started };
 }
 
 const input = (positionals: string[], options: CommandInput['options'] = {}, json = true): CommandInput => ({ program: 'autoslides', positionals, options, json });
@@ -385,5 +410,68 @@ describe('autoslides yanhe2 download --stream subtitles', () => {
     expect((skipped.data as Items).items[0].status).toBe('skipped');
     expect(there.measured).toEqual([]);
     expect(there.queuedSubtitles).toEqual([]);
+  });
+});
+
+describe('autoslides yanhe2 extract', () => {
+  type ExtractData = { started: boolean; items: Array<{ session_id: string; method: string | null; status: string; slides_dir: string | null; error?: { code: string } }> };
+
+  it('adds every recorded session as Add to Tasks does, starts the queue and waits for the slides', async () => {
+    const app = fakeApp();
+    const result = await appYanhe2Command.serve(input(['extract', '9001'], { all: true }), app.ctx);
+    expectMatchesSchema(appYanhe2Command.dataSchema, result.data);
+    expect(app.tasked).toEqual([{ subId: '1', serverOnly: false }, { subId: '3', serverOnly: false }]);
+    // A playback task is among them, so the queue is started.
+    expect(app.started).toEqual(['start']);
+    expect((result.data as ExtractData).items.map((i) => [i.session_id, i.method, i.status, i.slides_dir])).toEqual([
+      ['1', 'server_slides', 'extracted', '/out/slides_t1'],
+      ['3', 'playback', 'extracted', '/out/slides_t3'],
+    ]);
+    expect(result.error).toBeUndefined();
+  });
+
+  it('starts nothing when every lecture has server slides, which save themselves', async () => {
+    const app = fakeApp();
+    await appYanhe2Command.serve(input(['extract', '9001', '1']), app.ctx);
+    expect(app.started).toEqual([]);
+  });
+
+  it('asks for server slides only with --server-only, failing a lecture without them', async () => {
+    const app = fakeApp({ task: (subId) => subId === '1' ? { refused: 'no_slides', extraction: false } : { taskId: 't3', state: 'queued', progress: 0, slidesDir: null, postProcessing: null, added: true, kind: 'server_slides' } });
+    const result = await appYanhe2Command.serve(input(['extract', '9001', '1', '3'], { 'server-only': true }), app.ctx);
+    expect(app.tasked.map((t) => t.serverOnly)).toEqual([true, true]);
+    expect((result.data as ExtractData).items.map((i) => [i.status, i.error?.code])).toEqual([['failed', 'no_server_slides'], ['extracted', undefined]]);
+    expect(result.error?.code).toBe('no_server_slides');
+  });
+
+  it('skips a lecture whose folder already holds slides', async () => {
+    const app = fakeApp({ task: () => ({ refused: 'folder_in_use', extraction: false }) });
+    const result = await appYanhe2Command.serve(input(['extract', '9001', '1']), app.ctx);
+    expect((result.data as ExtractData).items).toMatchObject([{ status: 'skipped', method: 'server_slides' }]);
+    expect(result.error).toBeUndefined();
+  });
+
+  it('says on --dry-run whether each lecture would be saved from the server or played, queuing nothing', async () => {
+    const app = fakeApp({ slides: (subId) => (subId === '1' ? { kind: 'ok', target: { ...target, folderPath: '/out/slides_a' } } : { kind: 'no_slides' }) });
+    const result = await appYanhe2Command.serve(input(['extract', '9001', '1', '3'], { 'dry-run': true }), app.ctx);
+    expect(app.tasked).toEqual([]);
+    expect((result.data as ExtractData).items.map((i) => [i.method, i.status, i.slides_dir])).toEqual([
+      ['server_slides', 'planned', '/out/slides_a'],
+      ['playback', 'planned', null],
+    ]);
+  });
+
+  it('refuses a session that is not recorded or not in the course', async () => {
+    const app = fakeApp();
+    const result = await appYanhe2Command.serve(input(['extract', '9001', '2', '7']), app.ctx);
+    expect(app.tasked).toEqual([]);
+    expect((result.data as ExtractData).items.map((i) => i.error?.code)).toEqual(['no_recording', 'not_found']);
+  });
+
+  it('stops at a lost Yanhe 2.0 session: every later lecture would be refused too', async () => {
+    const app = fakeApp({ task: () => ({ refused: 'signed_out', extraction: true }) });
+    const result = await appYanhe2Command.serve(input(['extract', '9001'], { all: true }), app.ctx);
+    expect(app.tasked).toHaveLength(1);
+    expect(result.error?.code).toBe('yanhe2_sign_in_required');
   });
 });

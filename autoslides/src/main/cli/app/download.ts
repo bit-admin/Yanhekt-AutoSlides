@@ -35,6 +35,7 @@ import type { CommandInput, CommandResult } from '../types';
 import {
   EXTRACTION_PLAN_SHAPE,
   EXTRACTION_SHAPE,
+  POST_PROCESSING_SHAPE,
   WAIT_EXTRACTION_OPTION,
   extractionFailureOf,
   extractionProblem,
@@ -271,7 +272,7 @@ export const appDownloadCommand: AppCommand = {
   data:
     `{ output_dir, dry_run, waited, items: [${ITEM_SHAPE.replace(/ }$/, '')}, extraction_plan?: ExtractionPlan, extraction?: Extraction }] }; ` +
     'ItemStatus: "downloaded"|"skipped"|"planned"|"queued"|"failed"; extraction_plan and extraction on rows the app queued or already had; ' +
-    `ExtractionPlan: ${EXTRACTION_PLAN_SHAPE}; Extraction: ${EXTRACTION_SHAPE}`,
+    `ExtractionPlan: ${EXTRACTION_PLAN_SHAPE}; Extraction: ${EXTRACTION_SHAPE}; PostProcessing: ${POST_PROCESSING_SHAPE}`,
   dataSchema: DOWNLOAD_SCHEMA_APP,
   serve,
 };

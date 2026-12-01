@@ -40,6 +40,8 @@ export interface TaskItem {
   session?: SessionSnapshot
   /** Played from Yanhe 2.0 rather than Yanhekt. */
   yanhe2?: Yanhe2TaskSource
+  /** An external task's Yanhe 2.0 lecture (aita ids), for listing only: it is never played. */
+  yanhe2Lecture?: { courseId: string; subId: string }
 }
 
 export interface TaskQueueState {
@@ -175,12 +177,15 @@ class TaskQueueService {
     sessionTitle: string
     sessionId: string
     courseId: string
+    yanhe2Lecture?: { courseId: string; subId: string }
   }): TaskQueueAddResult {
-    const added = this.addToQueue(taskData)
+    const { yanhe2Lecture, ...row } = taskData
+    const added = this.addToQueue(row)
     if (!added.added) return added
     // The reactive row, not the object that was pushed: writes to that one are not tracked.
     const task = this.state.tasks.find(item => item.id === added.item.id) ?? added.item
     task.external = true
+    if (yanhe2Lecture) task.yanhe2Lecture = { courseId: String(yanhe2Lecture.courseId), subId: String(yanhe2Lecture.subId) }
     return { added: true, item: task }
   }
 
@@ -368,6 +373,15 @@ class TaskQueueService {
   // Check if queue is empty
   get isEmpty(): boolean {
     return this.state.tasks.length === 0
+  }
+
+  /**
+   * Where a task's slides went, noted when it completes, with or without
+   * post-processing after it (the command line reports it).
+   */
+  recordOutput(taskId: string, outputPath: string | null | undefined): void {
+    const task = this.state.tasks.find(t => t.id === taskId)
+    if (task && outputPath) task.outputPath = outputPath
   }
 
   // Start post-processing for a completed task

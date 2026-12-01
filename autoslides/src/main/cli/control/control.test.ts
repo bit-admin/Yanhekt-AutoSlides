@@ -216,6 +216,8 @@ describe('a command sent to the app', () => {
       yanhe2Service: {} as never,
       yanhe2DownloadService: {} as never,
       yanhe2SubtitleService: {} as never,
+      yanhe2SlideImportService: {} as never,
+      lectureOutputs: {} as never,
       renderer: {} as never,
       commands: { echo },
       version: 'test',
@@ -412,7 +414,7 @@ describe('autoslides on the command line', () => {
     expect(code).toBe(0);
     const schema = JSON.parse(stdout);
     expect(schema.runs_in).toBe('the AutoSlides app');
-    expect(schema.commands.map((c: { name: string }) => c.name)).toEqual(['search', 'mine', 'course', 'session', 'download', 'downloads', 'terms', 'whoami', 'config', 'yanhe2', 'schema']);
+    expect(schema.commands.map((c: { name: string }) => c.name)).toEqual(['search', 'mine', 'course', 'session', 'download', 'downloads', 'extract', 'tasks', 'terms', 'whoami', 'config', 'yanhe2', 'schema']);
     for (const command of schema.commands) {
       const names = command.options.map((o: { name: string }) => o.name);
       expect(names).not.toContain('--token');

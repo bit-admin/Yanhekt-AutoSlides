@@ -20,6 +20,7 @@ import { table } from '../format';
 import type { CommandInput, CommandResult } from '../types';
 import {
   EXTRACTION_SHAPE,
+  POST_PROCESSING_SHAPE,
   WAIT_EXTRACTION_OPTION,
   extractionCutShort,
   extractionFailureOf,
@@ -384,7 +385,7 @@ export const appDownloadsCommand: AppCommand = {
   positionals: { min: 0, max: Infinity },
   data:
     `list / wait: { output_dir, items: [${ROW_SHAPE}] }; cancel / retry: { action, target: "download"|"extraction"|"ai_filter", items: [Row & { changed: boolean }] }; clear: { removed: number }; ` +
-    `RowStatus: "queued"|"downloading"|"processing"|"completed"|"failed"|"cancelled"|"removed"; Extraction: ${EXTRACTION_SHAPE}`,
+    `RowStatus: "queued"|"downloading"|"processing"|"completed"|"failed"|"cancelled"|"removed"; Extraction: ${EXTRACTION_SHAPE}; PostProcessing: ${POST_PROCESSING_SHAPE}`,
   dataSchema: DOWNLOADS_SCHEMA,
   serve,
 };

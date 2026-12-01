@@ -27,6 +27,9 @@ const storedConfig = {
   obsidianVaultPath: '/Users/someone/Vault',
   yanhe2CaptionMode: 'auto',
   yanhe2CaptionOffsetSeconds: 24,
+  taskSpeed: 16,
+  parallelTasks: 2,
+  autoPostProcessing: true,
   // Never shown.
   yanhe2SignInWithMain: true,
 };
@@ -80,15 +83,9 @@ describe('autoslides config', () => {
         output_dir: '/Users/someone/Lectures',
         connection_mode: 'auto',
         intranet_interface: null,
-        anonymous_requests: true,
-        proxy_campus: 'direct',
-        proxy_other: 'system',
-        proxy_url: 'http://user:***@127.0.0.1:7890',
-        concurrent_downloads: 3,
-        download_workers: 8,
-        download_retries: 5,
         extract_after_download: true,
         post_process_after_extraction: false,
+        post_process_after_task: true,
         yanhe2_caption_mode: 'auto',
         yanhe2_caption_delay: 24,
       },
@@ -142,15 +139,9 @@ describe('autoslides config', () => {
       const cases: Array<[string, string, string, unknown, unknown]> = [
         ['output_dir', folder, 'setOutputDirectory', path.normalize(folder), path.normalize(folder)],
         ['intranet_interface', 'default', 'setIntranetInterfaceIp', null, null],
-        ['anonymous_requests', 'off', 'setPreferAnonymousApiRequests', false, false],
-        ['proxy_campus', 'system', 'setProxySettings', { campus: 'system' }, 'system'],
-        ['proxy_other', 'custom', 'setProxySettings', { other: 'custom' }, 'custom'],
-        ['proxy_url', 'socks5://127.0.0.1:7891', 'setProxySettings', { customUrl: 'socks5://127.0.0.1:7891' }, 'socks5://127.0.0.1:7891'],
-        ['concurrent_downloads', '10', 'setMaxConcurrentDownloads', 10, 10],
-        ['download_workers', '1', 'setDownloadMaxWorkers', 1, 1],
-        ['download_retries', '30', 'setDownloadNumRetries', 30, 30],
         ['extract_after_download', 'false', 'setQtExtractorAutoRun', false, false],
         ['post_process_after_extraction', 'yes', 'setQtExtractorAutoPostProcess', true, true],
+        ['post_process_after_task', 'off', 'setAutoPostProcessing', false, false],
         ['yanhe2_caption_mode', 'offset', 'setYanhe2CaptionMode', 'offset', 'offset'],
         ['yanhe2_caption_delay', '-12.34', 'setYanhe2CaptionOffset', -12.3, -12.3],
       ];
@@ -166,51 +157,25 @@ describe('autoslides config', () => {
   });
 
   it('says when a value is already set', async () => {
-    const result = await appConfigCommand.serve(input(['concurrent_downloads', '3']), context());
-    expect(result.text).toBe('concurrent_downloads is already 3.');
+    const result = await appConfigCommand.serve(input(['connection_mode', 'auto']), context());
+    expect(result.text).toBe('connection_mode is already auto.');
     expect((result.data as { changed: boolean }).changed).toBe(false);
   });
 
-  it('never repeats a proxy address it refuses: it may hold a password', async () => {
-    const wrong = ['http://user:hunter2@127.0.0.1:7890/path', 'ftp://user:hunter2@127.0.0.1:21', 'http://user:hunter2@:7890'];
-    for (const raw of wrong) {
-      const error = await appConfigCommand.serve(input(['proxy_url', raw]), context()).then(
-        () => null,
-        (e: unknown) => e as { code: string; message: string; hint?: string },
-      );
-      expect(error?.code, raw).toBe('usage');
-      expect(`${error?.message} ${error?.hint ?? ''}`, raw).not.toContain('hunter2');
+  it('leaves the settings that stay in the app unlisted and unchangeable', async () => {
+    for (const key of ['proxy_url', 'proxy_campus', 'anonymous_requests', 'concurrent_downloads', 'download_workers', 'download_retries', 'task_speed', 'parallel_tasks', 'ai_filtering']) {
+      await expect(appConfigCommand.serve(input([key, '1']), context()), key).rejects.toMatchObject({ code: 'usage' });
     }
     expect(applied).toEqual([]);
-  });
-
-  it('reports a changed proxy password as a change, still masked', async () => {
-    const result = await appConfigCommand.serve(input(['proxy_url', 'http://user:hunter2@127.0.0.1:7890']), context());
-    expect(applied).toEqual([['setProxySettings', { customUrl: 'http://user:hunter2@127.0.0.1:7890' }]]);
-    expect(result.data).toMatchObject({
-      changed: true,
-      previous: 'http://user:***@127.0.0.1:7890',
-      value: 'http://user:***@127.0.0.1:7890',
-    });
-    expect(JSON.stringify(result)).not.toMatch(/hunter2|secret/);
-
-    const same = await appConfigCommand.serve(input(['proxy_url', 'http://user:hunter2@127.0.0.1:7890']), context());
-    expect((same.data as { changed: boolean }).changed).toBe(false);
   });
 
   it('refuses a wrong value without changing anything', async () => {
     const wrong: Array<[string, string]> = [
       ['connection_mode', 'intranet'],
-      ['anonymous_requests', 'maybe'],
-      ['concurrent_downloads', '0'],
-      ['concurrent_downloads', '11'],
-      ['download_workers', '2.5'],
-      ['download_retries', '-1'],
+      ['extract_after_download', 'maybe'],
       ['output_dir', 'Lectures'],
       ['output_dir', path.join(os.tmpdir(), 'as-config-missing-folder')],
       ['intranet_interface', 'no-such-interface-0'],
-      ['proxy_campus', 'on'],
-      ['proxy_url', 'ftp://127.0.0.1:21'],
       ['yanhe2_caption_mode', 'mic'],
       ['yanhe2_caption_delay', '601'],
       ['yanhe2_caption_delay', '24s'],

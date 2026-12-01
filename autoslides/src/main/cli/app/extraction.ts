@@ -4,7 +4,7 @@
 // call (`extract_after_download`, `post_process_after_extraction`); the
 // commands only report it, wait for it (`--wait-extraction`) and cancel it as
 // the panel's buttons do. Pure.
-import type { CliExtraction, CliExtractionPlan } from '@common/cliControl';
+import type { CliExtraction, CliExtractionPlan, CliPostProcessing } from '@common/cliControl';
 import { CliError } from '../errors';
 
 export interface PostProcessingRow {
@@ -33,8 +33,7 @@ export type ExtractionPlanRow =
 
 export const EXTRACTION_SHAPE =
   '{ state: "pending"|"extracting"|"normalizing"|"post_processing"|"completed"|"error"|"cancelled", progress: 0-100, error?, ' +
-  'slides_dir: string|null, post_processing: { state: "queued"|"running"|"completed"|"failed", phase: "duplicates"|"exclusions"|"ai"|null, ' +
-  'done, total, removed: { duplicates, excluded, ai }, failed, ai_cancellable, ai_cancel_requested, error? }|null }|null';
+  'slides_dir: string|null, post_processing: PostProcessing }|null';
 
 export const EXTRACTION_PLAN_SHAPE =
   '{ will_extract: true, post_process: boolean } | { will_extract: false, reason: "not_screen"|"setting_off"|"extractor_not_ready"|"not_taken" }';
@@ -44,28 +43,41 @@ export const WAIT_EXTRACTION_OPTION = {
   description: 'Also wait for the slide extraction and post-processing the app runs after a screen download (when its settings say so)',
 } as const;
 
+export const POST_PROCESSING_SHAPE =
+  '{ state: "queued"|"running"|"completed"|"failed", phase: "duplicates"|"exclusions"|"ai"|null, done, total, removed: { duplicates, excluded, ai }, failed, ai_cancellable, ai_cancel_requested, error? }|null';
+
+export function postProcessingRow(pp: CliPostProcessing | null): PostProcessingRow | null {
+  if (!pp) return null;
+  return {
+    state: pp.state,
+    phase: pp.phase,
+    done: pp.done,
+    total: pp.total,
+    removed: { ...pp.removed },
+    failed: pp.failed,
+    ai_cancellable: pp.aiCancellable,
+    ai_cancel_requested: pp.aiCancelRequested,
+    ...(pp.error ? { error: pp.error } : {}),
+  };
+}
+
 export function extractionRow(extraction: CliExtraction | null): ExtractionRow | null {
   if (!extraction) return null;
-  const pp = extraction.postProcessing;
   return {
     state: extraction.state,
     progress: extraction.progress,
     ...(extraction.error ? { error: extraction.error } : {}),
     slides_dir: extraction.slidesDir,
-    post_processing: pp
-      ? {
-          state: pp.state,
-          phase: pp.phase,
-          done: pp.done,
-          total: pp.total,
-          removed: { ...pp.removed },
-          failed: pp.failed,
-          ai_cancellable: pp.aiCancellable,
-          ai_cancel_requested: pp.aiCancelRequested,
-          ...(pp.error ? { error: pp.error } : {}),
-        }
-      : null,
+    post_processing: postProcessingRow(extraction.postProcessing),
   };
+}
+
+/** What the post-processing is doing, in a few words; null when none is running or waiting. */
+export function postProcessingWords(pp: PostProcessingRow | null): string | null {
+  if (!pp || pp.state === 'completed' || pp.state === 'failed') return null;
+  if (pp.state === 'queued' || !pp.phase) return 'waiting to post-process';
+  const cancelling = pp.ai_cancel_requested && pp.phase === 'ai' ? ' (cancelling)' : '';
+  return `${PHASE_NAMES[pp.phase]} ${pp.done}/${pp.total}${cancelling}`;
 }
 
 export function planRow(plan: CliExtractionPlan): ExtractionPlanRow {
@@ -86,9 +98,7 @@ export function extractionWords(extraction: ExtractionRow | null): string {
       return 'reducing colours';
     case 'post_processing': {
       const pp = extraction.post_processing;
-      if (!pp || pp.state === 'queued' || !pp.phase) return 'post-processing';
-      const cancelling = pp.ai_cancel_requested && pp.phase === 'ai' ? ' (cancelling)' : '';
-      return `${PHASE_NAMES[pp.phase]} ${pp.done}/${pp.total}${cancelling}`;
+      return pp?.state === 'running' && pp.phase ? (postProcessingWords(pp) ?? 'post-processing') : 'post-processing';
     }
     case 'completed':
       return 'done';

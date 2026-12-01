@@ -227,8 +227,10 @@ const USAGE_ROWS: UsageRow[] = [
   { code: '--no-wait', descriptionKey: 'advanced.addons.cliOptNoWait', option: true },
   { code: '--wait-extraction', descriptionKey: 'advanced.addons.cliOptWaitExtraction', option: true },
   { code: 'autoslides downloads', arg: 'wait|cancel|retry|clear', descriptionKey: 'advanced.addons.cliUsageAppDownloads' },
+  { code: 'autoslides extract', argKey: 'advanced.addons.cliArgSession', descriptionKey: 'advanced.addons.cliUsageAppExtract' },
+  { code: 'autoslides tasks', arg: 'wait|start|pause|remove|cancel|clear', descriptionKey: 'advanced.addons.cliUsageAppTasks' },
   { code: 'autoslides config', argKey: 'advanced.addons.cliArgSettingKey', descriptionKey: 'advanced.addons.cliUsageAppConfig' },
-  { code: 'autoslides yanhe2', arg: 'status|terms|search|mine|course|session|calendar|download', descriptionKey: 'advanced.addons.cliUsageAppYanhe2' },
+  { code: 'autoslides yanhe2', arg: 'status|terms|search|mine|course|session|calendar|download|extract', descriptionKey: 'advanced.addons.cliUsageAppYanhe2' },
 ]
 
 const UNSUPPORTED_KEYS: Record<CliUnsupportedReason, string> = {

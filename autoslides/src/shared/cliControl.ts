@@ -11,6 +11,9 @@
 //
 // Every payload here is plain JSON (it crosses IPC).
 import type { SessionDownloadInfo } from './apiTypes';
+import type { Yanhe2CalendarSession } from './yanhe2Calendar';
+import type { Yanhe2ExtractionRefusal } from './yanhe2Extraction';
+import type { Yanhe2SlideSaveRefusal } from './yanhe2SlideSave';
 import type { OutputFolderWork } from './outputFolderWork';
 import type { Yanhe2DownloadKind, Yanhe2DownloadTarget } from './yanhe2Download';
 import type { Yanhe2SubtitleTarget } from './yanhe2Subtitles';
@@ -138,6 +141,55 @@ export interface CliYanhe2SubtitleQueue {
   shift: number;
 }
 
+/**
+ * A row of the Task panel. `playback` plays the screen recording in a task
+ * tab and extracts its slides (Yanhekt, or Yanhe 2.0 in its own player);
+ * `server_slides` saves a Yanhe 2.0 lecture's server slides instead.
+ * `removed`: taken off the list in the app.
+ */
+export type CliTaskState = 'queued' | 'in_progress' | 'completed' | 'error' | 'removed';
+
+export interface CliTaskUpdate {
+  taskId: string;
+  state: CliTaskState;
+  /** 0–100, as the panel shows it. */
+  progress: number;
+  error?: string;
+  /** The slides folder, once the task completed. */
+  slidesDir: string | null;
+  /** The post-processing job after it; null until queued, and when none runs. */
+  postProcessing: CliPostProcessing | null;
+}
+
+export interface CliTaskItem extends CliTaskUpdate {
+  kind: 'playback' | 'server_slides';
+  source: 'yanhekt' | 'yanhe2';
+  /** The Yanhe 2.0 ids of a `yanhe2` row. */
+  yanhe2: { courseId: string; sessionId: string } | null;
+  /** Yanhekt's, '' when Yanhekt has none (a Yanhe 2.0 lecture it lacks). */
+  sessionId: string;
+  courseId: string | null;
+  courseTitle: string;
+  sessionTitle: string;
+  addedAt: number;
+  completedAt: number | null;
+}
+
+/** What a task queue request answers for a row the command line follows. */
+export type CliTaskQueued = CliTaskUpdate & { added: boolean; kind: CliTaskItem['kind'] };
+
+/** Why a Yanhe 2.0 lecture got no task (`yanhe2SlideSave`'s refusals). */
+export type CliYanhe2TaskRefusal =
+  | { refused: Yanhe2SlideSaveRefusal; extraction: false }
+  | { refused: Yanhe2ExtractionRefusal; extraction: true };
+
+/** What `changeTasks` did to one task. */
+export interface CliTaskChange {
+  taskId: string;
+  changed: boolean;
+  task: CliTaskUpdate;
+}
+
 export interface CliControlMethods {
   /** Waits for the launch-time sign-in (and auto sign-in) to finish. */
   signInState: { params: Record<string, never>; result: { signedIn: boolean } };
@@ -179,6 +231,33 @@ export interface CliControlMethods {
    * (`cancel_ai`), with the panel's own conditions.
    */
   changeExtractions: { params: { action: 'cancel' | 'cancel_ai'; itemIds: string[] }; result: CliExtractionChange[] };
+  /** Add a resolved Yanhekt session to the Task panel, as its course page's Add to Tasks does. */
+  queueTask: {
+    params: { lecture: Pick<SessionDownloadInfo, 'session' | 'course'> };
+    result: CliTaskQueued;
+  };
+  /**
+   * A Yanhe 2.0 lecture as a task, as the Curriculum list's Add to Tasks does:
+   * its server slides when it has some, otherwise a playback extraction.
+   * `serverOnly`: the player's Save Slides (no fallback).
+   */
+  queueYanhe2Task: {
+    params: { account: string; courseId: string; subId: string; session: Yanhe2CalendarSession; serverOnly: boolean };
+    result: CliTaskQueued | CliYanhe2TaskRefusal;
+  };
+  /** The Task panel's rows, in order, and whether its queue is running (Start / Pause). */
+  listTasks: { params: Record<string, never>; result: { items: CliTaskItem[]; running: boolean } };
+  /** Report these tasks until they settle (their post-processing included). Answers their state now. */
+  followTasks: { params: { taskIds: string[] }; result: CliTaskUpdate[] };
+  /** The panel's Start / Pause. Answers whether the queue runs now. */
+  runTasks: { params: { action: 'start' | 'pause' }; result: { running: boolean } };
+  /**
+   * The panel's per-row buttons: `remove` (offered unless the task is
+   * running) and Cancel on AI filtering (`cancel_ai`).
+   */
+  changeTasks: { params: { action: 'remove' | 'cancel_ai'; taskIds: string[] }; result: CliTaskChange[] };
+  /** The panel's Clear Completed: drop finished and failed tasks whose post-processing is over. */
+  clearTasks: { params: Record<string, never>; result: { removed: number } };
   /** The panel's Clear Completed: drop every finished and failed row. Answers how many went. */
   clearDownloads: { params: Record<string, never>; result: { removed: number } };
   /**
@@ -232,3 +311,9 @@ export const isExtractionActive = (update: Pick<CliDownloadUpdate, 'state' | 'ex
 /** Download over and nothing more to come from extraction: nothing will change on its own. */
 export const isSettled = (update: Pick<CliDownloadUpdate, 'state' | 'extraction'>): boolean =>
   isFinalDownloadState(update.state) && !isExtractionActive(update);
+
+const postProcessingActive = (pp: CliPostProcessing | null): boolean => pp?.state === 'queued' || pp?.state === 'running';
+
+/** Over, and nothing more to come from its post-processing. */
+export const isTaskSettled = (update: Pick<CliTaskUpdate, 'state' | 'postProcessing'>): boolean =>
+  (update.state === 'completed' || update.state === 'error' || update.state === 'removed') && !postProcessingActive(update.postProcessing);

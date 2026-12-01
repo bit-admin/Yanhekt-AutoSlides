@@ -6,6 +6,8 @@ import type { EnrolledCoursesService } from '@main/platform/enrolled/enrolledCou
 import type { Yanhe2Service } from '@main/platform/yanhe2/yanhe2Service';
 import type { Yanhe2DownloadService } from '@main/video/yanhe2DownloadService';
 import type { Yanhe2SubtitleService } from '@main/video/yanhe2SubtitleService';
+import type { Yanhe2SlideImportService } from '@main/extraction/yanhe2SlideImportService';
+import type { LectureOutputs } from '@main/extraction/lectureOutputs';
 import type { AppRenderer } from '../control/rendererBridge';
 import type { CliCommand, CommandInput, CommandResult } from '../types';
 
@@ -37,6 +39,10 @@ export interface AppCommandContext {
   yanhe2DownloadService: Yanhe2DownloadService;
   /** Transcript check, caption delay (fixed or measured) and file name for `--stream subtitles`. */
   yanhe2SubtitleService: Pick<Yanhe2SubtitleService, 'prepare' | 'shiftFor'>;
+  /** Whether a Yanhe 2.0 lecture has server slides and where they would go (`--dry-run`); writes nothing. */
+  yanhe2SlideImportService: Pick<Yanhe2SlideImportService, 'prepare'>;
+  /** What a Yanhekt lecture already has in the output folder (issue #45). */
+  lectureOutputs: Pick<LectureOutputs, 'probe'>;
   /** The renderer, with every request bound to `signal`. */
   renderer: AppRenderer;
   term: AppTerminal;

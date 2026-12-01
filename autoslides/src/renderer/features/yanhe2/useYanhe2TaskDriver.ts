@@ -147,6 +147,7 @@ export function useYanhe2TaskDriver(options: UseYanhe2TaskDriverOptions) {
       if (configStore.autoPostProcessing !== false && outputPath && files.length > 0) {
         TaskQueue.startPostProcessing(taskId, outputPath, files)
       }
+      TaskQueue.recordOutput(taskId, outputPath)
       TaskQueue.updateTaskStatus(taskId, 'completed')
     } finally {
       options.stopExtraction()

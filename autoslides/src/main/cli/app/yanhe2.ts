@@ -39,8 +39,17 @@ import { commandHelp } from '../help';
 import type { CommandInput, CommandResult } from '../types';
 import { outputDirOf } from './download';
 import {
+  EXTRACT_DATA,
+  EXTRACT_OPTIONS,
+  extractFlags,
+  finishExtractRun,
+  noteQueuedTask,
+  type ExtractRun,
+} from './extractRun';
+import {
   EXTRACTION_PLAN_SHAPE,
   EXTRACTION_SHAPE,
+  POST_PROCESSING_SHAPE,
   WAIT_EXTRACTION_OPTION,
   extractionCutShort,
   extractionFailureOf,
@@ -68,13 +77,20 @@ const OPTIONS = {
       'download: screen (default), camera, audio (classroom mic), both (screen + camera), or subtitles ' +
       '(the transcript as .srt beside the screen file, with the player\'s caption timing)',
   },
-  all: { long: 'all', description: 'download: every recorded session of the course; calendar: All Courses, every class that day' },
+  all: { long: 'all', description: 'download, extract: every recorded session of the course; calendar: All Courses, every class that day' },
   dryRun: {
     long: 'dry-run',
-    description: 'download: resolve everything and print the files it would write; queue nothing (subtitles: caption timing is not measured)',
+    description:
+      'download: resolve everything and print the files it would write; queue nothing (subtitles: caption timing is not measured). ' +
+      'extract: say what each lecture would become (server slides or playback); queue nothing',
   },
   force: { long: 'force', short: 'f', description: 'download: queue it even if the file is already in the output folder' },
-  noWait: { long: 'no-wait', description: 'download: return once queued instead of waiting for the downloads' },
+  noWait: { long: 'no-wait', description: 'download, extract: return once queued instead of waiting for the downloads or slides' },
+  noStart: { ...EXTRACT_OPTIONS.noStart, description: `extract: ${EXTRACT_OPTIONS.noStart.description.replace(/^Q/, 'q')}` },
+  serverOnly: {
+    long: 'server-only',
+    description: 'extract: save Yanhe 2.0\'s server slides only, as the player\'s Save Slides does; a lecture without them fails with no_server_slides',
+  },
   waitExtraction: { ...WAIT_EXTRACTION_OPTION, description: `download: ${WAIT_EXTRACTION_OPTION.description.replace(/^A/, 'a')}` },
   fallbackDelay: {
     long: 'fallback-delay',
@@ -104,6 +120,12 @@ const ACTIONS = {
     min: 1,
     max: Infinity,
     options: [OPTIONS.stream, OPTIONS.all, OPTIONS.dryRun, OPTIONS.force, OPTIONS.noWait, OPTIONS.waitExtraction, OPTIONS.fallbackDelay],
+  },
+  extract: {
+    args: '<course id> <session id…> | <course id> --all',
+    min: 1,
+    max: Infinity,
+    options: [OPTIONS.all, OPTIONS.serverOnly, OPTIONS.dryRun, OPTIONS.noWait, OPTIONS.noStart],
   },
 } satisfies Record<string, ActionSpec>;
 
@@ -717,6 +739,101 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
   return { data, error: failureOf(items) ?? extractionFailure };
 }
 
+// ── Extract ─────────────────────────────────────────────────────────────────
+
+type TaskRefusal = 'signed_out' | 'network' | 'no_slides' | 'folder_in_use' | 'busy' | 'failed';
+
+const TASK_REFUSALS: Record<Exclude<TaskRefusal, 'folder_in_use'>, { code: CliErrorCode; message: string }> = {
+  signed_out: REFUSALS.signed_out,
+  network: REFUSALS.network,
+  no_slides: { code: 'no_server_slides', message: 'this session has no server slides' },
+  busy: { code: 'failed', message: 'AutoSlides is saving this lecture\'s slides right now' },
+  failed: { code: 'failed', message: 'Yanhe 2.0 did not answer for this lecture' },
+};
+
+/**
+ * `yanhe2 extract`: each lecture as a task, as the Curriculum list's Add to
+ * Tasks makes it: Yanhe 2.0's server slides when it has some (saved into the
+ * same lecture's Yanhekt folder, no playback), otherwise a task that plays
+ * the screen recording in the Yanhe 2.0 player and extracts its slides.
+ * `--server-only` is the player's Save Slides: server slides or nothing.
+ */
+async function extract(args: readonly string[], input: CommandInput, ctx: AppCommandContext): Promise<CommandResult> {
+  const courseId = idOf(args[0], 'course');
+  const named = [...new Set(args.slice(1).map((id) => idOf(id, 'session')))];
+  const all = input.options.all === true;
+  if (all && named.length > 0) throw new CliError('usage', '--all takes no session ids');
+  if (!all && named.length === 0) throw new CliError('usage', 'say which sessions to extract, or use --all');
+  const serverOnly = input.options['server-only'] === true;
+  const flags = extractFlags(input);
+
+  const { badge } = await requireYanhe2(ctx);
+  const outputDir = outputDirOf(ctx);
+  const detail = unwrap(await ctx.yanhe2Service.getCourseDetail(badge, { courseId }));
+  const picked = all ? detail.sessions.filter((row) => row.status === 'playable').map((row) => row.subId) : named;
+  const run: ExtractRun = { items: [], following: [] };
+  const none = { task_id: null, method: null, slides_dir: null, post_processing: null } as const;
+
+  for (const [index, subId] of picked.entries()) {
+    if (ctx.signal.aborted) break;
+    const session = detail.sessions.find((row) => row.subId === subId);
+    const base = {
+      session_id: subId,
+      course_id: courseId,
+      course_title: detail.title || null,
+      session_title: session ? session.subTitle || session.title : null,
+    };
+    if (!session) {
+      const message = `course ${courseId} has no session ${subId}`;
+      ctx.term.info(message);
+      run.items.push({ ...base, ...none, status: 'failed', error: { code: 'not_found', message } });
+      continue;
+    }
+    if (session.status !== 'playable') {
+      const message = 'this session has no recording (yet)';
+      ctx.term.info(`${base.session_title}: ${message}`);
+      run.items.push({ ...base, ...none, status: 'failed', error: { code: 'no_recording', message } });
+      continue;
+    }
+    ctx.term.info(`${picked.length > 1 ? `[${index + 1}/${picked.length}] ` : ''}${base.course_title ?? courseId} · ${base.session_title}`);
+
+    /** A refusal: false when every later lecture would be turned down the same way. */
+    const refused = (kind: TaskRefusal): boolean => {
+      if (kind === 'folder_in_use') {
+        ctx.term.info('Its slides folder already holds this lecture\'s slides; skipped.');
+        run.items.push({ ...base, ...none, method: 'server_slides', status: 'skipped' });
+        return true;
+      }
+      const error = TASK_REFUSALS[kind];
+      ctx.term.info(`${base.session_title}: ${error.message}`);
+      run.items.push({ ...base, ...none, status: 'failed', error });
+      return kind !== 'signed_out' && kind !== 'network';
+    };
+
+    if (flags.dryRun) {
+      const prepared = await ctx.yanhe2SlideImportService.prepare(badge, { courseId, subId });
+      if (ctx.signal.aborted) break;
+      if (prepared.kind === 'ok') {
+        run.items.push({ ...base, ...none, method: 'server_slides', status: 'planned', slides_dir: prepared.target.folderPath });
+      } else if (prepared.kind === 'no_slides' && !serverOnly) {
+        run.items.push({ ...base, ...none, method: 'playback', status: 'planned' });
+      } else if (!refused(prepared.kind)) break;
+      continue;
+    }
+
+    // A plain copy of the row: it is the session the task's player opens.
+    const answer = await ctx.renderer.request('queueYanhe2Task', { account: badge, courseId, subId, session: { ...session }, serverOnly });
+    if (ctx.signal.aborted && !('taskId' in answer)) break;
+    if ('refused' in answer) {
+      if (!refused(answer.refused)) break;
+      continue;
+    }
+    noteQueuedTask(run, base, answer, input, ctx);
+  }
+
+  return finishExtractRun(run, flags, outputDir, input, ctx);
+}
+
 async function serve(input: CommandInput, ctx: AppCommandContext): Promise<CommandResult> {
   const [word, ...args] = input.positionals;
   if (word === undefined) {
@@ -746,6 +863,8 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
       return calendar(args, input, ctx);
     case 'download':
       return download(args, input, ctx);
+    case 'extract':
+      return extract(args, input, ctx);
   }
 }
 
@@ -767,6 +886,10 @@ export const appYanhe2Command: AppCommand = {
     '  calendar [YYYY-MM-DD] --all     All Courses: every class that day, 20 per page',
     '  download <course> <session…>    Queue recordings in the Download panel and wait',
     '  download <course> --all         The same for every recorded session',
+    '  extract <course> <session…>     Add lectures to the Task panel and wait for',
+    '                                  their slides: server slides when Yanhe 2.0',
+    '                                  has them, else extracted from the recording',
+    '  extract <course> --all          The same for every recorded session',
     '',
     '--stream subtitles saves the transcript as an .srt named like the screen',
     'file, with the delay the player\'s captions use: Settings\' fixed one, or',
@@ -794,6 +917,9 @@ export const appYanhe2Command: AppCommand = {
     'yanhe2 download 70101 --all --stream audio --dry-run',
     'yanhe2 download 70101 850101 --wait-extraction',
     'yanhe2 download 70101 850101 --stream subtitles',
+    'yanhe2 extract 70101 850101',
+    'yanhe2 extract 70101 --all --dry-run',
+    'yanhe2 extract 70101 850101 --server-only',
     'yanhe2 download 70101 --all --stream subtitles --fallback-delay',
   ],
   options: Object.values(OPTIONS),
@@ -805,7 +931,8 @@ export const appYanhe2Command: AppCommand = {
     'calendar: { view: "my_courses", start, end, days: [{ date, sessions }] } or, with --all, { view: "all_courses", date, page, last_page, total, periods: [{ name, begin, end, sessions }] }; ' +
     'download: { output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, delay?, extraction_plan?, extraction?, error? }] }, ' +
     'delay (subtitles that were queued) = { seconds, source: "measured"|"fixed"|"fallback" }; ' +
-    `extraction_plan and extraction on rows the app queued or already had: ExtractionPlan = ${EXTRACTION_PLAN_SHAPE}, Extraction = ${EXTRACTION_SHAPE}. ` +
+    `extraction_plan and extraction on rows the app queued or already had: ExtractionPlan = ${EXTRACTION_PLAN_SHAPE}, Extraction = ${EXTRACTION_SHAPE}, PostProcessing = ${POST_PROCESSING_SHAPE}. ` +
+    `extract: ${EXTRACT_DATA.replace(/; PostProcessing:.*$/, '')}. ` +
     'Course: { id, title, teacher, college, term }; Session: { id, course_id, title, subtitle, teacher, room, started_at, ended_at, status }.',
   dataSchema: YANHE2_SCHEMA,
   serve,

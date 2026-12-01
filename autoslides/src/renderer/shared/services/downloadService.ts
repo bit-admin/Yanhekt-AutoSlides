@@ -130,8 +130,7 @@ class DownloadServiceClass {
     // The extraction orchestrator reads the queue through this provider rather
     // than importing DownloadService as a value (breaks the import cycle).
     ExtractionQueue.setJobProvider(() => this.items)
-    // The limit can change outside Settings (`autoslides config
-    // concurrent_downloads`); apply whatever is stored.
+    // Apply whatever limit is stored, whoever saved it.
     watch(() => configStore.maxConcurrentDownloads, (max) => {
       if (typeof max === 'number') this.setMaxConcurrent(max)
     })

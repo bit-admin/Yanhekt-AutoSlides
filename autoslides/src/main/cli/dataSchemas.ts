@@ -99,6 +99,24 @@ export const TERMS_SCHEMA = obj({
 export const WHOAMI_SCHEMA_TERMINAL = obj({ source: oneOfStrings('flag', 'account', 'env', 'app'), account: strOrNull, badge: strOrNull });
 export const WHOAMI_SCHEMA_APP = obj({ signed_in: { const: true }, account: strOrNull, badge: strOrNull });
 
+/** Post-processing after an extraction or a task (`app/extraction.ts`). */
+const postProcessing = orNull(
+  obj(
+    {
+      state: oneOfStrings('queued', 'running', 'completed', 'failed'),
+      phase: orNull(oneOfStrings('duplicates', 'exclusions', 'ai')),
+      done: int,
+      total: int,
+      removed: obj({ duplicates: int, excluded: int, ai: int }),
+      failed: int,
+      ai_cancellable: bool,
+      ai_cancel_requested: bool,
+      error: str,
+    },
+    ['error'],
+  ),
+);
+
 /** Slide extraction after an app download (`app/extraction.ts`). */
 const extraction = orNull(
   obj(
@@ -107,26 +125,66 @@ const extraction = orNull(
       progress: num,
       error: str,
       slides_dir: strOrNull,
-      post_processing: orNull(
-        obj(
-          {
-            state: oneOfStrings('queued', 'running', 'completed', 'failed'),
-            phase: orNull(oneOfStrings('duplicates', 'exclusions', 'ai')),
-            done: int,
-            total: int,
-            removed: obj({ duplicates: int, excluded: int, ai: int }),
-            failed: int,
-            ai_cancellable: bool,
-            ai_cancel_requested: bool,
-            error: str,
-          },
-          ['error'],
-        ),
-      ),
+      post_processing: postProcessing,
     },
     ['error'],
   ),
 );
+
+/** A lecture of `extract` / `yanhe2 extract` (`app/extractRun.ts`). */
+const extractItem = obj(
+  {
+    session_id: str,
+    course_id: strOrNull,
+    course_title: strOrNull,
+    session_title: strOrNull,
+    task_id: strOrNull,
+    method: orNull(oneOfStrings('playback', 'server_slides')),
+    status: oneOfStrings('extracted', 'skipped', 'planned', 'queued', 'failed'),
+    slides_dir: strOrNull,
+    slide_count: int,
+    post_processing: postProcessing,
+    error: obj({ code: str, message: str }),
+  },
+  ['slide_count', 'error'],
+);
+
+const extractData = obj({ output_dir: str, dry_run: bool, started: bool, waited: bool, items: list(extractItem) });
+export const DATA_SCHEMAS_EXTRACT = extractData;
+
+const taskFields = {
+  status: oneOfStrings('queued', 'in_progress', 'completed', 'failed', 'removed'),
+  progress: num,
+  error: str,
+  slides_dir: strOrNull,
+  post_processing: postProcessing,
+};
+const taskRow = obj(
+  {
+    task_id: str,
+    kind: oneOfStrings('playback', 'server_slides'),
+    source: oneOfStrings('yanhekt', 'yanhe2'),
+    yanhe2: orNull(obj({ course_id: str, session_id: str })),
+    session_id: str,
+    course_id: strOrNull,
+    course_title: str,
+    session_title: str,
+    ...taskFields,
+    added_at: str,
+    completed_at: strOrNull,
+  },
+  ['error'],
+);
+
+/** `tasks`, by action: list/wait, start/pause, remove/cancel, clear. */
+export const TASKS_SCHEMA = {
+  anyOf: [
+    obj({ output_dir: strOrNull, running: bool, items: list(taskRow) }),
+    obj({ action: oneOfStrings('start', 'pause'), running: bool }),
+    obj({ action: oneOfStrings('remove', 'cancel'), target: oneOfStrings('task', 'ai_filter'), items: list({ allOf: [taskRow, obj({ changed: bool })] }) }),
+    obj({ removed: int }),
+  ],
+};
 
 const extractionPlan = {
   anyOf: [
@@ -271,6 +329,7 @@ export const YANHE2_SCHEMA = {
       days: list(obj({ date: str, sessions: list(yanhe2Session) })),
     }),
     obj({ output_dir: str, dry_run: bool, waited: bool, items: list(yanhe2Item) }),
+    extractData,
   ],
 };
 

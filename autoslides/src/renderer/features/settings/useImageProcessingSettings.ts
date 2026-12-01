@@ -1,5 +1,7 @@
 import { ref } from 'vue'
 import { ssimThresholdService, type SsimPresetType } from '@shared/services/ssimThresholdService'
+import { configStore } from '@shared/services/configStore'
+import { followOutsideChange } from './followOutsideChange'
 import type { AutoCropDetectorMode, AutoCropModelInfoView, DownsamplingPreset } from './settingsTypes'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('ImageProcessingSettings');
@@ -52,6 +54,9 @@ export function useImageProcessingSettings() {
   const tempEnableDuplicateRemoval = ref(true)
   const enableExclusionList = ref(true)
   const tempEnableExclusionList = ref(true)
+
+  // The command line can change it too (`autoslides config post_process_after_task`).
+  followOutsideChange(() => configStore.autoPostProcessing, tempAutoPostProcessing)
 
   // Downsampling
   const enableDownsampling = ref(true)

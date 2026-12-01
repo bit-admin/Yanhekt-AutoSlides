@@ -17,4 +17,5 @@ export const cli: ElectronAPI['cli'] = {
   controlReady: () => ipcRenderer.send('cli:controlReady'),
   controlRespond: (response) => ipcRenderer.send('cli:controlResponse', response),
   controlDownloadUpdate: (update) => ipcRenderer.send('cli:controlDownloadUpdate', update),
+  controlTaskUpdate: (update) => ipcRenderer.send('cli:controlTaskUpdate', update),
 };

@@ -15,6 +15,8 @@ import type { EnrolledCoursesService } from '@main/platform/enrolled/enrolledCou
 import type { Yanhe2Service } from '@main/platform/yanhe2/yanhe2Service';
 import type { Yanhe2DownloadService } from '@main/video/yanhe2DownloadService';
 import type { Yanhe2SubtitleService } from '@main/video/yanhe2SubtitleService';
+import type { Yanhe2SlideImportService } from '@main/extraction/yanhe2SlideImportService';
+import type { LectureOutputs } from '@main/extraction/lectureOutputs';
 import { createLogger } from '@main/infra/logger';
 import type { AppCommand, AppCommandContext, AppSettingsWriter } from '../app/types';
 import { toCliError } from '../classifyError';
@@ -36,6 +38,8 @@ export interface CliControlServerDeps {
   yanhe2Service: Yanhe2Service;
   yanhe2DownloadService: Yanhe2DownloadService;
   yanhe2SubtitleService: Yanhe2SubtitleService;
+  yanhe2SlideImportService: Yanhe2SlideImportService;
+  lectureOutputs: LectureOutputs;
   renderer: RendererBridge;
   commands: Readonly<Record<string, AppCommand>>;
   /** This app's version; a command sent from another version is refused. */
@@ -189,6 +193,8 @@ export class CliControlServer {
       yanhe2Service: this.deps.yanhe2Service,
       yanhe2DownloadService: this.deps.yanhe2DownloadService,
       yanhe2SubtitleService: this.deps.yanhe2SubtitleService,
+      yanhe2SlideImportService: this.deps.yanhe2SlideImportService,
+      lectureOutputs: this.deps.lectureOutputs,
       renderer: rendererFor(this.deps.renderer, signal),
       signal,
       term: {

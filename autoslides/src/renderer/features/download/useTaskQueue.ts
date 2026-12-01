@@ -477,6 +477,7 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
       }
     }
 
+    TaskQueue.recordOutput(taskId, slideExtractorInstance.value?.getOutputPath())
     TaskQueue.updateTaskStatus(taskId, 'completed')
 
     cleanupTaskState()

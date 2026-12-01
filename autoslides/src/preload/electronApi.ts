@@ -42,7 +42,7 @@ import type { ObsidianResult, ObsidianTargetInfo, ObsidianVaultProbe } from '../
 import type { NotionPageList, NotionResult, NotionTargetInfo } from '../shared/notionNotesTypes';
 import type { LogLevel, LogSource } from '../shared/logFormat';
 import type { CliInstallResult, CliInstallStatus } from '../shared/cliCommands';
-import type { CliControlRequest, CliControlResponse, CliDownloadUpdate } from '../shared/cliControl';
+import type { CliControlRequest, CliControlResponse, CliDownloadUpdate, CliTaskUpdate } from '../shared/cliControl';
 import type { DeepLink } from '../shared/deepLink';
 import type { Yanhe2ProfileSummary, Yanhe2SessionState, Yanhe2SignInResult } from '../shared/yanhe2';
 import type {
@@ -751,6 +751,7 @@ export interface ElectronAPI {
     controlReady: () => void;
     controlRespond: (response: CliControlResponse) => void;
     controlDownloadUpdate: (update: CliDownloadUpdate) => void;
+    controlTaskUpdate: (update: CliTaskUpdate) => void;
   };
 
   /** `autoslides://` links (`@common/deepLink`), checked in main. */

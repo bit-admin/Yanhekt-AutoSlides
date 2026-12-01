@@ -230,8 +230,7 @@ export function registerConfigIpcHandlers(services: IpcServices): void {
   });
 
   ipcMain.handle('config:setAutoPostProcessing', async (_event, enabled: boolean) => {
-    configService.setAutoPostProcessing(enabled);
-    broadcastConfig();
+    settings.setAutoPostProcessing(enabled);
     return configService.getConfig();
   });
 
