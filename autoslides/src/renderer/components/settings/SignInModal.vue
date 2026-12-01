@@ -17,6 +17,8 @@
         v-model:password="password"
         @submit="login"
       />
+      <!-- Extra choices above the button (onboarding: Remember Password). -->
+      <slot name="options" />
       <button @click="login" :disabled="isLoading" class="btn btn--primary signin-submit">
         {{ isLoading ? $t('auth.signingIn') : $t('auth.signIn') }}
       </button>

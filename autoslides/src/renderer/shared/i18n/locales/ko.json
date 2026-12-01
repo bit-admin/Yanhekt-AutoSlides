@@ -1481,6 +1481,7 @@
     "configureLater": "나중에 설정하기",
     "signInTitle": "Yanhekt에 접근하기",
     "signInDescription": "BIT SSO 계정으로 로그인하세요. 브라우저로 로그인할 수도 있습니다.",
+    "signInSetupDescription": "BIT SSO 계정을 사용하세요. 저장한 비밀번호는 암호화됩니다.",
     "signInReadyTitle": "Yanhekt에 로그인했습니다",
     "signInReadyDescription": "사용자 메뉴에서 언제든지 다른 계정을 추가하거나 전환할 수 있습니다.",
     "signInReadyStatus": "{name}(으)로 로그인됨",

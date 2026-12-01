@@ -1481,6 +1481,7 @@
     "configureLater": "後で設定する",
     "signInTitle": "延河課堂にアクセスする",
     "signInDescription": "BIT の SSO アカウントでサインインしてください。ブラウザでサインインすることもできます。",
+    "signInSetupDescription": "BIT の SSO アカウントを使用します。保存したパスワードは暗号化されます。",
     "signInReadyTitle": "延河課堂にサインインしました",
     "signInReadyDescription": "ユーザーメニューから、いつでも別のアカウントを追加したり切り替えたりできます。",
     "signInReadyStatus": "{name} としてサインインしています",

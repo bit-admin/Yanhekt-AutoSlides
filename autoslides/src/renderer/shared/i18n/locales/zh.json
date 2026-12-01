@@ -1481,6 +1481,7 @@
     "configureLater": "稍后再配置",
     "signInTitle": "登录以访问延河课堂",
     "signInDescription": "使用你的北京理工大学统一身份认证账号登录，也可以改用浏览器登录。",
+    "signInSetupDescription": "使用北京理工大学统一身份认证账号登录，保存的密码会加密存储。",
     "signInReadyTitle": "你已登录延河课堂",
     "signInReadyDescription": "你可以随时在用户菜单中添加或切换到其他账号。",
     "signInReadyStatus": "已登录为 {name}",

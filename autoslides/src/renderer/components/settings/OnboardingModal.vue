@@ -190,7 +190,25 @@
               v-else
               embedded
               @browser-login="onSignInBrowserLogin"
-            />
+            >
+              <template #options>
+                <div class="signin-options">
+                  <label class="checkbox-label">
+                    <input type="checkbox" :checked="rememberPassword" @change="onRememberPasswordChange" />
+                    {{ $t('advanced.rememberPassword') }}
+                  </label>
+                  <label class="checkbox-label" :class="{ 'is-disabled': !rememberPassword }">
+                    <input
+                      type="checkbox"
+                      :checked="rememberPassword && autoSignIn"
+                      :disabled="!rememberPassword"
+                      @change="onAutoSignInChange"
+                    />
+                    {{ $t('advanced.autoSignIn') }}
+                  </label>
+                </div>
+              </template>
+            </SignInModal>
           </template>
 
         </div>
@@ -213,7 +231,12 @@
           </div>
           <h2 class="hero-title">{{ $t('onboarding.allSetTitle') }}</h2>
           <p class="hero-subtitle">{{ $t('onboarding.allSetDescription') }}</p>
-          <button class="btn btn--primary btn--lg hero-cta" @click="finish">
+        </div>
+
+        <!-- Same footer as the steps: standard button, same place. -->
+        <div class="onboarding-footer">
+          <button class="btn" @click="back">{{ $t('onboarding.back') }}</button>
+          <button class="btn btn--primary" @click="finish">
             {{ $t('onboarding.allSetCta') }}
           </button>
         </div>
@@ -316,8 +339,20 @@ const signInDescription = computed(() => {
   if (smsChallenge.value?.phoneHint) return t('auth.smsSentTo', { phone: smsChallenge.value.phoneHint })
   if (smsChallenge.value) return t('auth.smsSentToBoundPhone')
   if (isLoggedIn.value) return t('onboarding.signInReadyDescription')
-  return t('onboarding.signInDescription')
+  return t('onboarding.signInSetupDescription')
 })
+
+// Same settings as Settings → General (both default on). Onboarding writes at
+// once, like its other steps; turning Remember Password off also deletes any
+// saved password (main), and Auto Sign In needs it.
+const rememberPassword = computed(() => configStore.rememberPassword !== false)
+const autoSignIn = computed(() => configStore.autoSignIn !== false)
+const onRememberPasswordChange = (event: Event) => {
+  void window.electronAPI.config.setRememberPassword((event.target as HTMLInputElement).checked)
+}
+const onAutoSignInChange = (event: Event) => {
+  void window.electronAPI.config.setAutoSignIn((event.target as HTMLInputElement).checked)
+}
 
 const hasGithubAccount = computed(
   () => !!(copilotGhoToken.value || configStore.aiFiltering?.copilotGhoToken)
@@ -590,22 +625,18 @@ const onSignInBrowserLogin = () => {
 }
 
 .hero-title {
-  margin: 0 0 12px;
-  font-size: 22px;
+  margin: 0 0 8px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .hero-subtitle {
-  margin: 0 0 24px;
+  margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
   max-width: 360px;
-}
-
-.hero-cta {
-  min-width: 200px;
 }
 
 .allset-hero {
@@ -713,6 +744,36 @@ const onSignInBrowserLogin = () => {
 .directory-input {
   flex: 1;
   min-width: 0;
+}
+
+/* ── Sign-in step ─────────────────────────────────────── */
+.signin-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: -2px 0 14px;
+}
+
+.signin-options .checkbox-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signin-options input[type="checkbox"] {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--control-accent);
+  cursor: pointer;
+}
+
+.signin-options .is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.signin-options .is-disabled input {
+  cursor: default;
 }
 
 /* ── AI filtering step (matches Settings copilot UI) ──── */

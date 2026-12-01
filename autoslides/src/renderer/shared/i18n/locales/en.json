@@ -1481,12 +1481,13 @@
     "configureLater": "I'll configure this later",
     "signInTitle": "Sign in to access Yanhekt",
     "signInDescription": "Sign in with your BIT SSO account. You can also sign in with browser instead.",
+    "signInSetupDescription": "Use your BIT SSO account. Saved passwords are encrypted.",
     "signInReadyTitle": "You've signed in to Yanhekt",
     "signInReadyDescription": "You can add or switch to another account anytime from the user menu.",
     "signInReadyStatus": "Signed in as {name}",
     "allSetTitle": "You're all set!",
     "allSetDescription": "You can turn on more features anytime in Settings.",
-    "allSetCta": "Get started"
+    "allSetCta": "Get Started"
   },
   "home": {
     "myLiveStreams": "My Live Streams",
