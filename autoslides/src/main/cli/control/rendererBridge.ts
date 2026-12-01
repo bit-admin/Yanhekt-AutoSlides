@@ -7,7 +7,7 @@
 // running after the last one closes) a request opens one.
 import type { BrowserWindow, WebContents } from 'electron';
 import {
-  isFinalDownloadState,
+  isSettled,
   type CliControlMethod,
   type CliControlMethods,
   type CliControlRequest,
@@ -181,8 +181,12 @@ export class RendererBridge {
 
   handleDownloadUpdate(sender: WebContents, update: CliDownloadUpdate): void {
     if (sender !== this.readyContents) return;
-    this.latest.set(update.itemId, update);
-    for (const listener of [...(this.listeners.get(update.itemId) ?? [])]) listener(update);
+    const listeners = this.listeners.get(update.itemId);
+    // A settled item nobody follows any more is not kept (the renderer still
+    // reports an extraction after a command stopped waiting at its download).
+    if (!listeners && isSettled(update)) this.latest.delete(update.itemId);
+    else this.latest.set(update.itemId, update);
+    for (const listener of [...(listeners ?? [])]) listener(update);
   }
 
   /**
@@ -196,7 +200,7 @@ export class RendererBridge {
   }
 
   /**
-   * Follow one queued item until it ends. `onUpdate` sees its current state at
+   * Follow one queued item until it settles. `onUpdate` sees its current state at
    * once, then every change. Returns a function that stops listening.
    */
   watchDownload(itemId: string, onUpdate: DownloadListener): () => void {
@@ -213,7 +217,7 @@ export class RendererBridge {
       if (set.size === 0) {
         this.listeners.delete(itemId);
         const last = this.latest.get(itemId);
-        if (last && isFinalDownloadState(last.state)) this.latest.delete(itemId);
+        if (last && isSettled(last)) this.latest.delete(itemId);
       }
     };
   }

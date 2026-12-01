@@ -11,6 +11,7 @@
 // breaks the former runtime import cycle and keeps the orchestrator decoupled
 // from the queue that happens to store the items.
 
+import type { CliExtractionPlan } from '@common/cliControl'
 import type { DownloadItem } from '@shared/services/downloadService'
 import { PostProcessingService } from '@shared/services/postProcessingService'
 import { buildDownloadFileName } from '@shared/services/downloadNaming'
@@ -119,6 +120,22 @@ export class ExtractionOrchestrator {
   async willAutoExtract(): Promise<boolean> {
     await this.ensureStatusInitialized()
     return this.extractorReady && computePendingExtractionFields(configStore) !== null
+  }
+
+  /**
+   * Whether this row will be extracted after its download, and if not, why.
+   * Awaits the same status probe `markPendingIfApplicable` does, so for a row
+   * added just before, the answer comes after that call has marked it.
+   */
+  async planFor(item: DownloadItem): Promise<CliExtractionPlan> {
+    if (item.videoType !== 'screen') return { willExtract: false, reason: 'not_screen' }
+    await this.ensureStatusInitialized()
+    if (item.extractionStatus && item.extractionStatus !== 'none') {
+      return { willExtract: true, postProcess: !!item.autoPostProcessAfter }
+    }
+    if (!computePendingExtractionFields(configStore)) return { willExtract: false, reason: 'setting_off' }
+    if (!this.extractorReady) return { willExtract: false, reason: 'extractor_not_ready' }
+    return { willExtract: false, reason: 'not_taken' }
   }
 
   getExtractorStatus(): ExtractorStatusSnapshot | null {

@@ -9,11 +9,26 @@
 // is named by its item id. An app-only command: `yhdl` has no queue. The
 // renderer leaves transcripts out. Works while signed out, except `retry`,
 // which downloads again.
+//
+// Each row carries the slide extraction after its download, if the app took
+// one: `wait --wait-extraction` waits for it too, `cancel --extraction` and
+// `cancel --ai-filter` are the extraction strip's and the phase bar's Cancel.
 import type { CliDownloadUpdate, CliQueueItem } from '@common/cliControl';
 import { parseSessionInput } from '@common/sessionInput';
 import { CliError } from '../errors';
 import { table } from '../format';
 import type { CommandInput, CommandResult } from '../types';
+import {
+  EXTRACTION_SHAPE,
+  WAIT_EXTRACTION_OPTION,
+  extractionCutShort,
+  extractionFailureOf,
+  extractionIsActive,
+  extractionProblem,
+  extractionRow,
+  extractionWords,
+  type ExtractionRow,
+} from './extraction';
 import { followDownloads } from './followDownloads';
 import { requireSignIn } from './signIn';
 import type { AppCommand, AppCommandContext } from './types';
@@ -44,11 +59,11 @@ interface Row {
   error?: string;
   added_at: string;
   completed_at: string | null;
-  extraction: CliQueueItem['extraction'];
+  extraction: ExtractionRow | null;
 }
 
 const ROW_SHAPE =
-  '{ item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio"|"subtitles", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id }|null, status: RowStatus, progress: 0-100, path: string|null (the file written; null until completed), error?, added_at, completed_at: string|null, extraction: { state, progress, error? }|null }';
+  '{ item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio"|"subtitles", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id }|null, status: RowStatus, progress: 0-100, path: string|null (the file written; null until completed), error?, added_at, completed_at: string|null, extraction: Extraction }';
 
 function statusOf(update: Pick<CliDownloadUpdate, 'state' | 'error'>): Status {
   if (update.state === 'error') return update.error === CANCELLED ? 'cancelled' : 'failed';
@@ -77,18 +92,19 @@ function rowOf(item: CliQueueItem): Row {
     ...(item.error && status !== 'cancelled' ? { error: item.error } : {}),
     added_at: new Date(item.addedAt).toISOString(),
     completed_at: item.completedAt ? new Date(item.completedAt).toISOString() : null,
-    extraction: item.extraction,
+    extraction: extractionRow(item.extraction),
   };
 }
 
 function rowsText(rows: readonly Row[]): string {
   if (rows.length === 0) return 'The download list is empty.';
   return table(
-    ['STATUS', 'DONE', 'KIND', 'SESSION', 'LECTURE', 'ITEM'],
+    ['STATUS', 'DONE', 'KIND', 'SLIDES', 'SESSION', 'LECTURE', 'ITEM'],
     rows.map((r) => [
       r.status,
       `${r.progress}%`,
       r.kind,
+      extractionWords(r.extraction),
       r.session_id,
       `${r.course_title} · ${r.session_title}`,
       r.item_id,
@@ -125,9 +141,20 @@ async function listRows(ctx: AppCommandContext): Promise<Row[]> {
 
 const isUnfinished = (r: Row): boolean => r.status === 'queued' || r.status === 'downloading' || r.status === 'processing';
 
-/** Wait for the unfinished ones among `rows`; each row ends up with how it ended. */
-async function waitFor(rows: Row[], input: CommandInput, ctx: AppCommandContext): Promise<void> {
-  const unfinished = rows.filter(isUnfinished);
+/** Its download is not over, or (with `untilExtracted`) the extraction after it is not. */
+const isWaitable = (r: Row, untilExtracted: boolean): boolean =>
+  isUnfinished(r) || (untilExtracted && r.status === 'completed' && extractionIsActive(r.extraction));
+
+/** The extraction strip's Cancel, as the panel offers it. */
+const extractionCancellable = (r: Row): boolean =>
+  !!r.extraction &&
+  (r.extraction.state === 'extracting' || r.extraction.state === 'normalizing' || (r.extraction.state === 'pending' && r.status !== 'failed' && r.status !== 'cancelled'));
+
+const labelOf = (r: Row): string => `${r.session_title} (${r.kind})`;
+
+/** Wait for the unsettled ones among `rows`; each row ends up with how it ended. */
+async function waitFor(rows: Row[], input: CommandInput, ctx: AppCommandContext, untilExtracted: boolean): Promise<void> {
+  const unfinished = rows.filter((r) => isWaitable(r, untilExtracted));
   if (unfinished.length === 0) return;
   const states = await ctx.renderer.request('followDownloads', { itemIds: unfinished.map((r) => r.item_id) });
   states.forEach((state) => ctx.renderer.seedDownload(state));
@@ -143,33 +170,82 @@ async function waitFor(rows: Row[], input: CommandInput, ctx: AppCommandContext)
       const status = statusOf(end);
       const error = status === 'failed' ? end.error || 'download failed' : undefined;
       const filePath = status === 'completed' ? (end.filePath ?? null) : null;
-      update(f.itemId, { status, progress: end.progress, path: filePath, ...(error ? { error } : {}) });
-      const label = `${f.row.session_title} (${f.row.kind})`;
+      update(f.itemId, { status, progress: end.progress, path: filePath, extraction: extractionRow(end.extraction), ...(error ? { error } : {}) });
+      // Downloaded before the wait began: its path was printed by whoever waited then.
+      if (f.row.status === 'completed') return;
       if (status === 'completed') {
         // With --json stdout is the one answer; the path is in its rows.
         if (filePath && !input.json) ctx.term.out(filePath);
       } else {
-        ctx.term.info(`${label}: ${status === 'failed' ? error : status === 'removed' ? 'removed from the download list' : 'cancelled'}`);
+        ctx.term.info(`${labelOf(f.row)}: ${status === 'failed' ? error : status === 'removed' ? 'removed from the download list' : 'cancelled'}`);
       }
+    },
+    onExtracted: (f, end) => {
+      const extraction = extractionRow(end.extraction);
+      update(f.itemId, { extraction });
+      const problem = extractionProblem(extraction);
+      if (problem) ctx.term.info(`${labelOf(f.row)}: ${problem}`);
+      else if (!input.json && extraction?.slides_dir) ctx.term.out(extraction.slides_dir);
     },
     onReset: (reason) => {
       for (const f of following) {
         const index = byId.get(f.itemId);
-        if (index !== undefined && isUnfinished(rows[index])) update(f.itemId, { status: 'failed', error: reason });
+        if (index === undefined) continue;
+        const row = rows[index];
+        if (isUnfinished(row)) update(f.itemId, { status: 'failed', error: reason });
+        else if (untilExtracted) update(f.itemId, { extraction: extractionCutShort(row.extraction, reason) });
       }
     },
-  });
+  }, { untilExtracted });
 }
 
-/** The run's error when something it waited for did not complete. */
-function failureOf(rows: readonly Row[]): CliError | undefined {
+/** The run's error when something it waited for did not complete: a download first, then an extraction. */
+function failureOf(rows: readonly Row[], untilExtracted: boolean): CliError | undefined {
   const failed = rows.filter((r) => r.status === 'failed' || r.status === 'cancelled' || r.status === 'removed' || isUnfinished(r));
-  if (failed.length === 0) return undefined;
   if (failed.length === 1) {
     const [only] = failed;
-    return new CliError('failed', `${only.session_title} (${only.kind}): ${only.error ?? only.status}`);
+    return new CliError('failed', `${labelOf(only)}: ${only.error ?? only.status}`);
   }
-  return new CliError('failed', `${failed.length} downloads did not complete`);
+  if (failed.length > 1) return new CliError('failed', `${failed.length} downloads did not complete`);
+  if (!untilExtracted) return undefined;
+  return extractionFailureOf(rows.filter((r) => r.extraction).map((r) => ({ label: labelOf(r), extraction: r.extraction })));
+}
+
+type CancelTarget = 'download' | 'extraction' | 'ai_filter';
+
+/**
+ * `cancel --extraction`: the extraction strip's Cancel (a waiting, extracting
+ * or colour-reducing extraction; the download is kept). `cancel --ai-filter`:
+ * the phase bar's Cancel on AI filtering (an LLM classifier running; what it
+ * already classified stays done, the rest stay slides, and the extraction
+ * still completes). Rows the panel offers no such Cancel for are left alone.
+ */
+async function cancelExtractions(
+  target: Exclude<CancelTarget, 'download'>,
+  candidates: readonly Row[],
+  all: boolean,
+  ctx: AppCommandContext,
+): Promise<CommandResult> {
+  const eligible = target === 'extraction' ? extractionCancellable : (r: Row): boolean => r.extraction?.post_processing?.ai_cancellable === true;
+  const picked = all ? candidates.filter(eligible) : [...candidates];
+  const changes =
+    picked.length > 0
+      ? await ctx.renderer.request('changeExtractions', { action: target === 'extraction' ? 'cancel' : 'cancel_ai', itemIds: picked.map((r) => r.item_id) })
+      : [];
+  const byId = new Map(changes.map((c) => [c.itemId, c]));
+  const items = picked.map((r) => {
+    const c = byId.get(r.item_id);
+    return c?.changed ? { ...r, extraction: extractionRow(c.extraction), changed: true } : { ...r, changed: false };
+  });
+  const done = items.filter((i) => i.changed).length;
+  const unchanged = items.length - done;
+  const what = target === 'extraction' ? 'extraction' : 'AI filtering';
+  const nothing = target === 'extraction' ? 'had no extraction waiting or running' : 'had no AI filtering that can be cancelled';
+  const text =
+    items.length === 0
+      ? `No ${what} to cancel.`
+      : `Cancelled ${what}: ${done}${unchanged > 0 ? ` (${unchanged} ${nothing})` : ''}.`;
+  return { data: { action: 'cancel', target, items }, text };
 }
 
 async function serve(input: CommandInput, ctx: AppCommandContext): Promise<CommandResult> {
@@ -177,6 +253,9 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
   const action: Action = first === undefined ? 'list' : isAction(first) ? first : 'list';
   const selectors = first !== undefined && isAction(first) ? rest : input.positionals;
   const all = input.options.all === true;
+  const untilExtracted = input.options['wait-extraction'] === true;
+  const target: CancelTarget =
+    input.options.extraction === true ? 'extraction' : input.options['ai-filter'] === true ? 'ai_filter' : 'download';
 
   if (first !== undefined && !isAction(first) && !/^\d+$/.test(first) && parseSessionInput(first).kind !== 'session') {
     // A session id or link alone lists that session; any other word is a typo.
@@ -194,6 +273,13 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
   if (all && selectors.length > 0) {
     throw new CliError('usage', '--all takes no item or session arguments');
   }
+  if (untilExtracted && action !== 'wait') throw new CliError('usage', '--wait-extraction only applies to wait');
+  if (input.options.extraction === true && input.options['ai-filter'] === true) {
+    throw new CliError('usage', '--extraction and --ai-filter do not go together; cancel one at a time');
+  }
+  if (target !== 'download' && action !== 'cancel') {
+    throw new CliError('usage', `--${target === 'extraction' ? 'extraction' : 'ai-filter'} only applies to cancel`);
+  }
 
   // Only a retry reaches Yanhekt (it downloads again); the rest is the panel's own business.
   if (action === 'retry') await requireSignIn(ctx);
@@ -208,16 +294,19 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
 
     case 'wait': {
       // Nothing named: everything unfinished now (not what is queued later).
-      const picked = selectors.length > 0 ? select(rows, selectors, input.program) : rows.filter(isUnfinished);
+      const picked = selectors.length > 0 ? select(rows, selectors, input.program) : rows.filter((r) => isWaitable(r, untilExtracted));
       if (picked.length === 0) {
-        return { data: { output_dir: outputDir, items: [] }, text: 'Nothing is downloading.' };
+        return { data: { output_dir: outputDir, items: [] }, text: untilExtracted ? 'Nothing is downloading or extracting.' : 'Nothing is downloading.' };
       }
-      await waitFor(picked, input, ctx);
+      await waitFor(picked, input, ctx, untilExtracted);
       if (ctx.signal.aborted) throw new CliError('interrupted', 'stopped waiting; the downloads keep going');
-      return { data: { output_dir: outputDir, items: picked }, error: failureOf(picked) };
+      return { data: { output_dir: outputDir, items: picked }, error: failureOf(picked, untilExtracted) };
     }
 
     case 'cancel':
+      if (target !== 'download') return cancelExtractions(target, all ? rows : select(rows, selectors, input.program), all, ctx);
+    // falls through
+
     case 'retry': {
       const eligible = action === 'cancel' ? isUnfinished : (r: Row): boolean => r.status === 'failed' || r.status === 'cancelled';
       const picked = all ? rows.filter(eligible) : select(rows, selectors, input.program);
@@ -242,7 +331,7 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
           ? `Nothing to ${action}.`
           : `${verb}: ${done}${unchanged > 0 ? ` (${unchanged} ${action === 'cancel' ? 'had already finished' : 'had not failed'})` : ''}.`;
       const hints = action === 'retry' && done > 0 ? [`Run '${input.program} downloads wait' to follow them.`] : undefined;
-      return { data: { action, items }, text, hints };
+      return { data: { action, target: 'download', items }, text, hints };
     }
 
     case 'clear': {
@@ -262,8 +351,15 @@ export const appDownloadsCommand: AppCommand = {
     '',
     '  list    List the rows (all, or the ones named)',
     '  wait    Wait until the named rows, or everything unfinished, end.',
+    '          --wait-extraction also waits for the slide extraction and',
+    '          post-processing after each download, failing with',
+    '          extraction_failed when one does not complete.',
     '          Ctrl-C stops waiting; the downloads keep going',
-    '  cancel  Stop unfinished rows (a waiting row leaves the list); --all for every one',
+    '  cancel  Stop unfinished rows (a waiting row leaves the list); --all for every one.',
+    '          --extraction cancels the slide extraction instead (waiting, extracting',
+    '          or reducing colours), keeping the download; --ai-filter cancels the',
+    '          AI filtering of post-processing (LLM classifier only), keeping what',
+    '          it already sorted; each as the Download panel\'s own Cancel does',
     '  retry   Queue failed or cancelled rows again; --all for every one',
     '  clear   Remove every finished and failed row (the panel\'s Clear Completed)',
   ],
@@ -273,14 +369,22 @@ export const appDownloadsCommand: AppCommand = {
     'downloads wait',
     'downloads wait 850101',
     'downloads cancel 850101',
+    'downloads wait --wait-extraction',
+    'downloads cancel --extraction 850101',
+    'downloads cancel --ai-filter --all',
     'downloads retry --all',
     'downloads clear',
   ],
-  options: [{ long: 'all', description: 'With cancel or retry: every row it applies to' }],
+  options: [
+    { long: 'all', description: 'With cancel or retry: every row it applies to' },
+    { ...WAIT_EXTRACTION_OPTION, description: 'With wait: also wait for the slide extraction and post-processing after each download' },
+    { long: 'extraction', description: 'With cancel: cancel the slide extraction, not the download' },
+    { long: 'ai-filter', description: 'With cancel: cancel the AI filtering of post-processing (LLM classifier only)' },
+  ],
   positionals: { min: 0, max: Infinity },
   data:
-    `list / wait: { output_dir, items: [${ROW_SHAPE}] }; cancel / retry: { action, items: [Row & { changed: boolean }] }; clear: { removed: number }; ` +
-    'RowStatus: "queued"|"downloading"|"processing"|"completed"|"failed"|"cancelled"|"removed"',
+    `list / wait: { output_dir, items: [${ROW_SHAPE}] }; cancel / retry: { action, target: "download"|"extraction"|"ai_filter", items: [Row & { changed: boolean }] }; clear: { removed: number }; ` +
+    `RowStatus: "queued"|"downloading"|"processing"|"completed"|"failed"|"cancelled"|"removed"; Extraction: ${EXTRACTION_SHAPE}`,
   dataSchema: DOWNLOADS_SCHEMA,
   serve,
 };

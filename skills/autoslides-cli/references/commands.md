@@ -12,8 +12,8 @@ Every command takes `--json` and `-h/--help`. `autoslides schema` and `yhdl sche
 | `session <session id or link>` | — | yes | the session and which recordings it has |
 | `terms` | — | yes | `{ terms }`, the values `search --term` accepts: the current term (`current: true`) and every earlier one back to `2023-2024-1` |
 | `whoami` | — | yes | `{ signed_in: true, account, badge }` |
-| `download <session…\|->` | `-s/--stream screen\|camera\|audio\|both` (default screen; audio = the classroom mic as `.aac`; both = screen + camera), `--course <id or link>`, `--dry-run`, `-f/--force`, `--no-wait` | yes | `{ output_dir, dry_run, waited, items: [Item] }` |
-| `downloads [action] [row…]` | actions `list` (default), `wait`, `cancel`, `retry`, `clear`; `--all` with cancel or retry | only `retry` | see below |
+| `download <session…\|->` | `-s/--stream screen\|camera\|audio\|both` (default screen; audio = the classroom mic as `.aac`; both = screen + camera), `--course <id or link>`, `--dry-run`, `-f/--force`, `--no-wait`, `--wait-extraction` | yes | `{ output_dir, dry_run, waited, items: [Item] }` |
+| `downloads [action] [row…]` | actions `list` (default), `wait`, `cancel`, `retry`, `clear`; `--all` with cancel or retry; `--wait-extraction` with wait; `--extraction` or `--ai-filter` with cancel | only `retry` | see below |
 | `config [key [value]]` | — | no | see below |
 | `yanhe2 <action>` | see "`yanhe2`" below | yes, plus a Yanhe 2.0 session | by action |
 | `schema` | — | no | the full contract |
@@ -42,15 +42,25 @@ Only some rooms record a classroom mic. With `--stream audio`, a session without
 
 `status` is `downloaded`, `skipped` (the file already exists), `planned` (`--dry-run`), `queued` (`--no-wait`) or `failed`. The command exits 1 if any item failed; the other items are still in `data.items`.
 
+Items the app queued (or already had) also carry `extraction_plan` and `extraction` (see "Slide extraction" below). With `--wait-extraction` (not with `--no-wait`) the command waits until each screen item's extraction and post-processing settle, prints the slides folder after the video path, and exits 1 with `extraction_failed` if every download completed but an extraction did not.
+
+### Slide extraction
+
+After a screen download the app may extract slides with the C++ extractor and post-process them (duplicate removal, exclusion list, AI filtering). That is the app's settings' call (`extract_after_download`, `post_process_after_extraction`), never a per-run option.
+
+`ExtractionPlan = { will_extract: true, post_process } | { will_extract: false, reason }`, decided when the row was queued. `reason`: `not_screen` (only screen recordings are extracted), `setting_off` (`extract_after_download` is off), `extractor_not_ready` (the extractor is not installed or did not verify; Settings > Download & Playback), `not_taken` (the row was already in the panel, queued without extraction).
+
+`Extraction = { state, progress: 0-100, error?, slides_dir, post_processing } | null` (null when none was taken). `state`: `pending` (waiting for the download or its turn), `extracting`, `normalizing` (reducing PNG colours), `post_processing`, then `completed`, `error` or `cancelled`. `slides_dir` is the slides folder once the extractor named it. `post_processing = { state: "queued"|"running"|"completed"|"failed", phase: "duplicates"|"exclusions"|"ai"|null, done, total, removed: { duplicates, excluded, ai }, failed, ai_cancellable, ai_cancel_requested, error? } | null`: `done`/`total` count the running phase, `removed` the slides each phase moved to the app's trash, `failed` the images the AI could not classify (kept). Cancelling AI filtering still ends `completed`: what was classified stays sorted and the rest stay slides.
+
 ### `downloads`
 
 Name rows by `item_id` (from `downloads --json`) or by a Yanhekt session id or link, which takes every row of that session. A session with no rows is `not_found`. A number here is never a Yanhe 2.0 id: name a Yanhe 2.0 row by its `item_id`.
 
-- `list` and `wait`: `{ output_dir, items: [Row] }`. `wait` with no rows named waits for everything unfinished; if nothing is running it answers at once with "Nothing is downloading." It exits 1 if a row it waited for failed. Without `--json`, `wait` prints each finished file's path on stdout; with `--json`, stdout is the one JSON answer and the paths are in `items[].path`.
-- `cancel` and `retry`: `{ action, items: [Row & { changed: boolean }] }`. `changed: false` means the row was already finished (cancel) or was not failed or cancelled (retry). One of `--all` or a row is required.
+- `list` and `wait`: `{ output_dir, items: [Row] }`. `wait` with no rows named waits for everything unfinished; if nothing is running it answers at once with "Nothing is downloading." It exits 1 if a row it waited for failed. With `--wait-extraction`, `wait` also waits for each row's extraction (rows downloaded already but still extracting count as unfinished), prints each slides folder, and exits 1 with `extraction_failed` when an extraction did not complete. Without `--json`, `wait` prints each finished file's path on stdout; with `--json`, stdout is the one JSON answer and the paths are in `items[].path`.
+- `cancel` and `retry`: `{ action, target, items: [Row & { changed: boolean }] }`. `changed: false` means the row was already finished (cancel) or was not failed or cancelled (retry). One of `--all` or a row is required. `target` is `download`, or with `cancel --extraction` `extraction` (the panel's Cancel on a waiting, extracting or colour-reducing extraction; the download is kept) and with `cancel --ai-filter` `ai_filter` (the Cancel on AI filtering, offered only while an LLM classifier runs it: `ai_cancellable`). With `--all` these take every row the panel offers that Cancel for; `changed: false` means it offered none.
 - `clear`: `{ removed }`. It removes every finished and failed row, like the panel's Clear Completed.
 
-`Row = { item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio"|"subtitles", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id } | null, status, progress: 0-100, path, error?, added_at, completed_at, extraction: { state, progress, error? } | null }`
+`Row = { item_id, session_id, course_id, course_title, session_title, kind: "screen"|"camera"|"audio"|"subtitles", source: "yanhekt"|"yanhe2", yanhe2: { course_id, session_id } | null, status, progress: 0-100, path, error?, added_at, completed_at, extraction: Extraction }`
 
 Row `status` is `queued`, `downloading`, `processing`, `completed`, `failed`, `cancelled` or `removed`. A row's `path` is the file the download wrote, in the folder it started with (`output_dir` cannot change while a row is unfinished); it is `null` until the row is `completed`. On a `yanhe2` row, `session_id` and `course_id` are the same lecture's Yanhekt ids (`""` / empty when Yanhekt lacks it); its Yanhe 2.0 ids are in `yanhe2`.
 
@@ -67,7 +77,7 @@ Yanhe 2.0 as the account signed in to the app. That account needs a Yanhe 2.0 se
 | `course <course>` | — | `{ course: Course, sessions: [Session], note? }` |
 | `session <course> <session>` | — | `{ session: Session & { duration, streams: { screen, camera, mic } } }` |
 | `calendar [YYYY-MM-DD]` | the Calendar page's two views. Default **My Courses**: your classes in the Monday-Sunday week of that date (today in Beijing). `--all` **All Courses**: every class that day, often hundreds, paged with `--limit <1-100>` (default 20) and `--page <n>` | `{ view: "my_courses", start, end, days: [{ date, sessions }] }`, or with `--all` `{ view: "all_courses", date, page, last_page, total, periods: [{ name, begin, end, sessions }] }` |
-| `download <course> <session…>` or `download <course> --all` | `-s/--stream screen\|camera\|audio\|both\|subtitles` (default screen; both = screen + camera; subtitles = the transcript as `.srt`), `--fallback-delay` (subtitles), `--dry-run`, `-f/--force`, `--no-wait` | `{ output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, error? }] }` |
+| `download <course> <session…>` or `download <course> --all` | `-s/--stream screen\|camera\|audio\|both\|subtitles` (default screen; both = screen + camera; subtitles = the transcript as `.srt`), `--fallback-delay` (subtitles), `--dry-run`, `-f/--force`, `--no-wait`, `--wait-extraction` | `{ output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, delay?, extraction_plan?, extraction?, error? }] }` |
 
 `Course = { id, title, teacher, college, term }`. `Session = { id, course_id, title, subtitle, teacher, room, started_at, ended_at, status }`, with `status` one of `upcoming`, `live`, `processing`, `playable`, `ended`, `unknown`. Only `playable` sessions can be downloaded; `--all` takes those. Yanhe 2.0 can list a stream it does not have: `session` still shows it, and its download fails with `no_recording` (exit 3), so try another `--stream`. In `download` items, `course_id` and `session_id` are Yanhe 2.0's, and `item_id` is the Download panel row (null when nothing was queued). Files are named as the same lecture's Yanhekt download, so both sites share one file; a lecture Yanhekt lacks has no ids in its name.
 

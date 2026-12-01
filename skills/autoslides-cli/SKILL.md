@@ -30,7 +30,7 @@ Progress and notices go to stderr; ignore them or show them to the user. Branch 
 | Exit | `error.code` | What to do |
 |---|---|---|
 | 0 | — | done |
-| 1 | `failed`, `output_folder_busy`, `caption_timing_unknown` | read the message; for downloads, `data.items` says which failed. `caption_timing_unknown`: the Yanhe 2.0 transcript could not be matched to the recording, so no subtitles were written; retrying gives the same answer. Ask the user before rerunning with `--fallback-delay`, which writes them with a fixed, guessed delay. `output_folder_busy`: `output_dir` was not changed because downloads, extractions, tasks, post-processing or Lectures slide videos are still running; wait for them (`autoslides downloads wait`) or ask the user before cancelling anything |
+| 1 | `failed`, `extraction_failed`, `output_folder_busy`, `caption_timing_unknown` | read the message; for downloads, `data.items` says which failed. `extraction_failed` (only with `--wait-extraction`): every download completed, but a slide extraction or its post-processing failed or was cancelled; `items[].extraction` says which and why, and the video files are fine. `caption_timing_unknown`: the Yanhe 2.0 transcript could not be matched to the recording, so no subtitles were written; retrying gives the same answer. Ask the user before rerunning with `--fallback-delay`, which writes them with a fixed, guessed delay. `output_folder_busy`: `output_dir` was not changed because downloads, extractions, tasks, post-processing or Lectures slide videos are still running; wait for them (`autoslides downloads wait`) or ask the user before cancelling anything |
 | 2 | `usage` | the command line was wrong and nothing ran; fix the arguments (see `--help`) |
 | 3 | `not_found`, `no_recording`, `no_transcript`, `expired`, `term_unavailable` | wrong id, the session has no recording yet (or, for subtitles, no transcript), an earlier-term session that the course index on this computer or its course's session list cannot supply, or the course index does not hold that term; do not retry unchanged |
 | 4 | `sign_in_required` (autoslides), `auth_required` (yhdl), `yanhe2_sign_in_required` (`autoslides yanhe2`) | ask the user to sign in to Yanhekt, or for the last code to Yanhe 2.0, in the AutoSlides window, then run it again |
@@ -65,10 +65,18 @@ autoslides download --course 70101 --stream audio --json
 # See what would be written first; queues nothing
 autoslides download --course 70101 --dry-run --json
 
+# Download and wait for the slides the app extracts afterwards (when extract_after_download is on)
+autoslides download 850101 --wait-extraction --json
+
 # Follow, cancel or retry what is in the panel
 autoslides downloads --json
 autoslides downloads wait --json
+autoslides downloads wait --wait-extraction --json
 autoslides downloads retry --all --json
+
+# Cancel a slide extraction, or the AI filtering of its post-processing, keeping the download
+autoslides downloads cancel --extraction 850101 --json
+autoslides downloads cancel --ai-filter --all --json
 
 # Yanhe 2.0: a session is always named with its course
 autoslides yanhe2 status --json
@@ -93,7 +101,8 @@ A finished download's `path` is the absolute path of the `.mp4` (`.aac` for audi
 
 - **Sign-in.** Every `autoslides` command that talks to Yanhekt needs the app signed in. `config` and `downloads` (except `retry`) stay inside the app and work signed out. Never ask the user for a token or password, and never pass one to `autoslides`.
 - **Waiting.** `download` and `downloads wait` block until the downloads end, which can take many minutes per lecture. Use `--no-wait` and then `downloads wait` (or `downloads --json` to poll) when you need to do other work meanwhile.
-- **Stopping.** Ctrl-C on `autoslides` stops waiting and queues nothing more (lectures and streams not yet added are skipped); what is already queued keeps going in the app. To stop a download, use `downloads cancel <item or session>`.
+- **Slide extraction.** Whether `autoslides` downloads are followed by slide extraction and post-processing is the app's settings' call (`extract_after_download`, `post_process_after_extraction`); there is no per-run option. Each queued item's `extraction_plan` says whether slides will come and, if not, why (`setting_off`, `extractor_not_ready`, `not_screen`, `not_taken`). `--wait-extraction` (on `download`, `yanhe2 download`, `downloads wait`) waits for them too and prints the slides folder; extraction plus AI filtering can take as long again as the download. Turn `extract_after_download` on only when the user asks.
+- **Stopping.** Ctrl-C on `autoslides` stops waiting and queues nothing more (lectures and streams not yet added are skipped); what is already queued keeps going in the app. To stop a download, use `downloads cancel <item or session>`; to stop only its slide extraction, `downloads cancel --extraction <row>`; to stop only AI filtering, `downloads cancel --ai-filter <row>`. Cancel anything only when the user asks.
 - **Changing settings.** `autoslides config <key> <value>` saves at once, as if the user pressed Save in Settings, and the app uses it straight away. Change a setting only when the user asks for that change. For a different folder or route on one run, use `yhdl download … -o <dir>` or `--intranet` instead.
 - **Output folder missing.** If `download` fails with "the AutoSlides output folder is not available", ask the user which folder to use, then run `autoslides config output_dir <absolute path>`. The folder must already exist.
 

@@ -43,7 +43,7 @@ function fakeApp(items: CliQueueItem[], signedIn = true) {
       case 'followDownloads':
         return (params as { itemIds: string[] }).itemIds.map((id) => {
           const item = items.find((i) => i.itemId === id)!;
-          return { itemId: id, state: item.state, progress: item.progress };
+          return { itemId: id, state: item.state, progress: item.progress, extraction: item.extraction };
         });
       case 'changeDownloads': {
         const { action, itemIds } = params as CliControlMethods['changeDownloads']['params'];
@@ -53,6 +53,20 @@ function fakeApp(items: CliQueueItem[], signedIn = true) {
           if (action === 'cancel' && item.state === 'downloading') return { itemId: id, changed: true, state: 'error' };
           if (action === 'retry' && item.state === 'error') return { itemId: id, changed: true, state: 'queued' };
           return { itemId: id, changed: false, state: item.state };
+        });
+      }
+      case 'changeExtractions': {
+        const { action, itemIds } = params as CliControlMethods['changeExtractions']['params'];
+        return itemIds.map((id) => {
+          const item = items.find((i) => i.itemId === id)!;
+          const e = item.extraction;
+          if (action === 'cancel' && e && (e.state === 'pending' || e.state === 'extracting')) {
+            return { itemId: id, changed: true, extraction: { ...e, state: 'cancelled' } };
+          }
+          if (action === 'cancel_ai' && e?.postProcessing?.aiCancellable) {
+            return { itemId: id, changed: true, extraction: { ...e, postProcessing: { ...e.postProcessing, aiCancellable: false, aiCancelRequested: true } } };
+          }
+          return { itemId: id, changed: false, extraction: e };
         });
       }
       case 'clearDownloads':
@@ -155,7 +169,7 @@ describe('autoslides downloads', () => {
     const app = fakeApp(queue());
     const pending = serve(['wait'], app);
     for (let i = 0; i < 20 && !app.listeners.has('b'); i++) await Promise.resolve();
-    app.emit({ itemId: 'b', state: 'completed', progress: 100, filePath: path.join(OUT, 'camera_课程-第1讲__c70101s850101.mp4') });
+    app.emit({ itemId: 'b', state: 'completed', progress: 100, filePath: path.join(OUT, 'camera_课程-第1讲__c70101s850101.mp4'), extraction: null });
     const result = await pending;
     expect(app.output.out).toEqual([]);
     expect((result.data as { items: Array<{ status: string; path: string }> }).items).toMatchObject([
@@ -167,8 +181,8 @@ describe('autoslides downloads', () => {
     const app = fakeApp(queue());
     const pending = serve(['wait'], app, {}, false);
     for (let i = 0; i < 20 && !app.listeners.has('b'); i++) await Promise.resolve();
-    app.emit({ itemId: 'b', state: 'downloading', progress: 80 });
-    app.emit({ itemId: 'b', state: 'completed', progress: 100, filePath: path.join(OUT, 'camera_课程-第1讲__c70101s850101.mp4') });
+    app.emit({ itemId: 'b', state: 'downloading', progress: 80, extraction: null });
+    app.emit({ itemId: 'b', state: 'completed', progress: 100, filePath: path.join(OUT, 'camera_课程-第1讲__c70101s850101.mp4'), extraction: null });
     const result = await pending;
     expect(app.calls.find((c) => c.method === 'followDownloads')?.params).toEqual({ itemIds: ['b'] });
     expect(result.error).toBeUndefined();
@@ -180,7 +194,7 @@ describe('autoslides downloads', () => {
     const app = fakeApp(queue());
     const pending = serve(['wait', 'b'], app);
     for (let i = 0; i < 20 && !app.listeners.has('b'); i++) await Promise.resolve();
-    app.emit({ itemId: 'b', state: 'error', progress: 0, error: 'HTTP 500' });
+    app.emit({ itemId: 'b', state: 'error', progress: 0, error: 'HTTP 500', extraction: null });
     const result = await pending;
     expect(result.error?.code).toBe('failed');
     expect(result.error?.message).toContain('HTTP 500');
@@ -226,5 +240,81 @@ describe('autoslides downloads', () => {
     const result = await serve(['clear'], fakeApp(queue()));
     expectMatchesSchema(appDownloadsCommand.dataSchema, result.data);
     expect(result.data).toEqual({ removed: 3 });
+  });
+});
+
+describe('autoslides downloads and slide extraction', () => {
+  const SLIDES = path.join(OUT, 'slides_课程_第1讲');
+  const pp = { state: 'running' as const, phase: 'ai' as const, done: 12, total: 80, removed: { duplicates: 3, excluded: 1, ai: 4 }, failed: 0, aiCancellable: true, aiCancelRequested: false };
+  const queue = (): CliQueueItem[] => [
+    row({ itemId: 'a', state: 'completed', progress: 100, extraction: { state: 'extracting', progress: 42, slidesDir: SLIDES, postProcessing: null } }),
+    row({ itemId: 'b', state: 'completed', progress: 100, sessionId: '850102', extraction: { state: 'post_processing', progress: 100, slidesDir: SLIDES, postProcessing: pp } }),
+    row({ itemId: 'c', state: 'completed', progress: 100, sessionId: '850103', extraction: { state: 'completed', progress: 100, slidesDir: SLIDES, postProcessing: null } }),
+    row({ itemId: 'd', state: 'downloading', progress: 10, kind: 'camera', sessionId: '850104' }),
+  ];
+
+  it('lists each row\'s extraction and post-processing', async () => {
+    const result = await serve([], fakeApp(queue()), {}, false);
+    expectMatchesSchema(appDownloadsCommand.dataSchema, result.data);
+    const items = (result.data as { items: Array<{ extraction: unknown }> }).items;
+    expect(items[1].extraction).toEqual({
+      state: 'post_processing',
+      progress: 100,
+      slides_dir: SLIDES,
+      post_processing: { state: 'running', phase: 'ai', done: 12, total: 80, removed: { duplicates: 3, excluded: 1, ai: 4 }, failed: 0, ai_cancellable: true, ai_cancel_requested: false },
+    });
+    expect(result.text).toContain('extracting 42%');
+    expect(result.text).toContain('AI filtering 12/80');
+  });
+
+  it('waits for extractions too with --wait-extraction, printing the slides folder', async () => {
+    const app = fakeApp(queue());
+    const pending = serve(['wait'], app, { 'wait-extraction': true }, false);
+    for (let i = 0; i < 20 && !app.listeners.has('d'); i++) await Promise.resolve();
+    expect(app.calls.find((c) => c.method === 'followDownloads')?.params).toEqual({ itemIds: ['a', 'b', 'd'] });
+    app.emit({ itemId: 'a', state: 'completed', progress: 100, extraction: { state: 'completed', progress: 100, slidesDir: SLIDES, postProcessing: null } });
+    app.emit({ itemId: 'b', state: 'completed', progress: 100, extraction: { state: 'completed', progress: 100, slidesDir: SLIDES, postProcessing: { ...pp, state: 'completed', phase: null, aiCancellable: false } } });
+    app.emit({ itemId: 'd', state: 'completed', progress: 100, filePath: path.join(OUT, 'camera.mp4'), extraction: null });
+    const result = await pending;
+    expect(result.error).toBeUndefined();
+    // The two already downloaded print only their slides; the camera row its file.
+    expect(app.output.out).toEqual([SLIDES, SLIDES, path.join(OUT, 'camera.mp4')]);
+  });
+
+  it('fails a wait with extraction_failed when an extraction it waited for fails', async () => {
+    const app = fakeApp(queue());
+    const pending = serve(['wait', 'a'], app, { 'wait-extraction': true });
+    for (let i = 0; i < 20 && !app.listeners.has('a'); i++) await Promise.resolve();
+    app.emit({ itemId: 'a', state: 'completed', progress: 100, extraction: { state: 'error', progress: 42, error: 'extractor crashed', slidesDir: null, postProcessing: null } });
+    const result = await pending;
+    expect(result.error?.code).toBe('extraction_failed');
+    expect(result.error?.message).toContain('extractor crashed');
+  });
+
+  it('cancels an extraction as the extraction strip\'s Cancel does', async () => {
+    const app = fakeApp(queue());
+    const result = await serve(['cancel', 'a', 'c'], app, { extraction: true }, false);
+    expectMatchesSchema(appDownloadsCommand.dataSchema, result.data);
+    expect(app.calls.find((c) => c.method === 'changeExtractions')?.params).toEqual({ action: 'cancel', itemIds: ['a', 'c'] });
+    expect(app.calls.some((c) => c.method === 'changeDownloads')).toBe(false);
+    const data = result.data as { target: string; items: Array<{ changed: boolean; extraction: { state: string } }> };
+    expect(data.target).toBe('extraction');
+    expect(data.items.map((i) => [i.changed, i.extraction.state])).toEqual([[true, 'cancelled'], [false, 'completed']]);
+    expect(result.text).toBe('Cancelled extraction: 1 (1 had no extraction waiting or running).');
+  });
+
+  it('cancels AI filtering on every row that offers it with --ai-filter --all', async () => {
+    const app = fakeApp(queue());
+    const result = await serve(['cancel'], app, { 'ai-filter': true, all: true }, false);
+    expect(app.calls.find((c) => c.method === 'changeExtractions')?.params).toEqual({ action: 'cancel_ai', itemIds: ['b'] });
+    expect(result.text).toBe('Cancelled AI filtering: 1.');
+  });
+
+  it('refuses the extraction options where they do not apply', async () => {
+    const app = fakeApp(queue());
+    await expect(serve(['list'], app, { 'wait-extraction': true })).rejects.toMatchObject({ code: 'usage' });
+    await expect(serve(['retry', 'a'], app, { extraction: true })).rejects.toMatchObject({ code: 'usage' });
+    await expect(serve(['cancel', 'a'], app, { extraction: true, 'ai-filter': true })).rejects.toMatchObject({ code: 'usage' });
+    expect(app.calls).toEqual([]);
   });
 });

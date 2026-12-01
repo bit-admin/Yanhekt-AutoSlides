@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadItem } from '@shared/services/downloadService'
-import { isCliItem, listed, snapshot, type CliItem } from './cliQueueItems'
+import type { PostProcessJob } from '@shared/services/postProcessingService'
+import { aiCancellable, extractionCancellable, isCliItem, listed, snapshot, type CliItem } from './cliQueueItems'
 
 const item = (over: Partial<DownloadItem> & Pick<DownloadItem, 'id' | 'videoType'>): DownloadItem => ({
   name: `${over.videoType}_课程-第1讲`,
@@ -63,12 +64,92 @@ describe('the Download panel rows the command line sees', () => {
 
   it('tell the file a finished download wrote, and only then', () => {
     expect(snapshot('a', item({ id: 'a', videoType: 'screen', status: 'completed', progress: 100, filePath: '/then/a.mp4' }))).toEqual({
-      itemId: 'a', state: 'completed', progress: 100, filePath: '/then/a.mp4',
+      itemId: 'a', state: 'completed', progress: 100, filePath: '/then/a.mp4', extraction: null,
     })
     expect(snapshot('a', item({ id: 'a', videoType: 'screen', status: 'downloading', filePath: '/then/a.mp4' })).filePath).toBeUndefined()
   })
 
   it('reads a row that left the list as removed', () => {
-    expect(snapshot('gone', undefined)).toEqual({ itemId: 'gone', state: 'removed', progress: 0 })
+    expect(snapshot('gone', undefined)).toEqual({ itemId: 'gone', state: 'removed', progress: 0, extraction: null })
+  })
+})
+
+const job = (over: Omit<Partial<PostProcessJob>, 'progress'> & { progress?: Partial<PostProcessJob['progress']> } = {}): PostProcessJob => ({
+  id: 'pp_1',
+  taskId: 'a',
+  outputPath: '/out/slides_a',
+  imageFiles: ['Slide_1.png'],
+  status: 'processing',
+  errors: [],
+  createdAt: 1,
+  classifierMode: 'llm',
+  ...over,
+  progress: {
+    phase: 'phase3',
+    currentIndex: 12,
+    total: 80,
+    duplicatesRemoved: 3,
+    excludedRemoved: 1,
+    aiFiltered: 4,
+    failed: 0,
+    retrying: 0,
+    ...over.progress,
+  },
+})
+
+describe('the slide extraction the command line sees on a row', () => {
+  const extracting = (over: Partial<DownloadItem> = {}): DownloadItem =>
+    item({ id: 'a', videoType: 'screen', status: 'completed', progress: 100, extractionStatus: 'extracting', extractionProgress: 42, ...over })
+
+  it('is null when none was taken', () => {
+    expect(snapshot('a', item({ id: 'a', videoType: 'screen' })).extraction).toBeNull()
+    expect(snapshot('a', item({ id: 'a', videoType: 'screen', extractionStatus: 'none' })).extraction).toBeNull()
+  })
+
+  it('tells the state, progress and slides folder', () => {
+    expect(snapshot('a', extracting({ slidesDir: '/out/slides_a' })).extraction).toEqual({
+      state: 'extracting', progress: 42, slidesDir: '/out/slides_a', postProcessing: null,
+    })
+  })
+
+  it('tells the post-processing phase, counts and whether the AI phase can be cancelled', () => {
+    const update = snapshot('a', extracting({ extractionStatus: 'post_processing', extractionProgress: 100 }), () => job())
+    expect(update.extraction?.postProcessing).toEqual({
+      state: 'running',
+      phase: 'ai',
+      done: 12,
+      total: 80,
+      removed: { duplicates: 3, excluded: 1, ai: 4 },
+      failed: 0,
+      aiCancellable: true,
+      aiCancelRequested: false,
+    })
+  })
+
+  it('says a failed post-processing job\'s first error, and no running phase once it ended', () => {
+    const failed = job({ status: 'failed', errors: [{ filename: '*', errorType: 'unknown', message: 'boom', retryCount: 0 }], progress: { phase: 'completed' } })
+    expect(snapshot('a', extracting({ extractionStatus: 'error' }), () => failed).extraction?.postProcessing).toMatchObject({
+      state: 'failed', phase: null, done: 0, total: 0, aiCancellable: false, error: 'boom',
+    })
+  })
+
+  it('offers the AI Cancel only where the panel does: an LLM classifier running phase 3, not asked yet', () => {
+    expect(aiCancellable(job())).toBe(true)
+    expect(aiCancellable(job({ classifierMode: 'ml' }))).toBe(false)
+    expect(aiCancellable(job({ progress: { phase: 'phase1' } }))).toBe(false)
+    expect(aiCancellable(job({ status: 'queued' }))).toBe(false)
+    expect(aiCancellable(job({ cancelRequested: true }))).toBe(false)
+    expect(aiCancellable(undefined)).toBe(false)
+  })
+
+  it('offers the extraction Cancel only where the panel does', () => {
+    expect(extractionCancellable(extracting())).toBe(true)
+    expect(extractionCancellable(extracting({ extractionStatus: 'normalizing' }))).toBe(true)
+    expect(extractionCancellable(extracting({ extractionStatus: 'pending', status: 'downloading' }))).toBe(true)
+    // The strip is hidden for a waiting extraction whose download failed.
+    expect(extractionCancellable(extracting({ extractionStatus: 'pending', status: 'error' }))).toBe(false)
+    // Post-processing has its own Cancel, on AI filtering.
+    expect(extractionCancellable(extracting({ extractionStatus: 'post_processing' }))).toBe(false)
+    expect(extractionCancellable(extracting({ extractionStatus: 'completed' }))).toBe(false)
   })
 })

@@ -12,7 +12,7 @@
 // neither does the JWT or the play-signing phone.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CliDownloadUpdate } from '@common/cliControl';
+import { isExtractionActive, type CliQueued } from '@common/cliControl';
 import { buildDownloadFileName } from '@common/downloadNaming';
 import { lectureLabel } from '@common/lectureNaming';
 import {
@@ -38,6 +38,19 @@ import { formatDuration, table } from '../format';
 import { commandHelp } from '../help';
 import type { CommandInput, CommandResult } from '../types';
 import { outputDirOf } from './download';
+import {
+  EXTRACTION_PLAN_SHAPE,
+  EXTRACTION_SHAPE,
+  WAIT_EXTRACTION_OPTION,
+  extractionCutShort,
+  extractionFailureOf,
+  extractionProblem,
+  extractionRow,
+  planNotice,
+  planRow,
+  type ExtractionPlanRow,
+  type ExtractionRow,
+} from './extraction';
 import { followDownloads, type Followed } from './followDownloads';
 import { requireSignIn } from './signIn';
 import type { AppCommand, AppCommandContext } from './types';
@@ -62,6 +75,7 @@ const OPTIONS = {
   },
   force: { long: 'force', short: 'f', description: 'download: queue it even if the file is already in the output folder' },
   noWait: { long: 'no-wait', description: 'download: return once queued instead of waiting for the downloads' },
+  waitExtraction: { ...WAIT_EXTRACTION_OPTION, description: `download: ${WAIT_EXTRACTION_OPTION.description.replace(/^A/, 'a')}` },
   fallbackDelay: {
     long: 'fallback-delay',
     description:
@@ -89,7 +103,7 @@ const ACTIONS = {
     args: '<course id> <session id…> | <course id> --all',
     min: 1,
     max: Infinity,
-    options: [OPTIONS.stream, OPTIONS.all, OPTIONS.dryRun, OPTIONS.force, OPTIONS.noWait, OPTIONS.fallbackDelay],
+    options: [OPTIONS.stream, OPTIONS.all, OPTIONS.dryRun, OPTIONS.force, OPTIONS.noWait, OPTIONS.waitExtraction, OPTIONS.fallbackDelay],
   },
 } satisfies Record<string, ActionSpec>;
 
@@ -437,11 +451,15 @@ interface DownloadRow {
   path: string | null;
   /** Subtitles only: the seconds their times were moved by, and where that came from. */
   delay?: { seconds: number; source: 'measured' | 'fixed' | 'fallback' };
+  /** Rows the app queued or already had: whether slides will be extracted after the download. */
+  extraction_plan?: ExtractionPlanRow;
+  /** Rows the app queued or already had: the extraction, as last seen. */
+  extraction?: ExtractionRow | null;
   error?: { code: CliErrorCode; message: string };
 }
 
 /** What the renderer answers a queue request with. */
-type CliQueueAnswer = (CliDownloadUpdate & { added: boolean }) | { blocked: true };
+type CliQueueAnswer = CliQueued | { blocked: true };
 
 interface Following extends Followed {
   index: number;
@@ -508,6 +526,8 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
   const force = input.options.force === true;
   const dryRun = input.options['dry-run'] === true;
   const wait = input.options['no-wait'] !== true;
+  const untilExtracted = input.options['wait-extraction'] === true;
+  if (untilExtracted && !wait) throw new CliError('usage', '--wait-extraction and --no-wait do not go together');
 
   const { badge } = await requireYanhe2(ctx);
   const outputDir = outputDirOf(ctx);
@@ -536,15 +556,18 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
       return;
     }
     if (!queued.added) ctx.term.info('Already in the download list in AutoSlides; following that one.');
-    if (queued.state === 'completed') {
-      const finished = queued.filePath ?? filePath;
-      items.push({ ...base, item_id: queued.itemId, stream: kind, status: 'downloaded', path: finished });
+    const { added: _added, extractionPlan, ...update } = queued;
+    const plan = { extraction_plan: planRow(extractionPlan), extraction: extractionRow(update.extraction) };
+    // Downloaded already: followed only for the extraction still to come.
+    if (update.state === 'completed' && !(untilExtracted && isExtractionActive(update))) {
+      const finished = update.filePath ?? filePath;
+      items.push({ ...base, item_id: update.itemId, stream: kind, status: 'downloaded', path: finished, ...plan });
       if (!input.json) ctx.term.out(finished);
       return;
     }
-    ctx.renderer.seedDownload(queued);
-    following.push({ index: items.length, itemId: queued.itemId, label: kind, filePath });
-    items.push({ ...base, item_id: queued.itemId, stream: kind, status: 'queued', path: filePath });
+    ctx.renderer.seedDownload(update);
+    following.push({ index: items.length, itemId: update.itemId, label: kind, filePath });
+    items.push({ ...base, item_id: update.itemId, stream: kind, status: 'queued', path: filePath, ...plan });
   };
 
   /**
@@ -645,35 +668,53 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
     }
   }
 
+  const plans = items.flatMap((i) => (i.extraction_plan ? [i.extraction_plan] : []));
+  planNotice(plans, untilExtracted).forEach((line) => ctx.term.info(line));
+
   const data = { output_dir: outputDir, dry_run: dryRun, waited: wait, items };
   if (!wait) {
     const hints = following.length > 0 ? ['Queued in AutoSlides; the Download panel shows its progress.'] : undefined;
     return { data, hints, error: failureOf(items) };
   }
 
+  const labelOf = (item: DownloadRow): string => `${item.session_title ?? item.session_id} (${item.stream ?? 'screen'})`;
   await followDownloads(following, ctx, {
     onEnd: (f, update) => {
       const item = items[f.index];
+      const extraction = extractionRow(update.extraction);
       if (update.state === 'completed') {
         const finished = update.filePath ?? f.filePath;
-        items[f.index] = { ...item, status: 'downloaded', path: finished };
+        items[f.index] = { ...item, status: 'downloaded', path: finished, extraction };
         if (!input.json) ctx.term.out(finished);
         return;
       }
       const reason = update.state === 'removed' ? 'removed from the download list in AutoSlides' : update.error || 'download failed';
       const error = downloadFailure(f.label, reason);
-      items[f.index] = { ...item, status: 'failed', path: null, error };
-      ctx.term.info(`${item.session_title ?? item.session_id} (${f.label}): ${error.message}`);
+      items[f.index] = { ...item, status: 'failed', path: null, error, extraction };
+      ctx.term.info(`${labelOf(item)}: ${error.message}`);
+    },
+    onExtracted: (f, update) => {
+      const extraction = extractionRow(update.extraction);
+      items[f.index] = { ...items[f.index], extraction };
+      const problem = extractionProblem(extraction);
+      if (problem) ctx.term.info(`${labelOf(items[f.index])}: ${problem}`);
+      else if (!input.json && extraction?.slides_dir) ctx.term.out(extraction.slides_dir);
     },
     onReset: (reason) => {
       for (const f of following) {
-        if (items[f.index].status === 'queued') {
-          items[f.index] = { ...items[f.index], status: 'failed', path: null, error: { code: 'failed', message: reason } };
+        const item = items[f.index];
+        if (item.status === 'queued') {
+          items[f.index] = { ...item, status: 'failed', path: null, error: { code: 'failed', message: reason } };
+        } else if (untilExtracted) {
+          items[f.index] = { ...item, extraction: extractionCutShort(item.extraction, reason) };
         }
       }
     },
-  });
-  return { data, error: failureOf(items) };
+  }, { untilExtracted });
+  const extractionFailure = untilExtracted
+    ? extractionFailureOf(items.filter((i) => i.status === 'downloaded' && i.extraction).map((i) => ({ label: labelOf(i), extraction: i.extraction ?? null })))
+    : undefined;
+  return { data, error: failureOf(items) ?? extractionFailure };
 }
 
 async function serve(input: CommandInput, ctx: AppCommandContext): Promise<CommandResult> {
@@ -733,6 +774,11 @@ export const appYanhe2Command: AppCommand = {
     'audio). A lecture whose delay cannot be measured gets no file, unless',
     '--fallback-delay asks for it with the fixed delay (config yanhe2_caption_delay).',
     '',
+    'When the app extracts slides after a screen download (config',
+    'extract_after_download), download --wait-extraction also waits for that',
+    'and its post-processing, prints the slides folder, and fails with',
+    'extraction_failed when one does not complete.',
+    '',
     'Ctrl-C stops waiting; the downloads keep going.',
   ],
   examples: [
@@ -746,6 +792,7 @@ export const appYanhe2Command: AppCommand = {
     'yanhe2 calendar --all --page 2',
     'yanhe2 download 70101 850101 --stream both',
     'yanhe2 download 70101 --all --stream audio --dry-run',
+    'yanhe2 download 70101 850101 --wait-extraction',
     'yanhe2 download 70101 850101 --stream subtitles',
     'yanhe2 download 70101 --all --stream subtitles --fallback-delay',
   ],
@@ -756,8 +803,9 @@ export const appYanhe2Command: AppCommand = {
     'search: { keyword, term_id, page, last_page, total, courses: [Course] }; mine: { account, page, last_page, total, courses: [Course] }; ' +
     'course: { course: Course, sessions: [Session], note? }; session: { session: Session & { duration, streams: { screen, camera, mic } } }; ' +
     'calendar: { view: "my_courses", start, end, days: [{ date, sessions }] } or, with --all, { view: "all_courses", date, page, last_page, total, periods: [{ name, begin, end, sessions }] }; ' +
-    'download: { output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, delay?, error? }] }, ' +
-    'delay (subtitles that were queued) = { seconds, source: "measured"|"fixed"|"fallback" }. ' +
+    'download: { output_dir, dry_run, waited, items: [{ item_id, course_id, session_id, course_title, session_title, stream, status, path, delay?, extraction_plan?, extraction?, error? }] }, ' +
+    'delay (subtitles that were queued) = { seconds, source: "measured"|"fixed"|"fallback" }; ' +
+    `extraction_plan and extraction on rows the app queued or already had: ExtractionPlan = ${EXTRACTION_PLAN_SHAPE}, Extraction = ${EXTRACTION_SHAPE}. ` +
     'Course: { id, title, teacher, college, term }; Session: { id, course_id, title, subtitle, teacher, room, started_at, ended_at, status }.',
   dataSchema: YANHE2_SCHEMA,
   serve,

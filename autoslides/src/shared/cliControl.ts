@@ -6,7 +6,8 @@
 // sign-in has settled, and the Download panel's queue. Main sends one
 // `CliControlRequest` per question and the renderer answers with a
 // `CliControlResponse` of the same id; every item a command queued or asked to
-// follow then reports its progress as `CliDownloadUpdate`s until it ends.
+// follow then reports its progress as `CliDownloadUpdate`s until it settles
+// (download over, and the slide extraction after it, if any).
 //
 // Every payload here is plain JSON (it crosses IPC).
 import type { SessionDownloadInfo } from './apiTypes';
@@ -39,8 +40,71 @@ export interface CliQueueItem extends CliDownloadUpdate {
   sessionTitle: string;
   addedAt: number;
   completedAt: number | null;
-  /** Slide extraction after the download, when auto-extraction took it. */
-  extraction: { state: string; progress: number; error?: string } | null;
+}
+
+/**
+ * Slide extraction after a screen download, as the panel's extraction strip
+ * shows it. `error` and `cancelled` are final, as is `completed`; the rest
+ * are still to come or running. Taken only when auto-extraction applied when
+ * the row was queued (`CliExtractionPlan`).
+ */
+export type CliExtractionState =
+  | 'pending'
+  | 'extracting'
+  | 'normalizing'
+  | 'post_processing'
+  | 'completed'
+  | 'error'
+  | 'cancelled';
+
+/** The post-processing job that follows an extraction, as the panel's phase bar shows it. */
+export interface CliPostProcessing {
+  state: 'queued' | 'running' | 'completed' | 'failed';
+  /** The running phase: duplicate removal, exclusion list, AI filtering. */
+  phase: 'duplicates' | 'exclusions' | 'ai' | null;
+  /** Images done in the running phase, and how many it has. */
+  done: number;
+  total: number;
+  /** Slides each phase moved to the in-app trash so far. */
+  removed: { duplicates: number; excluded: number; ai: number };
+  /** Images the AI could not classify (kept as slides). */
+  failed: number;
+  /** The panel's Cancel on the AI phase: an LLM classifier, running phase 3, no cancel asked yet. */
+  aiCancellable: boolean;
+  /** A cancel of the AI phase was asked; the job stops at the next batch and still completes. */
+  aiCancelRequested: boolean;
+  error?: string;
+}
+
+export interface CliExtraction {
+  state: CliExtractionState;
+  /** 0–100 while extracting; 100 once past it. */
+  progress: number;
+  error?: string;
+  /** The slides folder, once the extractor named it. */
+  slidesDir: string | null;
+  /** Null until post-processing is queued, and when it does not run. */
+  postProcessing: CliPostProcessing | null;
+}
+
+/**
+ * Whether a row will be extracted after its download, decided when it was
+ * queued from the app's settings (`extract_after_download`,
+ * `post_process_after_extraction`) and the extractor's state. `not_taken`: the
+ * row was already in the panel, queued without extraction.
+ */
+export type CliExtractionPlan =
+  | { willExtract: true; postProcess: boolean }
+  | { willExtract: false; reason: 'not_screen' | 'setting_off' | 'extractor_not_ready' | 'not_taken' };
+
+/** What a queue request answers for a row the command line follows. */
+export type CliQueued = CliDownloadUpdate & { added: boolean; extractionPlan: CliExtractionPlan };
+
+/** What `changeExtractions` did to one item. */
+export interface CliExtractionChange {
+  itemId: string;
+  changed: boolean;
+  extraction: CliExtraction | null;
 }
 
 /** What `changeDownloads` did to one item. `changed: false` leaves `state` as it was. */
@@ -84,7 +148,7 @@ export interface CliControlMethods {
      * `blocked`: the panel already holds this lecture's stream as a row the
      * command line does not see, so nothing was added and nothing is followed.
      */
-    result: (CliDownloadUpdate & { added: boolean }) | { blocked: true };
+    result: CliQueued | { blocked: true };
   };
   /** Waits for the launch-time Yanhe 2.0 check and renewal; main then reads the session itself. */
   yanhe2SignInState: { params: Record<string, never>; result: { settled: true } };
@@ -92,23 +156,29 @@ export interface CliControlMethods {
   queueYanhe2Download: {
     params: CliYanhe2Queue;
     /** `blocked`: as for `queueDownload`. */
-    result: (CliDownloadUpdate & { added: boolean }) | { blocked: true };
+    result: CliQueued | { blocked: true };
   };
   /** Add a prepared Yanhe 2.0 lecture's subtitles to the Download panel, as its Download Subtitles button does. */
   queueYanhe2Subtitles: {
     params: CliYanhe2SubtitleQueue;
     /** `blocked`: as for `queueDownload`. */
-    result: (CliDownloadUpdate & { added: boolean }) | { blocked: true };
+    result: CliQueued | { blocked: true };
   };
   /** The Download panel's recording and subtitles rows, in order. */
   listDownloads: { params: Record<string, never>; result: { items: CliQueueItem[] } };
-  /** Report these items' progress until they end, as for a queued one. Answers their state now. */
+  /** Report these items' progress until they settle, as for a queued one. Answers their state now. */
   followDownloads: { params: { itemIds: string[] }; result: CliDownloadUpdate[] };
   /**
    * The panel's per-row buttons. `cancel` stops an unfinished item (a waiting
    * one leaves the list); `retry` queues a failed one again.
    */
   changeDownloads: { params: { action: 'cancel' | 'retry'; itemIds: string[] }; result: CliQueueChange[] };
+  /**
+   * The extraction strip's Cancel (`cancel`: a waiting, extracting or
+   * colour-reducing extraction) and the phase bar's Cancel on AI filtering
+   * (`cancel_ai`), with the panel's own conditions.
+   */
+  changeExtractions: { params: { action: 'cancel' | 'cancel_ai'; itemIds: string[] }; result: CliExtractionChange[] };
   /** The panel's Clear Completed: drop every finished and failed row. Answers how many went. */
   clearDownloads: { params: Record<string, never>; result: { removed: number } };
   /**
@@ -142,7 +212,23 @@ export interface CliDownloadUpdate {
   error?: string;
   /** The file a completed download wrote, as main reported it; absent until then. */
   filePath?: string;
+  /** Slide extraction after the download; null when none was taken. */
+  extraction: CliExtraction | null;
 }
 
 export const isFinalDownloadState = (state: CliDownloadState): boolean =>
   state === 'completed' || state === 'error' || state === 'removed';
+
+/**
+ * Whether the row's extraction is still to come or running. A row whose
+ * download failed or left the list extracts nothing, whatever it says.
+ */
+export const isExtractionActive = (update: Pick<CliDownloadUpdate, 'state' | 'extraction'>): boolean => {
+  if (update.state === 'error' || update.state === 'removed' || !update.extraction) return false;
+  const { state } = update.extraction;
+  return state === 'pending' || state === 'extracting' || state === 'normalizing' || state === 'post_processing';
+};
+
+/** Download over and nothing more to come from extraction: nothing will change on its own. */
+export const isSettled = (update: Pick<CliDownloadUpdate, 'state' | 'extraction'>): boolean =>
+  isFinalDownloadState(update.state) && !isExtractionActive(update);

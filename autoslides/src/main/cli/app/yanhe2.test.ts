@@ -90,17 +90,17 @@ function fakeApp(over: {
         if (method === 'yanhe2SignInState') return { settled: true };
         if (method === 'queueYanhe2Download') {
           queued.push(params as CliYanhe2Queue);
-          return { itemId: `i${queued.length}`, state: 'queued', progress: 0, added: true };
+          return { itemId: `i${queued.length}`, state: 'queued', progress: 0, added: true, extraction: null, extractionPlan: { willExtract: false as const, reason: 'setting_off' as const } };
         }
         if (method === 'queueYanhe2Subtitles') {
           queuedSubtitles.push(params as CliYanhe2SubtitleQueue);
-          return { itemId: `s${queuedSubtitles.length}`, state: 'queued', progress: 0, added: true };
+          return { itemId: `s${queuedSubtitles.length}`, state: 'queued', progress: 0, added: true, extraction: null, extractionPlan: { willExtract: false as const, reason: 'setting_off' as const } };
         }
         throw new Error(method);
       },
       seedDownload: () => {},
       watchDownload: (itemId: string, onUpdate: (update: CliDownloadUpdate) => void) => {
-        onUpdate({ itemId, state: 'completed', progress: 100 });
+        onUpdate({ itemId, state: 'completed', progress: 100, extraction: null });
         return () => {};
       },
       onReset: () => () => {},

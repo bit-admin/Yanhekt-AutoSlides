@@ -99,6 +99,42 @@ export const TERMS_SCHEMA = obj({
 export const WHOAMI_SCHEMA_TERMINAL = obj({ source: oneOfStrings('flag', 'account', 'env', 'app'), account: strOrNull, badge: strOrNull });
 export const WHOAMI_SCHEMA_APP = obj({ signed_in: { const: true }, account: strOrNull, badge: strOrNull });
 
+/** Slide extraction after an app download (`app/extraction.ts`). */
+const extraction = orNull(
+  obj(
+    {
+      state: oneOfStrings('pending', 'extracting', 'normalizing', 'post_processing', 'completed', 'error', 'cancelled'),
+      progress: num,
+      error: str,
+      slides_dir: strOrNull,
+      post_processing: orNull(
+        obj(
+          {
+            state: oneOfStrings('queued', 'running', 'completed', 'failed'),
+            phase: orNull(oneOfStrings('duplicates', 'exclusions', 'ai')),
+            done: int,
+            total: int,
+            removed: obj({ duplicates: int, excluded: int, ai: int }),
+            failed: int,
+            ai_cancellable: bool,
+            ai_cancel_requested: bool,
+            error: str,
+          },
+          ['error'],
+        ),
+      ),
+    },
+    ['error'],
+  ),
+);
+
+const extractionPlan = {
+  anyOf: [
+    obj({ will_extract: { const: true }, post_process: bool }),
+    obj({ will_extract: { const: false }, reason: oneOfStrings('not_screen', 'setting_off', 'extractor_not_ready', 'not_taken') }),
+  ],
+};
+
 const downloadItem = (statuses: string[]): JsonSchema =>
   obj(
     {
@@ -123,7 +159,12 @@ export const DOWNLOAD_SCHEMA_APP = obj({
   output_dir: str,
   dry_run: bool,
   waited: bool,
-  items: list(downloadItem(['downloaded', 'skipped', 'planned', 'queued', 'failed'])),
+  items: list({
+    allOf: [
+      downloadItem(['downloaded', 'skipped', 'planned', 'queued', 'failed']),
+      obj({ extraction_plan: extractionPlan, extraction }, ['extraction_plan', 'extraction']),
+    ],
+  }),
 });
 
 const downloadRow = obj(
@@ -142,7 +183,7 @@ const downloadRow = obj(
     error: str,
     added_at: str,
     completed_at: strOrNull,
-    extraction: orNull(obj({ state: str, progress: num, error: str }, ['error'])),
+    extraction,
   },
   ['error'],
 );
@@ -151,7 +192,11 @@ const downloadRow = obj(
 export const DOWNLOADS_SCHEMA = {
   anyOf: [
     obj({ output_dir: strOrNull, items: list(downloadRow) }),
-    obj({ action: oneOfStrings('cancel', 'retry'), items: list({ allOf: [downloadRow, obj({ changed: bool })] }) }),
+    obj({
+      action: oneOfStrings('cancel', 'retry'),
+      target: oneOfStrings('download', 'extraction', 'ai_filter'),
+      items: list({ allOf: [downloadRow, obj({ changed: bool })] }),
+    }),
     obj({ removed: int }),
   ],
 };
@@ -180,9 +225,11 @@ const yanhe2Item = obj(
     status: oneOfStrings('downloaded', 'skipped', 'planned', 'queued', 'failed'),
     path: strOrNull,
     delay: obj({ seconds: num, source: oneOfStrings('measured', 'fixed', 'fallback') }),
+    extraction_plan: extractionPlan,
+    extraction,
     error: obj({ code: str, message: str }),
   },
-  ['delay', 'error'],
+  ['delay', 'extraction_plan', 'extraction', 'error'],
 );
 
 /** One shape per `yanhe2` action; a bare `yanhe2` answers with the action names. */
