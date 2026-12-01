@@ -134,7 +134,7 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 - Node **24** in CI and locally (the indexer needs ≥ 22.18 for type stripping and `node:sqlite`).
 - **Vitest**, `environment: 'node'`. Tests import from `'vitest'` explicitly, so `tsc` needs no extra `types`.
 - `npm test` / `npm run typecheck` in every package. Vue packages also run `vue-tsc` (`npx vue-tsc --noEmit` in `autoslides/`, `npm run typecheck:web` in `web/`).
-- `npm audit` must report 0 at moderate and above in `autoslides/`, `web/`, `share/`, `relay/`. CI runs it through `scripts/audit-gate.mjs`, with per-package allowances listed in `ci.yml` (each with its reason and a major-version ceiling). Prefer a targeted `overrides` entry; never `npm audit fix --force` (it has tried to downgrade Electron Forge and pptxgenjs). Drop a pin only after a temporary removal + reinstall proves the in-range latest is patched. `autoslides/vendor/braces` is the one remaining vendored shim.
+- `npm audit` must report 0 at moderate and above in `autoslides/`, `web/`, `share/`, `relay/`. CI runs it through `scripts/audit-gate.mjs`, with any per-package allowances listed in `ci.yml` (each with its reason and a major-version ceiling; currently none). Prefer a targeted `overrides` entry; never `npm audit fix --force` (it has tried to downgrade Electron Forge and pptxgenjs). Drop a pin only after a temporary removal + reinstall proves the in-range latest is patched.
 
 ### Worker config
 

@@ -44,7 +44,6 @@
     "@typescript-eslint/eslint-plugin": "^8.48.1",
     "@typescript-eslint/parser": "^8.48.1",
     "@vitejs/plugin-vue": "^6.0.2",
-    "braces": "file:vendor/braces",
     "electron": "^45.4.1",
     "electron-builder": "^26.0.0",
     "eslint": "^9.39.1",
@@ -61,7 +60,6 @@
     "vue-tsc": "^3.2.6"
   },
   "overrides": {
-    "braces": "$braces",
     "image-size": "^2.0.4",
     "app-builder-lib": {
       "minimatch@^10": "^11.0.4"
