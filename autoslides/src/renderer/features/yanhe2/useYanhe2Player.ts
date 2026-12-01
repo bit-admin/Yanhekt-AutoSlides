@@ -25,6 +25,7 @@ import type { Yanhe2SessionStatus } from '@common/yanhe2Calendar'
 import type { Yanhe2Playback, Yanhe2PlaybackStream, Yanhe2StreamType } from '@common/yanhe2Playback'
 import { getHlsConfig } from '@features/video/hlsConfig'
 import { createMediaSyncLoop, syncFollower } from '@features/video/mediaSync'
+import { createPlaybackWatchdog } from '@features/video/playbackWatchdog'
 import { useMicAudioCheck } from '@features/video/useMicAudioCheck'
 import { createSingleStreamHlsErrorHandler } from '@features/video/useVideoErrorRecovery'
 import {
@@ -99,6 +100,26 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
   let resumePlaying = true
 
   const mode = computed(() => playback.value?.mode ?? 'recorded')
+
+  const hlsAttachedTo = (video: HTMLVideoElement | null): Hls | null =>
+    video ? attachments.find((attachment) => attachment.video === video)?.hls.value ?? null : null
+
+  // High-speed playback supervisor, shared with the Yanhekt player: sizes a
+  // recorded HLS buffer for the rate, and recovers from a stall the way a
+  // manual seek would (the screen is an MP4 here, but the same wedge applies).
+  const playbackWatchdog = createPlaybackWatchdog({
+    enabled: () =>
+      mode.value === 'recorded' &&
+      !loading.value &&
+      !problem.value,
+    rateBuffering: () => mode.value === 'recorded',
+    targets: [
+      { element: () => videoPlayer.value, hls: () => hlsAttachedTo(videoPlayer.value) },
+      { element: () => cameraVideoPlayer.value, hls: () => hlsAttachedTo(cameraVideoPlayer.value) },
+      { element: () => screenVideoPlayer.value, hls: () => hlsAttachedTo(screenVideoPlayer.value) },
+    ],
+  })
+  playbackWatchdog.start()
 
   /** The single streams the selector offers. */
   const streams = computed<Yanhe2PlaybackStream[]>(() =>
@@ -444,6 +465,7 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
 
   const dispose = () => {
     loadTicket++
+    playbackWatchdog.stop()
     teardown()
     detachMic()
     if (proxyClientId) {

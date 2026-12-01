@@ -13,6 +13,7 @@ import { useDualStreamPlayer } from './useDualStreamPlayer'
 import { pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from './streamFallback'
 import { applyPlaybackRate, applyMute } from './singleStreamPlayback'
 import { getHlsConfig } from './hlsConfig'
+import { createPlaybackWatchdog } from './playbackWatchdog'
 import { isMutedByAudioMode } from './audioMode'
 import { configStore } from '@shared/services/configStore'
 import { i18n } from '@shared/i18n'
@@ -537,6 +538,26 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     onEnded: () => onEnded()
   })
 
+  // High-speed playback supervisor: sizes each recorded HLS buffer for the
+  // element's rate, and recovers from a stall the way a manual seek would.
+  // Covers single-stream and both halves of dual-stream playback.
+  const playbackWatchdog = createPlaybackWatchdog({
+    enabled: () =>
+      mode === 'recorded' &&
+      !loading.value &&
+      !error.value &&
+      !isRetrying.value &&
+      !isHlsRecovering &&
+      !overrides.playbackDemo,
+    rateBuffering: () => mode === 'recorded',
+    targets: [
+      { element: () => videoPlayer.value, hls: () => hls.value },
+      { element: () => cameraVideoPlayer.value, hls: () => dual.cameraHls.value },
+      { element: () => screenVideoPlayer.value, hls: () => dual.screenHls.value },
+    ],
+  })
+  playbackWatchdog.start()
+
   const loadVideoStreams = async () => {
     try {
       loading.value = true
@@ -949,6 +970,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   const cleanup = () => {
     // Before the elements are torn down — stop() reports one last position.
     progressSync.stop()
+    playbackWatchdog.stop()
     cleanupSingleVideoSource()
     dual.cleanupDualVideoSources()
   }
