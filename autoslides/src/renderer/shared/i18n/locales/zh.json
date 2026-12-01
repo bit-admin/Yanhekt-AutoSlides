@@ -1436,11 +1436,20 @@
   "onboarding": {
     "welcomeTitle": "欢迎使用 AutoSlides",
     "legal": {
-      "welcomeLead": "使用 AutoSlides 前，请仔细阅读以下内容。",
+      "welcomeLead": "使用 AutoSlides 前，请阅读以下内容。",
       "whatsNewLead": "AutoSlides 已更新。",
       "items": {
-        "copyright": "所有课程录像、课件及其他教学资料的权利均归其作者、北京理工大学或其他权利人所有。你仅可访问有权观看的内容，保存的资料仅限个人非商业学习使用，不得传播或出售。",
-        "affiliation": "AutoSlides 是独立的第三方工具，与北京理工大学及延河课堂无关联，亦未获其认可。课程内容不代表开发者的观点或立场。"
+        "copyright": {
+          "title": "课程资料",
+          "owners": "课程录像、课件等资料的权利归其作者、北京理工大学或其他权利人所有。",
+          "entitled": "仅可访问你有权观看的内容。",
+          "personal": "保存的资料仅限个人非商业学习使用，不得传播或出售。"
+        },
+        "affiliation": {
+          "title": "独立工具",
+          "independent": "与北京理工大学及延河课堂无关联，亦未获其认可。",
+          "views": "课程内容不代表开发者的观点或立场。"
+        }
       },
       "agree": "继续使用即表示你同意《条款》。",
       "accept": "同意并继续",
@@ -1475,16 +1484,6 @@
     "signInReadyTitle": "你已登录延河课堂",
     "signInReadyDescription": "你可以随时在用户菜单中添加或切换到其他账号。",
     "signInReadyStatus": "已登录为 {name}",
-    "cloudWatchSync": "启用随堂笔记",
-    "notes": {
-      "providerTitle": "你希望把笔记保存在哪里？",
-      "providerDescription": "观看课程并开始提取幻灯片后，AutoSlides 会将后处理保留的幻灯片加入队列，等待写入 Obsidian 笔记或 Notion 页面。",
-      "obsidianTitle": "你希望使用 Obsidian 笔记吗？",
-      "obsidianDescription": "幻灯片会添加到仓库中 Markdown 笔记的末尾，也可以添加到你在笔记面板中选择的笔记。",
-      "obsidianAutoCreate": "自动创建 Obsidian 笔记",
-      "notionTitle": "你希望连接 Notion 吗？",
-      "notionDescription": "粘贴 Notion 连接中的访问令牌。令牌仅保存在本机。"
-    },
     "allSetTitle": "一切就绪！",
     "allSetDescription": "你可以随时在设置中开启更多功能。",
     "allSetCta": "开始使用"

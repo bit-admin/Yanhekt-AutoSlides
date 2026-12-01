@@ -20,8 +20,6 @@ export const ONBOARDING_STEP_IDS = [
   'audio',
   'ai',
   'signIn',
-  'notesProvider',
-  'notes',
   'done',
 ] as const;
 
@@ -43,9 +41,6 @@ export const ONBOARDING_CATALOG: readonly OnboardingStep[] = [
   { id: 'audio', since: '5.0.0' },
   { id: 'ai', since: '5.0.0' },
   { id: 'signIn', since: '5.0.0' },
-  // Notes add-ons: pick Obsidian or Notion, then configure that provider.
-  { id: 'notesProvider', since: '5.1.0' },
-  { id: 'notes', since: '5.1.0' },
   { id: 'done', since: '5.0.0' },
 ];
 
@@ -65,19 +60,6 @@ export interface ResolveOnboardingInput {
 /** Config-style steps (progress dots). The legal notice and the all-set page are standalone. */
 export function isConfigOnboardingStep(id: string): boolean {
   return id !== 'legal' && id !== 'done';
-}
-
-/**
- * Catalog rows that are a later page of an earlier step rather than a step of
- * their own: they share that step's number and progress dot.
- */
-const STEP_PAGE_OF: Readonly<Record<string, string>> = {
-  notes: 'notesProvider',
-};
-
-/** The step a page belongs to (itself unless it is a later page). */
-export function onboardingStepOf(id: string): string {
-  return STEP_PAGE_OF[id] ?? id;
 }
 
 function availableSteps(

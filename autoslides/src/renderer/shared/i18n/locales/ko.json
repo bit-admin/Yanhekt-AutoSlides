@@ -1439,8 +1439,17 @@
       "welcomeLead": "AutoSlides를 사용하기 전에 다음 내용을 읽어 주세요.",
       "whatsNewLead": "AutoSlides가 업데이트되었습니다.",
       "items": {
-        "copyright": "모든 강의 영상, 슬라이드 및 기타 강의 자료에 대한 권리는 해당 저작자, 베이징이공대학 또는 기타 권리자에게 있습니다. 시청 권한이 있는 콘텐츠에만 접근할 수 있으며, 저장한 자료는 개인적·비상업적 학습 목적으로만 사용할 수 있고 재배포하거나 판매할 수 없습니다.",
-        "affiliation": "AutoSlides는 독립적인 제3자 도구로, 베이징이공대학 및 Yanhekt와 관련이 없으며 그 승인을 받지 않았습니다. 강의 내용은 개발자의 견해나 의견을 대변하지 않습니다."
+        "copyright": {
+          "title": "강의 자료",
+          "owners": "강의 영상, 슬라이드 등 강의 자료에 대한 권리는 해당 저작자, 베이징이공대학 또는 기타 권리자에게 있습니다.",
+          "entitled": "시청 권한이 있는 콘텐츠에만 접근하세요.",
+          "personal": "저장한 자료는 개인적·비상업적 학습 목적으로만 사용하고 재배포하거나 판매하지 마세요."
+        },
+        "affiliation": {
+          "title": "독립 도구",
+          "independent": "베이징이공대학 및 Yanhekt와 관련이 없으며 그 승인을 받지 않았습니다.",
+          "views": "강의 내용은 개발자의 견해를 대변하지 않습니다."
+        }
       },
       "agree": "계속하면 이용약관에 동의하는 것으로 간주됩니다.",
       "accept": "동의하고 계속",
@@ -1475,16 +1484,6 @@
     "signInReadyTitle": "Yanhekt에 로그인했습니다",
     "signInReadyDescription": "사용자 메뉴에서 언제든지 다른 계정을 추가하거나 전환할 수 있습니다.",
     "signInReadyStatus": "{name}(으)로 로그인됨",
-    "cloudWatchSync": "시청 노트 사용",
-    "notes": {
-      "providerTitle": "노트를 어디에 저장할까요?",
-      "providerDescription": "강의를 시청하며 슬라이드 추출을 시작하면 후처리에서 보존된 슬라이드가 Obsidian 노트 또는 Notion 페이지에 추가될 때까지 대기열에 표시됩니다.",
-      "obsidianTitle": "Obsidian 노트를 사용할까요?",
-      "obsidianDescription": "슬라이드는 보관소의 Markdown 노트 끝이나 노트 패널에서 고른 노트에 추가됩니다.",
-      "obsidianAutoCreate": "Obsidian 노트 자동 생성",
-      "notionTitle": "Notion을 연결할까요?",
-      "notionDescription": "Notion 연결의 액세스 토큰을 붙여 넣으세요. 토큰은 이 컴퓨터에만 저장됩니다."
-    },
     "allSetTitle": "모두 준비되었습니다!",
     "allSetDescription": "추가 기능은 설정에서 언제든지 켤 수 있습니다.",
     "allSetCta": "시작하기"

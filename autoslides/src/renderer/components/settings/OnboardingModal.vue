@@ -20,10 +20,10 @@
           <h2 class="hero-title legal-title">{{ $t('onboarding.welcomeTitle') }}</h2>
           <p class="legal-lead">{{ $t(isWhatsNew ? 'onboarding.legal.whatsNewLead' : 'onboarding.legal.welcomeLead') }}</p>
 
-          <ul class="legal-list">
-            <li v-for="key in LEGAL_ITEMS" :key="key" class="legal-item">
-              <svg class="legal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <template v-if="key === 'copyright'">
+          <section v-for="section in LEGAL_SECTIONS" :key="section.key" class="legal-section">
+            <h3 class="legal-heading">
+              <svg class="legal-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="section.key === 'copyright'">
                   <circle cx="12" cy="12" r="10" />
                   <path d="M14.83 14.83a4 4 0 1 1 0-5.66" />
                 </template>
@@ -34,24 +34,27 @@
                   <path d="M9 21v-6h6v6" />
                 </template>
               </svg>
-              <span>{{ $t(`onboarding.legal.items.${key}`) }}</span>
-            </li>
-          </ul>
-
-          <p class="legal-agree">{{ $t('onboarding.legal.agree') }}</p>
-
-          <div class="legal-actions">
-            <button class="btn btn--primary btn--lg hero-cta" @click="next">
-              {{ $t('onboarding.legal.accept') }}
-            </button>
-          </div>
+              {{ $t(`onboarding.legal.items.${section.key}.title`) }}
+            </h3>
+            <ul class="legal-points">
+              <li v-for="point in section.points" :key="point">{{ $t(`onboarding.legal.items.${section.key}.${point}`) }}</li>
+            </ul>
+          </section>
         </div>
 
-        <div class="legal-footer">
-          <template v-for="(link, i) in LEGAL_LINKS" :key="link.key">
-            <span v-if="i > 0" class="legal-dot" aria-hidden="true">•</span>
-            <a class="legal-link" :href="link.url" @click.prevent="openLegal(link.url)">{{ $t(`onboarding.legal.${link.key}`) }}</a>
-          </template>
+        <div class="onboarding-footer legal-footer">
+          <div class="legal-footer-text">
+            <p class="legal-agree">{{ $t('onboarding.legal.agree') }}</p>
+            <div class="legal-links">
+              <template v-for="(link, i) in LEGAL_LINKS" :key="link.key">
+                <span v-if="i > 0" class="legal-dot" aria-hidden="true">•</span>
+                <a class="legal-link" :href="link.url" @click.prevent="openLegal(link.url)">{{ $t(`onboarding.legal.${link.key}`) }}</a>
+              </template>
+            </div>
+          </div>
+          <button class="btn btn--primary legal-accept" @click="next">
+            {{ $t('onboarding.legal.accept') }}
+          </button>
         </div>
       </template>
 
@@ -62,7 +65,7 @@
             v-for="(s, i) in configSteps"
             :key="s.id"
             class="progress-dot"
-            :class="{ active: s.id === currentStepId, done: i < configIndex }"
+            :class="{ active: s.id === currentId, done: i < configIndex }"
           />
         </div>
 
@@ -190,92 +193,6 @@
             />
           </template>
 
-          <!-- Notes add-ons: which provider watch notes go to -->
-          <template v-else-if="currentId === 'notesProvider'">
-            <h3 class="step-title">{{ $t('onboarding.notes.providerTitle') }}</h3>
-            <p class="step-description">{{ $t('onboarding.notes.providerDescription') }}</p>
-            <div class="mode-toggle">
-              <button
-                v-for="provider in WATCH_NOTES_CHOICES"
-                :key="provider"
-                type="button"
-                :class="['mode-btn', { active: notesProvider === provider }]"
-                :aria-pressed="notesProvider === provider"
-                @click="setNotesProvider(provider)"
-              >
-                {{ $t(PROVIDER_LABEL_KEYS[provider]) }}
-              </button>
-            </div>
-
-            <p v-if="notesProvider === 'off'" class="notes-provider-detail">
-              {{ $t('advanced.addons.providerOffDetail') }}
-            </p>
-
-            <div v-else-if="notesProvider === 'obsidian'" class="notes-provider-detail">
-              <label class="notes-field-label">{{ $t('advanced.addons.obsidianVault') }}</label>
-              <div class="input-group">
-                <input
-                  :value="configStore.obsidianVaultPath"
-                  type="text"
-                  readonly
-                  class="text-input directory-input"
-                  :placeholder="$t('advanced.addons.obsidianVaultPlaceholder')"
-                  :title="configStore.obsidianVaultPath"
-                />
-                <button type="button" class="btn" @click="selectObsidianVault">{{ $t('settings.browse') }}</button>
-              </div>
-              <p v-if="configStore.obsidianVaultPath && obsidianVaultIsVault === false" class="notes-warning" role="status">
-                {{ $t('advanced.addons.obsidianNotAVault') }}
-              </p>
-            </div>
-
-            <div v-else class="notes-provider-detail">
-              <label class="notes-field-label">{{ $t('advanced.addons.notionSetupTitle') }}</label>
-              <NotionConnectSteps :with-pick-step="false" />
-            </div>
-          </template>
-
-          <!-- Notes add-ons: the chosen provider's own page -->
-          <template v-else-if="currentId === 'notes'">
-            <template v-if="notesProvider === 'obsidian'">
-              <h3 class="step-title">{{ $t('onboarding.notes.obsidianTitle') }}</h3>
-              <p class="step-description">{{ $t('onboarding.notes.obsidianDescription') }}</p>
-              <div class="auto-post-processing-control">
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    :checked="isWatchNotesOn('obsidian')"
-                    @change="onWatchSyncChange('obsidian', $event)"
-                  />
-                  {{ $t('onboarding.cloudWatchSync') }}
-                </label>
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    :checked="!!configStore.obsidianAutoCreateNote"
-                    @change="onObsidianAutoCreateChange"
-                  />
-                  {{ $t('onboarding.notes.obsidianAutoCreate') }}
-                </label>
-              </div>
-            </template>
-
-            <template v-else>
-              <h3 class="step-title">{{ $t('onboarding.notes.notionTitle') }}</h3>
-              <p class="step-description">{{ $t('onboarding.notes.notionDescription') }}</p>
-              <NotionTokenField :connection="notion" :show-description="false" />
-              <div v-if="configStore.notionConnected" class="auto-post-processing-control notes-notion-sync">
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    :checked="isWatchNotesOn('notion')"
-                    @change="onWatchSyncChange('notion', $event)"
-                  />
-                  {{ $t('onboarding.cloudWatchSync') }}
-                </label>
-              </div>
-            </template>
-          </template>
         </div>
 
         <div v-if="!(isSignIn && !isLoggedIn)" class="onboarding-footer">
@@ -318,20 +235,10 @@ import { useAuth } from '@features/platform/useAuth'
 import { configStore } from '@shared/services/configStore'
 import {
   isConfigOnboardingStep,
-  onboardingStepOf,
   type OnboardingKind,
   type OnboardingStep,
 } from '@common/onboarding'
-import {
-  WATCH_NOTES_CHOICES,
-  normalizeWatchNotesProvider,
-  type WatchNotesChoice,
-  type WatchNotesProviderId,
-} from '@common/watchNotesProviders'
-import { useNotionConnection } from '@features/settings/useNotionConnection'
 import SignInModal from './SignInModal.vue'
-import NotionConnectSteps from './NotionConnectSteps.vue'
-import NotionTokenField from './NotionTokenField.vue'
 
 const props = defineProps<{
   kind: OnboardingKind
@@ -350,15 +257,14 @@ const isLegal = computed(() => currentId.value === 'legal')
 const isSignIn = computed(() => currentId.value === 'signIn')
 const isDone = computed(() => currentId.value === 'done')
 const isConfig = computed(() => isConfigOnboardingStep(currentId.value))
-// Numbered steps; a later page (notes after notesProvider) shares its step's
-// number and dot.
-const configSteps = computed(() =>
-  props.steps.filter(s => isConfigOnboardingStep(s.id) && onboardingStepOf(s.id) === s.id)
-)
-const currentStepId = computed(() => onboardingStepOf(currentId.value))
-const configIndex = computed(() => configSteps.value.findIndex(s => s.id === currentStepId.value))
+// Numbered steps (progress dots).
+const configSteps = computed(() => props.steps.filter(s => isConfigOnboardingStep(s.id)))
+const configIndex = computed(() => configSteps.value.findIndex(s => s.id === currentId.value))
 
-const LEGAL_ITEMS = ['copyright', 'affiliation'] as const
+const LEGAL_SECTIONS = [
+  { key: 'copyright', points: ['owners', 'entitled', 'personal'] },
+  { key: 'affiliation', points: ['independent', 'views'] },
+] as const
 // Canonical legal docs live on the web service (same as Help → Legal Notices).
 const LEGAL_LINKS = [
   { key: 'terms', url: TERMS_URL },
@@ -484,18 +390,12 @@ onMounted(() => {
   if (ai) void applyLoadedConfig(ai)
 })
 
-// With no provider (Off) the provider's own page has nothing to show.
-const isSkipped = (i: number) => props.steps[i]?.id === 'notes' && notesProvider.value === 'off'
 const next = () => {
-  let i = index.value + 1
-  while (i < props.steps.length && isSkipped(i)) i += 1
-  if (i < props.steps.length) index.value = i
+  if (index.value + 1 < props.steps.length) index.value += 1
   else void finish()
 }
 const back = () => {
-  let i = index.value - 1
-  while (i > 0 && isSkipped(i)) i -= 1
-  if (i >= 0) index.value = i
+  if (index.value > 0) index.value -= 1
 }
 const finish = async () => {
   await persistAiChoice()
@@ -514,64 +414,6 @@ watch(index, () => {
     cardEl.value?.scrollTo({ top: 0 })
     cardEl.value?.focus({ preventScroll: true })
   })
-})
-
-// ── Notes add-ons ──────────────────────────────────────
-// Same labels as Settings → Add-ons → Notes Provider.
-const PROVIDER_LABEL_KEYS: Record<WatchNotesChoice, string> = {
-  off: 'advanced.addons.providerOff',
-  obsidian: 'advanced.addons.providerObsidian',
-  notion: 'advanced.addons.providerNotion',
-}
-const notesProvider = computed(() => normalizeWatchNotesProvider(configStore.watchNotesProvider))
-// Onboarding writes at once, like the other steps (Settings buffers instead).
-const setNotesProvider = (provider: WatchNotesChoice) => {
-  void window.electronAPI.config.setWatchNotes({ provider })
-}
-const isWatchNotesOn = (provider: WatchNotesProviderId) =>
-  !!configStore.watchNotesEnabled && notesProvider.value === provider
-
-// Each provider page's checkbox also selects that provider; unticking only
-// turns watch notes off.
-const onWatchSyncChange = (provider: WatchNotesProviderId, event: Event) => {
-  const checked = (event.target as HTMLInputElement).checked
-  void window.electronAPI.config.setWatchNotes(checked ? { enabled: true, provider } : { enabled: false })
-}
-
-/** Whether the configured vault holds `.obsidian/` (null = not checked / none). */
-const obsidianVaultIsVault = ref<boolean | null>(null)
-const probeObsidianVault = async () => {
-  const dir = configStore.obsidianVaultPath
-  if (!dir) {
-    obsidianVaultIsVault.value = null
-    return
-  }
-  try {
-    const probe = await window.electronAPI.obsidianNotes.probeVault(dir)
-    if (configStore.obsidianVaultPath === dir) obsidianVaultIsVault.value = probe.isVault
-  } catch {
-    obsidianVaultIsVault.value = null
-  }
-}
-const selectObsidianVault = async () => {
-  const picked = await window.electronAPI.obsidianNotes.selectVault()
-  if (!picked) return
-  obsidianVaultIsVault.value = picked.isVault
-  await window.electronAPI.config.setObsidian({ vaultPath: picked.path })
-}
-const onObsidianAutoCreateChange = (event: Event) => {
-  const checked = (event.target as HTMLInputElement).checked
-  void window.electronAPI.config.setObsidian({ autoCreateNote: checked })
-}
-
-const notion = useNotionConnection()
-
-watch(currentId, (id) => {
-  if (id === 'notesProvider' && notesProvider.value === 'obsidian') void probeObsidianVault()
-  if (id === 'notes' && notesProvider.value === 'notion') notion.reset()
-})
-watch(notesProvider, (provider) => {
-  if (provider === 'obsidian') void probeObsidianVault()
 })
 
 const onSignInBrowserLogin = () => {
@@ -639,66 +481,81 @@ const onSignInBrowserLogin = () => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 4px 4px 0;
+  gap: 14px;
 }
 
 .legal-title {
-  text-align: center;
+  margin: 0;
+  font-size: 20px;
 }
 
 .legal-lead {
-  margin: 0 0 14px;
+  margin: -8px 0 2px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
-  text-align: center;
 }
 
-.legal-list {
+.legal-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
+  gap: 6px;
 }
 
-.legal-item {
+.legal-heading {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  font-size: 13px;
-  line-height: 1.5;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .legal-icon {
   flex-shrink: 0;
-  margin-top: 1px;
   color: var(--text-secondary);
+}
+
+.legal-points {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.legal-points li::marker {
+  color: var(--text-muted);
+}
+
+/* Layout from .onboarding-footer, so the hairline and button match the steps. */
+.onboarding-footer.legal-footer {
+  gap: 16px;
+}
+
+.legal-footer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .legal-agree {
-  margin: 0 0 18px;
+  margin: 0;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.4;
   color: var(--text-secondary);
-  text-align: center;
 }
 
-.legal-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.legal-footer {
+.legal-links {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-color);
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 11px;
 }
 
@@ -715,6 +572,10 @@ const onSignInBrowserLogin = () => {
 
 .legal-dot {
   color: var(--text-muted);
+}
+
+.legal-accept {
+  flex-shrink: 0;
 }
 
 /* ── Hero (all-set page) ──────────────────────────────── */
@@ -852,33 +713,6 @@ const onSignInBrowserLogin = () => {
 .directory-input {
   flex: 1;
   min-width: 0;
-}
-
-/* ── Notes add-ons steps ──────────────────────────────── */
-.notes-provider-detail {
-  margin: 16px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.notes-field-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.notes-warning {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--warning);
-}
-
-.notes-notion-sync {
-  margin-top: 12px;
 }
 
 /* ── AI filtering step (matches Settings copilot UI) ──── */

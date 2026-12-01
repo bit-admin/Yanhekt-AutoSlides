@@ -1,6 +1,5 @@
 <template>
-  <!-- How to create a Notion internal connection. Settings → Add-ons shows all
-       four steps; onboarding drops the last (picking a page per lecture). -->
+  <!-- How to create a Notion internal connection (Settings → Add-ons). -->
   <ol class="notion-steps">
     <li class="notion-step">
       <span class="notion-step-number" aria-hidden="true">1</span>
@@ -10,7 +9,7 @@
         </template>
       </i18n-t>
     </li>
-    <li v-for="n in laterSteps" :key="n" class="notion-step">
+    <li v-for="n in LATER_STEPS" :key="n" class="notion-step">
       <span class="notion-step-number" aria-hidden="true">{{ n }}</span>
       <span class="notion-step-text">{{ $t(`advanced.addons.notionStep${n}`) }}</span>
     </li>
@@ -18,15 +17,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
 import { NOTION_CONNECTIONS_URL } from '@common/notionLinks'
 
-const props = withDefaults(defineProps<{
-  /** Include step 4 (choose the page for each lecture in the Notes tab). */
-  withPickStep?: boolean
-}>(), { withPickStep: true })
-
-const laterSteps = computed(() => (props.withPickStep ? [2, 3, 4] : [2, 3]))
+const LATER_STEPS = [2, 3, 4] as const
 
 function openNotionConnections(): void {
   void window.electronAPI.shell.openExternal(NOTION_CONNECTIONS_URL)

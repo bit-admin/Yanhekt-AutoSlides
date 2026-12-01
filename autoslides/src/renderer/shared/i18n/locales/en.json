@@ -1436,11 +1436,20 @@
   "onboarding": {
     "welcomeTitle": "Welcome to AutoSlides",
     "legal": {
-      "welcomeLead": "Please read the following before using AutoSlides.",
+      "welcomeLead": "Please read before using AutoSlides.",
       "whatsNewLead": "AutoSlides has been updated.",
       "items": {
-        "copyright": "All lecture recordings, slides, and other course materials remain the property of their authors, Beijing Institute of Technology, or other rights holders. You may access only content you are entitled to view. Materials you save are for personal, non-commercial study only and must not be redistributed or sold.",
-        "affiliation": "AutoSlides is an independent third-party tool, not affiliated with or endorsed by Beijing Institute of Technology or Yanhekt. Course content does not represent the views or opinions of the Developer."
+        "copyright": {
+          "title": "Course Materials",
+          "owners": "Recordings, slides and other materials belong to their authors, Beijing Institute of Technology or other rights holders.",
+          "entitled": "Access only content you are entitled to view.",
+          "personal": "Use what you save for personal, non-commercial study. Do not redistribute or sell it."
+        },
+        "affiliation": {
+          "title": "Independent Tool",
+          "independent": "Not affiliated with or endorsed by Beijing Institute of Technology or Yanhekt.",
+          "views": "Course content does not represent the Developer's views."
+        }
       },
       "agree": "By continuing, you agree to the Terms.",
       "accept": "Agree and Continue",
@@ -1475,16 +1484,6 @@
     "signInReadyTitle": "You've signed in to Yanhekt",
     "signInReadyDescription": "You can add or switch to another account anytime from the user menu.",
     "signInReadyStatus": "Signed in as {name}",
-    "cloudWatchSync": "Enable Watch Notes",
-    "notes": {
-      "providerTitle": "Where would you like to keep your notes?",
-      "providerDescription": "When you watch a lecture and start slide extraction, AutoSlides queues the slides kept after post-processing for your Obsidian note or Notion page.",
-      "obsidianTitle": "Would you like to use Obsidian notes?",
-      "obsidianDescription": "Slides are added to the end of a Markdown note in your vault, or to a note you choose in the Notes panel.",
-      "obsidianAutoCreate": "Auto create Obsidian notes",
-      "notionTitle": "Would you like to connect Notion?",
-      "notionDescription": "Paste the access token from your Notion connection. It is stored on this computer only."
-    },
     "allSetTitle": "You're all set!",
     "allSetDescription": "You can turn on more features anytime in Settings.",
     "allSetCta": "Get started"

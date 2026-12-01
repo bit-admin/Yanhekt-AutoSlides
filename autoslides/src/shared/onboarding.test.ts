@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   ONBOARDING_CATALOG,
   isConfigOnboardingStep,
-  onboardingStepOf,
   resolveOnboarding,
   type OnboardingStep,
 } from './onboarding';
@@ -25,7 +24,7 @@ describe('resolveOnboarding', () => {
     expect(d.kind).toBe('first-run');
     expect(d.steps.map(s => s.id)).toEqual(BASELINE_IDS);
     expect(BASELINE_IDS[0]).toBe('legal');
-    expect(BASELINE_IDS.slice(-4)).toEqual(['signIn', 'notesProvider', 'notes', 'done']);
+    expect(BASELINE_IDS.slice(-2)).toEqual(['signIn', 'done']);
   });
 
   it('fresh 5.1.0 ignores future catalog rows', () => {
@@ -50,14 +49,14 @@ describe('resolveOnboarding', () => {
     expect(d.steps.map(s => s.id)).toEqual(BASELINE_IDS);
   });
 
-  it('5.0.0 → 5.1.0 → whats-new: legal notice, then the two notes add-ons pages', () => {
+  it('5.0.0 → 5.1.0 → whats-new: the legal notice alone', () => {
     const d = resolveOnboarding({
       onboardingCompleted: true,
       lastOnboardingVersion: '5.0.0',
       appVersion: '5.1.0',
     });
     expect(d.kind).toBe('whats-new');
-    expect(d.steps.map(s => s.id)).toEqual(['legal', 'notesProvider', 'notes']);
+    expect(d.steps.map(s => s.id)).toEqual(['legal']);
   });
 
   it('already seen 5.1.0 on 5.1.0 → none', () => {
@@ -175,17 +174,8 @@ describe('isConfigOnboardingStep', () => {
   });
 });
 
-describe('onboardingStepOf', () => {
-  it('the notes page is page 2 of the notes-provider step', () => {
-    expect(onboardingStepOf('notes')).toBe('notesProvider');
-    expect(onboardingStepOf('notesProvider')).toBe('notesProvider');
-    expect(onboardingStepOf('signIn')).toBe('signIn');
-  });
-
-  it('first run counts six numbered setup steps', () => {
-    const numbered = new Set(
-      BASELINE_IDS.filter(isConfigOnboardingStep).map(onboardingStepOf)
-    );
-    expect(numbered.size).toBe(6);
+describe('setup steps', () => {
+  it('first run counts five numbered setup steps', () => {
+    expect(BASELINE_IDS.filter(isConfigOnboardingStep)).toEqual(['output', 'connection', 'audio', 'ai', 'signIn']);
   });
 });
