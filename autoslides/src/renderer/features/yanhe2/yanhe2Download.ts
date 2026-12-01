@@ -17,6 +17,7 @@ import type { Yanhe2DownloadKind, Yanhe2DownloadRefusal } from '@common/yanhe2Do
 import { i18n } from '@shared/i18n'
 import { DownloadService, type DownloadQueueAddResult } from '@shared/services/downloadService'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2Download')
 
@@ -97,7 +98,7 @@ async function ask(request: Yanhe2DownloadRequest, kinds: Yanhe2DownloadKind[]):
   asking.set(subId, [...kinds])
   try {
     // Plain strings only: nothing reactive crosses the bridge.
-    const prepared = await window.electronAPI.yanhe2.prepareDownload(account, { courseId: request.courseId, subId })
+    const prepared = await yanhe2Bridge().prepareDownload(account, { courseId: request.courseId, subId })
     if (prepared.kind !== 'ok') return { kind: prepared.kind }
     const wanted = kinds.filter((kind) => prepared.streams.includes(kind))
     if (wanted.length === 0) return { kind: 'no_recording' }

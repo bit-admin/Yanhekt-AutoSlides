@@ -23,6 +23,7 @@ import type { Yanhe2SubtitleRefusal } from '@common/yanhe2Subtitles'
 import { i18n } from '@shared/i18n'
 import { DownloadService, type DownloadQueueAddResult } from '@shared/services/downloadService'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2SubtitleDownload')
 
@@ -105,7 +106,7 @@ export function queueYanhe2Subtitles(request: CliYanhe2SubtitleQueue): DownloadQ
       yanhe2: { account, ...query },
     },
     async (item) => {
-      const result = await window.electronAPI.yanhe2.saveSubtitles(account, query, shift)
+      const result = await yanhe2Bridge().saveSubtitles(account, query, shift)
       if (result.kind !== 'ok') throw new Error(t(`yanhe2Playback.subtitlesRefused.${result.kind}`))
       item.filePath = result.filePath
     },
@@ -123,10 +124,10 @@ async function ask(request: Yanhe2SubtitleRequest): Promise<Asked> {
   const query = { courseId: request.courseId, subId }
   try {
     // Cheapest first: most refusals on a session list are a lecture with no transcript.
-    const prepared = await window.electronAPI.yanhe2.prepareSubtitles(account, query)
+    const prepared = await yanhe2Bridge().prepareSubtitles(account, query)
     if (prepared.kind !== 'ok') return { kind: prepared.kind }
 
-    const timing = await window.electronAPI.yanhe2.subtitleShift(account, query)
+    const timing = await yanhe2Bridge().subtitleShift(account, query)
     if (timing.kind === 'timing_unknown') {
       return { kind: 'unmeasured', anyway: { account, ...query, target: prepared.target, shift: timing.fallback } }
     }

@@ -11,6 +11,7 @@ import { transformCourseDataToCourse } from '@features/course/useCourseList'
 import { requestYanhe2CourseOpen } from '@features/yanhe2/useYanhe2Curriculum'
 import { i18n } from '@shared/i18n'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('CourseTwin')
 
@@ -34,7 +35,7 @@ function explain(miss: Yanhe2CourseTwinMiss, target: Site): void {
 /** A Yanhe 2.0 course (its aita id) → the same course's sessions on Recorded. */
 export async function openYanhektTwin(account: string, courseId: string): Promise<void> {
   try {
-    const found = await window.electronAPI.yanhe2.findYanhektCourse(account, { courseId: String(courseId) })
+    const found = await yanhe2Bridge().findYanhektCourse(account, { courseId: String(courseId) })
     if (found.kind !== 'ok') return explain(found.kind, 'yanhekt')
     openCourse('recorded', transformCourseDataToCourse(found.data))
   } catch (error) {
@@ -48,7 +49,7 @@ export async function openYanhe2Twin(account: string, courseId: string): Promise
   // No account badge means no Yanhe 2.0 session to ask with.
   if (!account) return explain('signed_out', 'yanhe2')
   try {
-    const found = await window.electronAPI.yanhe2.findYanhe2Course(account, { courseId: String(courseId) })
+    const found = await yanhe2Bridge().findYanhe2Course(account, { courseId: String(courseId) })
     if (found.kind !== 'ok') return explain(found.kind, 'yanhe2')
     requestYanhe2CourseOpen(found.data)
     navigationStore.navigate('yanhe2-curriculum')

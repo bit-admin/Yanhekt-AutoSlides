@@ -1,7 +1,7 @@
 // Demo bootstrap: the single place that turns demo mode on for a renderer.
 //
-// `installDemo()` is dynamically imported once per renderer entry
-// (renderer.ts / tools.ts) behind `isDemoMode()`. It populates the
+// `installDemo()` is dynamically imported once by renderer.ts behind
+// `isDemoMode()`, after the config loads and before the app mounts. It populates the
 // generic override registry (@shared/overrideRegistry) from the demo data
 // factories, paints the demo sidebar, and seeds the fake queues. Production code
 // never imports this file — the dependency points inward (demo → shared), so
@@ -37,7 +37,11 @@ import {
   demoMetadata,
   demoTimeline,
   demoStoredAccounts,
+  demoDriveCounts,
+  demoMicAudioDataUri,
+  demoSubtitlesSrt,
 } from './demoData'
+import { demoYanhe2Api, demoYanhe2SessionExpiry } from './demoYanhe2'
 import { seedDemoQueues, setDemoWatchNotesProvider } from './demoSeed'
 import type { WatchNotesProviderId } from '@common/watchNotesProviders'
 
@@ -84,12 +88,14 @@ export function installDemo(): void {
     getImages: async (folderPath: string) => demoResultImages(folderPath),
     getTrashEntries: async () => demoTrashEntries(),
     getCropEntries: async () => demoCropEntries(),
+    getDriveCounts: async () => demoDriveCounts(),
   }
   overrides.resultImageSource = (item) => demoResultImageDataUri(item)
   overrides.cropDefaultRect = () => ({ ...DEMO_EDIT_SLIDE_RECT })
   overrides.playbackDemo = {
     poster: (kind) => demoPosterDataUri(kind),
     gallerySlides: () => demoGallerySlides(),
+    micAudioUrl: () => demoMicAudioDataUri(),
   }
   const lectureVideos = demoLectureVideos()
   overrides.lecturesProvider = {
@@ -115,6 +121,7 @@ export function installDemo(): void {
       row.path = `${dir}${sep}${toName}`
       return { path: row.path, name: row.name }
     },
+    readSubtitles: async () => demoSubtitlesSrt(),
   }
   overrides.sidecarsProvider = {
     getMetadata: async (folderPath: string) => demoMetadata(folderPath),
@@ -127,6 +134,8 @@ export function installDemo(): void {
     resolvedPath: '/Applications/AutoSlides Extractor.app',
     source: 'app',
   }
+  overrides.yanhe2Api = demoYanhe2Api()
+  overrides.yanhe2SessionExpiry = demoYanhe2SessionExpiry
   overrides.suppressRealWork = true
 
   configStore.watchNotesEnabled = true
@@ -154,8 +163,7 @@ export function installDemo(): void {
   // lets CSS paint the sidebar a solid gray instead of the faint glass tint.
   document.documentElement.classList.add('demo-mode')
 
-  // Fill the task/download right panel with finished fake items (no-op in the
-  // tools/add-ons windows, which don't show those queues).
+  // Fill the task/download right panel with finished fake items.
   seedDemoQueues()
 
   // Screenshot hook: show the Notes tab for another provider (Obsidian / Notion

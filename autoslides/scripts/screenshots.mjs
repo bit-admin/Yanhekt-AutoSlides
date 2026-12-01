@@ -160,6 +160,11 @@ async function main() {
     await win.waitForTimeout(900)
   }
 
+  // Every playback tab and every page stays mounted; a hidden one is only
+  // `opacity: 0`, which Playwright still counts as visible. Scope to the shown one.
+  const ACTIVE_TAB = '[data-tab="playback"]:not(.mode-hidden)'
+  const shownPage = (mode) => `[data-tab="info"]:not(.mode-hidden) [data-mode="${mode}"]:not(.mode-hidden)`
+
   // --- main window views ---------------------------------------------------
   await step('home', async () => {
     await clickNav(0)
@@ -227,13 +232,25 @@ async function main() {
   await step('playback-screen', async () => {
     // Continue from the playback step (dual view is up). Switch the stream
     // selector to the screen recording → single-stream view reveals the gallery.
-    await win.locator('.stream-selector select').selectOption('screen')
-    await win.waitForSelector('.slide-gallery .gallery-grid .slide-thumbnail', { timeout: 8000 })
+    await win.locator(`${ACTIVE_TAB} .stream-selector select`).selectOption('screen')
+    await win.waitForSelector(`${ACTIVE_TAB} .slide-gallery .gallery-grid .slide-thumbnail`, { timeout: 8000 })
     await win.waitForTimeout(800)
     // Bring the gallery into view (it sits below the video in the window).
-    await win.locator('.slide-gallery').scrollIntoViewIfNeeded().catch(() => {})
+    await win.locator(`${ACTIVE_TAB} .slide-gallery`).scrollIntoViewIfNeeded().catch(() => {})
     await win.waitForTimeout(500)
     await shot('playback-screen')
+  })
+
+  // Audio Source popover with the classroom mic (demo's stand-in track).
+  await step('playback-audio', async () => {
+    const video = win.locator(`${ACTIVE_TAB} .video-content`).first()
+    await video.hover()
+    const audio = win.locator(`${ACTIVE_TAB} button[aria-label="Audio Source"]`).first()
+    await audio.click()
+    await win.waitForSelector(`${ACTIVE_TAB} .dual-audio-popover`, { timeout: 6000 })
+    await win.waitForTimeout(400)
+    await shot('playback-audio')
+    await audio.click().catch(() => {})
   })
 
   // Obsidian / Notion watch notes: no editor, the append queue instead (kept
@@ -265,6 +282,84 @@ async function main() {
     await input.press('Enter')
     await win.waitForTimeout(1500)
     await shot('search')
+  })
+
+  // The same query in the Yanhe 2.0 catalogue (third mode), then back to Recorded.
+  await step('search-yanhe2', async () => {
+    const page = shownPage('search')
+    await win.locator(`${page} .mode-pill`).nth(2).click()
+    await win.waitForSelector(`${page} .course-card`, { timeout: 8000 })
+    await win.waitForTimeout(600)
+    await shot('search-yanhe2')
+    await win.locator(`${page} .mode-pill`).nth(1).click()
+  })
+
+  // --- Yanhe 2.0 (demoYanhe2.ts: this week's timetable, server slides, transcript)
+  await step('yanhe2-calendar', async () => {
+    const page = shownPage('yanhe2-calendar')
+    await gotoWorkspace('yanhe2-calendar', `${page} .mode-switch`)
+    // All Courses: today's periods across campus (a weekend day has none).
+    await win.waitForSelector(`${page} .sections`, { timeout: 8000 })
+    await win.waitForTimeout(500)
+    await shot('yanhe2-calendar-day')
+    // My Courses: this week's timetable.
+    await win.locator(`${page} .mode-pill`).nth(1).click()
+    await win.waitForSelector(`${page} .timetable`, { timeout: 8000 })
+    await win.waitForTimeout(500)
+    await shot('yanhe2-calendar-week')
+    await win.locator(`${page} .mode-pill`).nth(0).click()
+  })
+
+  // Curriculum grid → one course's sessions (watched, live, upcoming rows).
+  const openYanhe2Course = async () => {
+    const page = shownPage('yanhe2-curriculum')
+    await gotoWorkspace('yanhe2-curriculum', null)
+    const card = win.locator(`${page} .course-card`, { hasText: 'Functional Analysis' })
+    if (await card.isVisible().catch(() => false)) await card.click()
+    await win.waitForSelector(`${page} .session-item`, { timeout: 8000 })
+    await win.waitForTimeout(500)
+    return page
+  }
+
+  await step('yanhe2-curriculum', async () => {
+    const page = shownPage('yanhe2-curriculum')
+    await gotoWorkspace('yanhe2-curriculum', null)
+    const back = win.locator(`${page} .back-btn`)
+    if (await back.isVisible().catch(() => false)) await back.click()
+    await win.waitForSelector(`${page} .course-card`, { timeout: 8000 })
+    await win.waitForTimeout(500)
+    await shot('yanhe2-curriculum')
+    await openYanhe2Course()
+    await shot('yanhe2-sessions')
+  })
+
+  // Yanhe 2.0 player on Server Slides, then the transcript view.
+  await step('yanhe2-playback', async () => {
+    const page = await openYanhe2Course()
+    await win.locator(`${page} .session-item.playable`).last().click()
+    await win.waitForSelector(`${ACTIVE_TAB} .slide-gallery .gallery-grid .slide-thumbnail`, { timeout: 10000 })
+    await win.waitForTimeout(900)
+    await win.locator(`${ACTIVE_TAB} .slide-gallery`).scrollIntoViewIfNeeded().catch(() => {})
+    await shot('yanhe2-playback')
+    // Gallery switch: Slide Extraction, Server Slides, Transcript.
+    await win.locator(`${ACTIVE_TAB} .slide-gallery .mode-pill`).nth(2).click()
+    await win.waitForSelector(`${ACTIVE_TAB} .transcript-wrap`, { timeout: 8000 })
+    await win.waitForTimeout(600)
+    await shot('yanhe2-transcript')
+    await win.locator(`${ACTIVE_TAB} .slide-gallery .mode-pill`).nth(1).click().catch(() => {})
+  })
+
+  // The Yanhe 2.0 account section of the user menu, opened (signed in, profile line).
+  await step('user-menu-yanhe2', async () => {
+    await win.evaluate(() => window.__demoNavigate?.('home'))
+    await win.locator('.user-info .user-banner').click()
+    await win.waitForSelector('.user-menu-expanded', { timeout: 6000 })
+    await win.locator('.user-menu-expanded .yanhe2-trigger').click()
+    await win.waitForSelector('.user-menu-expanded .yanhe2-body', { timeout: 4000 })
+    await win.waitForTimeout(400)
+    await shot('user-menu-yanhe2')
+    await win.locator('.user-info .user-banner').click()
+    await win.waitForSelector('.user-menu-expanded', { state: 'detached', timeout: 4000 }).catch(() => {})
   })
 
   // --- settings page -------------------------------------------------------
@@ -364,11 +459,11 @@ async function main() {
 
     // The AI tab has two classifier modes — advanced-ai.png above is LLM (the
     // default); also capture the ML variant. The classifier-mode toggle is the
-    // first .ai-service-type-selector; its 2nd .mode-btn is "ML".
+    // tab's first .mode-toggle; its 2nd .mode-btn is "ML".
     try {
       await win.locator('.settings-segment-btn').nth(4).click() // AI tab
       await win.waitForTimeout(300)
-      await win.locator('.ai-service-type-selector').first().locator('.mode-btn').nth(1).click()
+      await win.locator('#settings-panel-ai .mode-toggle').first().locator('.mode-btn').nth(1).click()
       await win.waitForTimeout(400)
       await expandSettings()
       await win.waitForTimeout(350)
@@ -379,14 +474,14 @@ async function main() {
     }
 
     // Add-ons tab, once per external notes provider (each shows its own setup
-    // plus the Tools section). Picking a provider only edits the unsaved
+    // plus the Tools and command-line sections). The row is Off, Obsidian, Notion. Picking a provider only edits the unsaved
     // buffer; leaving Settings below discards it.
     for (const [name, provider] of [['advanced-addons-obsidian', 'Obsidian'], ['advanced-addons-notion', 'Notion']]) {
       try {
         await resetSettings()
         await win.locator('.settings-segment-btn', { hasText: /^Add-ons$/i }).click()
         await win.waitForTimeout(300)
-        await win.locator('.addon-provider-selector .mode-btn', { hasText: provider }).click()
+        await win.locator('[aria-labelledby="settings-addons-provider"] .mode-btn', { hasText: provider }).click()
         await win.waitForTimeout(400)
         await expandSettings()
         await win.waitForTimeout(350)
@@ -431,24 +526,24 @@ async function main() {
       console.log(`  ✓ ${name}.png (onboarding, web)`)
     }
     // Opening legal notice (still saved as onboarding-welcome), then the 6
-    // config steps (step 6 has two pages: provider, then provider settings),
-    // then the All Set card.
+    // config steps (output, connection, audio, AI, Course Sync, sign-in), then
+    // the All Set card.
     await shotCard('onboarding-welcome')
-    await win.locator('.hero-cta').click() // Agree and Continue → output
+    await win.locator('.legal-accept').click() // Agree and Continue → output
     const steps = [
       'onboarding-output',
       'onboarding-connection',
       'onboarding-audio',
       'onboarding-ai',
+      'onboarding-course-sync',
       'onboarding-signin',
-      'onboarding-notes-provider',
-      'onboarding-notes',
     ]
     for (const name of steps) {
       await win.waitForSelector('.onboarding-body', { timeout: 4000 })
       if (name === 'onboarding-signin') {
-        // Unsigned form, then the embedded SMS panel, then the signed-in ready row.
-        // SMS is hosted inside SignInModal (embedded) — same shared smsChallenge.
+        // Unsigned form (with Remember Password / Auto Sign In), then the
+        // embedded SMS panel, then the signed-in ready row. SMS is hosted inside
+        // SignInModal (embedded) — same shared smsChallenge.
         await win.evaluate(() => {
           window.__demoSetSmsChallenge?.(null)
           window.__demoSetLoggedIn?.(false)
@@ -457,7 +552,7 @@ async function main() {
         await shotCard('onboarding-signin')
         await win.evaluate(() => window.__demoSetSmsChallenge?.({
           challengeId: 'demo-sms',
-          phoneHint: '138****2610',
+          phoneHint: '138****8000',
           expiresAt: Date.now() + 300000,
         }))
         await win.waitForSelector('.signin-embed .sms-panel', { timeout: 4000 })
@@ -468,17 +563,6 @@ async function main() {
         })
         await win.waitForSelector('.signin-ready-row', { timeout: 4000 })
         await shotCard('onboarding-signin-ready')
-      } else if (name === 'onboarding-notes-provider') {
-        // Capture both provider setup choices; continue to Obsidian settings.
-        // By name: the row is Off, Obsidian, Notion.
-        const providerBtn = (name) => win.locator('.onboarding-body .mode-toggle .mode-btn', { hasText: name })
-        await providerBtn('Obsidian').click()
-        await win.waitForSelector('.onboarding-body .notes-provider-detail .input-group', { timeout: 4000 })
-        await shotCard('onboarding-notes-obsidian')
-        await providerBtn('Notion').click()
-        await win.waitForSelector('.onboarding-body .notion-steps', { timeout: 4000 })
-        await shotCard('onboarding-notes-notion')
-        await providerBtn('Obsidian').click()
       } else {
         await shotCard(name)
       }
@@ -571,6 +655,18 @@ async function main() {
     await win.locator('.edit-btn').click()
   })
 
+  // Clone Slides from Link dialog (Share Slides' other half), empty.
+  await step('clone-slides', async () => {
+    const page = shownPage('slides-review')
+    await gotoWorkspace('slides-review', `${page} .folder-list`)
+    await win.locator(`${page} button`, { hasText: 'Clone Slides from Link' }).click()
+    await win.waitForSelector('.clone-box', { timeout: 6000 })
+    await win.waitForTimeout(400)
+    await shot('clone-slides')
+    await win.keyboard.press('Escape')
+    await win.waitForSelector('.clone-box', { state: 'detached', timeout: 4000 }).catch(() => {})
+  })
+
   // Lectures Workspace: library poster wall → course hero → local dual player
   // with the Emby-style slide strip (timeline cues from demo sidecars).
   await step('lectures', async () => {
@@ -583,6 +679,13 @@ async function main() {
       await win.waitForSelector('.lectures-page .folder-list .folder-item', { timeout: 8000 })
       await win.waitForTimeout(600)
       await shot('lectures-list')
+      // Select mode: two lectures picked, the Make Video bar live.
+      await win.locator('.lectures-page .edit-btn').click()
+      await win.locator('.lectures-page .folder-list .folder-item').nth(0).click()
+      await win.locator('.lectures-page .folder-list .folder-item').nth(1).click()
+      await win.waitForTimeout(500)
+      await shot('lectures-make-video')
+      await win.locator('.lectures-page .edit-btn').click()
       await win.locator('.lectures-page .mode-pill').nth(0).click() // Library
       await win.waitForSelector('.library-view .show-card', { timeout: 8000 })
       await win.waitForTimeout(400)
@@ -598,11 +701,23 @@ async function main() {
     await win.waitForTimeout(600)
     await shot('lectures-course')
 
-    await win.locator('.episode-card').first().click()
+    // Lecture 9: both streams, the reviewed slides folder and a subtitle file.
+    await win.locator('.episode-card', { hasText: 'Lecture 9' }).first().click()
     await win.waitForSelector('.lecture-player', { timeout: 8000 })
     await win.waitForSelector('.lecture-slide-strip .slide-card', { timeout: 8000 })
     await win.waitForTimeout(900)
     await shot('lectures-player')
+
+    try {
+      await win.locator('.lecture-player .chapter-trigger--side').click()
+      await win.waitForSelector('.transcript-side', { timeout: 6000 })
+      await win.waitForTimeout(600)
+      await shot('lectures-transcript')
+      await win.locator('.lecture-player .chapter-trigger--side').click()
+    } catch (e) {
+      skipped.push(`lectures-transcript — ${e.message}`)
+      console.warn(`  ⚠ skipped lectures-transcript: ${e.message}`)
+    }
   })
 
   // User menu (Help / AutoSlides Project flyout). Capture from Home while still
@@ -723,8 +838,9 @@ ${list}
 |---------|-----------------|----------------|
 | login.png | login.png | A. 登录（浏览器 SSO，实时加载真实登录页） |
 | home-signed-out.png | home-signed-out.png | A. 未登录 Home（产品演示 + 登录 CTA） |
-| onboarding-welcome/output/connection/audio/ai/signin/signin-sms/signin-ready/notes-provider/notes-obsidian/notes-notion/cloud/done.png | onboarding-*.png | 首次启动向导（法律声明 + 配置步骤；登录为未登录 / SMS / 已登录三张；第 6 步第 1 页按三种笔记服务各一张） |
-| onboarding-whats-new.png | onboarding-whats-new.png | What's New 首页（法律声明） |
+| onboarding-welcome/output/connection/audio/ai/course-sync/signin/signin-sms/signin-ready/done.png | onboarding-*.png | 首次启动向导（法律声明 + 6 个配置步骤；登录为未登录 / SMS / 已登录三张） |
+| onboarding-whats-new.png | onboarding-whats-new.png | What's New 首页（法律声明；按 5.2 升级用户） |
+| user-menu-yanhe2.png | user-menu-yanhe2.png | （README 尚未引用）用户菜单 — 延河课堂 2.0 账号 |
 | user-menu.png | user-menu.png, user-menu-switcher.png | A. 登录 — 用户菜单 / 切换账号飞出层（后者由 process-docs 从窗口照裁出） |
 | home.png | home.png | D. 基础页面（Home / 课程收藏夹） |
 | live.png | live.png | D. 直播课程网格 |
@@ -732,20 +848,28 @@ ${list}
 | session.png | session.png | E. 节次列表（加入任务 / 下载） |
 | playback.png | playback.png | E. 双流播放 |
 | playback-screen.png | playback-screen.png | F. 单流（屏幕录制）+ 幻灯片预览画廊 |
+| playback-audio.png | playback-audio.png | （README 尚未引用）音频来源：教室麦克风 |
 | tasklist.png | tasklist.png | F. 任务列表（进度 + 后处理） |
 | downloads.png | downloads.png | F. 下载队列（下载后自动提取 + 后处理） |
 | search.png | search.png | D. 搜索结果 |
+| search-yanhe2.png | search-yanhe2.png | （README 尚未引用）搜索 — 延河课堂 2.0 课程 |
+| yanhe2-calendar-day.png, yanhe2-calendar-week.png | 同名 | （README 尚未引用）延河课堂 2.0 日历：全部课程 / 我的课程（本周） |
+| yanhe2-curriculum.png, yanhe2-sessions.png | 同名 | （README 尚未引用）延河课堂 2.0 课程表：课程网格 / 节次列表 |
+| yanhe2-playback.png, yanhe2-transcript.png | 同名 | （README 尚未引用）延河课堂 2.0 播放：服务器幻灯片 / 转写 |
 | results-folders.png | results-folders.png | G. 审查幻灯片 — 文件夹（按课程分组） |
 | results-grid.png | results-grid.png | G. 图像网格（视图 / 原因筛选 / 徽章 / NO SIGNAL / 编辑模式帧） |
 | results-preview.png | results-preview.png | G. 放大预览（编辑模式帧） |
 | results-crop.png | results-crop.png | G. 裁剪模式（裁剪框） |
-| pdfmaker.png | pdfmaker.png | H. 导出（幻灯片页面选择模式 + PDF / PPTX 导出栏） |
+| pdfmaker.png | pdfmaker.png | H. 导出（幻灯片页面选择模式 + PDF / PPTX 导出栏 + 分享幻灯片） |
+| clone-slides.png | clone-slides.png | （README 尚未引用）从链接克隆幻灯片 |
 | lectures-library.png | lectures-library.png | 讲座库 — 课程海报墙 |
-| lectures-list.png | lectures-list.png | 讲座库 — 列表视图 |
+| lectures-list.png | lectures-list.png | 讲座库 — 列表视图（含字幕文件） |
+| lectures-make-video.png | lectures-make-video.png | （README 尚未引用）讲座库 — 选择模式 + 制作视频栏 |
 | lectures-course.png | lectures-course.png | 讲座库 — 课程详情 / 分集 |
 | lectures-player.png | lectures-player.png | 讲座库 — 本地双流播放 + 幻灯片章节条 |
+| lectures-transcript.png | lectures-transcript.png | （README 尚未引用）讲座库 — 字幕转写侧栏 |
 | watch-notes-obsidian.png, watch-notes-notion.png | 同名 | 随堂笔记：Obsidian / Notion 追加队列（由 __demoSetWatchNotesProvider 换种子） |
-| advanced-general.png | settings-general.png | B & I. 一般设置 |
+| advanced-general.png | settings-general.png + settings-general-basics.png + settings-search-sync.png | B & I. 一般设置（后两张为裁出的「一般」块与「搜索 + 课程同步」块） |
 | advanced-image.png | settings-image-output.png + settings-postprocess.png + settings-autocrop.png | I. 图像处理（**拆分为 3 张**） |
 | advanced-playback.png | settings-playback.png | I. 下载与播放 |
 | advanced-network.png | settings-network.png | I. 网络 |
@@ -783,6 +907,12 @@ gallery in \`playback-screen.png\` is seeded with fabricated slides.
 - **Slides page** (\`results-*.png\`, \`pdfmaker.png\`) uses **fabricated**
   folders/slides drawn as SVGs — it reads **no real files** (slides, the NO SIGNAL
   not_slide, the PowerPoint-edit frame, and the seeded crop box are all synthetic).
+  Functional Analysis week 9 carries two share links, week 10 a part-way upload.
+- **Yanhe 2.0** (\`yanhe2-*.png\`, \`search-yanhe2.png\`) comes from
+  \`renderer/demo/demoYanhe2.ts\`: the cast's current-semester courses on a fixed
+  weekly timetable dated from the capture week, so the Calendar day shot is empty
+  on a weekend. Server slides and the transcript are fabricated; nothing is fetched.
+- **Dates follow the capture day**: the demo term (\`demoTerm()\`) is the current one.
 `
   writeFileSync(path.join(outDir, 'NOTES.md'), notes)
   console.log(`  ✓ NOTES.md`)

@@ -63,9 +63,7 @@ const COPY = {
   'onboarding-signin': 'onboarding-signin',
   'onboarding-signin-sms': 'onboarding-signin-sms',
   'onboarding-signin-ready': 'onboarding-signin-ready',
-  'onboarding-notes': 'onboarding-notes',
-  'onboarding-notes-obsidian': 'onboarding-notes-obsidian',
-  'onboarding-notes-notion': 'onboarding-notes-notion',
+  'onboarding-course-sync': 'onboarding-course-sync',
   'onboarding-done': 'onboarding-done',
   'onboarding-whats-new': 'onboarding-whats-new',
   home: 'home',
@@ -98,6 +96,18 @@ const COPY = {
   'lectures-player': 'lectures-player',
   'watch-notes-obsidian': 'watch-notes-obsidian',
   'watch-notes-notion': 'watch-notes-notion',
+  'playback-audio': 'playback-audio',
+  'search-yanhe2': 'search-yanhe2',
+  'yanhe2-calendar-day': 'yanhe2-calendar-day',
+  'yanhe2-calendar-week': 'yanhe2-calendar-week',
+  'yanhe2-curriculum': 'yanhe2-curriculum',
+  'yanhe2-sessions': 'yanhe2-sessions',
+  'yanhe2-playback': 'yanhe2-playback',
+  'yanhe2-transcript': 'yanhe2-transcript',
+  'user-menu-yanhe2': 'user-menu-yanhe2',
+  'clone-slides': 'clone-slides',
+  'lectures-make-video': 'lectures-make-video',
+  'lectures-transcript': 'lectures-transcript',
 }
 
 // Long settings tabs split into bands at section-title boundaries. `at` lists
@@ -117,14 +127,21 @@ const SPLIT = {
 // docs image (the source is still copied whole via COPY). Uses sections.json.
 const CROP = {
   'advanced-playback': { to: 'Download', out: 'extractor-install' },
-  // 基础设置 walkthrough: tab pills + General block only (not Auth/Appearance/Cache).
-  'advanced-general': { to: 'Authentication', out: 'settings-general-basics' },
+  // 基础设置 walkthrough: tab pills + General block only (not Search/Course Sync/Auth/…).
+  'advanced-general': { to: 'Search', out: 'settings-general-basics' },
 }
 
 // Extra bands of a long capture for the 基础设置 walkthrough. Prefer a recorded
 // `.setting-label` top (`toLabel`) / section title (`from`); y0/y1 are PNG-row
 // fallbacks for captures that predate label recording.
 const BAND = [
+  {
+    // Settings → General → Search and Course Sync, together.
+    src: 'advanced-general',
+    out: 'settings-search-sync',
+    from: 'Search',
+    to: 'Authentication',
+  },
   {
     src: 'advanced-image',
     out: 'settings-image-basics',

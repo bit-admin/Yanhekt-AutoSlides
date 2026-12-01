@@ -16,6 +16,7 @@ import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { Yanhe2Playback } from '@common/yanhe2Playback'
 import type { Yanhe2Slide } from '@common/yanhe2Slides'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2Slides')
 
@@ -88,7 +89,7 @@ export function useYanhe2Slides(options: {
     }
     state.value = 'loading'
     try {
-      const result = await window.electronAPI.yanhe2.slides(account, { courseId, subId })
+      const result = await yanhe2Bridge().slides(account, { courseId, subId })
       if (mine !== ticket) return
       if (result.kind === 'ok') {
         slides.value = result.data.map((slide) => ({ seconds: slide.seconds, src: '' }))

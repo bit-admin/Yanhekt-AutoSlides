@@ -24,6 +24,7 @@ import { SLIDE_METADATA_VERSION } from '@common/slideMetadataTypes'
 import type { SlideTimeline } from '@common/sidecars'
 import { SLIDE_TIMELINE_VERSION } from '@common/sidecars'
 import type { StoredAccount } from '@common/types'
+import { SHARE_ORIGIN } from '@common/serviceUrls'
 
 export const DEMO_TOKEN = 'DEMO_MODE_TOKEN'
 
@@ -90,10 +91,38 @@ export function demoPinnedCourses(): Array<{ id: string; title: string }> {
   ]
 }
 
+/**
+ * The term the demo lives in, from today's date: Fall from August through
+ * January, Spring from February. `schoolYear` is the year the school year starts.
+ */
+export function demoTerm(now = new Date()): { schoolYear: number; semester: 1 | 2 } {
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  if (month >= 8) return { schoolYear: year, semester: 1 }
+  return month === 1 ? { schoolYear: year - 1, semester: 1 } : { schoolYear: year - 1, semester: 2 }
+}
+
+/** `2026-2027` for a school year starting in 2026. */
+export function schoolYearLabel(startYear: number): string {
+  return `${startYear}-${startYear + 1}`
+}
+
+/**
+ * A demo course's school year. Courses of the current semester run in this
+ * school year; the other semester's courses ran in the term before it.
+ */
+function courseSchoolYear(semester: string): string {
+  const term = demoTerm()
+  const start = String(term.semester) === semester || semester === '1' ? term.schoolYear : term.schoolYear - 1
+  return schoolYearLabel(start)
+}
+
 /** Only the current term, as in production (Yanhekt publishes no term list). */
 export function demoSemesters(): SemesterOption[] {
+  const term = demoTerm()
+  const label = `${schoolYearLabel(term.schoolYear)} ${term.semester === 1 ? 'Fall' : 'Spring'}`
   return [
-    { id: 1, label: '2024-2025 Fall', labelEn: '2024-2025 Fall', schoolYear: 2024, semester: 1 },
+    { id: 1, label, labelEn: label, schoolYear: term.schoolYear, semester: term.semester },
   ]
 }
 
@@ -120,14 +149,27 @@ const DEMO_COURSES: Array<{
   { id: '470', title: 'Probability Theory', professor: 'Dr. Sofia Renault', room: 'Science Hall 214', semester: '1', enrolled: 62 },
 ]
 
+/** Made-up registrar number (cbiz `number`, aita `kcwybm`): the key that joins the two sites. */
+export function demoCourseNumber(courseId: string): string {
+  return `M${courseId}01`
+}
+
+/** The demo course list, for the Yanhe 2.0 twins (./demoYanhe2.ts). */
+export function demoCourses(): ReadonlyArray<{ id: string; title: string; professor: string; room: string; semester: string }> {
+  return DEMO_COURSES
+}
+
+export const DEMO_COLLEGE = COLLEGE
+
 export function demoRecordedCourses(): CourseListResponse {
   const data: CourseData[] = DEMO_COURSES.map((c) => ({
     id: c.id,
     name_zh: c.title,
     professors: [c.professor],
     classrooms: [{ name: c.room }],
-    school_year: '2024-2025',
+    school_year: courseSchoolYear(c.semester),
     semester: c.semester,
+    number: demoCourseNumber(c.id),
     college_name: COLLEGE,
     participant_count: c.enrolled,
   }))
@@ -263,6 +305,8 @@ export function demoCourseInfo(courseId: string): CourseInfoResponse {
       ended_at: isoAt(dayOffset, 11, 30),
       main_url: '',
       vga_url: '',
+      // Watched to the end, except the latest two: one part-way, one not started.
+      watched_seconds: week <= topics.length - 2 ? 5400 : week === topics.length - 1 ? 2310 : undefined,
     }
   })
 
@@ -362,6 +406,12 @@ const SLIDE_TITLES: Array<[string, string]> = [
   ['Compact Operators', '11 / 14'],
   ['Orthonormal Bases', '13 / 14'],
 ]
+
+/** A demo slide as a data URI, for the Yanhe 2.0 server slides. */
+export function demoSlideDataUri(index: number): string {
+  const [title, page] = SLIDE_TITLES[index % SLIDE_TITLES.length]
+  return `data:image/svg+xml,${encodeURIComponent(slideSvg(title, page))}`
+}
 
 function slideByName(name: string): string {
   let h = 0
@@ -628,12 +678,13 @@ export function demoMetadata(folderPath: string): SlideMetadata | null {
     source: {
       courseId: spec.courseId,
       courseTitle: spec.title,
+      courseNumber: demoCourseNumber(spec.courseId),
       sessionId,
       sessionTitle: `Lecture ${spec.week}: ${(SESSION_TOPICS[spec.courseId] ?? GENERIC_TOPICS)[spec.week - 1] ?? 'Lecture'}`,
       instructor: course?.professor,
       professors: course ? [course.professor] : undefined,
       semester: course?.semester,
-      schoolYear: '2024-2025',
+      schoolYear: course ? courseSchoolYear(course.semester) : undefined,
       college: COLLEGE,
       classrooms: course ? [course.room] : undefined,
       weekNumber: spec.week,
@@ -696,7 +747,7 @@ export function demoLectureVideos(): Array<{ name: string; path: string; size: n
       mtimeMs: now - (opts?.daysAgo ?? week) * DAY,
     }
   }
-  return [
+  const rows = [
     mk('Functional Analysis', 9, '501', 'screen', { daysAgo: 14, mb: 510 }),
     mk('Functional Analysis', 9, '501', 'camera', { daysAgo: 14, mb: 260 }),
     mk('Functional Analysis', 10, '501', 'screen', { daysAgo: 7, mb: 488 }),
@@ -706,5 +757,113 @@ export function demoLectureVideos(): Array<{ name: string; path: string; size: n
     mk('Real Analysis', 11, '401', 'camera', { daysAgo: 10, mb: 218 }),
     mk('Complex Analysis', 9, '410', 'screen', { daysAgo: 21, mb: 377 }),
   ]
+  // A subtitle file beside Functional Analysis week 9, named like its screen
+  // recording (a Yanhe 2.0 Download Subtitles result).
+  const screen9 = rows[0]
+  rows.push({
+    name: screen9.name.replace(/\.mp4$/, '.srt'),
+    path: screen9.path.replace(/\.mp4$/, '.srt'),
+    size: 48 * 1024,
+    mtimeMs: screen9.mtimeMs,
+  })
+  return rows
+}
+
+// What is said in the demo lecture: fabricated, in time order, from 0 s.
+const DEMO_TRANSCRIPT: Array<[number, number, string]> = [
+  [0, 6, 'Good morning. Last week we finished with bounded linear operators.'],
+  [6, 13, 'Today we look at the adjoint, and what it tells us about the spectrum.'],
+  [13, 21, 'Let T be a bounded operator on a Hilbert space H.'],
+  [21, 29, 'The adjoint T star is the operator with ⟨Tx, y⟩ equal to ⟨x, T star y⟩.'],
+  [29, 37, 'It exists and is unique by the Riesz representation theorem.'],
+  [37, 45, 'When T equals its adjoint, we call T self-adjoint.'],
+  [45, 54, 'Self-adjoint operators have real spectrum, and that is the key fact today.'],
+  [54, 62, 'Let us prove it. Take λ with a non-zero imaginary part.'],
+  [62, 71, 'We will show that T minus λ is bounded below and has dense range.'],
+  [71, 80, 'Then T minus λ is invertible, so λ is not in the spectrum.'],
+]
+
+/** The demo transcript as lines (Yanhe 2.0 player). */
+export function demoTranscriptLines(): Array<{ begin: number; end: number; text: string }> {
+  return DEMO_TRANSCRIPT.map(([begin, end, text]) => ({ begin, end, text }))
+}
+
+const srtClock = (seconds: number) => `00:${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')},000`
+
+/** The demo transcript as a SubRip file (Lectures player). */
+export function demoSubtitlesSrt(): string {
+  return DEMO_TRANSCRIPT
+    .map(([begin, end, text], i) => `${i + 1}\n${srtClock(begin)} --> ${srtClock(end)}\n${text}\n`)
+    .join('\n')
+}
+
+/**
+ * One second of silence as a WAV data URI: the stand-in classroom mic track,
+ * so the players offer Audio Mode without any media.
+ */
+export function demoMicAudioDataUri(): string {
+  const rate = 8000
+  const samples = rate
+  const bytes = new Uint8Array(44 + samples)
+  const view = new DataView(bytes.buffer)
+  const ascii = (at: number, text: string) => { for (let i = 0; i < text.length; i++) bytes[at + i] = text.charCodeAt(i) }
+  ascii(0, 'RIFF'); view.setUint32(4, 36 + samples, true); ascii(8, 'WAVE')
+  ascii(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true)
+  ascii(36, 'data'); view.setUint32(40, samples, true)
+  bytes.fill(128, 44)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return `data:audio/wav;base64,${btoa(binary)}`
+}
+
+/**
+ * Share Slides state by folder name: Functional Analysis week 9 is fully
+ * uploaded with two links (an earlier one and the current one), week 10 is
+ * part-way uploaded with none.
+ */
+export function demoDriveCounts(): Map<string, {
+  uploaded: number
+  changed: number
+  shares: Array<{
+    id: string
+    createdAt: string
+    longUrl: string
+    shortUrl?: string
+    imageCount: number
+    timeline: boolean
+    current: boolean
+    canShorten: boolean
+  }>
+}> {
+  const [week9, week10] = DEMO_RESULT_FOLDERS
+  return new Map([
+    [week9.name, {
+      uploaded: week9.activeCount,
+      changed: 0,
+      shares: [
+        {
+          id: 'demo-share-1',
+          createdAt: isoAt(-6, 21, 4),
+          longUrl: `${SHARE_ORIGIN}/v1#demo-functional-analysis-9-first`,
+          imageCount: week9.activeCount - 1,
+          timeline: true,
+          current: false,
+          canShorten: true,
+        },
+        {
+          id: 'demo-share-2',
+          createdAt: isoAt(-1, 9, 20),
+          longUrl: `${SHARE_ORIGIN}/v1#demo-functional-analysis-9`,
+          shortUrl: `${SHARE_ORIGIN}/v1/s/DemoFA9`,
+          imageCount: week9.activeCount,
+          timeline: true,
+          current: true,
+          canShorten: true,
+        },
+      ],
+    }],
+    [week10.name, { uploaded: 2, changed: 0, shares: [] }],
+  ])
 }
 

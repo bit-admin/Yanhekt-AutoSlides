@@ -30,6 +30,8 @@ export interface ResultsDataProvider {
   getImages(folderPath: string): Promise<Array<{ name: string; path: string }>>
   getTrashEntries(): Promise<unknown[]>
   getCropEntries(): Promise<unknown[]>
+  /** Share Slides state by folder name (uploaded / changed counts and share links). */
+  getDriveCounts?(): Promise<Map<string, unknown>>
 }
 
 export interface PlaybackDemo {
@@ -38,6 +40,8 @@ export interface PlaybackDemo {
   // (PlaybackPage casts to its Slide type); presence of this slot also tells the
   // video players to fabricate a dual-stream view and never load a real source.
   gallerySlides(): unknown[]
+  /** A playable stand-in for the classroom mic track, so Audio Mode is offered. */
+  micAudioUrl?(): string
 }
 
 // Drop-in for the subset of window.electronAPI.lectures that the Lectures
@@ -48,6 +52,8 @@ export interface LecturesProvider {
   listSlideFolders?(): Promise<Array<{ name: string; path: string; imageCount: number; mtimeMs: number; hasTimeline: boolean }>>
   getPoster(filePath: string, seekSeconds?: number): Promise<string | null>
   rename(fromPath: string, toName: string): Promise<{ path: string; name: string }>
+  /** Text of a subtitle sidecar listed by listVideos. */
+  readSubtitles?(filePath: string): Promise<string>
 }
 
 // Folder sidecars (metadata.json / timeline.json). Demo serves in-memory fixtures
@@ -66,6 +72,11 @@ export interface QtExtractorStatusOverride {
   resolvedPath?: string
   source?: 'helper' | 'app' | 'custom'
 }
+
+// Drop-in for part of window.electronAPI.yanhe2: the Calendar, Curriculum and
+// Search reads, the player, server slides, transcript and twin lookups. A method
+// left out goes to the real bridge (see @shared/services/yanhe2Bridge).
+export type Yanhe2ApiOverride = Partial<Window['electronAPI']['yanhe2']>
 
 export interface RuntimeOverrides {
   /** Data source for ApiClient (collapses every per-method demo branch). */
@@ -92,6 +103,10 @@ export interface RuntimeOverrides {
   sidecarsProvider?: SidecarsProvider
   /** Fake Qt extractor status so Playback settings can show Ready without a binary. */
   qtExtractorStatus?: QtExtractorStatusOverride
+  /** Yanhe 2.0 reads, player and account answers instead of main. */
+  yanhe2Api?: Yanhe2ApiOverride
+  /** Expiry (ms) of the signed-in account's Yanhe 2.0 session, instead of the stored one. */
+  yanhe2SessionExpiry?: () => number
   /** When true, the download + task queues never start real network/extraction. */
   suppressRealWork?: boolean
 }

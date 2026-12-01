@@ -32,6 +32,8 @@ import {
   isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice,
 } from '@features/video/streamFallback'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
+import { overrides } from '@shared/overrideRegistry'
 
 const log = createLogger('Yanhe2Player')
 
@@ -264,6 +266,13 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     const attachment: Attachment = { stream, video, hls: shallowRef(null), onMetadata: null }
     attachments.push(attachment)
 
+    // Demo posters only: never load a source.
+    const demo = overrides.playbackDemo
+    if (demo) {
+      video.poster = demo.poster(stream.type === 'screen' ? 'screen' : 'camera')
+      return
+    }
+
     const begin = () => {
       video.playbackRate = mode.value === 'recorded' ? playbackRate.value : 1
       if (autoplay) video.play().catch(() => { /* Autoplay refused: the Play button still works. */ })
@@ -419,7 +428,7 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
       // Recorded streams are served by the local proxy, which stops once its
       // last client leaves. Hold one for as long as this tab is open.
       if (!proxyClientId) proxyClientId = await window.electronAPI.video.registerClient()
-      const result = await window.electronAPI.yanhe2.playback(account, { courseId, subId })
+      const result = await yanhe2Bridge().playback(account, { courseId, subId })
       if (ticket !== loadTicket) return
       if (result.kind === 'ok') {
         playback.value = result.data

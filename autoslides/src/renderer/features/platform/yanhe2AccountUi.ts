@@ -17,6 +17,8 @@ import { isDemoMode } from '@shared/services/runtimeEnv'
 import { i18n } from '@shared/i18n'
 import { createLogger } from '@shared/utils/logger'
 import { useAuth, type SmsChallengeState } from './useAuth'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
+import { overrides } from '@shared/overrideRegistry'
 
 const log = createLogger('Yanhe2')
 
@@ -38,7 +40,8 @@ const now = ref(Date.now())
 
 const activeExpiry = computed(() => {
   const badge = activeBadge.value
-  return badge ? configStore.yanhe2SessionExpiry?.[badge] ?? 0 : 0
+  if (!badge) return 0
+  return overrides.yanhe2SessionExpiry?.() ?? configStore.yanhe2SessionExpiry?.[badge] ?? 0
 })
 
 /** True when the signed-in account has a live Yanhe 2.0 session. Independent of the main token. */
@@ -160,7 +163,7 @@ export function requestYanhe2SsoSignIn(): void {
 
 export function closeYanhe2SsoModal(): void {
   const challenge = yanhe2SmsChallenge.value
-  if (challenge) void window.electronAPI.yanhe2.cancelSmsChallenge(challenge.challengeId)
+  if (challenge) void yanhe2Bridge().cancelSmsChallenge(challenge.challengeId)
   resetDialog()
   showYanhe2SsoModal.value = false
 }
@@ -171,7 +174,7 @@ export async function submitYanhe2SignIn(): Promise<void> {
   yanhe2Loading.value = true
   yanhe2Error.value = ''
   try {
-    const result = await window.electronAPI.yanhe2.login(badge, yanhe2Username.value.trim(), yanhe2Password.value)
+    const result = await yanhe2Bridge().login(badge, yanhe2Username.value.trim(), yanhe2Password.value)
     if (result.smsChallenge) {
       adoptChallenge(result.smsChallenge)
     } else if (result.success) {
@@ -208,7 +211,7 @@ export async function submitYanhe2SmsCode(): Promise<void> {
   yanhe2SubmittingSms.value = true
   yanhe2SmsError.value = ''
   try {
-    const result = await window.electronAPI.yanhe2.submitSmsCode(badge, challenge.challengeId, code)
+    const result = await yanhe2Bridge().submitSmsCode(badge, challenge.challengeId, code)
     if (result.success) {
       now.value = Date.now()
       resetDialog()
@@ -238,7 +241,7 @@ export async function submitYanhe2SmsCode(): Promise<void> {
 /** Back out of the OTP step to the credential form. */
 export function cancelYanhe2SmsChallenge(): void {
   const challenge = yanhe2SmsChallenge.value
-  if (challenge) void window.electronAPI.yanhe2.cancelSmsChallenge(challenge.challengeId)
+  if (challenge) void yanhe2Bridge().cancelSmsChallenge(challenge.challengeId)
   yanhe2SmsChallenge.value = null
   yanhe2SmsCode.value = ''
   yanhe2SmsError.value = ''
@@ -255,7 +258,7 @@ export function requestYanhe2BrowserSignIn(): void {
 export function requestYanhe2SignOut(): void {
   const badge = activeBadge.value
   if (!badge) return
-  void window.electronAPI.yanhe2.signOut(badge)
+  void yanhe2Bridge().signOut(badge)
 }
 
 export async function verifyYanhe2Cookies(): Promise<void> {
@@ -268,7 +271,7 @@ export async function verifyYanhe2Cookies(): Promise<void> {
   // field and the menu line. Replacing a live session flips nothing, so read here.
   const wasSignedIn = yanhe2SignedIn.value
   try {
-    const result = await window.electronAPI.yanhe2.adoptCookies(badge, text)
+    const result = await yanhe2Bridge().adoptCookies(badge, text)
     if (result.success) {
       now.value = Date.now()
       yanhe2CookiesVisible.value = false
@@ -317,14 +320,14 @@ async function refreshYanhe2Session(badge: string): Promise<void> {
     yanhe2MenuPhase.value = hasStoredYanhe2Session(badge) ? 'verifying' : 'idle'
   }
   try {
-    const state = await window.electronAPI.yanhe2.check(badge)
+    const state = await yanhe2Bridge().check(badge)
     now.value = Date.now()
     if (state === 'signed_in') void showStoredProfile(badge)
     if (state !== 'expired') return
     // The main sign-in dialog is mid-SMS; don't stack a second prompt on it.
     if (auth.smsChallenge.value || showYanhe2SsoModal.value) return
     if (ticket === phaseTicket && activeBadge.value === badge) yanhe2MenuPhase.value = 'signing'
-    const result = await window.electronAPI.yanhe2.autoSignIn(badge)
+    const result = await yanhe2Bridge().autoSignIn(badge)
     now.value = Date.now()
     if (result.smsChallenge && activeBadge.value === badge) {
       resetDialog()
@@ -366,7 +369,7 @@ async function showStoredJwt(badge: string): Promise<void> {
   const ticket = ++jwtLoad
   let jwt: unknown = ''
   try {
-    jwt = await window.electronAPI.yanhe2.getJwt(badge)
+    jwt = await yanhe2Bridge().getJwt(badge)
   } catch (error) {
     // Show an empty field rather than leave stale text in it.
     log.warn('Could not read the stored Yanhe 2.0 JWT:', error)
@@ -382,7 +385,7 @@ async function showStoredProfile(badge: string): Promise<void> {
   const ticket = ++profileLoad
   let profile: Yanhe2ProfileSummary | null
   try {
-    profile = await window.electronAPI.yanhe2.getProfile(badge)
+    profile = await yanhe2Bridge().getProfile(badge)
   } catch (error) {
     log.warn('Could not read the Yanhe 2.0 profile:', error)
     return

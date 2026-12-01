@@ -18,6 +18,7 @@ import type { Yanhe2Playback } from '@common/yanhe2Playback'
 import { transcriptLineAt, type Yanhe2TranscriptLine } from '@common/yanhe2Transcript'
 import { configStore } from '@shared/services/configStore'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2Captions')
 
@@ -57,7 +58,7 @@ export function useYanhe2Captions(options: {
     sync.value = 'idle'
     if (playback.value?.mode !== 'recorded') return
     try {
-      const result = await window.electronAPI.yanhe2.transcript(account, subId)
+      const result = await yanhe2Bridge().transcript(account, subId)
       if (mine !== ticket) return
       // Anything but a transcript means no captions; the player is unaffected.
       if (result.kind === 'ok') lines.value = result.data
@@ -78,7 +79,7 @@ export function useYanhe2Captions(options: {
     sync.value = 'measuring'
     let state: 'synced' | 'unknown' = 'unknown'
     try {
-      const result = await window.electronAPI.yanhe2.captionSync(account, { courseId, subId })
+      const result = await yanhe2Bridge().captionSync(account, { courseId, subId })
       if (mine !== ticket) return
       if (result.kind === 'ok') {
         measured.value = result.delay

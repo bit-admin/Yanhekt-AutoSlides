@@ -535,6 +535,7 @@ import PreviewModal from '../video/PreviewModal.vue'
 import SlideGallery from '../video/SlideGallery.vue'
 import SingleStreamControls from '../video/SingleStreamControls.vue'
 import Yanhe2TranscriptPanel from './Yanhe2TranscriptPanel.vue'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2PlaybackPage')
 
@@ -726,7 +727,7 @@ const resolveLecture = async (): Promise<ExtractionLecture | null> => {
   extractionRefusal = null
   try {
     // Plain strings only: nothing reactive crosses the bridge.
-    const prepared = await window.electronAPI.yanhe2.prepareExtraction(props.account, {
+    const prepared = await yanhe2Bridge().prepareExtraction(props.account, {
       courseId: props.session.courseId,
       subId: props.session.subId,
     })

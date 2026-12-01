@@ -579,6 +579,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
             camera: { type: 'camera', name: 'Camera', url: '', original_url: '' },
             screen: { type: 'screen', name: 'Screen', url: '', original_url: '' },
           },
+          audioUrl: overrides.playbackDemo.micAudioUrl?.(),
         }
         selectedStream.value = DUAL_STREAM_KEY
         loading.value = false

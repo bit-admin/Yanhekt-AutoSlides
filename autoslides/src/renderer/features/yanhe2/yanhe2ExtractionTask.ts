@@ -13,6 +13,7 @@ import type { Yanhe2CalendarSession } from '@common/yanhe2Calendar'
 import type { Yanhe2ExtractionRefusal } from '@common/yanhe2Extraction'
 import { TaskQueue } from '@shared/services/taskQueueService'
 import { createLogger } from '@shared/utils/logger'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2ExtractionTask')
 
@@ -34,7 +35,7 @@ export async function askYanhe2ExtractionTask(request: Yanhe2ExtractionTaskReque
   // A plain copy: the row is reactive, and the task outlives the list.
   const session: Yanhe2CalendarSession = { ...request.session }
   try {
-    const prepared = await window.electronAPI.yanhe2.prepareExtraction(account, { courseId: session.courseId, subId: session.subId })
+    const prepared = await yanhe2Bridge().prepareExtraction(account, { courseId: session.courseId, subId: session.subId })
     if (prepared.kind !== 'ok') return { kind: prepared.kind }
     const { target } = prepared
     const added = TaskQueue.addToQueue({

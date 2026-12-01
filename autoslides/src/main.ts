@@ -249,6 +249,8 @@ const createWindow = () => {
   }
 
   mainWindow.webContents.once('did-finish-load', () => {
+    // A demo capture must not show an update notice.
+    if (isDemoLaunch()) return;
     setTimeout(() => {
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('update:autoCheck');
@@ -586,12 +588,16 @@ app.whenReady().then(() => {
   trayService.applyConfig();
   // Start LAN relay if Developer mode is on and the user left it enabled.
   void localRelayService.applyConfig();
-  // Take `autoslides` commands, unless Settings turned that off.
-  cliControlServer.applyConfig();
-  // Keep the agent skill's copy in step with this release.
-  cliInstallService.syncSkill();
-  // Download course index updates, unless Settings turned that off.
-  courseIndexUpdater.applyConfig();
+  // A demo launch leaves the command socket, the agent skill and the course
+  // index to the real app: it may be running beside it, and the demo reads none.
+  if (!isDemoLaunch()) {
+    // Take `autoslides` commands, unless Settings turned that off.
+    cliControlServer.applyConfig();
+    // Keep the agent skill's copy in step with this release.
+    cliInstallService.syncSkill();
+    // Download course index updates, unless Settings turned that off.
+    courseIndexUpdater.applyConfig();
+  }
   // Existing ML users get the pinned file in the background after startup,
   // without loading the inference worker or holding up the first window.
   if (app.isPackaged && !isDemoLaunch() && configService.getAIClassifierMode() === 'ml') {

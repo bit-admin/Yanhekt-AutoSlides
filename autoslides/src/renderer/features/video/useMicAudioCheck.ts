@@ -12,6 +12,7 @@
  */
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { configStore } from '@shared/services/configStore'
+import { overrides } from '@shared/overrideRegistry'
 import { isMicAudioAudible } from './micAudioProbe'
 
 export function useMicAudioCheck(micAudioUrl: Ref<string | null>) {
@@ -26,6 +27,11 @@ export function useMicAudioCheck(micAudioUrl: Ref<string | null>) {
       verdict.value = 'unknown'
     }
     if (!url || !check || verdict.value !== 'unknown' || probe) return
+    // Demo mode's stand-in track is silence; offer it without listening.
+    if (overrides.playbackDemo) {
+      verdict.value = 'audible'
+      return
+    }
     const mine = new AbortController()
     probe = mine
     const audible = await isMicAudioAudible(url, mine.signal)

@@ -8,6 +8,7 @@
 import { computed, reactive, ref } from 'vue'
 import type { SlideVideoOptions } from '@common/slideVideo'
 import { createLogger } from '@shared/utils/logger'
+import { overrides } from '@shared/overrideRegistry'
 
 const log = createLogger('SlideVideoQueue')
 
@@ -96,7 +97,7 @@ class SlideVideoQueueClass {
   }
 
   private async processQueue(): Promise<void> {
-    if (this.running) return
+    if (this.running || overrides.suppressRealWork) return // demo mode never makes videos
     this.running = true
     this.unsubscribe ??= window.electronAPI.slideVideo.onProgress((progress) => {
       const job = this.activeJob.value

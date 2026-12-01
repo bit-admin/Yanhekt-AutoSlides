@@ -28,6 +28,7 @@ import { configStore } from '@shared/services/configStore'
 import { TaskQueue } from '@shared/services/taskQueueService'
 import { createLogger } from '@shared/utils/logger'
 import { askYanhe2ExtractionTask } from './yanhe2ExtractionTask'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const log = createLogger('Yanhe2SlideSave')
 
@@ -96,7 +97,7 @@ function showTask(taskId?: string): void {
 function listenForProgress(): void {
   if (listening) return
   listening = true
-  window.electronAPI.yanhe2.onSlideSaveProgress(({ subId, done, total }) => {
+  yanhe2Bridge().onSlideSaveProgress(({ subId, done, total }) => {
     const taskId = runningTasks.get(subId)
     // 100 is the task machine's to set, on completion.
     if (taskId && total > 0) TaskQueue.updateTaskProgress(taskId, Math.min(99, (done / total) * 100))
@@ -115,7 +116,7 @@ async function ask(request: Yanhe2SlideSaveRequest, session?: Yanhe2CalendarSess
   let accepted = false
   try {
     // Plain strings only: nothing reactive crosses the bridge.
-    const prepared = await window.electronAPI.yanhe2.prepareSlideSave(account, { courseId, subId })
+    const prepared = await yanhe2Bridge().prepareSlideSave(account, { courseId, subId })
     if (prepared.kind === 'no_slides' && session) {
       const asked = await askYanhe2ExtractionTask({ account, session })
       if (asked.kind === 'added') return { ...asked, method: 'playback' }
@@ -167,7 +168,7 @@ async function save({ account, courseId, subId, taskId }: Job): Promise<void> {
   runningTasks.set(subId, taskId)
   listenForProgress()
   try {
-    const result = await window.electronAPI.yanhe2.saveSlides(account, { courseId, subId })
+    const result = await yanhe2Bridge().saveSlides(account, { courseId, subId })
     if (result.kind !== 'ok') {
       TaskQueue.updateTaskStatus(taskId, 'error', t(`yanhe2Playback.saveRefused.${result.kind}`))
       return

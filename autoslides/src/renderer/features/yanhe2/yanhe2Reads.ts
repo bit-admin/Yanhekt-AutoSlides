@@ -27,6 +27,7 @@ import type {
 import type { Yanhe2Course, Yanhe2CourseDetail } from '@common/yanhe2Curriculum'
 import type { Yanhe2CourseSearchPage, Yanhe2CourseSearchQuery, Yanhe2Term } from '@common/yanhe2Search'
 import { cached } from '@shared/services/requestCache'
+import { yanhe2Bridge } from '@shared/services/yanhe2Bridge'
 
 const CURRICULUM_TTL_MS = 60 * 1000
 /** The term list changes twice a year. */
@@ -59,24 +60,24 @@ export const yanhe2Reads = {
     readThroughCache(
       `day|${account}|${query.date}|${query.keyword ?? ''}|${query.periodId ?? ''}`,
       0,
-      () => window.electronAPI.yanhe2.calendarDay(account, query),
+      () => yanhe2Bridge().calendarDay(account, query),
     ),
   calendarWeek: (account: string, query: Yanhe2WeekQuery): Promise<Yanhe2ReadResult<Yanhe2ScheduleDay[]>> =>
     readThroughCache(
       `week|${account}|${query.startDate}|${query.endDate}`,
       0,
-      () => window.electronAPI.yanhe2.calendarWeek(account, query),
+      () => yanhe2Bridge().calendarWeek(account, query),
     ),
   myCourses: (account: string): Promise<Yanhe2ReadResult<Yanhe2Course[]>> =>
-    readThroughCache(`courses|${account}`, CURRICULUM_TTL_MS, () => window.electronAPI.yanhe2.myCourses(account)),
+    readThroughCache(`courses|${account}`, CURRICULUM_TTL_MS, () => yanhe2Bridge().myCourses(account)),
   courseDetail: (account: string, courseId: string): Promise<Yanhe2ReadResult<Yanhe2CourseDetail>> =>
     readThroughCache(
       `course|${account}|${courseId}`,
       CURRICULUM_TTL_MS,
-      () => window.electronAPI.yanhe2.courseDetail(account, { courseId }),
+      () => yanhe2Bridge().courseDetail(account, { courseId }),
     ),
   terms: (account: string): Promise<Yanhe2ReadResult<Yanhe2Term[]>> =>
-    readThroughCache(`terms|${account}`, TERMS_TTL_MS, () => window.electronAPI.yanhe2.terms(account)),
+    readThroughCache(`terms|${account}`, TERMS_TTL_MS, () => yanhe2Bridge().terms(account)),
   // Reused for a minute like the Curriculum lists, so paging back and forth,
   // or returning from a course, does not ask aita again.
   searchCourses: (account: string, query: Yanhe2CourseSearchQuery): Promise<Yanhe2ReadResult<Yanhe2CourseSearchPage>> =>
@@ -84,7 +85,7 @@ export const yanhe2Reads = {
       `search|${account}|${query.termId ?? ''}|${query.page}|${query.keyword}`,
       CURRICULUM_TTL_MS,
       // Fresh primitives: the caller's query may be read off reactive state.
-      () => window.electronAPI.yanhe2.searchCourses(account, {
+      () => yanhe2Bridge().searchCourses(account, {
         keyword: query.keyword,
         termId: query.termId,
         page: query.page,

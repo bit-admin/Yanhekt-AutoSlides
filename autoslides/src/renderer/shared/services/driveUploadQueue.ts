@@ -4,6 +4,7 @@
 import { computed, reactive } from 'vue'
 import type { DriveUploadProgress } from '@common/driveStatus'
 import { createLogger } from '@shared/utils/logger'
+import { overrides } from '@shared/overrideRegistry'
 const log = createLogger('DriveUploads')
 
 export type DriveUploadRowStatus = 'queued' | DriveUploadProgress['phase']
@@ -98,7 +99,7 @@ class DriveUploadQueue {
   }
 
   private async drain(): Promise<void> {
-    if (this.running) return
+    if (this.running || overrides.suppressRealWork) return // demo mode never uploads
     this.running = true
     try {
       for (;;) {

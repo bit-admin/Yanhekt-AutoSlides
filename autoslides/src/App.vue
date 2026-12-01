@@ -277,7 +277,8 @@ if (isDemoMode()) {
       if (kind === 'whats-new') {
         const forced = resolveOnboarding({
           onboardingCompleted: true,
-          lastOnboardingVersion: '4.4.1',
+          // A 5.2 user upgrading: the legal notice plus what 5.3 added.
+          lastOnboardingVersion: '5.2.0',
           appVersion: getAppVersion(),
         })
         onboardingKind.value = forced.kind === 'none' ? 'first-run' : forced.kind

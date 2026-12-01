@@ -5,6 +5,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { parseSrt, type SubtitleCue } from '@common/srt'
 import { transcriptIndexAt } from '@common/yanhe2Transcript'
 import { createLogger } from '@shared/utils/logger'
+import { overrides } from '@shared/overrideRegistry'
 
 const log = createLogger('LectureSubtitles')
 
@@ -27,7 +28,8 @@ export function useLectureSubtitles(
     const path = filePath.value
     if (!path) return
     try {
-      const text = await window.electronAPI.lectures.readSubtitles(path)
+      const reader = overrides.lecturesProvider?.readSubtitles
+      const text = reader ? await reader(path) : await window.electronAPI.lectures.readSubtitles(path)
       if (mine !== ticket) return
       // An unreadable or empty file means no subtitles; the player is unaffected.
       if (text) cues.value = parseSrt(text)
