@@ -2,12 +2,12 @@
   <!-- The native page sits above this box. While DOM UI covers the box, the
        page is hidden and this snapshot stands in for it. -->
   <div ref="surfaceRef" class="guest-surface">
-    <img v-if="snapshot" class="guest-snapshot" :src="snapshot" alt="" draggable="false" />
+    <img v-if="snapshot" ref="snapshotRef" class="guest-snapshot" :src="snapshot" alt="" draggable="false" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { GuestKind, GuestRect } from '@common/guestView'
 import { activeDialog, onDialogsChanged } from '@shared/ui/dialog'
 import { createLogger } from '@shared/utils/logger'
@@ -25,22 +25,33 @@ const props = withDefaults(defineProps<{ kind: GuestKind; url: string; occluded?
 
 const surfaceRef = ref<HTMLElement | null>(null)
 const snapshot = ref('')
+const snapshotRef = ref<HTMLImageElement | null>(null)
 let frozen = false
 let disposed = false
 let opened = false
 let freezeToken = 0
 let lastLayout = ''
 let throttle: ReturnType<typeof setTimeout> | null = null
+let frame = 0
 let resizeObserver: ResizeObserver | null = null
 let mutationObserver: MutationObserver | null = null
 
 const api = () => window.electronAPI.guestView
 
-const sendLayout = (rect: GuestRect | null) => {
+const sendLayout = (rect: GuestRect | null): Promise<void> => {
   const key = JSON.stringify(rect)
-  if (key === lastLayout) return
+  if (key === lastLayout) return Promise.resolve()
   lastLayout = key
-  void api().layout(props.kind, rect).catch((error) => log.debug('Layout skipped:', error))
+  return api().layout(props.kind, rect).catch((error) => log.debug('Layout skipped:', error))
+}
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+/** Waits until the still is decoded and painted, so hiding the page shows it and not an empty box. */
+const stillPainted = async () => {
+  await nextTick()
+  await snapshotRef.value?.decode().catch(() => undefined)
+  await nextFrame()
 }
 
 const isCovered = (el: HTMLElement, box: DOMRect): boolean => {
@@ -74,8 +85,12 @@ const freeze = async () => {
     new Promise<string>((resolve) => setTimeout(() => resolve(''), SNAPSHOT_WAIT_MS)),
   ])
   if (disposed || token !== freezeToken) return
-  if (image) snapshot.value = image
-  sendLayout(null)
+  if (image) {
+    snapshot.value = image
+    await stillPainted()
+    if (disposed || token !== freezeToken) return
+  }
+  void sendLayout(null)
   if (!image) {
     // A slow still can still fill the box behind the overlay.
     const late = await capture
@@ -83,10 +98,21 @@ const freeze = async () => {
   }
 }
 
-const thaw = () => {
-  frozen = false
-  freezeToken += 1
-  snapshot.value = ''
+/** `shown` resolves once the page is back on screen; the still stays under it until then. */
+const thaw = (shown?: Promise<void>) => {
+  if (frozen) {
+    frozen = false
+    freezeToken += 1
+  }
+  if (!snapshot.value) return
+  if (!shown) {
+    snapshot.value = ''
+    return
+  }
+  const token = freezeToken
+  void shown.then(nextFrame).then(() => {
+    if (!disposed && !frozen && token === freezeToken) snapshot.value = ''
+  })
 }
 
 const sync = () => {
@@ -96,15 +122,14 @@ const sync = () => {
   const hidden = box.width < 1 || box.height < 1 || !!el.closest('[inert], .mode-hidden')
   if (hidden) {
     thaw()
-    sendLayout(null)
+    void sendLayout(null)
     return
   }
   if (props.occluded || activeDialog() || isCovered(el, box)) {
     void freeze()
     return
   }
-  thaw()
-  sendLayout(boundsClearOfDividers(box))
+  thaw(sendLayout(boundsClearOfDividers(box)))
 }
 
 // Panel resize handles straddle the box's edges and must keep their whole hit area.
@@ -128,6 +153,18 @@ const scheduleSync = () => {
   }, SYNC_THROTTLE_MS)
 }
 
+// CSS-only reveals (a :hover flyout fading in) change no DOM, so the mutation
+// observer never sees them. Their transitions do fire events: check again on
+// the next frame, once the panel is visible, and when it has faded out.
+const scheduleFrameSync = () => {
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    sync()
+  })
+}
+const MOTION_EVENTS = ['transitionrun', 'transitionend', 'transitioncancel', 'animationstart', 'animationend'] as const
+
 watch(() => props.occluded, sync, { flush: 'post' })
 const stopDialogWatch = onDialogsChanged(sync)
 
@@ -142,6 +179,7 @@ onMounted(async () => {
     attributeFilter: ['class', 'style', 'inert'],
   })
   window.addEventListener('resize', sync)
+  for (const type of MOTION_EVENTS) document.addEventListener(type, scheduleFrameSync, true)
   try {
     await api().open(props.kind, props.url)
     if (disposed) {
@@ -159,6 +197,8 @@ onBeforeUnmount(() => {
   stopDialogWatch()
   disposed = true
   if (throttle) clearTimeout(throttle)
+  if (frame) cancelAnimationFrame(frame)
+  for (const type of MOTION_EVENTS) document.removeEventListener(type, scheduleFrameSync, true)
   resizeObserver?.disconnect()
   mutationObserver?.disconnect()
   window.removeEventListener('resize', sync)
