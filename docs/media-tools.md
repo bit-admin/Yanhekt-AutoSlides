@@ -1,6 +1,6 @@
 # Bundled Media Tools
 
-AutoSlides prepares a pinned FFmpeg executable **at development/build time**, then ships it as an application resource. It is a separate command-line program invoked by the Electron main process, not a library linked into Electron. FFprobe is not shipped (dropped 2026-11-19, about 66 MB per install): where the app needs a file's length or streams it reads the header that `ffmpeg -i` prints. End users do not install FFmpeg, and the app does not download it at runtime.
+AutoSlides prepares a pinned FFmpeg executable **at development/build time**, then ships it as an application resource. It is a separate command-line program invoked by the Electron main process, not a library linked into Electron. FFprobe is not shipped: where the app needs a file's length or streams it reads the header that `ffmpeg -i` prints. End users do not install FFmpeg, and the app does not download it at runtime.
 
 ## Supported targets and build
 
@@ -12,7 +12,7 @@ Only these release targets are supported, all from AutoSlides' own minimal build
 | `linux-x64` | AlmaLinux 8 container, GCC | 8.0 MB | glibc 2.28+ |
 | `win32-x64` | mingw-w64 cross-compile on `ubuntu-24.04` | 10.5 MB | static `.exe`, no DLLs |
 
-The checked-in download manifest, `autoslides/scripts/media-tools/manifest.json`, is authoritative for the release asset URLs, archive members and SHA-256 digests. There is no implicit support for Intel macOS, Windows ARM64, Linux ARM64 or 32-bit systems. Until 2026-11-19 the pins were third-party full builds (Martin Riedl on macOS, BtbN on Windows/Linux, 66–165 MB each); git history has them.
+The checked-in download manifest, `autoslides/scripts/media-tools/manifest.json`, is authoritative for the release asset URLs, archive members and SHA-256 digests. There is no implicit support for Intel macOS, Windows ARM64, Linux ARM64 or 32-bit systems.
 
 ## Preparation, packaging and runtime
 

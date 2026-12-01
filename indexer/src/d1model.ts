@@ -18,8 +18,7 @@
  *     Registrar codes go under the empty term: they are found in any term.
  * Not in D1: session details, videos, English names, staff numbers.
  * Kept on purpose: `courses.number`, cbiz's registrar code, which equals
- * Yanhe 2.0's `kcwybm` and is how a course is matched between the two sites
- * (docs/aita-yanhekt.md §4.1).
+ * Yanhe 2.0's `kcwybm` and is how a course is matched between the two sites.
  */
 
 import type { DatabaseSync } from 'node:sqlite';

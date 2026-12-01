@@ -280,7 +280,7 @@ watch(() => props.docId, () => document.querySelector('.legal-page')?.scrollTo(0
   margin: 0 0 1rem;
 }
 
-/* English above, 繁體中文 below — the pairing docs/terms.md uses. */
+/* English above, 繁體中文 below. */
 .legal-en,
 .legal-zh {
   display: block;

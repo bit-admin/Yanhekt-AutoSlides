@@ -364,7 +364,7 @@ Defined in `src/d1model.ts` (layout version 3, kept in D1's `meta` table). `uplo
 
 | Table | Contents |
 |---|---|
-| `courses` | `name` (Chinese), `number` (the registrar code; equals Yanhe 2.0's `kcwybm`, so it matches courses between the two sites, see `docs/aita-yanhekt.md` §4), `term` (our key, e.g. `2026-2027-1`), `teachers` (JSON array of names; no titles or staff numbers), `session_ids` (JSON array, ascending), `detail`, `fetched_at` |
+| `courses` | `name` (Chinese), `number` (the registrar code; equals Yanhe 2.0's `kcwybm`, so it matches courses between the two sites, see `docs/yanhe2/api.md` §4), `term` (our key, e.g. `2026-2027-1`), `teachers` (JSON array of names; no titles or staff numbers), `session_ids` (JSON array, ascending), `detail`, `fetched_at` |
 | `course_grams` | the search index, keyed by `(term, gram, course_id)`: CJK 2-character pieces of the course name and teacher names, `w:` + other words of those, and `n:` + registrar code under the empty term (found in any term) (`src/grams.ts`) |
 | `meta` | `schema` (layout version) and `data` (changed by every upload that sent something; the Index API keys its cache by it) |
 | `device_progress` | each device's lanes and totals at its last upload |

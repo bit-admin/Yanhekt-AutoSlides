@@ -1,7 +1,7 @@
 /**
  * Yanhe 2.0 「我的收藏」: the account's course bookmarks, which pins sync with.
  *
- * Measured 2026-10-27 (docs/aita-yanhekt.md §5.14, §5.16):
+ * Observed behaviour:
  * - The list returns every term, unlike Yanhekt's subscription list.
  * - A row names the course but carries no registrar number and no term;
  *   those come from `get-course-detail`.

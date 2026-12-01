@@ -1,6 +1,6 @@
 /**
- * Ready-made Yanhekt requests for Developer → API, from docs/architecture.md §9
- * (the API contract). Ids are left blank: the doc's example ids are fictional.
+ * Ready-made Yanhekt requests for Developer → API. Ids are left blank;
+ * hints use fictional example ids.
  * Notes are developer-facing and stay English in every locale.
  */
 import type { DevApiMethod } from '@common/devApi';
@@ -36,7 +36,7 @@ export interface ApiPreset {
   auth: PresetAuth;
   /** Changes data on the account. On Yanhe 2.0 some GETs do. */
   write?: boolean;
-  /** One line from the docs: what it returns, how it fails. */
+  /** One line: what it returns, how it fails. */
   note: string;
 }
 
@@ -302,7 +302,7 @@ export const YANHEKT_API_PRESETS: readonly ApiPreset[] = [
   },
 ];
 
-/** Meanings of the cbiz `code` values the docs list (§9.1). */
+/** Meanings of the cbiz `code` values. */
 export const CBIZ_CODES: Readonly<Record<string, string>> = {
   '0': 'OK',
   '61101113': 'Not signed in (用户未登录)',

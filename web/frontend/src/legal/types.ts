@@ -2,7 +2,7 @@
 //
 // Every piece of text is a bilingual pair rather than an i18n key: these
 // documents are published in both languages at once (English above, 繁體中文
-// below, as in docs/terms.md) so that neither version depends on the reader's
+// below) so that neither version depends on the reader's
 // UI language setting, and the pairing stays visible in the source.
 //
 // `**bold**` is the only markup honoured inside text — see renderInline().

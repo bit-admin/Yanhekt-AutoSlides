@@ -1,8 +1,8 @@
 # Yanhekt (`www.yanhekt.cn`): endpoints in the official front end
 
-This is a catalog of every API call the official Yanhekt web app (`www.yanhekt.cn`) makes, read from its published JavaScript bundle (October 2026). It complements [architecture §9](architecture.md#9-yanhekt-api), which is the contract for the calls AutoSlides actually uses. Yanhe 2.0 (`aita.yanhekt.cn`) is a different service; see [`aita-yanhekt.md`](aita-yanhekt.md).
+This is a catalog of every API call the official Yanhekt web app (`www.yanhekt.cn`) makes, read from its published JavaScript bundle. It complements [api.md](api.md), which is the contract for the calls AutoSlides actually uses. Yanhe 2.0 (`aita.yanhekt.cn`) is a different service; see the [Yanhe 2.0 API](../yanhe2/api.md).
 
-**How far to trust it.** Everything here comes from the minified front-end code. Unless a row is marked **DOC** (documented in architecture §9, and therefore observed live), nothing was called live. Request shapes come from the call sites. Response shapes come from how the UI uses them, so they are partial. Nothing was probed for auth requirements; "Auth" below describes what the web app does, not what the server enforces. Bundle file names change on every upstream deploy, and any of this can change with them.
+**How far to trust it.** Everything here comes from the minified front-end code. Unless a row is marked **DOC** (documented in api.md, and therefore observed live), nothing was called live. Request shapes come from the call sites. Response shapes come from how the UI uses them, so they are partial. Nothing was probed for auth requirements; "Auth" below describes what the web app does, not what the server enforces. Bundle file names change on every upstream deploy, and any of this can change with them.
 
 ---
 
@@ -25,7 +25,7 @@ This is a catalog of every API call the official Yanhekt web app (`www.yanhekt.c
 
 The web app calls **75 distinct cbiz paths** (84 method + path pairs, because several paths take more than one verb) through one axios wrapper. It also calls **9 `/v3/assistant/*` paths** through the AI assistant SDK, which is a separate client, and sends OpenTelemetry traces to `websocket.yanhekt.cn`.
 
-Of the 75 paths, **22 are already in architecture §9** (the core catalog, VOD, notes, subscription, progress, logout, current term). The other **53** are listed in [§10](#10-quick-index-of-undocumented-paths), together with the assistant paths and one navigation URL. Most of them are product features AutoSlides does not use: check-in, feedback, themes, knowledge graph, danmaku, DingTalk groups, teaching statistics. The few that matter for AutoSlides are in [§7](#7-what-looks-useful-for-autoslides).
+Of the 75 paths, **22 are already in api.md** (the core catalog, VOD, notes, subscription, progress, logout, current term). The other **53** are listed in [§10](#10-quick-index-of-undocumented-paths), together with the assistant paths and one navigation URL. Most of them are product features AutoSlides does not use: check-in, feedback, themes, knowledge graph, danmaku, DingTalk groups, teaching statistics. The few that matter for AutoSlides are in [§7](#7-what-looks-useful-for-autoslides).
 
 ## 2. Hosts
 
@@ -39,7 +39,7 @@ The bundle's config module defines these hosts.
 | `DATA_URL` | `https://websocket.yanhekt.cn` | OTLP telemetry ([§6](#6-telemetry)) |
 | `SOCKET_SERVER` | `wss://websocket.yanhekt.cn/` | defined, but the app code never opens a WebSocket to it |
 | `RES_HOST` | `https://coss.yanhekt.cn` | static images and `/htmls/*.html` help pages |
-| `CAS_HOST` | `https://login.bit.edu.cn/cas` | BIT campus SSO. AutoSlides signs in through `sso.bit.edu.cn` ([architecture §9.8](architecture.md#98-campus-cas)) |
+| `CAS_HOST` | `https://login.bit.edu.cn/cas` | BIT campus SSO. AutoSlides signs in through `sso.bit.edu.cn` ([api.md §8](api.md#8-campus-cas)) |
 | `CAS_ZHUHAI_HOST` | `https://cas.bitzh.edu.cn/cas3` | Zhuhai campus SSO, chosen when `localStorage.bit_zh == 1` |
 | `PROFESSOR_SERVER_URL` | `https://login.bit.edu.cn/authserver/login?service=https://cprobiz.yanhekt.cn/v1/cas/callback` | the 课程管理 menu item. **`cprobiz.yanhekt.cn` is a second API host** (the teacher console) that also serves `/v1/cas/callback` |
 | `IBIT_URL` | `https://ibit.bit.edu.cn` | the 艾比特 chat widget, not cbiz |
@@ -66,19 +66,19 @@ get/post/put/delete(path, payload, extraHeaders)
   request interceptor adds:  Authorization: Bearer <token>   when signed in
 ```
 
-What this adds to [architecture §9.2](architecture.md#92-headers-and-signatures):
+What this adds to [api.md §2](api.md#2-headers-and-signatures):
 
 - **The web app sends `X-TRACE-ID`** (UUID-shaped, derived from 4 random base36 characters). AutoSlides does not send it, and nothing suggests the server checks it.
-- The signer exposes `k()` (the magic constant), `v()` = `"v1"`, `t()` = unix seconds, `s(n)` = `md5(k + "_" + v + "_" + n)`, `d(a, b)` = `md5(k_a_b)`, and `p(path)` / `auth(...)` helpers for CDN path encryption. The `Xclient-Signature` value in §9.2 is `s(undefined)`, which is why the suffix `undefined` is a literal. The magic constant is assembled from obfuscated string fragments; the one fragment read matches the §9.2 constant, and the golden md5 tests are the real check.
+- The signer exposes `k()` (the magic constant), `v()` = `"v1"`, `t()` = unix seconds, `s(n)` = `md5(k + "_" + v + "_" + n)`, `d(a, b)` = `md5(k_a_b)`, and `p(path)` / `auth(...)` helpers for CDN path encryption. The `Xclient-Signature` value in api.md §2 is `s(undefined)`, which is why the suffix `undefined` is a literal. The magic constant is assembled from obfuscated string fragments; the one fragment read matches the api.md §2 constant, and the golden md5 tests are the real check.
 - **Response handling:** `code === 61101113` (not signed in) clears the local login and reloads the page. Any other body with HTTP 200 resolves; a non-200 status rejects.
-- **Token storage:** `localStorage.auth = {login, token, expired_at}`, where `expired_at = 1000 * (server_expired_at + 518400)`. The web app adds **6 days of grace** to the server's expiry. `localStorage.local_user` holds the `/v1/user` payload, AES-CBC encrypted with a key and IV compiled into the bundle (obfuscation, not secrecy). `device_id` is a random id in `localStorage`. `yh_v_auth` caches the video token ([§4.2](#42-catalog-course-session-live-read)) and is refreshed within 180 s of expiry. The web app warns when `|now - server.now| > 30 s`, because clock skew breaks signed playback ([architecture §9.6](architecture.md#96-recorded-vod-and-the-cdn)).
+- **Token storage:** `localStorage.auth = {login, token, expired_at}`, where `expired_at = 1000 * (server_expired_at + 518400)`. The web app adds **6 days of grace** to the server's expiry. `localStorage.local_user` holds the `/v1/user` payload, AES-CBC encrypted with a key and IV compiled into the bundle (obfuscation, not secrecy). `device_id` is a random id in `localStorage`. `yh_v_auth` caches the video token ([§4.2](#42-catalog-course-session-live-read)) and is refreshed within 180 s of expiry. The web app warns when `|now - server.now| > 30 s`, because clock skew breaks signed playback ([api.md §6](api.md#6-recorded-vod-and-the-cdn)).
 - **Guest sign-in.** The route `/show` (`https://www.yanhekt.cn/show`) signs the browser in with a token hard-coded in the bundle, `0eb3e70ade1e5da068aaad0cb1adda12`, and a client-side expiry of `2712745500` (December 2055), then redirects to `/home`. It uses the same store-token function as a CAS sign-in, so the site then fetches `/v1/user` and caches the profile in `local_user`. Whether the token is still accepted by the server, and what that account can see, has not been checked.
 - **Guest check.** A helper reads the cached profile and treats the account as a guest when its badge **contains** `9820200879` (a substring match, not equality). This is presumably the badge of the `/show` account. The only call site is a course's session list: clicking a session shows 游客用户，访问受限 and does not open `/session/<id>`. Nothing else in the client restricts a guest; what the server restricts is unknown.
 - **Not the same as anonymous browsing.** When a CAS callback arrives without a token, the callback page shows 登录失败，将以游客身份浏览 and continues with no token at all; it does not fall back to the `/show` token.
 
 ## 4. Endpoint catalog
 
-**DOC** = in architecture §9. **NEW** = not documented there. Param names are the literal names from the call site.
+**DOC** = in api.md. **NEW** = not documented there. Param names are the literal names from the call site.
 
 ### 4.1 Auth, token, identity
 
@@ -91,13 +91,13 @@ What this adds to [architecture §9.2](architecture.md#92-headers-and-signatures
 | NEW | `PUT /v1/user/reset/password` | `{badge, phone, code, password}` | forgot password |
 | NEW | `GET /v1/auth/token` | `{code, type:1}` | **DingTalk** (i北理 app) sign-in: `code` is DingTalk's `requestAuthCode`; returns `{token, expired_at}`. Only runs inside DingTalk |
 | NEW | `GET /v1/auth?type=0&auth=<b64>` | browser navigation, not XHR | **password sign-in for non-BIT schools** (延河联盟 accounts). `auth = base64(JSON.stringify({code: <school code>, badge, password}))`, **sent in the URL query**; the response redirects back to the web app with a token. BIT users go to `CAS_HOST/login?service=<cbiz>/v1/cas/callback` instead |
-| DOC | `GET /v1/cas/callback?ticket=` | – | [§9.8](architecture.md#98-campus-cas). Schools other than BIT main campus use `service = encodeURIComponent(API_HOST + "/v1/cas/callback?code=<school code>")` on the Zhuhai CAS |
+| DOC | `GET /v1/cas/callback?ticket=` | – | [api.md §8](api.md#8-campus-cas). Schools other than BIT main campus use `service = encodeURIComponent(API_HOST + "/v1/cas/callback?code=<school code>")` on the Zhuhai CAS |
 | DOC | `GET /v1/cas/logout` | – | |
 | NEW | `GET /v1/university/list` | – | rows `{id, name, code}` for the school picker. BIT, RUC, CAU, BFSU, CCOM, CAFA, 中央戏剧学院, MUC and 延安大学 are the 延河联盟 schools that sign in with a 联盟 account |
 | NEW | `GET /v1/auth/permission` | `{type, relevant_id, code}` | **access check for one object.** `type`: `0` course, `2` live, `4` theme lecture. Returns `{allowed, type}`; when not allowed, `type` gives the reason: `0` sign in, `1` no course permission, `2` the live needs an access code (the web app then asks for `code`) |
 | NEW | `GET /v1/auth/signature` | `{target}` | exported but no call site found. The name suggests a signed-URL helper. Unverified |
 | NEW | `GET /v1/auth/ai/sdk/badge` | `{}` | returns `{access_badge}` for the 艾比特 widget |
-| DOC | `GET /v1/auth/video/token?id=<badge>` | – | the web app passes the **user's badge** as `id`; AutoSlides passes `0`, which the server accepts ([§9.6](architecture.md#96-recorded-vod-and-the-cdn)) |
+| DOC | `GET /v1/auth/video/token?id=<badge>` | – | the web app passes the **user's badge** as `id`; AutoSlides passes `0`, which the server accepts ([api.md §6](api.md#6-recorded-vod-and-the-cdn)) |
 
 ### 4.2 Catalog, course, session, live (read)
 
@@ -105,7 +105,7 @@ What this adds to [architecture §9.2](architecture.md#92-headers-and-signatures
 |---|---|---|---|
 | DOC | `GET /v2/course/list` | `page, page_size, keyword, semesters[], colleges[], attributes[], degrees[]` | sends **bracketed arrays** (`semesters[]=92`). Default semester literal is `"92"`. The web app also **removes the current semester id from `colleges`/`attributes`/`degrees`** before sending, which matters if a filter seems ignored |
 | DOC | `GET /v2/course/private/list` | `page, page_size, user_relationship_type, with_introduction` | |
-| NEW | `GET /v2/course/graph/list` | same filters as the course list | courses that have a knowledge graph. Its `/v1` twin is compared in [§9.5.1](architecture.md#9x-v1-twins-of-the-v2-endpoints) |
+| NEW | `GET /v2/course/graph/list` | same filters as the course list | courses that have a knowledge graph. Its `/v1` twin is compared in [api.md §5.1](api.md#51-v1-twins-of-the-v2-endpoints) |
 | DOC | `GET /v1/course` | `id, with_professor_badges` | |
 | NEW | `GET /v1/course/introduction` | `course_id` | course introduction (HTML) |
 | NEW | `GET /v1/course/description` | `course_id` | course description |
@@ -140,14 +140,14 @@ What this adds to [architecture §9.2](architecture.md#92-headers-and-signatures
 
 ### 4.4 Notes (`/v1/note*`)
 
-[Architecture §9.7](architecture.md#97-account-notes-minio-logout) covers `note`, `note/content`, `note/group` and `note/list`. New here:
+[api.md §7](api.md#7-account-notes-minio-logout) covers `note`, `note/content`, `note/group` and `note/list`. New here:
 
 | | Method + path | Params / body | Notes |
 |---|---|---|---|
 | NEW | `POST /v1/note/save` | `{id, type, relevant_id, root_id, title, content, uuid, client_time, version}` | **upsert keyed by a client-side identity** (`uuid` + `client_time`). Used for the in-player note: `type:0`, `relevant_id` = session id, `root_id` = course id, title `<课程名>笔记`. `version` defaults to 1 here and on `POST /v1/note`; the manual note editor posts `version:2` |
 | DOC | `POST /v1/note` | `{type, relevant_id, root_id, title, content, version}` | `type:1` is "import as note" from a record: title `<title>笔记`, HTML content |
 | DOC | `GET /v1/note` | `{id}` **or** `{type, relevant_id}` | **lookup by `(type:0, relevant_id)`** finds the note attached to a session without listing |
-| DOC | `GET /v1/note/list` | `order_type, with_brief, root_id, type, keyword, groupId, page, page_size, with_page` | filters AutoSlides does not send: `root_id` (all notes of a course), `type`, `groupId` (camelCase, unlike `note_group_id` elsewhere). §9.7 found the server ignores `groupId` |
+| DOC | `GET /v1/note/list` | `order_type, with_brief, root_id, type, keyword, groupId, page, page_size, with_page` | filters AutoSlides does not send: `root_id` (all notes of a course), `type`, `groupId` (camelCase, unlike `note_group_id` elsewhere). api.md §7 found the server ignores `groupId` |
 | NEW | `PUT /v1/note/group` | `{id, name}` | rename a group |
 | DOC | `PUT /v1/note` | `{id, title, note_group_id?}` | the web app drops `note_group_id` when it is `0` |
 | NEW | `GET /v1/note/label/list` | – | note labels (tags) |

@@ -121,8 +121,8 @@ function withRequestCache(transport: ApiTransport): ApiTransport {
 
 /**
  * How many leading arguments name the answer, for methods whose trailing
- * argument only steers main's route. The course term (docs/yanhekt-requests.md
- * §4) picks which endpoints main asks, not what comes back, so a caller with
+ * argument only steers main's route. The course term
+ * picks which endpoints main asks, not what comes back, so a caller with
  * the term and one without share an entry instead of reading the list twice.
  */
 const KEY_ARG_COUNT: Partial<Record<keyof ApiTransport, number>> = {

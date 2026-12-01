@@ -829,7 +829,7 @@ const videoPlayerComposable = useVideoPlayer({
     props.mode === 'recorded'
     && configStore.resumeFromServerProgress === true
     && isManualWatchTab(),
-  // The course as this tab knows it, term included (docs/yanhekt-requests.md §4).
+  // The course as this tab knows it, term included.
   course: () => {
     const id = props.course?.courseId ?? props.course?.id
     return id != null ? { courseId: String(id), term: courseTermKey(props.course) } : undefined

@@ -3,7 +3,7 @@ import { SHARE_ORIGIN } from '@common/shareLink';
 import { httpFetch } from '@main/infra/http';
 
 /**
- * The Index API on the share Worker (contract: share/docs/api.md). First-party,
+ * The Index API on the share Worker. First-party,
  * so every request carries {@link appUserAgent}, like the other first-party calls,
  * and the caller's Yanhekt token as a Bearer: the Index refuses app requests
  * without one (403 `token-required`). The answers are the same for everyone.
@@ -13,7 +13,7 @@ const INDEX_TIMEOUT_MS = 10_000;
 /** Index answers change only when a crawl is uploaded; a few minutes is plenty. */
 const INDEX_TTL_MS = 5 * 60 * 1000;
 
-/** An Index error code (share/docs/api.md), or `network` when no JSON came back. */
+/** An Index error code, or `network` when no JSON came back. */
 export class IndexError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
@@ -64,7 +64,7 @@ function indexHeaders(token: string): Record<string, string> {
   return { 'User-Agent': appUserAgent(), Accept: 'application/json', Authorization: `Bearer ${token}` };
 }
 
-/** One `/api/search` result (share/docs/api.md). */
+/** One `/api/search` result. */
 export interface IndexSearchRow {
   id: string;
   name: string;

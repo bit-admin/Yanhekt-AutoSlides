@@ -1,5 +1,5 @@
 /**
- * The Index API as the site uses it (contract: docs/api.md). Same origin, so
+ * The Index API as the site uses it. Same origin, so
  * relative URLs. Yanhekt's own details for a course page come through the same
  * API (`/api/courses/{id}/yanhekt…`); the browser never calls Yanhekt.
  */
@@ -71,7 +71,7 @@ export interface YanhektSessionsPage {
   sessions: YanhektSessionRow[];
 }
 
-/** An API error code (docs/api.md), or `network` when no JSON came back (offline, or the campus WAF challenge page). */
+/** An API error code, or `network` when no JSON came back (offline, or the campus WAF challenge page). */
 export class ApiError extends Error {
   constructor(
     readonly code: string,

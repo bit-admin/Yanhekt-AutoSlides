@@ -199,7 +199,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   const resumeProgressEnabled = () =>
     mode === "recorded" && configStore.resumeFromServerProgress === true;
 
-  /** The open course as the lookups should know it: id and term (docs/yanhekt-requests.md §5). */
+  /** The open course as the lookups should know it: id and term. */
   const courseRef = (): CourseRef | undefined => {
     const id = course.value?.courseId ?? course.value?.id;
     return id != null ? { courseId: String(id), term: courseTermKey(course.value) } : undefined;

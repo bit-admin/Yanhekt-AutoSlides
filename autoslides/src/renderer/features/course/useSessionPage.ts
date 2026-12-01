@@ -133,7 +133,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
     }
   })
 
-  /** This page's course as main should know it: id and term (docs/yanhekt-requests.md §4). */
+  /** This page's course as main should know it: id and term. */
   const courseRefOf = (): CourseRef => ({
     courseId: course.value?.id != null ? String(course.value.id) : '',
     term: courseTermKey(courseDetails.value),
@@ -383,7 +383,7 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
    * Mic audio is resolved lazily, on click.
    *
    * The `/v1` list rows this page was built from carry the mic URL, and main
-   * kept each row's answer (docs/yanhekt-requests.md D6), so this costs no
+   * kept each row's answer (LectureSource D6), so this costs no
    * request for them; a row from the `/v2` or index fallback asks `/v1/video`
    * once. ApiClient memoises the answer (including "none"), so the queue's own
    * later lookup is free.

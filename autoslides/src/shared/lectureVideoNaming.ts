@@ -20,7 +20,7 @@ import {
  * Which recorded asset a local lecture file holds.
  *
  * `audio` is Yanhekt's classroom SubAudio stem — a plain `.aac` sidecar that
- * lives next to the VOD (see docs/architecture.md §9.6). It is a media file
+ * lives next to the VOD. It is a media file
  * like the other two and shares the whole naming grammar, but it is NOT a
  * video: callers that pick a poster source, decide a stream mode or set a
  * `<video>.src` must exclude it explicitly.

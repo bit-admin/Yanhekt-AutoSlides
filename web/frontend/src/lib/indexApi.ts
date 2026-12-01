@@ -1,7 +1,6 @@
 /**
  * The Index (course search over past terms, a course's session ids), reached
- * same-origin through the Worker's `/api/index/*` service binding. Contract:
- * share/docs/api.md. No login: the Index answers the same to everyone.
+ * same-origin through the Worker's `/api/index/*` service binding. No login: the Index answers the same to everyone.
  */
 import { cached } from "./requestCache";
 
@@ -9,7 +8,7 @@ const INDEX_BASE = "/api/index";
 /** Index answers only change when it is re-uploaded; a few minutes is plenty. */
 const INDEX_TTL_MS = 5 * 60 * 1000;
 
-/** An Index error code (share/docs/api.md), or `network` when no JSON came back. */
+/** An Index error code, or `network` when no JSON came back. */
 export class IndexError extends Error {
   constructor(
     readonly code: string,

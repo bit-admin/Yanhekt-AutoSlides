@@ -725,7 +725,7 @@ autoslides --help
 
 ## 🧱 架构设计
 
-本仓库包含五个被 git 跟踪的项目。根 README 同时是桌面应用的用户手册；开发者完整说明请参阅 **[docs/architecture.md](docs/architecture.md)**。
+本仓库包含五个被 git 跟踪的项目。根 README 同时是桌面应用的用户手册；开发者完整说明请参阅 **[docs/README.md](docs/README.md)**。
 
 | 目录 | 角色 | 线上地址 / 产物 |
 |------|------|-----------------|
@@ -764,7 +764,7 @@ flowchart LR
 
 - **直播**：桌面和网页都直连延河课堂 CDN（桌面可选校园网 IP 映射）。
 - **录播**：桌面走主进程本地 HTTP 代理（`videoProxyService`）；网页走 `relay/`。生产默认是 `direct` 模式——浏览器直连 `relay.ruc.edu.kg`，应用中继服务的校园网边缘策略；此时网页 Worker 同源的 `/playlist`、`/segment` 会 403。
-- **延河 2.0**：桌面的请求在内网模式下走校园网地址；媒体经本地代理按请求签名。请求层说明见 [`docs/yanhe2-requests.md`](docs/yanhe2-requests.md)。
+- **延河 2.0**：桌面的请求在内网模式下走校园网地址；媒体经本地代理按请求签名。请求层说明见 [`docs/yanhe2/requests.md`](docs/yanhe2/requests.md)。
 - **幻灯片**：桌面写本地 `slides_*` 文件夹（附带 `metadata.json` / `timeline.json`）；网页写 IndexedDB。
 - **分享**：桌面 `分享幻灯片` 把图片上传到延河课堂的公开图片服务器，链接只存课程 / 课时 ID 和图片指纹，标题在读取时从延河课堂拉取；`share/` 解析这些链接。
 - **课程索引**：`indexer/` 定期发布课程索引，桌面和命令行下载后用于往期学期的搜索与打开。

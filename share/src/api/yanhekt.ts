@@ -1,6 +1,6 @@
 /**
  * Live Yanhekt details for a course the Index holds: `/api/courses/{id}/yanhekt`
- * and `/api/courses/{id}/yanhekt/sessions`. Contract: docs/api.md.
+ * and `/api/courses/{id}/yanhekt/sessions`.
  *
  * Yanhekt is read through the web Worker (the `WEB` service binding, its
  * `/api/yanhekt/*` proxy), not from here. That proxy wants a 32-hex Bearer and
@@ -92,7 +92,7 @@ type Read<T> = { ok: true; data: T } | { ok: false; gone: boolean; expired?: tru
 /**
  * Envelope codes that mean Yanhekt failed, not that the record is missing. `99151011` is its gateway's
  * "failed to invoke service" (`displayable: false`, `module: "frame_client_request"`): the backend
- * behind it is down, so every read answers with it until it comes back (docs/architecture.md §9.1).
+ * behind it is down, so every read answers with it until it comes back.
  */
 const OUTAGE_CODES = new Set(['99151011']);
 

@@ -25,8 +25,8 @@ export interface WatchProgressSyncOptions {
   /** Recorded session id, or undefined when there is nothing to sync against. */
   sessionId: () => string | undefined
   /**
-   * The session's course, term included when the caller holds it
-   * (docs/yanhekt-requests.md §4). An earlier term's session refuses by id
+   * The session's course, term included when the caller holds it.
+   * An earlier term's session refuses by id
    * and is read off its course's session list. Undefined only when the
    * caller really does not know it: then a refusal starts at 0.
    */

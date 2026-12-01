@@ -80,7 +80,7 @@ export function courseGrams(c: { name: string | null; teachers: string[]; number
 
 /**
  * The registrar code as matched: trimmed and lowercased, compared as a whole
- * string. Its formats include dashes and hex (docs/aita-yanhekt.md §4.1), so it
+ * string. Its formats include dashes and hex, so it
  * is never split into words. Null when too short to be one.
  */
 export function numberKey(text: string | null | undefined): string | null {

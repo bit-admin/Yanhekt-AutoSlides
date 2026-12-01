@@ -2,7 +2,7 @@
 
 This is the field guide to **Yanhe 2.0**, the second Yanhekt web app at `aita.yanhekt.cn` (code name `yanhe2` in this repo). The site is still under active development. Everything here comes from observing it with an ordinary student account. None of it comes from vendor documentation, and any of it can change.
 
-In short: `aita.yanhekt.cn` runs alongside `www.yanhekt.cn` / `cbiz.yanhekt.cn`. It has its own API, its own ids and its own sign-in. Underneath, both sites use the same recording archive. Until November 2026 they also shared the same live CDN; since 2026-11-06 aita serves its live streams itself (§6.4). For the cbiz side, see [architecture §9](architecture.md#9-yanhekt-api).
+In short: `aita.yanhekt.cn` runs alongside `www.yanhekt.cn` / `cbiz.yanhekt.cn`. It has its own API, its own ids and its own sign-in. Underneath, both sites use the same recording archive; live streams differ (cbiz plays the `clive*.yanhekt.cn` CDN, aita serves its own `/live/` gateway, §6.4). For the cbiz side, see the [Yanhekt API](../yanhekt/api.md). How the desktop app sends these requests is in [requests.md](requests.md).
 
 **About the examples.** Course titles, teacher names, ids, course codes, rooms, hashes and recording paths in this document are made up. They keep the shape of the real values (lengths, formats, string vs number), not their content. Field names, envelopes, status codes, hosts and the signing scheme are as observed. The main sample is a fictional Functional Analysis (泛函分析) course taught by 林知远, aita course `200101` / session `3000101`, cbiz course `80101`.
 
@@ -44,7 +44,7 @@ One host serves the SPA, the JSON API, `/play/` and `/ai-nginx/`.
 
 Both addresses are the same service: TLS validates against the host name, a given file has the same ETag on both, and the same requests get the same 403s. The desktop intranet route uses the campus address.
 
-Live streams used to be on `clive*.yanhekt.cn`. Since 2026-11-06 aita's `live_url` points at `/live/` on this host instead, a gateway that wants both the §6.3 `t` and a Bearer (§6.4).
+Live streams are served from `/live/` on this host, a gateway that wants both the §6.3 `t` and a Bearer (§6.4).
 
 ### 1.3 Pages
 
@@ -914,7 +914,7 @@ A row is a course row of the same kind as `get-course-list`, plus a watch pointe
 
 `id` is the bookmark row, not the course. `collect_time` is unix seconds as a string. A row has no `kcwybm` and no term; read those from `get-course-detail`. Unlike cbiz's subscription list, this list returns courses from every term.
 
-The list is the only way to read bookmarks: `is_collect` on `get-course-detail` stays `0` for a bookmarked course, with or without the `tenant-id` header (measured 2026-10-27). `course-collect/down` adds or removes a bookmark; it is not a query (§5.16).
+The list is the only way to read bookmarks: `is_collect` on `get-course-detail` stays `0` for a bookmarked course, with or without the `tenant-id` header. `course-collect/down` adds or removes a bookmark; it is not a query (§5.16).
 
 ### 5.15 `GET /courseapi/v3/multi-search/get-course-teacher-others` A
 
@@ -1050,20 +1050,9 @@ So one session has three "video URLs": `playurl["0"]` and `save_playback.content
 
 **Live** (`sub_status` `"1"`). `video_list` is a placeholder, `playurl` is empty, and the streams are in `live_url`. `output` (teacher), `output_ppt` (screen), `output_student` and `output_tts` are each an object of 12 URLs: `flv`, `flv_audio`, `flv_lhd`, `flv_lsd`, `m3u8`, `m3u8_audio`, `m3u8_lhd`, `m3u8_lsd`, `rtmp`, `rtmp_audio`, `rtmp_lhd`, `rtmp_lsd`. `output_msg` is `""`.
 
-`m3u8` values seen before 2026-11-06 (the current shape is in §6.4):
+`m3u8` values are `/live/` gateway URLs on this host, one 32-hex name per output; their shape and the walls in front of them are in §6.4.
 
-| Key | URL | cbiz name |
-|-|-|-|
-| `output` | `https://clive11.yanhekt.cn/live/305_Video1.m3u8` | `main` |
-| `output_ppt` | `https://clive11.yanhekt.cn/live/305_VideoVga.m3u8` | `vga` |
-| `output_student` | `https://clive11.yanhekt.cn/live/305_VideoRoom.m3u8` | `target_room` |
-| `output_tts` | `https://clive11.yanhekt.cn/live/<32 hex>_Video1.m3u8` | none |
-
-The number in the path (`305`; `412` on another session) is not `room` and not a school code. Numerical Analysis has `room` `640` and stream `305_Video1`; Ordinary Differential Equations has `room` `1520` and stream `412_Video1`. This is the same CDN cbiz uses. `clive*.yanhekt.cn` m3u8s do not use the §6.3 `t`. Safari opens them directly; the Chrome address bar does not.
-
-When a `livepgc.yanhekt.cn` variant shows up, it carries `auth_key=<exp>-0-0-<md5>`, which is the CDN's own parameter. That host name is NXDOMAIN in public DNS (authoritative zone), and its `_audio` / `_lhd` / `_lsd` variants do not open either. What plays is `clive*.yanhekt.cn` without `auth_key`.
-
-The `output_tts` stream name is `<32 hex>_Video1`: the same suffix as the teacher camera, but with a hash where the channel number would be. The student player's `getLiveUrl` reads only `output`, `output_student` and `ppt`. The UI module `tts_live_gn` is labelled 「同声传译」 and uses websocket text over `trans_socket_url`, not this m3u8. The URLs are present in the JSON even when `enable_translation` is 0 and `trans_socket_url` is empty. During one live Ordinary Differential Equations class (course `206338`, sub `3030926`, on clive10), the teacher stream `https://clive10.yanhekt.cn/live/412_Video1.m3u8` returned 200 with an advancing playlist (`#EXT-X-MEDIA-SEQUENCE` in the hundreds of thousands, segments `412_Video1-*.ts`), while the same response's `output_tts` `.m3u8` and `.flv` were both 404. The `auth_key` expiry on that response's `livepgc` URLs was already earlier than the response's own `now`.
+The student player's `getLiveUrl` reads only `output`, `output_student` and `ppt`. The UI module `tts_live_gn` is labelled 「同声传译」 and uses websocket text over `trans_socket_url`, not this m3u8. The URLs are present in the JSON even when `enable_translation` is 0 and `trans_socket_url` is empty.
 
 ### 6.2 `GET /courseapi/v2/play-template/get-config` A
 
@@ -1098,7 +1087,7 @@ Parameters `tenant_id=21`, `course_id`, `sub_id`. Envelope `{success:true, data:
 
 ### 6.3 `/play/` hotlink protection
 
-Media under `/play/` once needed no signature at all: `config.js` had `OPEN_PLAY_AUTH: false`, and anonymous GETs of m3u8, ts, mp4, aac and jpg under `/play/` returned 206, even while the JSON API already answered 403. The live `static/config.js` now has `OPEN_PLAY_AUTH: true`. From a network that can still call the JSON API, `/play/` without `t` is an nginx 403 HTML page. A Bearer, a Referer, the sign-in cookies, only a Referer, and the cookies plus a Referer were each tried on `Video1.m3u8`, and every one got 403. All three together in one request was not tried.
+The site's `static/config.js` has `OPEN_PLAY_AUTH: true`, which turns on the signature below. From a network that can still call the JSON API, `/play/` without `t` is an nginx 403 HTML page. A Bearer, a Referer, the sign-in cookies, only a Referer, and the cookies plus a Referer were each tried on `Video1.m3u8`, and every one got 403. All three together in one request was not tried.
 
 With `OPEN_PLAY_AUTH` true, the player rewrites every URL it hands to `CmcMediaPlayer`. In the live bundle this is webpack module `1P4N`:
 
@@ -1165,9 +1154,9 @@ t     10001-1700000000-8fe2ba7907c0093a7e04cd17e3a32e91
 
 `/ai-nginx/` is not under `/play/`, and the player does not sign it.
 
-### 6.4 `/live/` gateway (since 2026-11-06)
+### 6.4 `/live/` gateway
 
-By 2026-11-06 `get-sub-info`'s `live_url` named aita itself instead of `clive*`, and clients that fetched live playlists unsigned got 403:
+`get-sub-info`'s `live_url` names aita itself, and a live playlist fetched unsigned gets 403:
 
 ```
 https://aita.yanhekt.cn/live/<32 hex>.m3u8?host=yanhe11&port=83

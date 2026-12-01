@@ -335,7 +335,7 @@ export class ApiClient {
   // ── Courses and sessions (decisions in yanhekt/lectureSource.ts) ─────────
   // Pass every fact you hold: `term` (a term key, `2025-2026-1`) whenever the
   // course row, pin or snapshot carries one (`courseTermKey`), and a
-  // `CourseRef` wherever the course is known. docs/yanhekt-requests.md §4.
+  // `CourseRef` wherever the course is known.
 
   /** Names only (a live card's English title); never throws. */
   getCourseNames(courseId: string, token: string): Promise<{ nameZh: string; nameEn?: string } | null> {

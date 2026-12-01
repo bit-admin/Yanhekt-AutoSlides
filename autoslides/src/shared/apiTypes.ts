@@ -146,7 +146,7 @@ export interface SessionData {
 
 /**
  * The course a session or video belongs to, as the caller knows it. Callers
- * pass every fact they hold (docs/yanhekt-requests.md §4): with `term`, main
+ * pass every fact they hold: with `term`, main
  * knows at once whether Yanhekt still serves the course by id or only through
  * its `/v1` session list. `term` is a term key (`2025-2026-1`), null or absent
  * when unknown.

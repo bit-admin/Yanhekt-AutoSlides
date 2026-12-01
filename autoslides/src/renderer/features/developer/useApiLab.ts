@@ -89,8 +89,8 @@ function text(value: unknown): string {
 }
 
 /**
- * The code that decides success, out of the aita envelopes in
- * docs/aita-yanhekt.md §3.2: `{code}`, `{success, result:{code}}`,
+ * The code that decides success, out of the aita envelopes:
+ * `{code}`, `{success, result:{code}}`,
  * `{success, result:{err}}` and `{success, data:{code}}`.
  */
 function yanhe2CodeOf(env: Obj): { code: unknown; message: string } | null {

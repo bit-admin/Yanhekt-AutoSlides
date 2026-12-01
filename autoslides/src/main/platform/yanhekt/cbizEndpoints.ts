@@ -1,4 +1,4 @@
-// Every Yanhekt API endpoint the app uses, one method each (docs/architecture.md §9).
+// Every Yanhekt API endpoint the app uses, one method each.
 //
 // A method knows its path, method, Bearer policy and response type, and
 // returns the envelope as Yanhekt sent it. It decides nothing: which

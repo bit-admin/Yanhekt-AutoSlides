@@ -1,6 +1,6 @@
 /**
  * `GET /api/search` parameters: parse, validate, and build the canonical cache
- * key. Pure; see docs/api.md for the contract.
+ * key. Pure.
  */
 
 import { numberKey, searchWords, wordLookup } from '../indexer/grams.ts';

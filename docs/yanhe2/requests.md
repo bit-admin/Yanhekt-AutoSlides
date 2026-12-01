@@ -3,8 +3,8 @@
 How the desktop main process asks Yanhe 2.0 (`aita.yanhekt.cn`) for JSON,
 how it fetches aita's media, and what keeps new code on that path. The
 endpoint contract itself (envelopes, fields, measurements) is
-[aita-yanhekt.md](aita-yanhekt.md). Code: `autoslides/src/main/platform/yanhe2/`.
-The Yanhekt counterpart is [yanhekt-requests.md](yanhekt-requests.md).
+[api.md](api.md). Code: `autoslides/src/main/platform/yanhe2/`.
+The Yanhekt counterpart is [Yanhekt requests](../yanhekt/requests.md).
 
 Yanhe 2.0 needs no source order: every question has one endpoint, and aita
 serves every term the same way (there is no "earlier term" refusal). So the
@@ -98,7 +98,7 @@ Anything carrying the JWT or a `/play/` signature keeps `maxRedirects: 0`.
 
 ## 6. Adding an endpoint
 
-1. Check in [aita-yanhekt.md](aita-yanhekt.md) whether the GET changes
+1. Check in [api.md](api.md) whether the GET changes
    anything. A read goes on `YANHE2_READ_PATHS`, a write on
    `YANHE2_WRITE_PATHS`; never a generic path helper.
 2. Write the fetch + pure parser in the feature's module (or a new

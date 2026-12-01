@@ -1,11 +1,10 @@
 /**
- * Ready-made Yanhe 2.0 (aita.yanhekt.cn) requests for Developer → API, from
- * docs/aita-yanhekt.md. Every call needs the account's Yanhe 2.0 token (an
- * anonymous call is a bare 403). Ids are left blank; the hints use the doc's
+ * Ready-made Yanhe 2.0 (aita.yanhekt.cn) requests for Developer → API. Every call needs the account's Yanhe 2.0 token (an
+ * anonymous call is a bare 403). Ids are left blank; the hints use
  * fictional example ids. Notes are developer-facing and stay English in every
  * locale.
  *
- * On aita a GET can change the account (§5.16), so `write` is set by effect,
+ * On aita a GET can change the account, so `write` is set by effect,
  * not by method.
  */
 import { YANHE2_ORIGIN } from '@common/yanhe2';
@@ -296,7 +295,7 @@ export const YANHE2_API_PRESETS: readonly ApiPreset[] = [
   },
 ];
 
-/** Meanings of the aita envelope codes the doc lists (§3.2, §5.16, §8.1). */
+/** Meanings of the aita envelope codes. */
 export const YANHE2_CODES: Readonly<Record<string, string>> = {
   '0': 'OK',
   '200': 'OK',

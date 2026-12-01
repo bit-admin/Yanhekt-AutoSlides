@@ -1,5 +1,5 @@
 // Downloader for Yanhekt's classroom mic stem — the `.aac` SubAudio sidecar
-// that sits next to a recorded VOD (docs/architecture.md §9.6).
+// that sits next to a recorded VOD.
 //
 // This is deliberately NOT part of m3u8DownloadService. That service is
 // m3u8-shaped end to end: path encryption, a signature refresh loop, a TS

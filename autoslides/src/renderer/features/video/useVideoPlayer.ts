@@ -78,8 +78,8 @@ export interface UseVideoPlayerOptions {
    */
   resumeProgressEnabled?: () => boolean
   /**
-   * The recorded session's course, term included when known
-   * (docs/yanhekt-requests.md §4): an earlier term's session resumes and
+   * The recorded session's course, term included when known:
+   * an earlier term's session resumes and
    * finds its mic through its course's list, without a refused request.
    */
   course?: () => CourseRef | undefined
@@ -607,7 +607,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         const resumePromise = progressSync.resume()
         // The mic URL is resolved here and handed to the proxy alongside the
         // streams. A session from a `/v1` list costs no request (main kept the
-        // row's answer, docs/yanhekt-requests.md D6); ApiClient memoises the rest.
+        // row's answer, LectureSource D6); ApiClient memoises the rest.
         // Live has no mic track at all (the live list has no audio field).
         const resolvedMicUrl = await apiClient.getMicAudioUrl(serializableSession.video_id, token, options.course?.() ?? { courseId: '' })
         result = await window.electronAPI.video.getVideoPlaybackUrls(

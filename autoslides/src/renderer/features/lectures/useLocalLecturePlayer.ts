@@ -46,8 +46,8 @@ function findStreamUrl(
 
 export interface LocalLecturePlayerOptions {
   /**
-   * The open course, term included when the library knows it
-   * (docs/yanhekt-requests.md §4): an earlier term's session resumes and
+   * The open course, term included when the library knows it:
+   * an earlier term's session resumes and
    * finds its mic through its course's list.
    */
   course?: () => CourseRef | undefined

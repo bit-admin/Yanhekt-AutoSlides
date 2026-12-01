@@ -1,7 +1,6 @@
 import type { LegalDoc } from "./types";
 
-// Ported from docs/terms.md (desktop-oriented original). Substance retained and
-// expanded for the web service: acceptance, licence, credentials, third-party
+// The desktop terms, adapted and expanded for the web service: acceptance, licence, credentials, third-party
 // relays/AI/Platform storage, termination, and changes. Cross-reads with
 // privacy.ts and disclosure.ts — if those documents change on Notes,
 // public storage, or AI paths, re-check the corresponding clauses here.

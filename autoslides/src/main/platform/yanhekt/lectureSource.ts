@@ -2,8 +2,7 @@
 // Yanhekt endpoint answers, in what order, and what a refusal means.
 //
 // The decisions, all here (endpoints in ./cbizEndpoints.ts, terms in ./courseTerms.ts).
-// docs/yanhekt-requests.md has them with the endpoint table and, per feature,
-// what each caller knows and passes. Callers pass every fact they hold; the
+// Callers pass every fact they hold; the
 // fallbacks below are for features that start from a bare id.
 //
 // D1. The signed-in `/v1` session list is the primary source for a course's

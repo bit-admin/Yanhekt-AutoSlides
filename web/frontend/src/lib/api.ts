@@ -284,7 +284,7 @@ export function courseTermKey(course: { school_year?: string | number | null; se
  * The course a session or video belongs to, as the caller knows it (same
  * shape as the desktop's `CourseRef`). With `term` an earlier term's course
  * goes straight to its `/v1` list, without a request Yanhekt refuses: the web
- * has no local course index to look the term up in. docs/yanhekt-requests.md §5.
+ * has no local course index to look the term up in.
  */
 export interface CourseRef {
   courseId?: string | null;

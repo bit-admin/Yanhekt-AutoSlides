@@ -1,6 +1,6 @@
 /**
  * The Index API: `/api/*`. Read-only, no auth (the zone's WAF limits who can
- * reach it). Contract: docs/api.md.
+ * reach it).
  *
  * Caching: answers only change when an upload changes D1, and every upload
  * writes a new data version (`meta.data`). Edge cache keys carry that version,

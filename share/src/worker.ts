@@ -12,7 +12,7 @@
  *     GET  /v1/api/meta?courseId&sessionId -> { meta }  (long-link SPA)
  *     GET  /v1/s/<id>                     -> the /v1 SPA shell
  *
- *   Index API (reads the `yanhekt-index` D1 database; see api/ and docs/api.md):
+ *   Index API (reads the `yanhekt-index` D1 database; see api/):
  *     GET  /api/search?q=…, /api/terms, /api/courses/{id}/sessions
  *
  *   Index site (site/, a static React app at /): /search and /course/{id}

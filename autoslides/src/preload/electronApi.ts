@@ -703,7 +703,7 @@ export interface ElectronAPI {
     getCourseIndexStatus: () => Promise<CourseIndexStatus>;
     /** Check the index release now; resolves with the new status. */
     updateCourseIndex: () => Promise<CourseIndexStatus>;
-    /** `term`: the course's term key when the caller holds it (docs/yanhekt-requests.md §4). */
+    /** `term`: the course's term key when the caller holds it (see `CourseRef`). */
     getCourseInfo: (courseId: string, token: string, term?: string | null) => Promise<CourseInfoResponse>;
     /** Mic-audio URL for one video id (GET /v1/video). Absent when the room recorded no mic. */
     /** `courseId` lets an earlier term's video answer from its course's session list. */

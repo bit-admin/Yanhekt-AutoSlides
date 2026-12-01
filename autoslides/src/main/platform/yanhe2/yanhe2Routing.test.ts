@@ -35,7 +35,7 @@ describe('Yanhe 2.0 requests', () => {
       const direct = /\bfetch\s*\(|\bhttpFetch\s*\(|\bhttpClient\s*\.\s*(get|post|put|delete|request)\s*\(|\bcreateHttpClient\s*\(|\baxios\s*(\.\s*(get|post|put|delete|request|create)\s*)?\(|\bhttps?\.(request|get)\s*\(/.test(code);
       if (direct && !ALLOWED.has(file)) offenders.push(path.relative(MAIN, file));
     }
-    expect(offenders, 'use readYanhe2 or getAlongRoute; see docs/yanhe2-requests.md').toEqual([]);
+    expect(offenders, 'use readYanhe2 or getAlongRoute').toEqual([]);
   });
 
   it('finds the files it is meant to guard', () => {

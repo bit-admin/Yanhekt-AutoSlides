@@ -1,6 +1,6 @@
 # Retired: Electron Drive and Yanhekt Notes
 
-The desktop Drive workspace was rebuilt on 2026-11-20 as image upload and sharing (no notes), and the page itself was removed on 2026-11-21; only Slides → Upload to Drive remains (see `docs/architecture.md`). The old editor and sync depended on Yanhekt accepting note content writes. On 2026-11-20, a direct check reproduced `12101114` on `PUT /v1/note/content` for both a plain paragraph and an image block. Neither write persisted. Note reads and a repeat upload of an existing image worked. Nothing in the retirement deletes existing Yanhekt notes or groups.
+The desktop Drive workspace was rebuilt on 2026-11-20 as image upload and sharing (no notes), and the page itself was removed on 2026-11-21; only Slides → Share Slides remains (see `docs/slides.md`). The old editor and sync depended on Yanhekt accepting note content writes. On 2026-11-20, a direct check reproduced `12101114` on `PUT /v1/note/content` for both a plain paragraph and an image block. Neither write persisted. Note reads and a repeat upload of an existing image worked. Nothing in the retirement deletes existing Yanhekt notes or groups.
 
 ## What is preserved here
 

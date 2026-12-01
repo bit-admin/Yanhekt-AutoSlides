@@ -1,5 +1,5 @@
-// Error mapping for the cbiz `{ code, message, data }` envelope
-// (docs/architecture.md §9.1). One place for the codes the app words itself;
+// Error mapping for the cbiz `{ code, message, data }` envelope.
+// One place for the codes the app words itself;
 // any other failure keeps Yanhekt's own message and code.
 
 export interface CbizEnvelope {
