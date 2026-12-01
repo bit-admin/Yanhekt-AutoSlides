@@ -5,8 +5,11 @@ import {
   resolveOnboarding,
   type OnboardingStep,
 } from './onboarding';
+import { compareSemver } from './semver';
 
-const BASELINE_IDS = ONBOARDING_CATALOG.map(s => s.id);
+const ALL_IDS = ONBOARDING_CATALOG.map(s => s.id);
+// The catalog as a 5.1.0 build sees it; most cases below run on 5.1.0.
+const BASELINE_IDS = ONBOARDING_CATALOG.filter(s => compareSemver(s.since, '5.1.0') <= 0).map(s => s.id);
 const SETUP_IDS = BASELINE_IDS.filter(id => id !== 'legal');
 
 const WITH_511: readonly OnboardingStep[] = [
@@ -90,6 +93,26 @@ describe('resolveOnboarding', () => {
     expect(d).toEqual({ kind: 'none', steps: [] });
   });
 
+  it('fresh 5.3.0 → first-run asks Course Sync just before sign-in', () => {
+    const d = resolveOnboarding({
+      onboardingCompleted: false,
+      lastOnboardingVersion: null,
+      appVersion: '5.3.0',
+    });
+    expect(d.steps.map(s => s.id)).toEqual(ALL_IDS);
+    expect(ALL_IDS.slice(-3)).toEqual(['courseSync', 'signIn', 'done']);
+  });
+
+  it('5.2.3 → 5.3.0 → whats-new: legal notice, Connection (Automatic), Course Sync', () => {
+    const d = resolveOnboarding({
+      onboardingCompleted: true,
+      lastOnboardingVersion: '5.2.3',
+      appVersion: '5.3.0',
+    });
+    expect(d.kind).toBe('whats-new');
+    expect(d.steps.map(s => s.id)).toEqual(['legal', 'connection', 'courseSync']);
+  });
+
   it('fresh 5.1.1 → first-run with baseline + 5.1.1 steps', () => {
     const d = resolveOnboarding(
       {
@@ -163,7 +186,7 @@ describe('resolveOnboarding', () => {
       appVersion: '',
     });
     expect(d.kind).toBe('first-run');
-    expect(d.steps.map(s => s.id)).toEqual(BASELINE_IDS);
+    expect(d.steps.map(s => s.id)).toEqual(ALL_IDS);
   });
 });
 
@@ -175,7 +198,7 @@ describe('isConfigOnboardingStep', () => {
 });
 
 describe('setup steps', () => {
-  it('first run counts five numbered setup steps', () => {
-    expect(BASELINE_IDS.filter(isConfigOnboardingStep)).toEqual(['output', 'connection', 'audio', 'ai', 'signIn']);
+  it('first run counts six numbered setup steps', () => {
+    expect(ALL_IDS.filter(isConfigOnboardingStep)).toEqual(['output', 'connection', 'audio', 'ai', 'courseSync', 'signIn']);
   });
 });

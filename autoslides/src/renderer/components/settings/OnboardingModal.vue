@@ -113,6 +113,8 @@
                 {{ $t('settings.externalNetwork') }}
               </button>
             </div>
+            <!-- Proxy defaults: proxyCampusMode direct, proxyOtherMode system. -->
+            <p class="step-note connection-proxy-note">{{ $t('onboarding.connectionProxyNote') }}</p>
           </template>
 
           <!-- Audio mode -->
@@ -125,6 +127,13 @@
               <option value="mute_live">{{ $t('settings.muteLive') }}</option>
               <option value="mute_recorded">{{ $t('settings.muteRecorded') }}</option>
             </select>
+            <!-- Same setting as Settings → Playback → Mic Audio by Default. -->
+            <div class="prevent-sleep-control audio-mic-control">
+              <label class="checkbox-label">
+                <input type="checkbox" :checked="preferMicAudio" @change="onPreferMicAudioChange" />
+                {{ $t('advanced.enablePreferMicAudio') }}
+              </label>
+            </div>
           </template>
 
           <!-- GitHub Copilot AI filtering -->
@@ -174,6 +183,19 @@
             <button v-if="!isUsingGithubAi && !isCopilotLoading" class="skip-link ai-configure-later" @click="proceed">
               {{ $t('onboarding.configureLater') }}
             </button>
+          </template>
+
+          <!-- Course Sync: asked before sign-in, whose first sync writes the notes -->
+          <template v-else-if="currentId === 'courseSync'">
+            <h3 class="step-title">{{ $t('onboarding.courseSyncTitle') }}</h3>
+            <p class="step-description">{{ $t('onboarding.courseSyncDescription') }}</p>
+            <div class="prevent-sleep-control">
+              <label class="checkbox-label">
+                <input type="checkbox" :checked="courseCloudSync" @change="onCourseCloudSyncChange" />
+                {{ $t('advanced.courseSyncEnable') }}
+              </label>
+            </div>
+            <p class="step-note">{{ $t('onboarding.courseSyncNote') }}</p>
           </template>
 
           <!-- Sign in -->
@@ -341,6 +363,17 @@ const signInDescription = computed(() => {
   if (isLoggedIn.value) return t('onboarding.signInReadyDescription')
   return t('onboarding.signInSetupDescription')
 })
+
+// Same setting as Settings → General → Course Sync (default on).
+const courseCloudSync = computed(() => configStore.courseCloudSync !== false)
+const onCourseCloudSyncChange = (event: Event) => {
+  void window.electronAPI.config.setCourseCloudSync((event.target as HTMLInputElement).checked)
+}
+
+const preferMicAudio = computed(() => configStore.preferMicAudioByDefault === true)
+const onPreferMicAudioChange = (event: Event) => {
+  void window.electronAPI.config.setPreferMicAudioByDefault((event.target as HTMLInputElement).checked)
+}
 
 // Same settings as Settings → General (both default on). Onboarding writes at
 // once, like its other steps; turning Remember Password off also deletes any
@@ -744,6 +777,22 @@ const onSignInBrowserLogin = () => {
 .directory-input {
   flex: 1;
   min-width: 0;
+}
+
+.step-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.connection-proxy-note {
+  margin-top: 14px;
+}
+
+/* ── Audio step ─────────────────────────────────────── */
+.audio-mic-control {
+  margin-top: 8px;
 }
 
 /* ── Sign-in step ─────────────────────────────────────── */

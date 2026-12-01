@@ -19,6 +19,7 @@ export const ONBOARDING_STEP_IDS = [
   'connection',
   'audio',
   'ai',
+  'courseSync',
   'signIn',
   'done',
 ] as const;
@@ -37,9 +38,14 @@ export interface OnboardingStep {
 export const ONBOARDING_CATALOG: readonly OnboardingStep[] = [
   { id: 'legal', since: '5.1.0', always: true },
   { id: 'output', since: '5.0.0' },
-  { id: 'connection', since: '5.0.0' },
+  // Moved from 5.0.0 on purpose (owner): Automatic arrived in 5.2.0 without
+  // migrating stored modes, so earlier users are offered it once on 5.3.0.
+  { id: 'connection', since: '5.3.0' },
   { id: 'audio', since: '5.0.0' },
   { id: 'ai', since: '5.0.0' },
+  // Asked before sign-in: the first sync after signing in already writes the
+  // course notes.
+  { id: 'courseSync', since: '5.3.0' },
   { id: 'signIn', since: '5.0.0' },
   { id: 'done', since: '5.0.0' },
 ];
