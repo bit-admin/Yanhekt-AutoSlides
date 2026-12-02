@@ -12,7 +12,6 @@ share/
 │   ├── indexer/            grams.ts, an identical copy of indexer/src (never edit here)
 │   └── resolver.ts         COSS ListObjectsV2 → full image URLs
 ├── site/                   Index site (React + Vite, zh/en): Home, Results, Course
-├── demo/                   viewer demo (/demo/v1/)
 ├── public/                 root favicons and _redirects
 ├── wrangler.example.jsonc  assets only, two custom domains
 └── README.md
@@ -22,7 +21,6 @@ share/
 |---|---|---|---|
 | v1 viewer | `vite.config.ts` (`base: '/v1/'`) | `dist/v1/` | Decode `#fragment` or `/v1/s/<id>`, render slides, ZIP/PDF/timeline download |
 | Index site | `vite.site.config.ts` | `dist/` root | `/`, `/search`, `/course/{id}` |
-| Demo | `vite.demo-v1.config.ts` | `dist/demo/v1/` | Screenshots and public demo |
 
 The build copies `public/` to `dist/` once, so `/favicon.*` and `/_redirects` sit at the root.
 
@@ -36,7 +34,7 @@ The package imports nothing from another package. `src/lib/copies.test.ts` pins 
 cd share
 cp wrangler.example.jsonc wrangler.jsonc   # your two hostnames
 npm run dev | dev:site      # Vite for the viewer / the Index site (dev:site proxies /api to the web Worker on :8787)
-npm run build               # clean + viewer + site + root files + demo
+npm run build               # clean + viewer + site + root files
 npm run preview             # wrangler dev over dist/
 npm run typecheck && npm test
 npm run deploy

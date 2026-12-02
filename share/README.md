@@ -13,9 +13,7 @@
   </p>
 
   <p>
-    <a href="https://share.ruc.edu.kg">🌐 在线使用</a> •
-    <a href="https://share.ruc.edu.kg/demo/v1/">🎮 在线演示</a> •
-    <a href="#-完整流程">🧭 完整流程</a> •
+    <a href="https://search.ruc.edu.kg">🌐 在线使用</a> •
     <a href="../README.md">💻 桌面版</a>
   </p>
 
@@ -36,7 +34,7 @@
 
 [share.ruc.edu.kg](https://share.ruc.edu.kg) 与 [search.ruc.edu.kg](https://search.ruc.edu.kg) 👈 是 [AutoSlides](../README.md) 的分享端与课程索引站：
 
-- **幻灯片分享页**（`/v1/…`）——把一条链接里的整套课件排成一页长文档，可以整包下载、存成 PDF，也可以下载幻灯片时间轴。打开不需要登录。
+- **幻灯片分享页**（`share.ruc.edu.kg/v1/…`）——把一条链接里的整套课件排成一页长文档，可以整包下载、存成 PDF，也可以下载幻灯片时间轴。打开不需要登录。
 - **课程索引**（`search.ruc.edu.kg`）——按课程名、教师、课程唯一编码查找延河课堂的历年课程，数据来自 [`indexer/`](../indexer/) 爬取的课程目录。接口说明：[`docs/index-api.md`](../docs/index-api.md)。
 
 <p align="center">
@@ -52,12 +50,10 @@
 ```sh
 npm install
 cp wrangler.example.jsonc wrangler.jsonc   # 填入你自己的两个自定义域名
-npm run build        # 构建 dist/（索引站）、dist/v1（分享页）与 dist/demo/v1（演示站）
+npm run build        # 构建 dist/（索引站）与 dist/v1（分享页）
 npm run dev          # vite dev，只跑分享页
 npm run dev:site     # vite dev，只跑索引站；/api 转发到本地 ../web 的 wrangler dev（8787），或 INDEX_API=…
-npm run demo         # vite dev，只跑分享页演示站
 npm run preview      # wrangler dev：只有静态资源
-npm run screenshots  # Playwright 驱动演示站重新生成 docs/viewer.png（需要 magick）
 npm run typecheck && npm test
 npm run deploy       # 构建并发布
 ```

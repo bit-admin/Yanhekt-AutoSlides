@@ -7,7 +7,7 @@ const env = (globalThis as { process?: { env: Record<string, string | undefined>
 // The Index site at `/`: a static React app emitted into dist/ next to the
 // viewer's dist/v1, so `/` and `/assets/*` are served by the asset layer with
 // no Worker invocation. /search and /course/{id} get the same shell from the
-// Worker (src/worker.ts). `npm run dev:site` proxies /api to a local
+// asset layer's single-page-application fallback. `npm run dev:site` proxies /api to a local
 // `wrangler dev` (port 8787) or, with INDEX_API=…, to any deployed Worker.
 export default defineConfig({
   root: 'site',

@@ -10,7 +10,6 @@ const queried = () => fetchList.mock.calls.map(([url]) => Object.fromEntries(url
 
 beforeEach(() => {
   fetchList.mockReset();
-  vi.stubGlobal('__DEMO__', false);
   vi.stubGlobal('fetch', fetchList);
   // The Node test environment has no DOMParser. Stub the DOM lookups; these
   // tests exercise the request strategy and how returned keys resolve.

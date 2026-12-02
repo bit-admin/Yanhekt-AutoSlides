@@ -97,7 +97,7 @@
         <a href="share/README.md">share/README.md</a>
       </td>
       <td>
-        AutoSlides 的分享端：把整套课件做成一条链接分享出去；公共索引可按课程名、老师或课程号查找延河课堂的课程与课节，并在 AutoSlides 中直接打开。查看<a href="https://share.ruc.edu.kg/demo/">在线演示</a> 👈。
+        AutoSlides 的分享端：把整套课件做成一条链接分享出去；公共索引可按课程名、老师或课程号查找延河课堂的课程与课节，并在 AutoSlides 中直接打开。
       </td>
     </tr>
     <tr>

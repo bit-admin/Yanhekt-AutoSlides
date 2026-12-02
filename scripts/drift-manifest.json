@@ -65,7 +65,7 @@
     "web/frontend/src/composables/video/useVideoErrorRecovery.ts": "ad0f947aa4f304ee3faebc50129ee0f800c69fd932e80c310fd9e68eec624826",
     "autoslides/src/renderer/shared/services/requestCache.ts": "49f5daf575fc517d2001f0344df71e0a838617db1f4f47908bd87c9eac2f1b01",
     "web/frontend/src/lib/requestCache.ts": "de36cb2ce66dab6ee91b4347cfb6fc095d63191653b433a1dcf512d8dd0fcee3",
-    "autoslides/src/main/platform/courseIndex/localSearch.ts": "f2f654c074cd1964fdc57689c9d99334d0d05c2d22ef7706412680eb551816b8",
+    "autoslides/src/main/platform/courseIndex/localSearch.ts": "5f3b73e3374bc2ee61e43b21a397aa7609306dccf9865fffb1ea7a1d8bc1b086",
     "web/src/lib/courseIndex/searchRank.ts": "569f77edadaaa8e547ffcb552233f0e4fc963d7facfd07d1116fa3b426954cad",
     "autoslides/src/shared/crypto.ts": "5ae08680ca466835c5b25b2854b124e9ae1ce0977d311484031b6bfffb0a8410",
     "web/src/lib/yanhektSignature.ts": "d766ba36147fae55a05a697c35980c6641bd28df65cd8364b448fe8479db29b1"
