@@ -360,7 +360,7 @@ ORDER BY started_at;
 
 ### D1 layout
 
-Defined in `src/d1model.ts` (layout version 3, kept in D1's `meta` table). `upload` and `dump` convert local rows into it; the share Worker's Index API reads it.
+Defined in `src/d1model.ts` (layout version 3, kept in D1's `meta` table). `upload` and `dump` convert local rows into it; the web Worker's Index API reads it.
 
 | Table | Contents |
 |---|---|
@@ -391,7 +391,7 @@ npm install && npm run typecheck
 | `src/schema.ts` | local database: every column, listed once; `merge` rules |
 | `src/migrations.ts` | the local database's schema version (`PRAGMA user_version`): one step per change, run once in a transaction; a database from a newer indexer is refused |
 | `src/d1model.ts` | D1 layout, conversion from local rows, D1 merge rules |
-| `src/grams.ts` | search keys; also imported by the share Worker |
+| `src/grams.ts` | search keys; also imported by the web Worker |
 | `src/remote.ts` | D1 HTTP client and upload |
 | `src/dump.ts` | the D1 layout as SQL files |
 | `src/export.ts` | per-term JSON files for the release |

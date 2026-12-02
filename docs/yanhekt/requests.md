@@ -216,7 +216,7 @@ request, so a request saved matters more than on the desktop.
   `lib/api.ts` (same rule as the desktop's).
 - **Session lists: `/v1` only** (owner), no `/v2` check (D2). An empty list
   for a course not known to be earlier still falls back to the Index's
-  session ids (through the Worker's `SHARE` binding), each read by id.
+  session ids (the Worker's `/api/index/*`), each read by id.
 - **A session by id needs its course from the caller** (`getSessionById(id,
   token, knownCourseId?, term?)`, a player link carries both). Without a
   course id an earlier term's session is `expired`: there is no session →
@@ -278,4 +278,4 @@ The desktop sends the `PUT` from `renderer/shared/services/watchProgressService.
 | COSS list/get | `shareService` / `shareResolve` | `shareResolve` | — | `resolver.ts` |
 | CAS | `campusSso/` | `/api/login` | `campusSso.ts` | — |
 
-`share/` also reads course and session details for its Index site's course page through the web Worker's `/api/yanhekt` proxy, over the `WEB` service binding ([share.md](../share.md)).
+The web Worker also reads course and session details anonymously for the Index site's course page (`/api/index/courses/{id}/yanhekt…`, [web.md](../web.md#index-api)).

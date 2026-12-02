@@ -83,7 +83,7 @@ Canonical codec: `autoslides/src/shared/shareLink.ts` (copies in `web/` and `sha
 
 **Images.** Slide images live in the public COSS bucket `images` on `coss.yanhekt.cn`, as `images/<YYYY>/<M>/<md5 of the bytes>.png`; a link carries short hashes. `resolveShareImages` (`shareResolve.ts`, drift group `shareResolve`) lists the bucket anonymously with S3 ListObjectsV2: a folder with one distinct hash asks `prefix=<YYYY>/<M>/<shortHash>&max-keys=1`, a folder with several shares one paginated `prefix=<YYYY>/<M>/` listing; then short hashes are matched to full keys. The share viewer, the web player and the desktop's Clone Slides from Link all resolve this way. Images are world-readable, and the products say so.
 
-**Short links** (`/v1/s/<id>`) are stored in the share Worker's KV ([share.md](share.md)).
+**Short links** (`/v1/s/<id>`) are stored in the web Worker's KV ([web.md](web.md#slide-share-short-links)).
 
 **Legacy Yanhekt note metadata.** Previously imported Yanhekt Editor.js notes carry a `code` block with an `autoslides` key (`slides`, `timeline`, `note`). The web editor leaves the document intact; `noteImageShare.ts` reads the optional legacy timeline and lecture ids to keep generating compatible v3 links. Ordinary image-only shares from web Notes use v2. Neither app writes these blocks.
 

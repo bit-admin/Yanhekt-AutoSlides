@@ -1,10 +1,10 @@
 # Index API
 
-The Index API answers questions about Yanhekt courses from our own copy of the catalogue: the `yanhekt-index` D1 database, which [`indexer/`](../../indexer/) fills by walking session ids without logging in. It is served by the share Worker on `share.ruc.edu.kg` under `/api/`.
+The Index API answers questions about Yanhekt courses from our own copy of the catalogue: the `yanhekt-index` D1 database, which [`indexer/`](../indexer/) fills by walking session ids without logging in. It is served by the web Worker ([`web/`](../web/), `src/routes/courseIndex.ts`) under `/api/index/`, on the web app's own hostname and on the Index site's (`search.ruc.edu.kg`, whose `/api/index/*` is routed to the web Worker).
 
-It is deliberately small: it returns course ids and the few fields needed to show a match, plus each course's session ids. Everything else about a course or a session (times, titles, recordings) comes from Yanhekt, which serves it by id without login. A client can read it there itself, or, for a course the index holds, through [`/api/courses/{id}/yanhekt`](#get-apicoursesidyanhekt), which reads Yanhekt live. Only the list of a course's sessions needs our crawl.
+It is deliberately small: it returns course ids and the few fields needed to show a match, plus each course's session ids. Everything else about a course or a session (times, titles, recordings) comes from Yanhekt, which serves it by id without login. A client can read it there itself, or, for a course the index holds, through [`/api/index/courses/{id}/yanhekt`](#get-apiindexcoursesidyanhekt), which reads Yanhekt live. Only the list of a course's sessions needs our crawl.
 
-- **Read-only, no auth for browsers.** The AutoSlides desktop app (and its `yhdl` command) calls it as a signed-in user: its requests must carry the user's Yanhekt login token as `Authorization: Bearer <token>`, or they get `403 token-required`. Only the token's shape is checked. Access is limited at the edge: the zone's WAF challenges requests from outside the campus network, so a browser on campus (or one that has passed the challenge) can call it; a script off campus will get a challenge page, not JSON.
+- **Read-only, no auth.** Same-origin only (no CORS headers): it is meant for the web app and the Index site. Access may also be limited at the edge, so a script can get a challenge page instead of JSON.
 - **Our model, not Yanhekt's.** Terms are named by academic year and semester (`2026-2027-1`), never by Yanhekt's semester tag ids.
 - **As fresh as the last upload.** The index is updated when a crawl is uploaded (at most a few times a day). Courses and sessions Yanhekt has not shown the crawler yet are missing.
 
@@ -12,25 +12,24 @@ It is deliberately small: it returns course ids and the few fields needed to sho
 
 | Path | Status |
 |---|---|
-| `GET /api/search` | search courses in one term |
-| `GET /api/courses/{id}/sessions` | a course's session ids |
-| `GET /api/courses/{id}/yanhekt` | Yanhekt's details for the course, read live |
-| `GET /api/courses/{id}/yanhekt/sessions` | Yanhekt's details for its sessions, 30 at a time |
-| `GET /api/terms` | the terms the index holds, and when it was last updated |
-| `/api/*` (anything else) | `404` |
-| `/v1/…` | slides share viewer and its API, unchanged |
-| `/v2/api/*` | the retired AutoSlides Index; always `410` |
-| `/`, `/search`, `/course/{id}` | the Index site, a static page that reads this API |
+| `GET /api/index/search` | search courses in one term |
+| `GET /api/index/courses/{id}/sessions` | a course's session ids |
+| `GET /api/index/courses/{id}/yanhekt` | Yanhekt's details for the course, read live |
+| `GET /api/index/courses/{id}/yanhekt/sessions` | Yanhekt's details for its sessions, 40 at a time |
+| `GET /api/index/terms` | the terms the index holds, and when it was last updated |
+| `/api/index/*` (anything else) | `404` |
+
+The Index site (`/`, `/search`, `/course/{id}` on `search.ruc.edu.kg`) is a static page that reads this API.
 
 The API is not versioned in the path. Changes will be additive (new fields, new parameters); a breaking change would move to new paths.
 
-## `GET /api/search`
+## `GET /api/index/search`
 
 Finds **courses** (one row per course offering, i.e. one section in one term). A name or teacher search is within **one term**: searching all terms, or several at once, is not supported, so a client asks term by term. A course id or registrar code names one course by itself and needs no term.
 
 ```
-GET /api/search?q=电路分析&term=2026-2027-1
-GET /api/search?q=202620271MTH1000112
+GET /api/index/search?q=电路分析&term=2026-2027-1
+GET /api/index/search?q=202620271MTH1000112
 ```
 
 ### Parameters
@@ -38,7 +37,7 @@ GET /api/search?q=202620271MTH1000112
 | Name | | |
 |---|---|---|
 | `q` | **required** | 2–64 characters, at most 6 words, and at least one word of 2+ characters. Empty searches are refused. |
-| `term` | **required**, except for an identifier | exactly one term key, e.g. `2026-2027-1`, and one of the terms [`/api/terms`](#get-apiterms) lists. Leave it out when `q` is a course id, a course link or a registrar code (8+ characters, no spaces, with a digit); only that identifier is then looked up. |
+| `term` | **required**, except for an identifier | exactly one term key, e.g. `2026-2027-1`, and one of the terms [`/api/index/terms`](#get-apiindexterms) lists. Leave it out when `q` is a course id, a course link or a registrar code (8+ characters, no spaces, with a digit); only that identifier is then looked up. |
 
 Other parameters are ignored. There is no paging: one response holds the best 200 matches, and `total` says how many there are.
 
@@ -88,21 +87,21 @@ The registrar code is cbiz's `number`, which equals Yanhe 2.0's `kcwybm`, so pas
 
 No matches is a normal `200` with `total: 0` and empty `results`.
 
-## `GET /api/courses/{id}/sessions`
+## `GET /api/index/courses/{id}/sessions`
 
 ```
-GET /api/courses/12345/sessions
+GET /api/index/courses/12345/sessions
 → { "course": 12345, "sessions": [100101, 100102, 100103, 100104] }
 ```
 
 The ids of the course's sessions, ascending. Fetch each session from Yanhekt (`/v1/course/session?session_id=`, no login) for its times, title and recordings. The list can lag behind Yanhekt for the newest days, and a session Yanhekt deleted may stay listed until the indexer notices. `404 not-found` for a course the index does not have.
 
-## `GET /api/courses/{id}/yanhekt`
+## `GET /api/index/courses/{id}/yanhekt`
 
 Yanhekt's own details for a course the index holds, read live from Yanhekt (no login involved) and trimmed to these fields.
 
 ```jsonc
-GET /api/courses/12345/yanhekt
+GET /api/index/courses/12345/yanhekt
 → {
   "course": {
     "id": 12345,
@@ -122,12 +121,12 @@ GET /api/courses/12345/yanhekt
 
 An earlier term's course, which Yanhekt does not describe (`12121028` 课程已过期), answers the index's own name and teachers with every other field `null` and `"expired": true`.
 
-## `GET /api/courses/{id}/yanhekt/sessions`
+## `GET /api/index/courses/{id}/yanhekt/sessions`
 
-Yanhekt's details for the course's sessions, in the order of [`/sessions`](#get-apicoursesidsessions), at most 30 per call. Ask again with `from` = `next` until `next` is `null`.
+Yanhekt's details for the course's sessions, in the order of [`/sessions`](#get-apiindexcoursesidsessions), at most 40 per call. Ask again with `from` = `next` until `next` is `null`.
 
 ```jsonc
-GET /api/courses/12345/yanhekt/sessions?from=0
+GET /api/index/courses/12345/yanhekt/sessions?from=0
 → {
   "course": 12345,
   "total": 6,                          // session ids the index holds
@@ -157,10 +156,10 @@ GET /api/courses/12345/yanhekt/sessions?from=0
 
 Every field but `id` may be `null`. Only the index's own session ids for that course are read. Yanhekt refuses earlier terms' courses and sessions to everyone with `12121028` 课程已过期: such a session is `expired`, and when a page's first session is, the whole page is (expiry is per course), read with one request. A page is cached for 30 minutes, except one with an `unavailable` session, which is not cached.
 
-## `GET /api/terms`
+## `GET /api/index/terms`
 
 ```
-GET /api/terms
+GET /api/index/terms
 → { "updatedAt": 1792662506680, "terms": ["2026-2027-1", "2025-2026-2", "2025-2026-1"] }
 ```
 
@@ -176,15 +175,13 @@ Errors are JSON with a stable `error` code and a human `message`; parameter erro
 | 400 | `query-too-short` | fewer than 2 characters, or no word of 2+ characters |
 | 400 | `query-too-long` | over 64 characters or 6 words |
 | 400 | `term-required` | `term` missing and `q` is not a course id or registrar code |
-| 400 | `term-not-indexed` | `term` is not one of the terms `/api/terms` lists (answered without reading the database) |
+| 400 | `term-not-indexed` | `term` is not one of the terms `/api/index/terms` lists (answered without reading the database) |
 | 400 | `bad-param` | any other invalid parameter (see `param`): several terms, a malformed term, a session link, a non-numeric course id |
-| 404 | `not-found` | unknown `/api/` path, or unknown course |
+| 404 | `not-found` | unknown course (an unknown path answers the app's JSON 404) |
 | 502 | `yanhekt-unavailable` | `/yanhekt` endpoints: Yanhekt did not answer; retry later |
-| 503 | `yanhekt-not-configured` | `/yanhekt` endpoints: this deployment has no route to Yanhekt |
-| 403 | `token-required` | a request from the AutoSlides app without a well-formed Yanhekt token as a Bearer |
 | 405 | `method-not-allowed` | not `GET` |
-| 410 | `retired` | `/v2/api/*` (the old Index) |
 | 500 | `internal` | the database failed; retry later |
+| 503 | `index-binding-not-configured` | this deployment has no `YANHEKT_DB` binding |
 
 ```json
 { "error": "term-required", "message": "term is required, e.g. term=2026-2027-1", "param": "term" }
@@ -192,7 +189,7 @@ Errors are JSON with a stable `error` code and a human `message`; parameter erro
 
 ## Caching
 
-The `/yanhekt` endpoints are cached for a fixed time (above), since Yanhekt changes on its own schedule. For the rest: every upload to the index sets a new data version. Answers are cached at the edge under the normalized request plus that version, so a repeated request is served from cache until the next upload, then answered fresh. Browsers may reuse a response for 5 minutes (`Cache-Control: public, max-age=300`). CORS is open (`Access-Control-Allow-Origin: *`).
+The `/yanhekt` endpoints are cached for a fixed time (above), since Yanhekt changes on its own schedule. For the rest: every upload to the index sets a new data version. Answers are cached at the edge under the normalized request plus that version, so a repeated request is served from cache until the next upload, then answered fresh. Browsers may reuse a response for 5 minutes (`Cache-Control: public, max-age=300`). No CORS headers: same-origin only.
 
 ## Data source
 
@@ -202,8 +199,8 @@ The `yanhekt-index` D1 database, in the layout the indexer writes (`indexer/src/
 |---|---|
 | `course_grams` | finding candidates: search keys by primary key `(term, gram, course_id)`, so a search reads only its term's entries |
 | `courses` | what results show, and each course's `session_ids` |
-| `meta` | the data version (`data`) that cache keys carry and `/api/terms` reports; read at most once a minute per Worker instance |
+| `meta` | the data version (`data`) that cache keys carry and `/api/index/terms` reports; read at most once a minute per Worker instance |
 
-The `/yanhekt` endpoints read one `courses` row, then Yanhekt through the web Worker (the `WEB` service binding to [`web/`](../../web/), its `/api/yanhekt` proxy): `/v1/course?id=` for the course and `/v1/course/session?session_id=` for each session.
+The `/yanhekt` endpoints read one `courses` row, then Yanhekt directly, without an account: `/v1/course?id=` for the course and `/v1/course/session?session_id=` for each session (one external subrequest each, which is what keeps a page at 40 on the Workers Free plan's 50).
 
 A search never scans a table. It reads at most 33 entries per search key, then fetches the candidate courses of the rarest key. Only when every key is common in that term does it intersect all of their entries. On this term's data that is about 100–500 rows read for a typical search and about 1,200 at most, well within D1's free plan of 5M rows read per day.

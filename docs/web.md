@@ -1,6 +1,6 @@
 # `web/`: the browser client
 
-A browser rebuild of the desktop shell and playback, served at `learn.ruc.edu.kg`: a Hono Worker (`src/`) in front of a Vue 3 SPA (`frontend/`). The user guide is [`web/README.md`](../web/README.md); this page is for changing it.
+A browser rebuild of the desktop shell and playback, served at `learn.ruc.edu.kg`: a Hono Worker (`src/`) in front of a Vue 3 SPA (`frontend/`). The same Worker serves the Index API and the slide-share API for the static frontends in [`share/`](share.md). The user guide is [`web/README.md`](../web/README.md); this page is for changing it.
 
 The tracked tree is the honest public Worker: what a third-party clone would deploy.
 
@@ -10,8 +10,10 @@ web/
 │   ├── index.ts            finalizeApp(createApp())
 │   ├── app.ts              createApp() mounts routes; finalizeApp() is LAST
 │   ├── env.ts              Env bindings
-│   ├── lib/                yanhektEndpoints, yanhe2Endpoints, campusSso, resumeSeal, rememberedSignIn, recordedMedia, upstream, body, yanhektSignature
-│   └── routes/             yanhektProxy, yanhe2Proxy, login, recordedMedia, aiProxy, shareProxy, indexProxy
+│   ├── lib/                yanhektEndpoints, yanhe2Endpoints, campusSso, resumeSeal, rememberedSignIn, recordedMedia, upstream, body, yanhektSignature, edgeCache, shortLinks, lectureMeta, shareLink
+│   ├── lib/courseIndex/    Index search (D1), params, ranking, Yanhekt details, test database
+│   ├── indexer/            byte-identical copies of indexer/src (never edit here)
+│   └── routes/             yanhektProxy, yanhe2Proxy, login, recordedMedia, aiProxy, courseIndex, shortLinks
 ├── shared/                 wire types shared by Worker and SPA (login)
 ├── frontend/               Vue 3 SPA (Vite)
 │   └── src/                App.vue, router/, stores/, composables/, lib/, workers/, i18n/, legal/, demo/
@@ -50,7 +52,7 @@ npm run deploy              # build + wrangler deploy
 
 `npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo build must run second.
 
-Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/**` and `shared/**`; `vitest.setup.ts` shims `localStorage` because modules read it at import time. They cover the resume seal, the Yanhekt golden signature, the `/api/yanhekt` and `/api/yanhe2` gates and allowlists (`createApp().request` + a stubbed `fetch`), the recorded-media routes (stubbed `caches` + `fetch`), and much of the SPA's logic.
+Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/**` and `shared/**`; `vitest.setup.ts` shims `localStorage` because modules read it at import time. They cover the resume seal, the Yanhekt golden signature, the `/api/yanhekt` and `/api/yanhe2` gates and allowlists (`createApp().request` + a stubbed `fetch`), the recorded-media routes (stubbed `caches` + `fetch`), the Index API (search, ranking, params and Yanhekt details against an in-memory `node:sqlite`), short links, and much of the SPA's logic.
 
 ---
 
@@ -69,15 +71,15 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN` (builtin AI); `User-Agent: AutoSlides/web`. Unset → 503 |
-| `GET /api/share/get?id=` | `routes/shareProxy.ts` | Short links over the `SHARE` binding. Unbound → 503 |
-| `GET /api/index/search`, `/api/index/terms`, `/api/index/courses/{id}/sessions` | `routes/indexProxy.ts` | The Index API ([`share/docs/api.md`](../share/docs/api.md)) over the same `SHARE` binding; query passed through. Unbound → 503 |
+| `GET /api/index/*` | `routes/courseIndex.ts` | The Index API over D1 `YANHEKT_DB` ([below](#index-api), contract [index-api.md](index-api.md)). Unbound → 503 |
+| `/api/share/shorten`, `/api/share/get`, `/api/share/meta` | `routes/shortLinks.ts` | Slide-share short links in KV `SHARE_KV` and lecture details ([below](#slide-share-short-links)). Unbound KV → 503 |
 | `GET /playlist`, `GET /segment` | `routes/recordedMedia.ts` | Recorded HLS signed and streamed by this Worker ([below](#recorded-media)). Same two routes as the desktop's LAN relay, so a custom relay endpoint speaks the same protocol |
 
 Login routes sit **outside** the Yanhekt Bearer gate. Request bodies are capped (`lib/body.ts` `BODY_LIMITS`), and every upstream fetch goes through `lib/upstream.ts` `fetchUpstream` (a header deadline, tied to the request's abort signal).
 
 ### Yanhekt proxy
 
-Every SPA request to `/api/yanhekt/*` must send `Authorization: Bearer <32-hex>`. A missing or malformed token **403s before any upstream fetch** (`/^[0-9a-f]{32}$/i`), so the Worker is not an open proxy. The gate checks the format only; `share/` depends on that (it reads course details through this proxy over its `WEB` binding with an all-zero token).
+Every SPA request to `/api/yanhekt/*` must send `Authorization: Bearer <32-hex>`. A missing or malformed token **403s before any upstream fetch** (`/^[0-9a-f]{32}$/i`), so the Worker is not an open proxy. The gate checks the format only.
 
 The allowlist and the Bearer rule live in `src/lib/yanhektEndpoints.ts`: reads match the longest prefix, writes match exactly, and each endpoint says `forward`, `omit` or `omit-unless-personal`. **Omit** strips the user's Bearer upstream on anonymous-safe reads (course list, exact `/v1/course`, exact `/v1/live`, the current term, the public live list); exact matching keeps `/v1/course/subscription/list` authenticated. **Keep** the Bearer on `/v1/course/session` (it carries `user_progress`), session lists, personal lists, subscriptions, notes, `/v1/user`, logout and MinIO. `yanhektEndpoints.test.ts` fails when `lib/api.ts` or `notesClient.ts` names a path the table lacks. The full matrix is [yanhekt/api.md §3](yanhekt/api.md#3-auth-vs-anonymous); how the SPA chooses endpoints is [yanhekt/requests.md §5](yanhekt/requests.md#5-the-web-app).
 
@@ -96,6 +98,31 @@ Query strings are forwarded **verbatim** (PHP-style `semesters[]=`). Non-GET bod
 **Watch progress piggyback.** An optional `&sid=<session id>` on `/playlist` is carried into every rewritten line; a segment request that also has `&p=<seconds>` makes the Worker `PUT /v1/course/session/user/progress` inside `waitUntil` with `t=` as the Bearer: the one place `t=` reaches Yanhekt, and only when the caller opts in. A Worker `fetch` is a subrequest, so this costs no extra request ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)). Bad or missing params mean no report, never a 400; `sid` and `p` never reach the cache key (a test pins that). A URL with `sid=` also lets its holder overwrite that account's position.
 
 **Placement.** `placement.region` pins the Worker next to AWS Hong Kong, the closest region to the recording origin in Beijing, so every Worker fetch from cvideo takes that short link. The Worker has no network gate of its own; it serves whoever reaches it.
+
+### Index API
+
+`routes/courseIndex.ts` + `lib/courseIndex/`: read-only over the D1 database `yanhekt-index` that [`indexer/`](../indexer/README.md) fills. The web app calls it, and so does the Index site in [`share/`](share.md): the wrangler config routes `search.<zone>/api/index/*` to this Worker, so the site's calls are same-origin. Paths: `search`, `terms` (from the var `INDEX_TERMS`, edited and redeployed each term), `courses/{id}/sessions`, and `courses/{id}/yanhekt[/sessions]`, which read Yanhekt live and anonymously (at most 40 sessions per call: one external subrequest each, under the Workers Free plan's 50, with up to two Cache API calls on the same quota). Paths stay unversioned; changes are additive.
+
+- **The D1 layout is the indexer's** (`indexer/src/d1model.ts`): a slim projection of the local crawl database, sized for D1's free plan (500 MB, 100k rows written and 5M read per day). `courses` carries each course's `session_ids`; there is no sessions table. The Worker never writes it. `lib/courseIndex/testDb.ts` seeds an in-memory `node:sqlite` through the indexer's own upload statements (`src/indexer/`, byte-identical copies), so a layout change breaks these tests.
+- **Search never scans a table, and reads one term.** `course_grams` (`term`, `gram`, `course_id`; primary key in that order, `WITHOUT ROWID`) holds CJK 2-character pieces of course and teacher names and `w:` + other words of them per term, plus `n:` + registrar code under the empty term. Both sides split text with `indexer/src/grams.ts`; a search word is looked up by non-overlapping pieces (`大学物理` → `大学`, `物理`). Round 1: one batch reading at most 33 entries per key, plus the whole query as registrar code or course id. Round 2: the smallest complete key's courses by id; only if every key is common, an `INTERSECT` of all keys in D1. **Never add a query that scans `courses`.**
+- **Verification mirrors the grams** (`searchRank.ts` `scoreWord`, drift-paired with the desktop's local search): a CJK word must be contained in the name or a teacher; another word must start a word of them; 1-character words and English filler words only narrow; word matches count only in the searched term. A query that is a course's whole registrar code (`number`, = Yanhe 2.0 `kcwybm`) or its id matches in any term. Keep `number` in D1: it is how courses are matched between Yanhekt and Yanhe 2.0 for terms Yanhekt's own search no longer lists.
+- **Search rules (owner):** `q` is 2–64 characters, at most 6 words, AND; exactly one term per word search, and `term` may be left out only for an identifier query; minimal answers (ids + card fields; clients read details by id); no course code, schedule, college, level or category in D1 or the index endpoints; teachers are names only. A pasted session link is refused.
+- **Terms are ours:** `courses.term` (`2026-2027-1`) is computed by the indexer from `school_year` + `semester`, never from Yanhekt semester tag ids.
+- **Cache until the next upload.** Each upload writes `meta.data`; the router reads it at most once a minute per instance and puts it in every Cache API key (`lib/edgeCache.ts`, edge TTL a week), so cached answers stay valid until the data changes. Browser `max-age=300`.
+- **D1 allows 100 bound parameters per query.** Id lists are passed as one JSON string and read with `json_each(?)`.
+- **Yanhekt answers** on the `/yanhekt` endpoints: only the resource's not-found code (`12111010` course, `12121010` session) is `gone`; `12121028` is `expired`; anything else is `unavailable` and not cached.
+
+### Slide-share short links
+
+`routes/shortLinks.ts`, for the `/v1` viewer in [`share/`](share.md) (the wrangler config routes `share.<zone>/api/share/*` here) and the desktop app:
+
+| Method | Path | Behaviour |
+|---|---|---|
+| `POST` | `/api/share/shorten` | `{ fragment }` → `{ id, url }`. At most 8192 bytes; must pass `decodeSharePayload` (`lib/shareLink.ts`, an identical copy of the viewer's). The id is the first 10 base62 characters of the fragment's SHA-256, so the KV write happens once per fragment; `url` is under the calling host |
+| `GET` | `/api/share/get?id=` | `{ fragment, meta }` |
+| `GET` | `/api/share/meta?courseId=&sessionId=` | `{ ok, meta }`, edge-cached 3600 s |
+
+`lib/lectureMeta.ts` reads titles from Yanhekt anonymously. When the Index stands in for an unavailable course and Yanhekt supplied no session title, it uses `第N次课` if the session is in that course's indexed list (`N` is its 1-based position in ascending session id order, not an official title or week number). KV `SHARE_KV` holds short links only.
 
 ### Sign-in
 

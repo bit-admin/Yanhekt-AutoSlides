@@ -229,7 +229,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ## 🛠 开发
 
-本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播签名与中继、分享链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
+本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播签名与中继、课程索引 API、分享短链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
 
 ```sh
 npm install
@@ -248,7 +248,10 @@ npm run deploy                             # 构建并发布
 
 - `placement.region` — 录播的 `/playlist`、`/segment` 由本 Worker 签名并拉流，示例配置把它固定在离北京最近的香港（`aws:ap-east-1`）。`npm run build` 会把这个区域写进 `连接检查` 页面，改了之后重新构建。
 - `SSO_RESUME_KEY` — Worker 用来加密短信验证过程中那份「未完成的登录状态」的随机字符串（`openssl rand -base64 32` 自行生成），并非任何机构颁发的凭据。留空也能部署，只是需要短信验证的账号会被引导去用 Token 登录。
-- `AI_ORIGIN` 与 `services`（`SHARE`）— 未配置时对应路由返回 503。
+- `AI_ORIGIN` — 未配置时 `/api/ai/*` 返回 503。
+- `d1_databases`（`YANHEKT_DB`，由 [`../indexer`](../indexer) 写入的 `yanhekt-index`）与 `INDEX_TERMS` — 课程索引 API `/api/index/*`；未绑定时返回 503。
+- `kv_namespaces`（`SHARE_KV`）— 幻灯片分享短链接 `/api/share/*`；未绑定时返回 503。
+- `routes` 里的两条路径路由 — 把索引站与分享页所在域名上的 `/api/index/*`、`/api/share/*` 交给本 Worker（这两个站点本身是 [`../share`](../share) 的纯静态 Worker）。不部署 `../share` 就删掉这两条。
 
 录播签名、缓存与观看进度的实现说明见 [`../docs/web.md`](../docs/web.md#recorded-media)。
 

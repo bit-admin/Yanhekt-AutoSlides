@@ -5,8 +5,8 @@ This monorepo holds five independently installed packages: no root `package.json
 | Package | Path | Runtime | Public host | Developer page |
 |---|---|---|---|---|
 | Desktop app | [`autoslides/`](../autoslides/) | Electron (Forge + Vite) + Vue 3 | GitHub Releases | [desktop.md](desktop.md) |
-| Web client | [`web/`](../web/) | Cloudflare Worker (Hono) + Vue 3 SPA | [learn.ruc.edu.kg](https://learn.ruc.edu.kg) | [web.md](web.md) |
-| Share / Index | [`share/`](../share/) | Cloudflare Worker + two React SPAs, KV + D1 | [share.ruc.edu.kg](https://share.ruc.edu.kg) | [share.md](share.md) |
+| Web client | [`web/`](../web/) | Cloudflare Worker (Hono) + Vue 3 SPA; also the Index API (D1) and share links (KV) | [learn.ruc.edu.kg](https://learn.ruc.edu.kg) | [web.md](web.md) |
+| Share / Index | [`share/`](../share/) | Static Cloudflare Worker (no code), two React SPAs | [share.ruc.edu.kg](https://share.ruc.edu.kg), [search.ruc.edu.kg](https://search.ruc.edu.kg) | [share.md](share.md) |
 | Session indexer | [`indexer/`](../indexer/) | Node CLI + SQLite (no sign-in), uploads to Cloudflare D1 | GitHub Actions | [`indexer/README.md`](../indexer/README.md) |
 
 Commands always run **inside** the package directory (`cd autoslides && npm test`), never from the repo root, except the drift checker and the audit gate.
@@ -28,8 +28,8 @@ Commands always run **inside** the package directory (`cd autoslides && npm test
 ```
 .
 ├── autoslides/          Electron desktop app (no package README; the root README is its user guide)
-├── web/                 Browser client: Worker (`src/`) + Vue SPA (`frontend/`)
-├── share/               Share viewer (`src/`, React) + Index site (`site/`, React) + Worker (v1 APIs, Index API over D1)
+├── web/                 Browser client: Worker (`src/`, also the Index API and share-link API) + Vue SPA (`frontend/`)
+├── share/               Share viewer (`src/`, React) + Index site (`site/`, React), served by a static Worker
 ├── indexer/             Node CLI: crawls Yanhekt sessions by id into SQLite, uploads to D1, publishes the course index
 ├── skills/autoslides-cli/   Agent skill for the command line, shipped inside the desktop app
 ├── scripts/             Cross-package glue: check-drift.mjs + drift-manifest.json, audit-gate.mjs
@@ -56,26 +56,28 @@ Worker config is split on purpose:
                     │  Electron: UI + local HLS proxy +    │
                     │  slides_* folders on disk            │
                     └──────────┬─────────────┬─────────────┘
-                               │             │ share links, Index API,
+                               │             │ share links,
                                │ local       │ course index files
                                │ 127.0.0.1   ▼
                                │        ┌────────────┐
-                               │        │  share/    │  share.ruc.edu.kg
-                               │        │  KV + D1   │  /v1 viewer, / Index site, /api
+                               │        │  share/    │  share.ruc.edu.kg  /v1 viewer
+                               │        │  static    │  search.ruc.edu.kg / Index site
                                │        └─────┬──────┘
-                               │              │ anonymous course/session GETs
+                               │              │ /api/share/*, /api/index/* (routes)
                                ▼              ▼
              Yanhekt  cbiz / cvideo / coss.yanhekt.cn      Yanhe 2.0  aita.yanhekt.cn
                                ▲                                  ▲
                     ┌──────────┴──────────┐                       │
                     │       web/          │  learn.ruc.edu.kg ────┘
                     │  Worker + Vue SPA   │  /api/yanhe2/*
+                    │  KV + D1            │
                     └─────────────────────┘
                       /api/yanhekt/*  catalog, login, notes
                       /playlist, /segment  recorded HLS, signed here (Cache API)
+                      /api/index/*  Index API;  /api/share/*  share links
 ```
 
-The desktop app also talks to Yanhe 2.0 (`aita.yanhekt.cn`) directly from its main process. `indexer/` is not drawn: it runs on GitHub Actions (or your own machines), reads Yanhekt by id without a sign-in, and writes the D1 database that `share/`'s Index API reads plus the encrypted per-term files the desktop app downloads.
+The desktop app also talks to Yanhe 2.0 (`aita.yanhekt.cn`) directly from its main process. `indexer/` is not drawn: it runs on GitHub Actions (or your own machines), reads Yanhekt by id without a sign-in, and writes the D1 database that the web Worker's Index API reads plus the encrypted per-term files the desktop app downloads.
 
 Two upstream services, two API references:
 
@@ -112,8 +114,8 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 
 ### Share and Index
 
-- **`/v1` viewer** (`share/`) opens compact v2/v3 share fragments. Titles are read from Yanhekt at view time, slide images from the public COSS bucket `images` on `coss.yanhekt.cn`. The desktop makes links from the Slides page and clones any link; web Notes has its own client.
-- **Index API** (`/api/*`) and **Index site** (`/`, `share/site/`) search the course catalogue that `indexer/` crawls into D1 `yanhekt-index`. Yanhekt's own search covers only the current term; the Index covers earlier terms too. The desktop also ships the index as encrypted per-term files and can search a local copy. The old public Index (`/v2/api/*`) answers 410 Gone.
+- **`/v1` viewer** (`share/`, API in `web/`) opens compact v2/v3 share fragments. Titles are read from Yanhekt at view time, slide images from the public COSS bucket `images` on `coss.yanhekt.cn`. The desktop makes links from the Slides page and clones any link; web Notes has its own client.
+- **Index API** (`/api/index/*`, in `web/`) and **Index site** (`share/site/`, on the search hostname) search the course catalogue that `indexer/` crawls into D1 `yanhekt-index`. Yanhekt's own search covers only the current term; the Index covers earlier terms too. The desktop also ships the index as encrypted per-term files and can search a local copy.
 
 ---
 
@@ -130,10 +132,10 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 
 | Package | `name` in wrangler | `main` | Bindings and vars |
 |---|---|---|---|
-| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional service binding `SHARE` (→ `autoslides-share`); vars `SSO_RESUME_KEY`, `AI_ORIGIN` |
-| `share/` | `autoslides-share` | `src/worker.ts` | `ASSETS`, `SHARE_KV` (short links), `YANHEKT_DB` (D1 `yanhekt-index`, read-only), service binding `WEB` (→ `autoslides-web`); var `INDEX_TERMS` |
+| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional `YANHEKT_DB` (D1 `yanhekt-index`, read-only) and `SHARE_KV` (short links); vars `SSO_RESUME_KEY`, `AI_ORIGIN`, `INDEX_TERMS`; path routes `search.<zone>/api/index/*` and `share.<zone>/api/share/*` |
+| `share/` | `autoslides-share` | none (assets only) | none; custom domains `share.<zone>` and `search.<zone>` |
 
-Both pin `placement.region` to `aws:ap-east-1` (Hong Kong, closest to the Yanhekt origin and to the D1 primary). `web/` needs `compatibility_flags: ["nodejs_compat", "enable_request_signal"]`: campus SSO's phone lookup uses RSA **PKCS#1 v1.5** through `node:crypto` (Web Crypto only does OAEP), and upstream fetches are tied to the request's abort signal.
+`web/` pins `placement.region` to `aws:ap-east-1` (Hong Kong, closest to the Yanhekt origin and to the D1 primary). `web/` needs `compatibility_flags: ["nodejs_compat", "enable_request_signal"]`: campus SSO's phone lookup uses RSA **PKCS#1 v1.5** through `node:crypto` (Web Crypto only does OAEP), and upstream fetches are tied to the request's abort signal.
 
 Observability is **off** on `web/`: recorded URLs carry `t=` login tokens in the query string, and the web Worker logs nothing about sign-in.
 
@@ -190,17 +192,17 @@ node scripts/check-drift.mjs --update   # re-stamp AFTER porting (or a conscious
 - **Playback and requests:** `videoErrorRecovery`, `requestCache`, `watchProgress`, `watchedPositions`, `displayNames`.
 - **Account sync:** Course Sync (`courseCloud`, `courseCloudPlan`, `courseCloudStore`), enrolled list, pins ↔ web Subscribed (`pinSync`, `pinSyncPlan`, `pinSnapshots`).
 - **Yanhe 2.0 on the web:** bookmarks, slides, transcript, caption sync, search, course parsing.
-- **Search:** the desktop's local course-index search ↔ share's `searchRank.ts`.
+- **Search:** the desktop's local course-index search ↔ the web Worker's `lib/courseIndex/searchRank.ts`.
 - **Signing:** `yanhektCrypto`, the signing code only: `autoslides/src/shared/crypto.ts` ↔ `web/src/lib/yanhektSignature.ts`.
 
-**Identical copies** (`IDENTICAL` in the same script; edit the source, then copy it over): `streamFallback.ts`, `workerRequests.ts` and `watchProgress.cases.json` (desktop → web); `indexer/src/grams.ts`, `d1model.ts`, `sql.ts` → `share/src/indexer/` (share's search must split text exactly as the indexer wrote it, and its tests seed D1 through the indexer's own upload statements); `indexer/src/clientIndex.ts` and `grams.ts` → `autoslides/src/main/platform/courseIndex/`.
+**Identical copies** (`IDENTICAL` in the same script; edit the source, then copy it over): `streamFallback.ts`, `workerRequests.ts` and `watchProgress.cases.json` (desktop → web); `indexer/src/grams.ts`, `d1model.ts`, `sql.ts` → `web/src/indexer/` (the Index search must split text exactly as the indexer wrote it, and its tests seed D1 through the indexer's own upload statements); `grams.ts` → `share/src/indexer/` and the web Worker's `searchParams.ts` → `share/src/lib/courseIndex/` (the Index site's query helpers); share's `shareLink.ts` → `web/src/lib/` (the shorten check); `indexer/src/clientIndex.ts` and `grams.ts` → `autoslides/src/main/platform/courseIndex/`.
 
-Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web `yanhekt.test.ts`; `share/src/lib/copies.test.ts` and `indexer/src/yanhekt.test.ts` pin the hardcoded client signature that share and the indexer send):
+Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web `yanhekt.test.ts`; `indexer/src/yanhekt.test.ts` pins the hardcoded client signature the indexer sends):
 
 - Client signature `md5(VIDEO_MAGIC + "_v1_undefined")` → `72b77856f6df3f563ab6e658631cac3d`
 - Path hash `md5(VIDEO_MAGIC + "_100")` → `c3d47d7b3aa8caf2983b313cb6cd142f`
 
-`VIDEO_MAGIC` is `1138b69dfef641d9d7ba49137d2d4875`. The literal suffix `"undefined"` on the client signature is mandatory; it is not a missing value. Workers have no Node/WebCrypto MD5: `web/` uses CryptoJS, and `share/` and `indexer/` hardcode the constant client signature.
+`VIDEO_MAGIC` is `1138b69dfef641d9d7ba49137d2d4875`. The literal suffix `"undefined"` on the client signature is mandatory; it is not a missing value. Workers have no Node/WebCrypto MD5: `web/` uses CryptoJS, and `indexer/` hardcodes the constant client signature.
 
 ---
 
@@ -230,11 +232,11 @@ Web CI generates types with `npx wrangler types -c wrangler.example.jsonc --stri
 ```bash
 cp wrangler.example.jsonc wrangler.jsonc
 # web:   set the domain, SSO_RESUME_KEY (openssl rand -base64 32), optional AI_ORIGIN
-#        and the service binding SHARE=autoslides-share
-# share: wrangler kv namespace create SHARE_KV
+#        wrangler kv namespace create SHARE_KV
 #        wrangler d1 create yanhekt-index --location apac   (filled by indexer/)
-#        set INDEX_TERMS; bind WEB=autoslides-web for the course page
+#        set INDEX_TERMS and the two path routes onto share's hostnames
+# share: set the two custom domains (assets only, no bindings)
 npm run build && npm run deploy
 ```
 
-Leaving `SSO_RESUME_KEY` unset is valid (second-factor accounts degrade to token paste). Leaving `AI_ORIGIN` unset 503s `/api/ai/*`. Leaving a service binding unbound 503s the routes that use it.
+Leaving `SSO_RESUME_KEY` unset is valid (second-factor accounts degrade to token paste). Leaving `AI_ORIGIN` unset 503s `/api/ai/*`. Leaving `YANHEKT_DB` or `SHARE_KV` unbound 503s the routes that use it.
