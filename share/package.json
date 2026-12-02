@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "AutoSlides share viewer (v1) + Index API over the yanhekt-index D1 database — Cloudflare Worker.",
+  "description": "AutoSlides slide viewer (v1) and Index site — a static Cloudflare Worker; their API is served by ../web.",
   "scripts": {
     "dev": "vite",
     "dev:site": "vite -c vite.site.config.ts",

@@ -1,7 +1,8 @@
 /**
- * The Index API as the site uses it. Same origin, so
- * relative URLs. Yanhekt's own details for a course page come through the same
- * API (`/api/courses/{id}/yanhekt…`); the browser never calls Yanhekt.
+ * The Index API (`/api/index/*`) as the site uses it. Same origin: the site's
+ * hostname routes those paths to the web Worker, so relative URLs. Yanhekt's
+ * own details for a course page come through the same API
+ * (`/api/index/courses/{id}/yanhekt…`); the browser never calls Yanhekt.
  */
 
 export interface CourseResult {
@@ -33,7 +34,7 @@ export interface SessionsResponse {
   sessions: number[];
 }
 
-/** Yanhekt's details for a course (`GET /api/courses/{id}/yanhekt`). */
+/** Yanhekt's details for a course (`GET /api/index/courses/{id}/yanhekt`). */
 export interface YanhektCourse {
   id: number;
   nameZh: string;
@@ -106,26 +107,26 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 export function search(q: string, term: string | null, signal?: AbortSignal): Promise<SearchResponse> {
   const qs = new URLSearchParams({ q });
   if (term) qs.set('term', term);
-  return get(`/api/search?${qs}`, signal);
+  return get(`/api/index/search?${qs}`, signal);
 }
 
 export function courseSessions(id: number, signal?: AbortSignal): Promise<SessionsResponse> {
-  return get(`/api/courses/${id}/sessions`, signal);
+  return get(`/api/index/courses/${id}/sessions`, signal);
 }
 
 export function yanhektCourse(id: number, signal?: AbortSignal): Promise<{ course: YanhektCourse }> {
-  return get(`/api/courses/${id}/yanhekt`, signal);
+  return get(`/api/index/courses/${id}/yanhekt`, signal);
 }
 
 export function yanhektSessions(id: number, from: number, signal?: AbortSignal): Promise<YanhektSessionsPage> {
-  return get(`/api/courses/${id}/yanhekt/sessions?from=${from}`, signal);
+  return get(`/api/index/courses/${id}/yanhekt/sessions?from=${from}`, signal);
 }
 
 let termsPromise: Promise<TermsResponse> | null = null;
 
 /** Fetched once per page load. */
 export function terms(): Promise<TermsResponse> {
-  termsPromise ??= get<TermsResponse>('/api/terms').catch((err) => {
+  termsPromise ??= get<TermsResponse>('/api/index/terms').catch((err) => {
     termsPromise = null;
     throw err;
   });

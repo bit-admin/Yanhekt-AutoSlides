@@ -3,7 +3,7 @@
  * key. Pure.
  */
 
-import { numberKey, searchWords, wordLookup } from '../indexer/grams.ts';
+import { numberKey, searchWords, wordLookup } from '../../indexer/grams.ts';
 
 export interface SearchParams {
   /** Normalized query: trimmed, inner whitespace collapsed. */

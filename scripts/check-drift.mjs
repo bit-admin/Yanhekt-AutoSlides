@@ -120,9 +120,9 @@ const IDENTICAL = [
   // The web tests seed D1 through the indexer's own upload statements.
   ['indexer/src/d1model.ts', 'web/src/indexer/d1model.ts'],
   ['indexer/src/sql.ts', 'web/src/indexer/sql.ts'],
+  // The Index site asks the way the API parses (its query helpers and their word splitting).
+  ['web/src/lib/courseIndex/searchParams.ts', 'share/src/lib/courseIndex/searchParams.ts'],
   ['indexer/src/grams.ts', 'share/src/indexer/grams.ts'],
-  ['indexer/src/d1model.ts', 'share/src/indexer/d1model.ts'],
-  ['indexer/src/sql.ts', 'share/src/indexer/sql.ts'],
   // The web Worker checks a fragment before shortening it the way the viewer decodes it.
   ['share/src/lib/shareLink.ts', 'web/src/lib/shareLink.ts'],
   // The app opens the release files the indexer encrypts and signs.
