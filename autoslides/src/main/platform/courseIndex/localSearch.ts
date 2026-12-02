@@ -1,6 +1,6 @@
 /**
  * Course search over the index files on this computer, matched and ordered
- * the way the online Index does it (share/src/api/searchRank.ts, drift group
+ * the way the online Index does it (web/src/lib/courseIndex/searchRank.ts, drift group
  * `courseIndexSearch` in scripts/check-drift.mjs: port changes both ways), so
  * the same query gives the same courses from either source.
  *

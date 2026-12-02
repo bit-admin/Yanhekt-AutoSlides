@@ -14,8 +14,11 @@
 /** AutoSlides Web (the browser app). Hosts the canonical legal pages and token verification. */
 export const WEB_ORIGIN = 'https://learn.ruc.edu.kg';
 
-/** Share Worker: the `/v1` slide share viewer and the Index API under `/api`. */
+/** Slide share: the `/v1` viewer and the short-link API under `/api/share`. */
 export const SHARE_ORIGIN = 'https://share.ruc.edu.kg';
+
+/** AutoSlides Index: the Index site and the Index API under `/api/index`. */
+export const INDEX_ORIGIN = 'https://search.ruc.edu.kg';
 
 /** Built-in AI proxy (OpenAI-compatible). */
 export const AI_PROXY_ORIGIN = 'https://openai.ruc.edu.kg';
@@ -45,8 +48,8 @@ export const VERIFY_TOKEN_URL = `${WEB_ORIGIN}/api/verify-token`;
 export const IT_CENTER_SOFTWARE_URL = `${IT_CENTER_ORIGIN}/zh/software`;
 export const IT_CENTER_DOCS_URL = `${IT_CENTER_ORIGIN}/zh/docs`;
 
-/** Host name only, for copy such as "the AutoSlides Index at share.…". */
-export const SHARE_HOST = new URL(SHARE_ORIGIN).host;
+/** Host name only, for copy such as "the AutoSlides Index at search.…". */
+export const INDEX_HOST = new URL(INDEX_ORIGIN).host;
 
 /**
  * AutoSlides Web, signed in when a Yanhekt token is given: the web fills its

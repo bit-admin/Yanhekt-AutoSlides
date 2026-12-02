@@ -345,7 +345,7 @@
 </template>
 
 <script setup lang="ts">
-import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, SUPPORT_EMAIL } from '@common/serviceUrls';
+import { GITHUB_REPO_URL, INDEX_ORIGIN, IT_CENTER_SOFTWARE_URL, SUPPORT_EMAIL } from '@common/serviceUrls';
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('TitleBar');
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
@@ -806,7 +806,7 @@ const openAutoSlidesWeb = async () => {
 
 const openPublicIndex = async () => {
   try {
-    await window.electronAPI.shell.openExternal(SHARE_ORIGIN);
+    await window.electronAPI.shell.openExternal(INDEX_ORIGIN);
   } catch (error) {
     log.error('Failed to open Public Index:', error);
   }

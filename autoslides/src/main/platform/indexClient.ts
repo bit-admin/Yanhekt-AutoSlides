@@ -1,14 +1,13 @@
 import { appUserAgent } from '@main/infra/appUserAgent';
-import { SHARE_ORIGIN } from '@common/shareLink';
+import { INDEX_ORIGIN } from '@common/serviceUrls';
 import { httpFetch } from '@main/infra/http';
 
 /**
- * The Index API on the share Worker. First-party,
+ * The online Index API (`/api/index` on the Index host). First-party,
  * so every request carries {@link appUserAgent}, like the other first-party calls,
- * and the caller's Yanhekt token as a Bearer: the Index refuses app requests
- * without one (403 `token-required`). The answers are the same for everyone.
+ * and the caller's Yanhekt token as a Bearer. The answers are the same for everyone.
  */
-const INDEX_BASE = `${SHARE_ORIGIN}/api`;
+const INDEX_BASE = `${INDEX_ORIGIN}/api/index`;
 const INDEX_TIMEOUT_MS = 10_000;
 /** Index answers change only when a crawl is uploaded; a few minutes is plenty. */
 const INDEX_TTL_MS = 5 * 60 * 1000;
@@ -64,7 +63,7 @@ function indexHeaders(token: string): Record<string, string> {
   return { 'User-Agent': appUserAgent(), Accept: 'application/json', Authorization: `Bearer ${token}` };
 }
 
-/** One `/api/search` result. */
+/** One `/api/index/search` result. */
 export interface IndexSearchRow {
   id: string;
   name: string;
@@ -80,7 +79,7 @@ export interface IndexSearchAnswer {
 }
 
 /**
- * `GET /api/search`: a word search in one term, or with `term` null an
+ * `GET /api/index/search`: a word search in one term, or with `term` null an
  * identifier lookup (course id, course link, registrar code) in any term.
  */
 export async function indexSearch(q: string, term: string | null, token: string): Promise<IndexSearchAnswer> {

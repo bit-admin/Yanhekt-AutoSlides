@@ -170,7 +170,7 @@ describe('CourseLookup', () => {
     const online = [{ id: 301, name: '复变函数', number: null, term: '2023-2024-2', teachers: ['钱七'] }];
     const { lookup: l, fetchMock } = lookup({ online });
     expect(await l.search('2023-2024-2', '复变', 1, 16, 'tok')).toMatchObject({ ok: true, source: 'online', courses: [{ id: '301' }] });
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/search?q=%E5%A4%8D%E5%8F%98&term=2023-2024-2');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/index/search?q=%E5%A4%8D%E5%8F%98&term=2023-2024-2');
 
     const onlineOnly = lookup({ earlierSource: 'online', online });
     expect(await onlineOnly.lookup.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({ ok: true, source: 'online' });

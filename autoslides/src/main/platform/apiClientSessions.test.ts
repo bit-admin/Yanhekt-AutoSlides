@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SHARE_ORIGIN } from '@common/serviceUrls';
+import { INDEX_ORIGIN } from '@common/serviceUrls';
 
 vi.mock('electron', () => ({ app: { getName: () => 'AutoSlides', getVersion: () => '0.0.0', isPackaged: false } }));
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
@@ -274,7 +274,7 @@ describe('getCourseSessions → Index fallback', () => {
     const sessions = await client.getCourseSessions('70101', 'tok');
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`${SHARE_ORIGIN}/api/courses/70101/sessions`);
+    expect(url).toBe(`${INDEX_ORIGIN}/api/index/courses/70101/sessions`);
     expect((init.headers as Record<string, string>)['User-Agent']).toBe(`AutoSlides/0.0.0 (${({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' } as Record<string, string>)[process.platform] ?? process.platform}; ${process.arch})`);
     expect(calls.filter((c) => !c.url.includes('/list')).every((c) => c.token === '')).toBe(true);
     expect(calls.filter((c) => c.url.includes('/list')).every((c) => c.token === 'tok')).toBe(true);
