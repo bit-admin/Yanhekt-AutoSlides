@@ -184,7 +184,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ### 设置
 
-主题与语言、幻灯片提取的自动后处理、以及 AI 过滤的服务来源（内置 / GitHub Copilot / 自定义）。
+主题与语言、幻灯片提取的自动后处理、以及 AI 过滤的服务来源（内置 / 自定义）。
 
 <p align="center">
   <img src="docs/settings.png" width="45%" alt="设置" />
@@ -223,7 +223,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 | 提取方式 | 边看边提取 | 边看边提取 + 任务队列批量处理 |
 | 下载课程录像 | 不支持 | 支持，并可自动提取、压缩、按 Emby 规范重命名 |
 | 多标签页并行 | 单个播放视图 | 多播放标签页 + 并行任务队列 |
-| AI 过滤 | LLM（内置 / Copilot / 自定义） | 另支持本地 ML 分类器 |
+| AI 过滤 | LLM（内置 / 自定义） | 另支持 GitHub Copilot 与本地 ML 分类器 |
 | 外部提取器 | 不支持 | 可搭配 AutoSlides Extractor（C++） |
 | 雨课堂、网页捕获 | 不支持 | 支持 |
 

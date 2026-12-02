@@ -117,98 +117,6 @@
                   </div>
                 </template>
 
-                <!-- GitHub Copilot -->
-                <template v-else-if="configStore.aiServiceType === 'copilot'">
-                  <div v-if="copilotOAuthStep === 'success'" class="ai-status-row">
-                    <img
-                      v-if="configStore.aiCopilotAvatarUrl"
-                      class="copilot-avatar"
-                      :src="configStore.aiCopilotAvatarUrl"
-                      alt=""
-                    />
-                    <span v-else class="cloud-storage-dot is-ready"></span>
-                    <div class="ai-status-text">
-                      <span class="ai-status-title">{{ configStore.aiCopilotUsername || 'GitHub' }}</span>
-                      <span class="ai-status-sub">{{ $t('settings.aiCopilotConnected') }}</span>
-                    </div>
-                    <button type="button" class="btn btn--sm" @click="disconnectCopilot">
-                      {{ $t('settings.aiCopilotDisconnect') }}
-                    </button>
-                  </div>
-
-                  <div v-else-if="copilotOAuthStep === 'waiting' || copilotOAuthStep === 'polling'" class="ai-stack">
-                    <i18n-t keypath="settings.aiCopilotEnterCode" tag="div" class="ai-status-sub">
-                      <template #url>
-                        <a
-                          class="copilot-link"
-                          :href="copilotVerificationUri || 'https://github.com/login/device'"
-                          target="_blank"
-                          rel="noopener"
-                        >github.com/login/device</a>
-                      </template>
-                    </i18n-t>
-                    <button
-                      type="button"
-                      class="copilot-code"
-                      :title="$t('settings.aiCopilotClickToCopy')"
-                      @click="copyCopilotCode"
-                    >
-                      {{ copilotUserCode || '····' }}
-                      <span v-if="copilotCodeCopied" class="copilot-copied">{{ $t('settings.aiCopilotCopied') }}</span>
-                    </button>
-                    <div class="copilot-wait-row">
-                      <span class="copilot-spinner"></span>
-                      <span class="copilot-wait-text">{{ $t('settings.aiCopilotWaiting') }}</span>
-                      <button type="button" class="btn btn--sm" @click="cancelCopilotOAuth">
-                        {{ $t('settings.aiCopilotCancel') }}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div v-else class="ai-stack">
-                    <button
-                      type="button"
-                      class="btn btn--primary copilot-signin-btn"
-                      :disabled="isCopilotLoading"
-                      @click="startCopilotOAuth"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
-                          0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52
-                          -.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2
-                          -3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82
-                          .64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12
-                          .51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93
-                          -.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
-                      </svg>
-                      {{ $t('settings.aiCopilotSignIn') }}
-                    </button>
-                    <div class="copilot-divider"><span>{{ $t('settings.aiCopilotOr') }}</span></div>
-                    <div class="copilot-token-row">
-                      <input
-                        v-model="copilotTokenDraft"
-                        type="password"
-                        class="text-input"
-                        autocomplete="off"
-                        spellcheck="false"
-                        :placeholder="$t('settings.aiCopilotTokenPlaceholder')"
-                        @keyup.enter="onVerifyCopilotToken"
-                      />
-                      <button
-                        type="button"
-                        class="btn btn--sm"
-                        :disabled="isCopilotLoading || !copilotTokenDraft.trim()"
-                        @click="onVerifyCopilotToken"
-                      >
-                        {{ $t('settings.aiCopilotVerify') }}
-                      </button>
-                    </div>
-                    <div v-if="copilotErrorText" class="setting-hint setting-hint--error">
-                      {{ copilotErrorText }}
-                    </div>
-                  </div>
-                </template>
-
                 <!-- Custom OpenAI-compatible endpoint -->
                 <template v-else>
                   <div class="ai-stack">
@@ -312,7 +220,6 @@ import {
   type LanguageMode,
   type ThemeMode,
 } from '../stores/configStore'
-import { useCopilotOAuth } from '../composables/useCopilotOAuth'
 import {
   setThemeMode,
   setLanguageMode,
@@ -372,9 +279,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onDebugKeydown)
-  // Abort an in-flight Copilot device flow; the user can restart it later.
-  cancelCopilotOAuth()
-  if (copiedTimer) clearTimeout(copiedTimer)
 })
 
 // Draft text so typing doesn't thrash localStorage / playback mid-keystroke;
@@ -422,40 +326,8 @@ const onAutoPostProcessingChange = (e: Event) => {
 
 // --- AI filtering ---
 
-const {
-  copilotOAuthStep,
-  copilotUserCode,
-  copilotVerificationUri,
-  copilotOAuthError,
-  isCopilotLoading,
-  startCopilotOAuth,
-  validateCopilotToken,
-  disconnectCopilot,
-  cancelCopilotOAuth,
-} = useCopilotOAuth()
-
-const copilotTokenDraft = ref('')
-const copilotCodeCopied = ref(false)
-let copiedTimer: ReturnType<typeof setTimeout> | null = null
-
-const copilotErrorText = computed(() => {
-  switch (copilotOAuthError.value) {
-    case '':
-      return ''
-    case 'expired_token':
-      return t('settings.aiCopilotExpired')
-    case 'access_denied':
-      return t('settings.aiCopilotDenied')
-    case 'invalid_token':
-      return t('settings.aiCopilotInvalidToken')
-    default:
-      return copilotOAuthError.value
-  }
-})
-
 const aiServiceOptions = computed(() => [
   { value: 'builtin' as const, label: t('settings.aiServiceBuiltin') },
-  { value: 'copilot' as const, label: t('settings.aiServiceCopilot') },
   { value: 'custom' as const, label: t('settings.aiServiceCustom') },
 ])
 
@@ -476,25 +348,6 @@ const onCustomFieldChange = (
 ) => {
   configStore[field] = (e.target as HTMLInputElement).value.trim()
   persistConfig()
-}
-
-const onVerifyCopilotToken = async () => {
-  const ok = await validateCopilotToken(copilotTokenDraft.value)
-  if (ok) copilotTokenDraft.value = ''
-}
-
-const copyCopilotCode = async () => {
-  if (!copilotUserCode.value) return
-  try {
-    await navigator.clipboard.writeText(copilotUserCode.value)
-    copilotCodeCopied.value = true
-    if (copiedTimer) clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => {
-      copilotCodeCopied.value = false
-    }, 1500)
-  } catch {
-    // Clipboard unavailable — the code is visible for manual copying.
-  }
 }
 
 const commitRelay = () => {
@@ -616,12 +469,6 @@ const onResetRelay = () => {
   background-color: var(--warning);
 }
 
-@keyframes cloud-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* AI Filtering — one unified panel (tabs + body, single border) */
 
 .ai-panel {
@@ -724,114 +571,19 @@ const onResetRelay = () => {
   line-height: 1.45;
 }
 
-.copilot-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
 
-.copilot-signin-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 36px;
-}
 
-.copilot-code {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 3px;
-  cursor: pointer;
-}
 
-.copilot-code:hover {
-  border-color: var(--accent);
-}
 
-.copilot-copied {
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--success);
-}
 
-.copilot-link {
-  color: var(--link-color);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 
-.copilot-wait-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
-.copilot-wait-text {
-  flex: 1;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
 
-.copilot-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--border-color);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  flex-shrink: 0;
-  animation: cloud-spin 0.9s linear infinite;
-}
 
-.copilot-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
 
-.copilot-divider::before,
-.copilot-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border-color);
-}
 
-.copilot-token-row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  width: 100%;
-}
 
-.copilot-token-row .text-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
 
-.copilot-token-row .btn {
-  flex: 0 0 auto;
-  min-width: 72px;
-}
 
 .relay-row {
   display: flex;

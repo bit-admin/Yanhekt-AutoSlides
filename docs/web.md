@@ -11,7 +11,7 @@ web/
 │   ├── app.ts              createApp() mounts routes; finalizeApp() is LAST
 │   ├── env.ts              Env bindings
 │   ├── lib/                yanhektEndpoints, yanhe2Endpoints, campusSso, resumeSeal, rememberedSignIn, relayPolicy, upstream, body, yanhektSignature
-│   └── routes/             yanhektProxy, yanhe2Proxy, login, relayProxy, config, aiProxy, copilotProxy, shareProxy, indexProxy
+│   └── routes/             yanhektProxy, yanhe2Proxy, login, relayProxy, config, aiProxy, shareProxy, indexProxy
 ├── shared/                 wire types shared by Worker and SPA (login)
 ├── frontend/               Vue 3 SPA (Vite)
 │   └── src/                App.vue, router/, stores/, composables/, lib/, workers/, i18n/, legal/, demo/
@@ -70,7 +70,6 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN` (builtin AI); `User-Agent: AutoSlides/web`. Unset → 503 |
-| `/api/copilot/*` | `routes/copilotProxy.ts` | GitHub Copilot sign-in and chat over the `COPILOT` binding, exact allowlist. Unbound → 503 |
 | `GET /api/share/get?id=` | `routes/shareProxy.ts` | Short links over the `SHARE` binding. Unbound → 503 |
 | `GET /api/index/search`, `/api/index/terms`, `/api/index/courses/{id}/sessions` | `routes/indexProxy.ts` | The Index API ([`share/docs/api.md`](../share/docs/api.md)) over the same `SHARE` binding; query passed through. Unbound → 503 |
 | `GET /playlist`, `GET /segment` | `routes/relayProxy.ts` | Same pathnames as `relay/`, so a rewritten m3u8 stays coherent |
@@ -126,7 +125,7 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 **Playback.** Recorded playback goes through the relay as above; live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides relay segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
 
-**Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/chat/completions`; Copilot goes through `/api/copilot/*`; a custom provider is called from the browser.
+**Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/chat/completions`; a custom provider is called from the browser.
 
 **Notes** keeps ordinary Yanhekt note and folder CRUD, search, PDF/Markdown export and image sharing. Saves serialise through `noteSaveChain`; a failed save stays dirty with Retry Save. Manual image inserts use MinIO; the public-storage notice is dismissible for one Notes visit, not stored. Image share links are built from existing note images, with legacy timeline support ([slides.md §4](slides.md#4-share-links)). **Course Sync** is a drift-checked port of the desktop's.
 

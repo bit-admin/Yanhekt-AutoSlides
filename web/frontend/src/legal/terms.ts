@@ -8,7 +8,7 @@ import type { LegalDoc } from "./types";
 export const termsDoc: LegalDoc = {
   id: "terms",
   title: { en: "Terms and Conditions", zh: "條款及細則" },
-  updated: "2026-11-22",
+  updated: "2026-12-02",
   intro: [
     {
       en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at learn.ruc.edu.kg (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
@@ -156,8 +156,8 @@ export const termsDoc: LegalDoc = {
           zh: "**並無 AutoSlides 帳戶。** 本服務並不建立自設的用戶帳戶資料庫。登入乃透過學校統一身份認證系統及／或用戶提供的平台權杖完成，詳見《私隱政策》。",
         },
         {
-          en: "**5.2 User control of credentials.** The User is solely responsible for safeguarding passwords, SMS codes, device keepsakes, Platform tokens, and any API keys or third-party tokens the User enters into the Software (for example GitHub Copilot or a custom AI key). The User must not share credentials in a manner that violates Platform or institutional rules.",
-          zh: "**用戶對憑證的控制。** 用戶須自行全權負責保管密碼、短訊驗證碼、裝置憑證、平台權杖，以及用戶輸入本軟件的任何 API 金鑰或第三方權杖（例如 GitHub Copilot 或自訂 AI 金鑰）。用戶不得以違反平台或機構規則的方式分享憑證。",
+          en: "**5.2 User control of credentials.** The User is solely responsible for safeguarding passwords, SMS codes, device keepsakes, Platform tokens, and any API keys or third-party tokens the User enters into the Software (for example a custom AI key). The User must not share credentials in a manner that violates Platform or institutional rules.",
+          zh: "**用戶對憑證的控制。** 用戶須自行全權負責保管密碼、短訊驗證碼、裝置憑證、平台權杖，以及用戶輸入本軟件的任何 API 金鑰或第三方權杖（例如自訂 AI 金鑰）。用戶不得以違反平台或機構規則的方式分享憑證。",
         },
         {
           en: "**5.3 Acts under the User's credentials.** Any action the Software performs using the User's token or session — including listing courses, streaming, creating or editing Platform notes, and uploading images — is performed as the User vis-à-vis the Platform. The Developer does not assume the User's Platform obligations.",
@@ -264,8 +264,8 @@ export const termsDoc: LegalDoc = {
           zh: "**中轉及基礎設施。** 錄播播放由本服務代理 —— 或經由本網站，或視乎設定由用戶的瀏覽器直接連接中轉主機 —— 亦可由用戶設定的其他中轉端點代理。中轉的存取或僅限於特定網絡，邊緣安全措施或會對其他網絡的請求作出驗證或拒絕。網頁服務的託管及邊緣安全或由 Cloudflare 等基礎設施供應商提供。該等各方按提供功能所需處理技術流量；其自身條款或適用於其網絡。",
         },
         {
-          en: "**8.3 AI filtering.** When AI filtering is enabled, slide images may be sent to the AI provider the User has selected (built-in endpoint, GitHub Copilot via a proxy, or a custom OpenAI-compatible endpoint), solely for classification. The Developer does not warrant the accuracy of any classification. Custom endpoints and keys are chosen and controlled by the User; the Developer is not responsible for those providers.",
-          zh: "**AI 篩選。** 當 AI 篩選已啟用時，幻燈片圖像或會傳送至用戶所選的 AI 服務（內建端點、經代理的 GitHub Copilot，或自訂 OpenAI 相容端點），僅供分類之用。開發者不保證任何分類的準確性。自訂端點及金鑰由用戶選擇及控制；開發者對該等服務供應商概不負責。",
+          en: "**8.3 AI filtering.** When AI filtering is enabled, slide images may be sent to the AI provider the User has selected (built-in endpoint or a custom OpenAI-compatible endpoint), solely for classification. The Developer does not warrant the accuracy of any classification. Custom endpoints and keys are chosen and controlled by the User; the Developer is not responsible for those providers.",
+          zh: "**AI 篩選。** 當 AI 篩選已啟用時，幻燈片圖像或會傳送至用戶所選的 AI 服務（內建端點或自訂 OpenAI 相容端點），僅供分類之用。開發者不保證任何分類的準確性。自訂端點及金鑰由用戶選擇及控制；開發者對該等服務供應商概不負責。",
         },
         {
           en: "**8.4 Notes and public object storage.** When the User adds images to notes, the images may be uploaded to the Platform's own object storage. That storage has been observed to allow anonymous listing and download of note images. **The User must read the Public Storage Disclosure before using those features** and must not place private or sensitive material in note images. The Developer does not operate the Platform's buckets and cannot make Platform-hosted objects private.",

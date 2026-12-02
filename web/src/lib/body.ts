@@ -52,7 +52,7 @@ export async function readTextLimited(res: Response, maxBytes: number): Promise<
 export const BODY_LIMITS = {
   /** Note image uploads and note writes through /api/yanhekt. */
   yanhekt: 25 * 1024 * 1024,
-  /** Builtin AI and Copilot requests: a batch of slide images, base64. */
+  /** Builtin AI requests: a batch of slide images, base64. */
   ai: 50 * 1024 * 1024,
   /** Sign-in requests: a username, a password, a code, a sealed bag. */
   login: 256 * 1024,

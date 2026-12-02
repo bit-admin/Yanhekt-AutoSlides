@@ -11,10 +11,8 @@ import type { LegalDoc } from "./types";
 //                                    the public relay origin, per /api/config;
 //                                    optional custom endpoint in config)
 //   - Notes and image sharing    -> lib/notes/notesClient.ts, lib/notes/noteImageShare.ts
-//   - AI filtering                -> lib/ai/aiFilteringClient.ts, lib/ai/llmClient.ts,
-//                                    lib/ai/copilotAuth.ts
-//                                    (/api/ai / /api/copilot / custom;
-//                                    src/routes/aiProxy.ts, copilotProxy.ts)
+//   - AI filtering                -> lib/ai/aiFilteringClient.ts, lib/ai/llmClient.ts
+//                                    (/api/ai / custom; src/routes/aiProxy.ts)
 //   - GitHub fetch on /apps       -> lib/github.ts
 // If any of those change, this document has to change with them.
 //
@@ -26,7 +24,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-11-28",
+  updated: "2026-12-02",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -182,23 +180,19 @@ export const privacyDoc: LegalDoc = {
           zh: "**預設。** 如閣下僅觀看、提取、審閱及匯出幻燈片，該等圖像會留在閣下裝置的 IndexedDB 內。該路徑不會把幻燈片作為永久儲存上傳至開發者，亦不會上傳至第三方。",
         },
         {
-          en: "**5.2 AI filtering.** When AI filtering is enabled (it can be turned on or off in Settings), candidate slide images are sent from your browser as base64 PNG frames to the AI provider you have selected, solely so that provider can return a classification (for example slide / not a slide / possible edit). The Service does not use those images to train a model on your behalf. You choose one of the options in sections 5.3–5.5.",
-          zh: "**AI 篩選。** 當 AI 篩選已啟用（可在設定中開關）時，候選幻燈片圖像會以 base64 PNG 形式由閣下的瀏覽器直接傳送至閣下所選的 AI 服務，僅供其回傳分類結果（例如：幻燈片／非幻燈片／可能為編輯畫面）。本服務不會用該等圖像代閣下訓練任何模型。閣下可選擇第 5.3 至 5.5 節所述其中一項。",
+          en: "**5.2 AI filtering.** When AI filtering is enabled (it can be turned on or off in Settings), candidate slide images are sent from your browser as base64 PNG frames to the AI provider you have selected, solely so that provider can return a classification (for example slide / not a slide / possible edit). The Service does not use those images to train a model on your behalf. You choose one of the options in sections 5.3–5.4.",
+          zh: "**AI 篩選。** 當 AI 篩選已啟用（可在設定中開關）時，候選幻燈片圖像會以 base64 PNG 形式由閣下的瀏覽器直接傳送至閣下所選的 AI 服務，僅供其回傳分類結果（例如：幻燈片／非幻燈片／可能為編輯畫面）。本服務不會用該等圖像代閣下訓練任何模型。閣下可選擇第 5.3 至 5.4 節所述其中一項。",
         },
         {
           en: "**5.3 Built-in AI.** Requests go through the Service to the Developer's AI backend, authenticated with your Platform token. The image is used to produce the classification response for that request and is not retained by the Service as a slide library.",
           zh: "**內建 AI。** 請求經由本服務送往開發者的 AI 後端，並以閣下的平台權杖認證。圖像僅用於產生該次請求的分類回應，本服務不會將其作為幻燈片庫保留。",
         },
         {
-          en: "**5.4 GitHub Copilot.** After you connect Copilot (a device-code flow run through the Service), images and your Copilot access token are sent through the Service to the Developer's Copilot proxy for classification. Your Copilot token is stored only in this browser's local storage.",
-          zh: "**GitHub Copilot。** 閣下連接 Copilot 後（經由本服務進行的裝置碼流程），圖像及閣下的 Copilot 存取權杖會經由本服務送往開發者的 Copilot 代理以作分類。閣下的 Copilot 權杖僅保存在此瀏覽器的本機儲存空間。",
-        },
-        {
-          en: "**5.5 Custom endpoint.** If you configure an OpenAI-compatible base URL, API key, and model, images and that key are sent from your browser directly to the endpoint you named. That provider's own policies then apply; the Service never sees the key or the image on a server of its own.",
+          en: "**5.4 Custom endpoint.** If you configure an OpenAI-compatible base URL, API key, and model, images and that key are sent from your browser directly to the endpoint you named. That provider's own policies then apply; the Service never sees the key or the image on a server of its own.",
           zh: "**自訂端點。** 如閣下設定 OpenAI 相容的基底網址、API 金鑰及模型，圖像及該金鑰會由閣下的瀏覽器直接送往閣下指定的端點。其後適用該服務供應商自身的政策；本服務的伺服器不會看到該金鑰或圖像。",
         },
         {
-          en: "**5.6 Notes and image sharing.** When you read or edit notes in the Service, it uses the notes under your Platform account. Images you add from your device are uploaded to the Platform’s own storage (Yanhekt MinIO at coss.yanhekt.cn). That storage has been observed to allow **anonymous listing and download** of note images, not merely access by people who have a direct link. Creating an image share link does not upload anything or include your note text. Do not upload private or sensitive images. See the Public Storage Disclosure for details.",
+          en: "**5.5 Notes and image sharing.** When you read or edit notes in the Service, it uses the notes under your Platform account. Images you add from your device are uploaded to the Platform’s own storage (Yanhekt MinIO at coss.yanhekt.cn). That storage has been observed to allow **anonymous listing and download** of note images, not merely access by people who have a direct link. Creating an image share link does not upload anything or include your note text. Do not upload private or sensitive images. See the Public Storage Disclosure for details.",
           zh: "**筆記及圖像分享。** 閣下透過本服務閱讀或編輯筆記時，使用的是閣下平台帳戶下的筆記。閣下從裝置加入的圖像會上傳至平台自身的儲存（延河課堂位於 coss.yanhekt.cn 的 MinIO）。經觀察，該儲存允許**匿名列出及下載**筆記圖像，而並非僅限於已持有直接連結的人存取。建立圖像分享連結不會上傳任何資料，亦不包含筆記文字。請勿上傳私人或敏感圖像。詳見《公共儲存空間披露》。",
         },
       ],
@@ -216,12 +210,12 @@ export const privacyDoc: LegalDoc = {
           zh: "**平台及學校。** 從平台的角度而言，閣下透過本服務所作的一切，均屬對閣下自身帳戶的一般使用——包括啟用筆記時所建立的筆記及上傳的圖像。平台及學校的登入系統會依其自身政策接收及處理該等活動。開發者對其系統上所記錄的內容既無控制權，亦無一般可見性。",
         },
         {
-          en: "**6.2 AI providers.** When AI filtering is enabled, the provider you selected (built-in, Copilot, or custom) receives the slide images you submit for classification, as described in section 5. Their handling of those requests is governed by their own terms and policies.",
-          zh: "**AI 服務供應商。** 啟用 AI 篩選時，閣下所選的服務（內建、Copilot 或自訂）會收到閣下提交以供分類的幻燈片圖像，詳見第 5 節。其對該等請求的處理受其自身條款及政策管轄。",
+          en: "**6.2 AI providers.** When AI filtering is enabled, the provider you selected (built-in or custom) receives the slide images you submit for classification, as described in section 5. Their handling of those requests is governed by their own terms and policies.",
+          zh: "**AI 服務供應商。** 啟用 AI 篩選時，閣下所選的服務（內建或自訂）會收到閣下提交以供分類的幻燈片圖像，詳見第 5 節。其對該等請求的處理受其自身條款及政策管轄。",
         },
         {
-          en: "**6.3 GitHub.** The Desktop Apps page fetches release information and documentation from GitHub (and, if GitHub is unreachable, from a mirror such as gh-proxy.org). Opening that page reveals your IP address to those services in the ordinary course of making a request. Connecting Copilot also involves GitHub's device authorization flow. No other page of the Service contacts them for unrelated purposes.",
-          zh: "**GitHub。** 「桌面應用」頁面會從 GitHub 獲取發佈資訊及文檔（如無法連接 GitHub，則改用例如 gh-proxy.org 的鏡像）。開啟該頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。連接 Copilot 亦會涉及 GitHub 的裝置授權流程。本服務的其他頁面不會為無關目的與其聯絡。",
+          en: "**6.3 GitHub.** The Desktop Apps page fetches release information and documentation from GitHub (and, if GitHub is unreachable, from a mirror such as gh-proxy.org). Opening that page reveals your IP address to those services in the ordinary course of making a request. No other page of the Service contacts them for unrelated purposes.",
+          zh: "**GitHub。** 「桌面應用」頁面會從 GitHub 獲取發佈資訊及文檔（如無法連接 GitHub，則改用例如 gh-proxy.org 的鏡像）。開啟該頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。本服務的其他頁面不會為無關目的與其聯絡。",
         },
         {
           en: "**6.4 Video relay.** Recorded video is signed and proxied by the Service — through this site, or, depending on configuration, by your browser reaching the relay host directly (or another relay endpoint you configure in Settings). Live streams do not use that path by default.",

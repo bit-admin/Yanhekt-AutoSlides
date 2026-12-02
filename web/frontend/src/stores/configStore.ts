@@ -14,7 +14,7 @@ export type ThemeMode = "system" | "light" | "dark";
 // Web supports two locales only (no ja/ko).
 export type LanguageMode = "system" | "en" | "zh";
 // AI-filtering providers (LLM only on the web; desktop's ML mode isn't ported).
-export type AIServiceType = "builtin" | "copilot" | "custom";
+export type AIServiceType = "builtin" | "custom";
 
 export interface WebConfig {
   themeMode: ThemeMode;
@@ -43,12 +43,6 @@ export interface WebConfig {
   // + the aiFiltering config block, LLM-only and simplified for the web.
   aiFilteringEnabled: boolean;
   aiServiceType: AIServiceType;
-  // GitHub Copilot via the copilot-proxy Worker: gho_/ghu_ user token from the
-  // device flow (or pasted), plus display identity captured at connect time.
-  // The model is fixed (proxy allowlist), not configurable.
-  aiCopilotToken: string;
-  aiCopilotUsername: string;
-  aiCopilotAvatarUrl: string;
   // Custom OpenAI-compatible endpoint (must allow browser CORS).
   aiCustomBaseUrl: string;
   aiCustomApiKey: string;
@@ -71,9 +65,6 @@ const defaults = (): WebConfig => ({
   autoPostProcessingLive: true,
   aiFilteringEnabled: true,
   aiServiceType: "builtin",
-  aiCopilotToken: "",
-  aiCopilotUsername: "",
-  aiCopilotAvatarUrl: "",
   aiCustomBaseUrl: "",
   aiCustomApiKey: "",
   aiCustomModel: "",
@@ -112,6 +103,10 @@ function load(): WebConfig {
     merged.notesFontSet !== "mono"
   ) {
     merged.notesFontSet = "default";
+  }
+
+  if (merged.aiServiceType !== "builtin" && merged.aiServiceType !== "custom") {
+    merged.aiServiceType = "builtin";
   }
 
   merged.resumeFromServerProgress = !!merged.resumeFromServerProgress;
@@ -168,9 +163,6 @@ export function persistConfig(): void {
     autoPostProcessingLive: configStore.autoPostProcessingLive,
     aiFilteringEnabled: configStore.aiFilteringEnabled,
     aiServiceType: configStore.aiServiceType,
-    aiCopilotToken: configStore.aiCopilotToken,
-    aiCopilotUsername: configStore.aiCopilotUsername,
-    aiCopilotAvatarUrl: configStore.aiCopilotAvatarUrl,
     aiCustomBaseUrl: configStore.aiCustomBaseUrl,
     aiCustomApiKey: configStore.aiCustomApiKey,
     aiCustomModel: configStore.aiCustomModel,

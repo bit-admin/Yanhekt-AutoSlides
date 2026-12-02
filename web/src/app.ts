@@ -17,7 +17,6 @@ import { relayProxyRouter } from "./routes/relayProxy";
 import { configRouter } from "./routes/config";
 import { shareProxyRouter } from "./routes/shareProxy";
 import { aiProxyRouter } from "./routes/aiProxy";
-import { copilotProxyRouter } from "./routes/copilotProxy";
 import { indexProxyRouter } from "./routes/indexProxy";
 
 /**
@@ -37,7 +36,6 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
   app.route("/api/yanhekt", yanhektProxyRouter);
   app.route("/api/yanhe2", yanhe2ProxyRouter);
   app.route("/api/ai", aiProxyRouter);
-  app.route("/api/copilot", copilotProxyRouter);
   app.route("/api/share", shareProxyRouter);
   app.route("/api/index", indexProxyRouter);
   app.route("/api", createLoginRouter(combinedSso));

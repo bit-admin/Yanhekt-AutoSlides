@@ -75,13 +75,11 @@
   },
 
   // Optional same-account service bindings. Uncomment if you deploy ../relay
-  // (recorded HLS), ../share (short links and the Index API) and/or a GitHub Copilot
-  // OpenAI-compatible proxy Worker. Unbound, GET /playlist|/segment,
-  // GET /api/share/*, /api/index/* and /api/copilot/* return 503.
+  // (recorded HLS) and/or ../share (short links and the Index API). Unbound,
+  // GET /playlist|/segment, /api/share/* and /api/index/* return 503.
   // "services": [
   //   { "binding": "RELAY", "service": "yanhekt-proxy", "remote": true },
-  //   { "binding": "SHARE", "service": "autoslides-share", "remote": true },
-  //   { "binding": "COPILOT", "service": "copilot-proxy", "remote": true }
+  //   { "binding": "SHARE", "service": "autoslides-share", "remote": true }
   // ],
 
   "observability": {

@@ -140,7 +140,7 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 
 | Package | `name` in wrangler | `main` | Bindings and vars |
 |---|---|---|---|
-| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional service bindings `RELAY` (→ `yanhekt-proxy`), `SHARE` (→ `autoslides-share`), `COPILOT`; vars `SSO_RESUME_KEY`, `AI_ORIGIN`, `RELAY_PUBLIC_ORIGIN`, `ALLOW_OFFCAMPUS_RELAY` |
+| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional service bindings `RELAY` (→ `yanhekt-proxy`), `SHARE` (→ `autoslides-share`); vars `SSO_RESUME_KEY`, `AI_ORIGIN`, `RELAY_PUBLIC_ORIGIN`, `ALLOW_OFFCAMPUS_RELAY` |
 | `share/` | `autoslides-share` | `src/worker.ts` | `ASSETS`, `SHARE_KV` (short links), `YANHEKT_DB` (D1 `yanhekt-index`, read-only), service binding `WEB` (→ `autoslides-web`); var `INDEX_TERMS` |
 | `relay/` | `yanhekt-proxy` | `src/index.ts` | static `public/`; **no** D1/KV |
 
@@ -241,7 +241,7 @@ Web CI generates types with `npx wrangler types -c wrangler.example.jsonc --stri
 ```bash
 cp wrangler.example.jsonc wrangler.jsonc
 # web:   set the domain, SSO_RESUME_KEY (openssl rand -base64 32), optional RELAY_PUBLIC_ORIGIN, AI_ORIGIN
-#        and the service bindings RELAY=yanhekt-proxy, SHARE=autoslides-share, COPILOT
+#        and the service bindings RELAY=yanhekt-proxy, SHARE=autoslides-share
 # share: wrangler kv namespace create SHARE_KV
 #        wrangler d1 create yanhekt-index --location apac   (filled by indexer/)
 #        set INDEX_TERMS; bind WEB=autoslides-web for the course page
