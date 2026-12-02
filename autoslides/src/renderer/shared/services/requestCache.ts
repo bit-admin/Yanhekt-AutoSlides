@@ -16,8 +16,8 @@
  *     stale).
  *
  * Rejections are never memoized and their in-flight entry is dropped on settle,
- * so a failure is immediately retryable — same rule the relay's playlist cache
- * follows (relay/src/index.ts).
+ * so a failure is immediately retryable — same rule the web Worker's playlist
+ * cache follows (web/src/lib/recordedMedia.ts).
  *
  * Callers key on the token so an account switch cannot be served the previous
  * account's data; sign-out additionally calls invalidateAll().

@@ -39,9 +39,9 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 幻灯片的提取、去重和 AI 过滤全部在你自己的浏览器里完成，提取结果保存在浏览器的本地数据库（IndexedDB）中，不会上传到本站服务器。
 
 > [!NOTE]
-> 录播播放需要经由中继服务器完成延河课堂的 URL 签名，本站部署的中继只对校园网开放。校外网络可以正常浏览、搜索、看直播和管理已提取的幻灯片，录播播放会提示当前网络无法访问中继。
+> 录播由本站完成延河课堂的 URL 签名并中继播放。本站部署在 Cloudflare，录播从北京经香港节点传到你接入的城市；在 `连接检查` 页面可以看到你的连接走了哪条路。
 
-- 检查中继服务器可用性：[relay.ruc.edu.kg](https://relay.ruc.edu.kg) 👈
+- 检查网络连接：[learn.ruc.edu.kg/connection](https://learn.ruc.edu.kg/connection) 👈
 - 静态演示：[learn.ruc.edu.kg/demo/](https://learn.ruc.edu.kg/demo/) 👈
 
 ## 🚀 开始使用
@@ -229,7 +229,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ## 🛠 开发
 
-本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播中继策略、分享链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
+本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播签名与中继、分享链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
 
 ```sh
 npm install
@@ -244,13 +244,13 @@ npm run typecheck && npm run typecheck:web && npm test
 npm run deploy                             # 构建并发布
 ```
 
-三处部署相关的配置：
+部署相关的配置：
 
-- `RELAY_PUBLIC_ORIGIN` / `ALLOW_OFFCAMPUS_RELAY` — 决定浏览器是直接连公开中继（默认，本 Worker 的 `/playlist`、`/segment` 返回 403），还是经由 service binding 中转。`GET /api/config` 把结果连同来访者的 ASN 一起告诉前端。
+- `placement.region` — 录播的 `/playlist`、`/segment` 由本 Worker 签名并拉流，示例配置把它固定在离北京最近的香港（`aws:ap-east-1`）。`npm run build` 会把这个区域写进 `连接检查` 页面，改了之后重新构建。
 - `SSO_RESUME_KEY` — Worker 用来加密短信验证过程中那份「未完成的登录状态」的随机字符串（`openssl rand -base64 32` 自行生成），并非任何机构颁发的凭据。留空也能部署，只是需要短信验证的账号会被引导去用 Token 登录。
-- `AI_ORIGIN` 与 `services`（`RELAY`、`SHARE`）— 未配置时对应路由返回 503。
+- `AI_ORIGIN` 与 `services`（`SHARE`）— 未配置时对应路由返回 503。
 
-录播中继的更多说明见 [`../relay/README.md`](../relay/README.md)。
+录播签名、缓存与观看进度的实现说明见 [`../docs/web.md`](../docs/web.md#recorded-media)。
 
 ---
 

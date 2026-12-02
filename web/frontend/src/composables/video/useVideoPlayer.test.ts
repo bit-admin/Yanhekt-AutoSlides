@@ -30,8 +30,6 @@ const mocks = vi.hoisted(() => {
   }
   return {
     state, instances, MockHls,
-    probe: vi.fn(async (): Promise<"allowed" | "blocked" | "unknown"> => "allowed"),
-    runtime: { config: { value: { relay: { mode: "binding", origin: "" } } } },
   };
 });
 
@@ -43,11 +41,6 @@ vi.mock("../../stores/authStore", () => ({ authStore: { token: { value: "test-to
 vi.mock("../../stores/configStore", () => ({
   configStore: { relayEndpoint: "", resumeFromServerProgress: true },
 }));
-vi.mock("../../stores/runtimeConfigStore", () => ({
-  runtimeConfigStore: mocks.runtime,
-  ensureRuntimeConfig: vi.fn(async () => undefined),
-}));
-vi.mock("../../lib/relayDiagnostics", () => ({ probeRelayReach: mocks.probe }));
 vi.mock("../../lib/api", () => ({ getMicAudioUrl: vi.fn(async () => undefined), courseTermKey: () => null }));
 vi.mock("./useWatchProgress", () => ({
   createWatchProgressSync: () => ({
@@ -124,8 +117,6 @@ beforeEach(() => {
   mocks.state.supported = true;
   mocks.state.resume = null;
   mocks.instances.length = 0;
-  mocks.runtime.config.value.relay = { mode: "binding", origin: "" };
-  mocks.probe.mockReset().mockResolvedValue("allowed");
 });
 
 afterEach(() => {
@@ -252,18 +243,6 @@ describe("web stream fallback", () => {
     const camera = mocks.instances.at(-1)!;
     await vi.advanceTimersByTimeAsync(2000);
     expect(camera.recoverMediaError).not.toHaveBeenCalled();
-  });
-
-  it("leaves relay access failures on the existing explanation instead of falling back", async () => {
-    mocks.runtime.config.value.relay = { mode: "direct", origin: "https://relay.example" };
-    mocks.probe.mockResolvedValue("blocked");
-    const screen = await open();
-    screen.emit(Events.ERROR, { fatal: true, type: ErrorTypes.OTHER_ERROR, details: "internalException" });
-    await settle();
-    expect(player.errorKind.value).toBe("relay_offcampus");
-    expect(player.selectedStream.value).toBe("vga");
-    expect(player.fallbackNotice.value).toBeNull();
-    expect(mocks.instances).toHaveLength(1);
   });
 
   it("ignores errors from an old HLS instance after switching", async () => {

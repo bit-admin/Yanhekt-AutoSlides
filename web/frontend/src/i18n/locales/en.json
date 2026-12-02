@@ -113,13 +113,13 @@
     "signInTitle": "Get started with AutoSlides"
   },
   "footerLinks": {
+    "connection": "Check Connection",
     "copilot": "Copilot",
     "coss": "COSS",
     "cvForge": "CV Forge",
     "demo": "Demo",
     "itCentre": "IT Centre",
     "publicIndex": "Public Index",
-    "publicRelay": "Public Relay",
     "shortLink": "Short Link"
   },
   "lab": {
@@ -234,14 +234,6 @@
     "postProcessing": "Processing…",
     "professors": "Professors",
     "refresh": "Refresh",
-    "relayBlocked": {
-      "advice": "Try again on the campus network, or send us feedback.",
-      "body": "It may be that off-campus access to the video relay is turned off for this site. Recorded lectures are relayed through {host}, which admits campus networks; other networks may be challenged or blocked.",
-      "checkConnection": "Check Connection",
-      "network": "Your network (AS{asn}) is not one of them.",
-      "sendFeedback": "Send Feedback",
-      "title": "Recorded playback couldn't start."
-    },
     "retry": "Retry",
     "selectOneStreamToCopy": "Select one stream to copy its URL",
     "selectStream": "Select Stream",
@@ -359,7 +351,7 @@
     "language": "Language",
     "light": "Light",
     "relay": "Relay Server",
-    "relayDescription": "Recorded lectures stream through this deployment's relay by default. For local development, point this at another relay (for example `wrangler dev` in the relay worker, or AutoSlides Desktop's LAN relay). Live streams are unaffected.",
+    "relayDescription": "Recorded lectures stream through this site by default. For local development, point this at another relay (for example a local `wrangler dev`, or AutoSlides Desktop's LAN relay). Live streams are unaffected.",
     "relayEndpoint": "Relay server endpoint",
     "relayHttpNote": "This endpoint uses HTTP. Fine when this page is also HTTP (local dev); browsers block HTTP relays from HTTPS pages.",
     "relayInvalid": "Enter a valid http:// or https:// URL (host and optional port).",
@@ -647,5 +639,102 @@
     "storeOutdatedTitle": "AutoSlides Was Updated in Another Tab",
     "storeOutdatedMessage": "This tab can no longer save slides. Reload it to continue.",
     "reload": "Reload"
+  },
+  "connection": {
+    "pageTitle": "Connection",
+    "title": "Connection Details",
+    "lead": "How this browser reaches AutoSlides, and the path a recording takes back to you.",
+    "checking": "Checking your connection…",
+    "traceFailed": "Could not read the Cloudflare trace for this connection.",
+    "unknown": "unknown",
+    "unavailable": "unavailable",
+    "unknownCountry": "an unknown country",
+    "unknownCity": "an unknown city",
+    "sameAsEdge": "same as Edge",
+    "pinned": "pinned",
+    "notPinned": "not pinned",
+    "summary": {
+      "you": "You are in {country} and reached Cloudflare in {city}.",
+      "worker": "Recordings are relayed from {city}.",
+      "unpinned": "The relay is not pinned, so it runs in that city too.",
+      "unknownWorker": "Could not tell where the relay runs."
+    },
+    "cloudflareHint": "Edge is the Cloudflare city you entered through. Worker is where the relay runs and fetches recordings from Yanhekt.",
+    "rows": {
+      "you": "You",
+      "edge": "Edge",
+      "worker": "Worker",
+      "ip": "IP",
+      "protocol": "Protocol"
+    },
+    "origin": "Recordings are served from {host} ({address}) in Beijing.",
+    "originNoAddress": "Recordings are served from {host} in Beijing.",
+    "placement": {
+      "unknown": "Could not tell where the relay runs.",
+      "unpinned": "The relay is not pinned to a region, so it runs in whichever Cloudflare city you reach and fetches from Beijing there.",
+      "pinnedUnnamed": "The relay is pinned to {region}, a region this page cannot name. {closest} is the Cloudflare region closest to Beijing.",
+      "pinnedClosest": "The relay is pinned to {pin}, the Cloudflare region closest to Beijing, so that leg stays short wherever you enter.",
+      "pinnedOther": "The relay is pinned to {pin}. {closest} would be closer to Beijing."
+    },
+    "path": {
+      "unknownEdgePinned": "Could not tell which Cloudflare city you reached. A recording still goes from Beijing to {pin}, on to that city, then to you.",
+      "unknownEdgeUnpinned": "Could not tell which Cloudflare city you reached. The relay is not pinned, so it runs in that city too.",
+      "unknownEdge": "Could not tell which Cloudflare city you reached.",
+      "impossible": "This should not be possible. Cloudflare has no data centre of its own in mainland China, yet this request entered in {city}. How did you do that?",
+      "unknownWorker": "You are in {country} and reached Cloudflare in {city}. Could not tell where the relay runs, so this path cannot be judged.",
+      "unpinnedShortest": "You are in {country} and reached Cloudflare in {city}. The relay is not pinned, so it runs there too. A recording goes from Beijing to {city}, then to you. That is the shortest path.",
+      "unpinnedNear": "You are in {country} and reached Cloudflare in {city}. The relay is not pinned, so it runs there too. A recording goes from Beijing to {city}, then to you. {closest} would be closer to Beijing, but this is still a short path.",
+      "unpinnedFar": "You are in {country} and reached Cloudflare in {city}. The relay is not pinned, so it runs there too. A recording goes from Beijing to {city}, then to you. That is a long fetch from Beijing. A proxy rule for {host} that exits near {closest} would shorten it.",
+      "atWorker": "You are in {country} and reached Cloudflare in {city}, where the relay runs. A recording goes from Beijing to {city}, then to you.",
+      "atWorkerShortest": "You are in {country} and reached Cloudflare in {city}, where the relay runs. A recording goes from Beijing to {city}, then to you. That is the shortest path.",
+      "pinnedNear": "You are in {country} and reached Cloudflare in {city}. A recording goes from Beijing to {pin}, on to {city}, then to you. That is a short detour.",
+      "pinnedFar": "You are in {country} and reached Cloudflare in {city}. A recording goes from Beijing to {pin}, on to {city}, then to you. That is a long way round. A proxy rule for {host} that exits near {pin} would shorten it."
+    },
+    "rawTrace": "Raw /cdn-cgi/trace",
+    "access": {
+      "title": "Connection Access",
+      "allowlist": "Connections from the campus network should be allowlisted. If you believe your connection has been restricted by mistake, contact {email}.",
+      "notConfirmed": "Loading this page does not confirm that playback is available."
+    },
+    "explain": {
+      "title": "What does this mean?",
+      "noMainland": "The relay runs on Cloudflare, which has no data centre of its own in mainland China. Every connection from campus leaves the country and enters Cloudflare in some other city. That city is the Edge row above.",
+      "carrier": "The carrier chooses that city, and it does not choose by distance. From campus networks the Edge is most often Amsterdam (AMS) or Singapore (SIN), and now and then San Jose (SJC).",
+      "pinning": "Recordings are stored in Beijing, and {closest} is the Cloudflare region closest to them. A relay pinned there always fetches over that short link, so a far Edge only lengthens the last leg back to you. A relay that is not pinned runs at the Edge, so a far Edge has to fetch from Beijing itself.",
+      "route": "Connection details describe the route, not whether media requests will succeed. Availability can differ between this page, playlists and media segments.",
+      "players": "Some access checks may require browser features that dedicated players such as VLC, ffmpeg and other HLS apps do not provide."
+    },
+    "rdap": {
+      "hint": "The registry record for your IP address.",
+      "browserLeaks": "View on BrowserLeaks",
+      "loading": "Looking up the registry record…",
+      "failed": "Could not load the registry record for this IP.",
+      "empty": "The registry record for this IP is empty.",
+      "contacts": "Contacts",
+      "raw": "Raw {rir} RDAP",
+      "name": "Name",
+      "network": "Network",
+      "remarks": "Remarks",
+      "country": "Country",
+      "range": "Range",
+      "addresses": "Addresses",
+      "handle": "Handle",
+      "type": "Type",
+      "status": "Status",
+      "registered": "Registered",
+      "changed": "Changed",
+      "roles": "Roles",
+      "address": "Address",
+      "phone": "Phone",
+      "mobile": "Mobile",
+      "fax": "Fax",
+      "email": "Email",
+      "roleAbuse": "Abuse",
+      "roleAdministrative": "Administrative",
+      "roleTechnical": "Technical",
+      "roleRegistrant": "Registrant",
+      "roleBilling": "Billing",
+      "roleNoc": "NOC"
+    }
   }
 }

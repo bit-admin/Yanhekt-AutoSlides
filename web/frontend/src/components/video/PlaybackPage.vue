@@ -17,34 +17,13 @@
               <line x1="9" y1="9" x2="15" y2="15"/>
             </svg>
             <div class="error-details">
-              <p class="error-message">
-                {{ errorKind === 'relay_offcampus' ? $t('playback.relayBlocked.title') : error }}
-              </p>
-              <div v-if="errorKind === 'relay_offcampus'" class="error-hint">
-                <p>
-                  {{ $t('playback.relayBlocked.body', { host: relayHost }) }}
-                  <span v-if="relayAsn !== null">{{ $t('playback.relayBlocked.network', { asn: relayAsn }) }}</span>
-                  {{ $t('playback.relayBlocked.advice') }}
-                </p>
-                <div class="error-hint-actions">
-                  <a
-                    class="error-hint-link"
-                    :href="relayOrigin"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >{{ $t('playback.relayBlocked.checkConnection') }} ↗</a>
-                  <button type="button" class="error-hint-link" @click="showRelayFeedback = true">
-                    {{ $t('playback.relayBlocked.sendFeedback') }}
-                  </button>
-                </div>
-              </div>
+              <p class="error-message">{{ error }}</p>
               <div v-if="lastPlaybackPosition > 0" class="error-info">
                 <p class="playback-position">
                   <strong>{{ $t('playback.lastPlayedPosition') }}</strong> {{ formatPlaybackTime(Math.floor(lastPlaybackPosition)) }}
                 </p>
               </div>
             </div>
-            <FeedbackModal v-if="showRelayFeedback" @close="showRelayFeedback = false" />
           </div>
 
           <div v-else-if="playbackData" class="video-content">
@@ -728,9 +707,7 @@ import {
   serverSlideSaveState,
   stopServerSlideSave,
 } from '../../composables/video/serverSlideSaving'
-import FeedbackModal from '../FeedbackModal.vue'
 import { togglePlayerFullscreen } from '../../lib/fullscreen'
-import { runtimeConfigStore } from '../../stores/runtimeConfigStore'
 import type { Course } from '../../composables/useCourseList'
 import { courseTermKey, getCourseInfo, type SessionData } from '../../lib/api'
 import { authStore } from '../../stores/authStore'
@@ -914,7 +891,6 @@ void screenVideoPlayer
 const {
   loading,
   error,
-  errorKind,
   playbackData,
   selectedStream,
   isPlaying,
@@ -950,23 +926,6 @@ const fallbackMessage = computed(() => {
   if (!notice) return ''
   const label = (type: string) => t(type === 'screen' ? 'playback.streamScreen' : 'playback.streamCamera')
   return t(streamFallbackMessageKey(notice.reason), { from: label(notice.from), to: label(notice.to) })
-})
-
-// Relay failure details, shown when the player classifies an error as the
-// public relay refusing this network (see useVideoPlayer's errorKind).
-const showRelayFeedback = ref(false)
-const relayOrigin = computed(() => runtimeConfigStore.config.value.relay.origin ?? '')
-const relayHost = computed(() => {
-  try {
-    return new URL(relayOrigin.value).host
-  } catch {
-    return relayOrigin.value
-  }
-})
-// Only name the network when we know it and it is not one the relay admits.
-const relayAsn = computed(() => {
-  const network = runtimeConfigStore.config.value.network
-  return !network.onAllowlist && typeof network.asn === 'number' ? network.asn : null
 })
 
 const {
@@ -1771,47 +1730,10 @@ onUnmounted(async () => {
   color: #aaaaaa;
 }
 
-/* The hint box below is a fixed width, which widens .error-details past the
-   headline's own width — so centre the headline explicitly rather than relying
-   on the flex column sizing to content. */
 .error-message {
   /* A message may carry its own line break (the live 404 is two rows). */
   white-space: pre-line;
   text-align: center;
-}
-
-/* Sits on the always-dark player panel, like .retry-indicator below, so it
-   uses white alphas rather than theme surface tokens. */
-.error-hint {
-  max-width: 34rem;
-  margin: 0.5rem auto 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 0.5rem;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  text-align: left;
-}
-
-.error-hint-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-top: 0.625rem;
-}
-
-.error-hint-link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: #ffffff;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.error-hint-link:hover {
-  opacity: 0.8;
 }
 
 /* Phone-only player messages. The panel is a hard 16:9, so at 393px wide it is
@@ -1836,18 +1758,6 @@ onUnmounted(async () => {
   }
 
   .error-message {
-    margin: 0;
-  }
-
-  /* .error-details is a plain block, so the .error-state flex gap does not
-     separate these two — the hint keeps its own top margin. */
-  .error-hint {
-    margin: 0.75rem auto 0;
-    padding: 0;
-    border: none;
-  }
-
-  .error-hint p {
     margin: 0;
   }
 

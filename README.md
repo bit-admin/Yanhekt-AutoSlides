@@ -86,7 +86,7 @@
         <a href="web/README.md">web/README.md</a>
       </td>
       <td>
-        浏览器里的 AutoSlides：免安装，边看边提取幻灯片，导出 PDF / ZIP，支持延河 2.0 的服务端幻灯片与字幕；手机与平板同样可用。查看<a href="https://learn.ruc.edu.kg/demo/">在线演示</a> 👈。
+        浏览器里的 AutoSlides：免安装，边看边提取幻灯片，导出 PDF / ZIP，支持延河 2.0 的服务端幻灯片与字幕；手机与平板同样可用。查看<a href="https://learn.ruc.edu.kg/demo/">在线演示</a> 👈，或在此<a href="https://learn.ruc.edu.kg/connection">检查网络连接</a> 👈。
       </td>
     </tr>
     <tr>
@@ -98,17 +98,6 @@
       </td>
       <td>
         AutoSlides 的分享端：把整套课件做成一条链接分享出去；公共索引可按课程名、老师或课程号查找延河课堂的课程与课节，并在 AutoSlides 中直接打开。查看<a href="https://share.ruc.edu.kg/demo/">在线演示</a> 👈。
-      </td>
-    </tr>
-    <tr>
-      <td>
-        <a href="https://relay.ruc.edu.kg">公共中继</a> 👈
-      </td>
-      <td>
-        <a href="relay/README.md">relay/README.md</a>
-      </td>
-      <td>
-        录播视频中继：把延河课堂的签名防盗链处理为任何 HLS 播放器都能播的地址，网页版的录播播放经由它完成。只对校园网开放，在此<a href="https://relay.ruc.edu.kg">检查网络连接</a> 👈。
       </td>
     </tr>
     <tr>
@@ -725,14 +714,13 @@ autoslides --help
 
 ## 🧱 架构设计
 
-本仓库包含五个被 git 跟踪的项目。根 README 同时是桌面应用的用户手册；开发者完整说明请参阅 **[docs/README.md](docs/README.md)**。
+本仓库包含四个被 git 跟踪的项目。根 README 同时是桌面应用的用户手册；开发者完整说明请参阅 **[docs/README.md](docs/README.md)**。
 
 | 目录 | 角色 | 线上地址 / 产物 |
 |------|------|-----------------|
 | [`autoslides/`](autoslides/) | Electron 桌面客户端（Vue 3 + Vite + Forge），含 `yhdl` / `autoslides` 命令行 | GitHub Releases |
 | [`web/`](web/) | 浏览器客户端：Hono Worker + Vue 3 SPA | [learn.ruc.edu.kg](https://learn.ruc.edu.kg) · [`web/README.md`](web/README.md) |
 | [`share/`](share/) | 分享查看器 + 公共索引（Worker + 两套 React SPA） | [share.ruc.edu.kg](https://share.ruc.edu.kg) · [`share/README.md`](share/README.md) |
-| [`relay/`](relay/) | 录播 HLS 防盗链中继（Worker，无 D1/KV） | [relay.ruc.edu.kg](https://relay.ruc.edu.kg) · [`relay/README.md`](relay/README.md) |
 | [`indexer/`](indexer/) | Node 命令行：抓取延河课堂公开节次，生成公共索引数据和课程索引 | GitHub Actions · [`indexer/README.md`](indexer/README.md) |
 
 图像分析算法（SSIM、pHash、ML 分类、自动裁剪）的数学推导请参阅 [AutoSlides Image Analysis Technical Report](docs/image-analysis-technical-report.pdf)。
@@ -744,7 +732,6 @@ flowchart LR
   Desktop["autoslides/<br/>Electron"]
   Web["web/<br/>learn.ruc.edu.kg"]
   Share["share/<br/>share.ruc.edu.kg"]
-  Relay["relay/<br/>relay.ruc.edu.kg"]
   Indexer["indexer/<br/>GitHub Actions"]
   Yanhekt["延河课堂<br/>cbiz / cvideo / coss"]
   Yanhe2["延河 2.0<br/>aita"]
@@ -754,8 +741,7 @@ flowchart LR
   Desktop -->|分享链接| Share
   Web -->|目录 / 登录 / 笔记| Yanhekt
   Web --> Yanhe2
-  Web -->|录播 HLS| Relay
-  Relay -->|签名后拉流| Yanhekt
+  Web -->|录播 HLS：签名后拉流| Yanhekt
   Share -->|匿名元数据 + 公开图片| Yanhekt
   Indexer -->|匿名抓取| Yanhekt
   Indexer -->|索引数据| Share
@@ -763,7 +749,7 @@ flowchart LR
 ```
 
 - **直播**：桌面和网页都直连延河课堂 CDN（桌面可选校园网 IP 映射）。
-- **录播**：桌面走主进程本地 HTTP 代理（`videoProxyService`）；网页走 `relay/`。生产默认是 `direct` 模式——浏览器直连 `relay.ruc.edu.kg`，应用中继服务的校园网边缘策略；此时网页 Worker 同源的 `/playlist`、`/segment` 会 403。
+- **录播**：桌面走主进程本地 HTTP 代理（`videoProxyService`）；网页由 `web/` 的 Worker 自己签名并中继（同源 `/playlist`、`/segment`，共享匿名视频令牌与按节点缓存）。
 - **延河 2.0**：桌面的请求在内网模式下走校园网地址；媒体经本地代理按请求签名。请求层说明见 [`docs/yanhe2/requests.md`](docs/yanhe2/requests.md)。
 - **幻灯片**：桌面写本地 `slides_*` 文件夹（附带 `metadata.json` / `timeline.json`）；网页写 IndexedDB。
 - **分享**：桌面 `分享幻灯片` 把图片上传到延河课堂的公开图片服务器，链接只存课程 / 课时 ID 和图片指纹，标题在读取时从延河课堂拉取；`share/` 解析这些链接。
@@ -797,7 +783,7 @@ npm run screenshots:build   # 演示模式下重新截图（重新打包 + 截�
 npm run docs:images         # 重命名/拆分/复制到 ../docs/images（处理记录见 out/screenshots/NOTES.md）
 ```
 
-**网页 / 索引 / 中继**（各自目录；先 `cp wrangler.example.jsonc wrangler.jsonc`）：
+**网页 / 索引**（各自目录；先 `cp wrangler.example.jsonc wrangler.jsonc`）：
 
 ```bash
 cd web
@@ -806,7 +792,6 @@ npm run build && npm run dev    # wrangler :8787，需先 build 出 dist/
 npm run dev:web                 # Vite :5173，把 /api 代理到 :8787
 
 cd share && npm run db:migrate && npm run deploy
-cd relay && npm run dev         # 无前端构建
 cd indexer && npm test          # 抓取器单元测试
 ```
 

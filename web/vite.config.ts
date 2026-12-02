@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-import { featureFlags, manualChunks } from "./vite.shared";
+import { buildPlacement, featureFlags, manualChunks } from "./vite.shared";
 
 // The Vue frontend lives in frontend/ and builds into dist/, which the
 // Worker serves through its ASSETS binding (see wrangler.jsonc). During
@@ -14,7 +14,7 @@ export default defineConfig({
   // frontend/src/demo/ — from the production bundle. featureFlags does the
   // same for Vue's and vue-i18n's own optional runtime paths (see
   // vite.flags.ts for what each one asserts about this app).
-  define: { __DEMO__: "false", ...featureFlags },
+  define: { __DEMO__: "false", ...featureFlags, ...buildPlacement() },
   build: {
     outDir: "../dist",
     emptyOutDir: true,

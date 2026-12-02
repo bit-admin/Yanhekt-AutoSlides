@@ -56,7 +56,7 @@ export const BODY_LIMITS = {
   ai: 50 * 1024 * 1024,
   /** Sign-in requests: a username, a password, a code, a sealed bag. */
   login: 256 * 1024,
-  /** A recorded-lecture playlist from the relay (the relay itself stops at 4 MB). */
+  /** A recorded-lecture playlist from cvideo (a two-hour one is a few hundred KB). */
   playlist: 4 * 1024 * 1024,
   /** A campus SSO page or JSON answer. */
   ssoPage: 2 * 1024 * 1024,

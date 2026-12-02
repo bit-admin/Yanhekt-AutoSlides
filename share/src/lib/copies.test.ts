@@ -6,7 +6,7 @@ import { XCLIENT_SIGNATURE } from './yanhekt';
 // Values these copies must keep in step with the desktop app.
 
 describe('yanhekt client signature', () => {
-  it('is the golden md5 vector shared with crypto.test.ts / web / relay / indexer', () => {
+  it('is the golden md5 vector shared with crypto.test.ts / web / indexer', () => {
     expect(XCLIENT_SIGNATURE).toBe('72b77856f6df3f563ab6e658631cac3d');
   });
 });

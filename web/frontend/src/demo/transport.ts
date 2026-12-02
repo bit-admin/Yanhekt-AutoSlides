@@ -2,7 +2,7 @@
  * The demo's whole data layer: one `fetch` wrapper.
  *
  * Every network call the frontend makes is a `fetch` to a relative URL — the
- * Yanhekt proxy (`/api/yanhekt/*`), login, `/api/config`, notes, MinIO uploads,
+ * Yanhekt proxy (`/api/yanhekt/*`), login, notes, MinIO uploads,
  * the AI endpoint, share links. Wrapping `fetch` once therefore replaces what
  * the desktop app needs fourteen override slots and ~20 call sites to do, and
  * it means the demo exercises the app's real code paths: `authStore` signs
@@ -140,8 +140,13 @@ function yanhekt(path: string, params: URLSearchParams, method: string): Respons
 
 /** Everything outside the Yanhekt proxy. Returns null when unhandled. */
 function siteRoutes(path: string, params: URLSearchParams, body: unknown): Response | null {
-  if (path === "/api/config") {
-    return json({ relay: { mode: "binding" }, network: { asn: 4538, onAllowlist: true } });
+  // The Connection page: Cloudflare's trace, for a made-up
+  // visitor on a documentation address who entered in Amsterdam.
+  if (path === "/cdn-cgi/trace") {
+    return new Response(
+      "fl=demo\nh=demo.invalid\nip=192.0.2.10\nts=1767225600.000\nvisit_scheme=https\nuag=demo\ncolo=AMS\nsliver=none\nhttp=http/2\nloc=CN\ntls=TLSv1.3\nsni=plaintext\nwarp=off\ngateway=off\nrbi=off\nkex=X25519\n",
+      { headers: { "Content-Type": "text/plain" } },
+    );
   }
 
   if (path === "/api/login") {
@@ -189,6 +194,28 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
 
 /** Hosts the app talks to directly (no Worker in front). */
 function externalRoutes(url: URL): Response | null {
+  if (url.hostname === "rdap.apnic.net" && url.pathname.startsWith("/ip/")) {
+    return json({
+      port43: "whois.apnic.net",
+      name: "DEMO-NET",
+      country: "CN",
+      handle: "192.0.2.0 - 192.0.2.255",
+      startAddress: "192.0.2.0",
+      endAddress: "192.0.2.255",
+      cidr0_cidrs: [{ v4prefix: "192.0.2.0", length: 24 }],
+      remarks: [{ title: "description", description: ["Documentation address block (demo)"] }],
+      type: "ASSIGNED PORTABLE",
+      status: ["active"],
+      events: [{ eventAction: "registration", eventDate: "2010-01-01T00:00:00Z" }],
+      entities: [
+        {
+          roles: ["abuse"],
+          handle: "DEMO-AP",
+          vcardArray: ["vcard", [["fn", {}, "text", "Demo Abuse Desk"], ["email", {}, "text", "abuse@demo.invalid"]]],
+        },
+      ],
+    });
+  }
   if (url.hostname === "api.github.com") {
     // The Apps page asks for the desktop app's latest release; asset names are
     // what classifyAsset() reads to sort them into macOS/Windows/Linux.

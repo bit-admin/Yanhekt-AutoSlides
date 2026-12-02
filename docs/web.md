@@ -10,8 +10,8 @@ web/
 │   ├── index.ts            finalizeApp(createApp())
 │   ├── app.ts              createApp() mounts routes; finalizeApp() is LAST
 │   ├── env.ts              Env bindings
-│   ├── lib/                yanhektEndpoints, yanhe2Endpoints, campusSso, resumeSeal, rememberedSignIn, relayPolicy, upstream, body, yanhektSignature
-│   └── routes/             yanhektProxy, yanhe2Proxy, login, relayProxy, config, aiProxy, shareProxy, indexProxy
+│   ├── lib/                yanhektEndpoints, yanhe2Endpoints, campusSso, resumeSeal, rememberedSignIn, recordedMedia, upstream, body, yanhektSignature
+│   └── routes/             yanhektProxy, yanhe2Proxy, login, recordedMedia, aiProxy, shareProxy, indexProxy
 ├── shared/                 wire types shared by Worker and SPA (login)
 ├── frontend/               Vue 3 SPA (Vite)
 │   └── src/                App.vue, router/, stores/, composables/, lib/, workers/, i18n/, legal/, demo/
@@ -50,7 +50,7 @@ npm run deploy              # build + wrangler deploy
 
 `npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo build must run second.
 
-Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/**` and `shared/**`; `vitest.setup.ts` shims `localStorage` because modules read it at import time. They cover the resume seal, the Yanhekt golden signature, the `/api/yanhekt` and `/api/yanhe2` gates and allowlists (`createApp().request` + a stubbed `fetch`), the relay policy, and much of the SPA's logic.
+Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/**` and `shared/**`; `vitest.setup.ts` shims `localStorage` because modules read it at import time. They cover the resume seal, the Yanhekt golden signature, the `/api/yanhekt` and `/api/yanhe2` gates and allowlists (`createApp().request` + a stubbed `fetch`), the recorded-media routes (stubbed `caches` + `fetch`), and much of the SPA's logic.
 
 ---
 
@@ -58,13 +58,12 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 
 ### Lifecycle
 
-`createApp()` mounts CORS on `/api/*` and the real routes. `finalizeApp(app)` registers the JSON 404 for leftover `/api/*` and the `ASSETS.fetch` SPA fallback. **Always register finalize last**: Hono resolves to the first matching handler, so a catch-all registered too early shadows everything after it, and a router mounted after `finalizeApp` is dead. `src/index.ts` exports `default finalizeApp(createApp<Env>())`.
+`createApp()` mounts the real routes; nothing sends CORS headers, so every route is same-origin only. `finalizeApp(app)` registers the JSON 404 for leftover `/api/*` and the `ASSETS.fetch` SPA fallback. **Always register finalize last**: Hono resolves to the first matching handler, so a catch-all registered too early shadows everything after it, and a router mounted after `finalizeApp` is dead. `src/index.ts` exports `default finalizeApp(createApp<Env>())`.
 
 ### Routes
 
 | Path | Module | Notes |
 |---|---|---|
-| `GET /api/config` | `routes/config.ts` | `{ relay, network: { asn, onAllowlist } }`, `Cache-Control: no-store`. Read only inside recorded playback |
 | `/api/yanhekt/*` | `routes/yanhektProxy.ts` | Allowlisted proxy to `cbiz.yanhekt.cn` with the injected signature ([below](#yanhekt-proxy)) |
 | `GET /api/yanhe2/*` | `routes/yanhe2Proxy.ts` | Allowlisted proxy to `aita.yanhekt.cn`, table in `lib/yanhe2Endpoints.ts` (exact paths, each marked read or write, because aita GETs can write). The browser's aita JWT is the Bearer (JWT shape checked, else 403 before upstream); redirects are not followed (a 3xx becomes 502); no cookies |
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
@@ -72,7 +71,7 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN` (builtin AI); `User-Agent: AutoSlides/web`. Unset → 503 |
 | `GET /api/share/get?id=` | `routes/shareProxy.ts` | Short links over the `SHARE` binding. Unbound → 503 |
 | `GET /api/index/search`, `/api/index/terms`, `/api/index/courses/{id}/sessions` | `routes/indexProxy.ts` | The Index API ([`share/docs/api.md`](../share/docs/api.md)) over the same `SHARE` binding; query passed through. Unbound → 503 |
-| `GET /playlist`, `GET /segment` | `routes/relayProxy.ts` | Same pathnames as `relay/`, so a rewritten m3u8 stays coherent |
+| `GET /playlist`, `GET /segment` | `routes/recordedMedia.ts` | Recorded HLS signed and streamed by this Worker ([below](#recorded-media)). Same two routes as the desktop's LAN relay, so a custom relay endpoint speaks the same protocol |
 
 Login routes sit **outside** the Yanhekt Bearer gate. Request bodies are capped (`lib/body.ts` `BODY_LIMITS`), and every upstream fetch goes through `lib/upstream.ts` `fetchUpstream` (a header deadline, tied to the request's abort signal).
 
@@ -84,19 +83,19 @@ The allowlist and the Bearer rule live in `src/lib/yanhektEndpoints.ts`: reads m
 
 Query strings are forwarded **verbatim** (PHP-style `semesters[]=`). Non-GET bodies stream as raw `ArrayBuffer` with the incoming `Content-Type` (MinIO multipart).
 
-### Relay policy
+### Recorded media
 
-`src/lib/relayPolicy.ts` → `resolveRelayPolicy(env)`:
+`lib/recordedMedia.ts` + `routes/recordedMedia.ts`: a cloud port of the desktop's `videoProxyService.ts`, recorded path only. It signs Yanhekt's recorded VOD (`cvideo.yanhekt.cn`) so hls.js, or any HLS player, can stream it from this origin. Live streams play unsigned from the CDN.
 
-| Vars | Mode | Browser streams from | Worker's `/playlist` + `/segment` |
-|---|---|---|---|
-| `RELAY_PUBLIC_ORIGIN` set, `ALLOW_OFFCAMPUS_RELAY` not `"true"` | **`direct`** (production) | that origin | **403** |
-| `ALLOW_OFFCAMPUS_RELAY: "true"` | **`binding`** | this origin | forwarded over the `RELAY` binding |
-| neither set | **`binding`** | this origin | forwarded (a clone has nowhere else to send the browser) |
+**Gates, before cache or upstream.** `t` must match `/^[0-9a-f]{32}$/i` (else 403 `Invalid login token`; junk must not ride the shared cache), and the host of `u` must be `yanhekt.cn` or `*.yanhekt.cn` (else 403; open-proxy guard). Redirects are followed by hand, at most 3 hops, each checked the same way and never https → http; otherwise 502. `t=` is a format gate, not sent to the CDN and not used to mint the video token; it is rewritten into every playlist URL so later `/segment` hits keep the same check. Treat generated URLs as secrets. `&nocache=1` bypasses the VOD cache read and write, and `/playlist` carries it into child URLs. Same-origin only: no CORS headers; any method other than GET → 405.
 
-Worker-to-Worker hops never meet the relay's own edge protection, which is why `direct` exists; in `direct` mode the same-origin routes must 403, or anyone could walk around the relay's gate with a same-origin URL. `GET /api/config` publishes the mode, the origin and `request.cf.asn`; the SPA keeps it in `runtimeConfigStore` (memory only) and `useVideoPlayer` awaits it before building recorded URLs. `CAMPUS_ASNS` in `relayPolicy.ts` only informs that payload.
+**Shared anonymous video token.** `GET https://cbiz.yanhekt.cn/v1/auth/video/token?id=0` with the client signature headers and no user Bearer, cached under a synthetic Cache API key for Yanhekt's expiry minus 30 s (floor 60 s). Concurrent mints in one isolate share one Promise; `tokenGeneration` stops a mint begun before a rejection from being cached. A CDN 403 drops the token, mints a fresh one (skipping the cache) and re-signs, up to 3 attempts.
 
-On a network-type HLS error in `direct` mode the SPA probes the relay's `/cf.txt` (credential-less). A definite block sets `errorKind: 'relay_offcampus'` and **stops the retry ladder**.
+**Shared VOD cache.** Recorded content is token-independent and immutable, so raw playlists and full 200 segment bodies are keyed by `md5(upstream URL)` alone, 6 h, per PoP, best-effort. Segments `tee()` to the viewer and into the cache (`waitUntil`, so a hang-up still fills it); a ranged miss streams uncached. Playlists are read up to `BODY_LIMITS.playlist` (4 MB) and never from a non-200 body; segments declared over 64 MB stream uncached. A cold playlist fetch finishes in the background even if the player gives up, so its retry finds the cache warm. Rewritten playlists use root-relative child URLs (`/segment?u=…`), so they work on every host the Worker answers on and behind the Vite proxy.
+
+**Watch progress piggyback.** An optional `&sid=<session id>` on `/playlist` is carried into every rewritten line; a segment request that also has `&p=<seconds>` makes the Worker `PUT /v1/course/session/user/progress` inside `waitUntil` with `t=` as the Bearer: the one place `t=` reaches Yanhekt, and only when the caller opts in. A Worker `fetch` is a subrequest, so this costs no extra request ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)). Bad or missing params mean no report, never a 400; `sid` and `p` never reach the cache key (a test pins that). A URL with `sid=` also lets its holder overwrite that account's position.
+
+**Placement.** `placement.region` pins the Worker next to AWS Hong Kong, the closest region to the recording origin in Beijing, so every Worker fetch from cvideo takes that short link. The Worker has no network gate of its own; it serves whoever reaches it.
 
 ### Sign-in
 
@@ -113,7 +112,7 @@ The Worker logs nothing about sign-in (`observability` off).
 
 ## 3. Frontend
 
-Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue Router **history** mode in production (`frontend/src/router/`): `/`, `/live`, `/recorded`, `/recorded/:courseId`, `/subscriptions`, `/search`, `/slides/:folderName?`, `/notes/:noteId?`, `/settings`, `/login`, `/apps`, `/player/live/:courseId`, `/player/recorded/:courseId/:sessionId`, plus `/terms`, `/privacy`, `/disclosure`, `/copyright`. The SPA fallback is on the Worker's asset side (`not_found_handling: "single-page-application"`).
+Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue Router **history** mode in production (`frontend/src/router/`): `/`, `/live`, `/recorded`, `/recorded/:courseId`, `/subscriptions`, `/search`, `/slides/:folderName?`, `/notes/:noteId?`, `/settings`, `/login`, `/apps`, `/player/live/:courseId`, `/player/recorded/:courseId/:sessionId`, plus `/connection`, `/test`, `/terms`, `/privacy`, `/disclosure`, `/copyright`. The SPA fallback is on the Worker's asset side (`not_found_handling: "single-page-application"`).
 
 **Startup is lazy:** no request at boot; session verification runs from `router.beforeEach` for routes without `meta.skipSession`.
 
@@ -123,13 +122,15 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 **Enrolled and Subscribed** are ports of the desktop services (drift pairs `enrolledRefresh`, `pinSync`, `pinSyncPlan`, `pinSnapshots`, `yanhe2Bookmarks`, …). A full sync runs at most every 10 minutes per account; a toggle writes at once plus a light sync 1.5 s later.
 
-**Playback.** Recorded playback goes through the relay as above; live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides relay segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
+**Playback.** Recorded playback goes through this Worker's `/playlist` ([above](#recorded-media)), or a custom relay endpoint from Settings (the desktop's LAN relay, a local `wrangler dev`); live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
 
 **Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/chat/completions`; a custom provider is called from the browser.
 
 **Notes** keeps ordinary Yanhekt note and folder CRUD, search, PDF/Markdown export and image sharing. Saves serialise through `noteSaveChain`; a failed save stays dirty with Retry Save. Manual image inserts use MinIO; the public-storage notice is dismissible for one Notes visit, not stored. Image share links are built from existing note images, with legacy timeline support ([slides.md §4](slides.md#4-share-links)). **Course Sync** is a drift-checked port of the desktop's.
 
 **PDF.** Bookmarks use UTF-16 hex outlines, so CJK folder names need no embedded font; body CJK still needs a standalone TTF (not `.ttc` / CFF). See `frontend/public/fonts/README.md`.
+
+**Connection page** (`/connection`, `components/ConnectionPage.vue`, logic in `lib/connection/`). Linked from the sidebar footer and the first-run notice. It costs no Worker request: the edge city, IP and protocol come from `/cdn-cgi/trace` (answered by Cloudflare's edge), the Worker's placement is compiled in at build time (`vite.shared.ts` `buildPlacement` reads wrangler `placement.region` into `__PLACEMENT__`), and the registry record comes from APNIC (then rdap.org) straight from the browser.
 
 **Bundle.** `vite.shared.ts` sets `__VUE_OPTIONS_API__: false` (every SFC is `<script setup>`) and a `framework` chunk; lazy routes keep `defineOptions({ name })` for KeepAlive. `persistConfig()` lists fields explicitly: add new `WebConfig` fields there.
 
@@ -139,7 +140,7 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 A **second** static build of the same frontend (`vite.demo.config.ts` → `dist/demo`), run after the main build. Compile-time `__DEMO__` switches the router to **hash** history, because the Workers SPA fallback would otherwise serve the **root** `index.html` for `/demo/live`. `demo/isolateStorage.ts` swaps `localStorage` for an in-memory copy and suffixes every IndexedDB name with `-demo` (same origin as the real app). `demo/main.ts` must run **before** `main.ts` is evaluated, because stores read `localStorage` at import time.
 
-The demo makes **no API request, ever**: `demo/transport.ts` answers every `/api/*` path (Yanhe 2.0 data in `demo/demoYanhe2.ts`) and 404s the rest; a new client call needs a demo answer. What `fetch` never sees goes through the slots in `lib/demoRegistry.ts`. Deleting `frontend/src/demo/` + `vite.demo.config.ts` leaves a fully real app.
+The demo makes **no API request, ever**: `demo/transport.ts` answers every `/api/*` path (Yanhe 2.0 data in `demo/demoYanhe2.ts`), the Connection page's trace, beacon and registry lookups, and 404s the rest; a new client call needs a demo answer. What `fetch` never sees goes through the slots in `lib/demoRegistry.ts`. Deleting `frontend/src/demo/` + `vite.demo.config.ts` leaves a fully real app.
 
 ---
 
@@ -153,7 +154,7 @@ These are the ones that cause bugs when porting a fix:
 4. Notes is web-only; Pinned (desktop) vs Subscribed (web) is intentional.
 5. IndexedDB stores `ArrayBuffer`s, never `Blob`s ([below](#indexeddb-blobs-on-webkit)).
 6. SMS sign-in is two requests with a sealed bag instead of a parked cookie jar.
-7. Recorded playback is a relay policy, not a localhost port.
+7. Recorded playback is this Worker's `/playlist` + `/segment`, not a localhost port.
 8. No local course index: callers must pass the course's term, and session lists use `/v1` only ([yanhekt/requests.md §5](yanhekt/requests.md#5-the-web-app)).
 9. Every request is a billed Worker request, so a request saved matters more than on the desktop.
 
@@ -165,9 +166,9 @@ These are the ones that cause bugs when porting a fix:
 
 **Never re-`put` a `Blob`**: WebKit detaches it, and later reads throw `NotFoundError` / `WebKitBlobResource error 1`. Store `ArrayBuffer`; rebuild a short-lived `Blob` on read. `slideStore.upgradeSchema` steps by `oldVersion`.
 
-### Manifest retries vs CORS-opaque failures
+### Manifest retries
 
-A challenged relay fails hls.js's manifest XHR opaquely (no status: challenge pages carry no CORS headers), and `hls.startLoad()` cannot retry a manifest that never loaded. `retryNetworkLoad` in `useVideoErrorRecovery.ts` re-issues `loadSource(hls.url)` for manifest failures. Drift group `videoErrorRecovery`.
+`hls.startLoad()` cannot retry a manifest that never loaded (a cold open can outlast the manifest timeout). `retryNetworkLoad` in `useVideoErrorRecovery.ts` re-issues `loadSource(hls.url)` for manifest failures. Drift group `videoErrorRecovery`.
 
 ### Look-alike handlers
 

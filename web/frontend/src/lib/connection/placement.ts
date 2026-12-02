@@ -1,7 +1,9 @@
-// Asia region pins for this relay. `scripts/stamp-placement.mjs` reads wrangler
-// `placement.region` (or its absence) and writes `public/placement.json`.
-// Cloudflare runs the isolate in the data center closest to that cloud region.
-// For the regions below, that data center is the colo listed here.
+// Where this Worker runs, as the Connection page explains it. `vite.config.ts`
+// reads wrangler `placement.region` (or its absence) at build time through
+// `readPlacementRegion` and compiles `resolvePlacement(region)` in as
+// `__PLACEMENT__`. Cloudflare runs a pinned isolate in the data center closest
+// to that cloud region; for the regions below, that data center is the colo
+// listed here. Pure functions only: the build config imports this file too.
 
 export interface PlacementTarget {
   region: string;
@@ -12,18 +14,18 @@ export interface PlacementTarget {
 }
 
 export const RECORDING_ORIGIN = {
-  host: 'cvideo.yanhekt.cn',
-  address: '183.243.192.45',
-  where: 'Beijing, China',
+  host: "cvideo.yanhekt.cn",
+  address: "183.243.192.45",
+  where: "Beijing, China",
 } as const;
 
 /** Production pin first. The others are the reasonable Asia tests. */
 export const ASIA_PLACEMENTS: readonly PlacementTarget[] = [
-  { region: 'aws:ap-east-1', colo: 'HKG', city: 'Hong Kong', closestToOrigin: true },
-  { region: 'aws:ap-northeast-2', colo: 'ICN', city: 'Seoul' },
-  { region: 'aws:ap-northeast-1', colo: 'NRT', city: 'Tokyo' },
-  { region: 'aws:ap-northeast-3', colo: 'KIX', city: 'Osaka' },
-  { region: 'aws:ap-southeast-1', colo: 'SIN', city: 'Singapore' },
+  { region: "aws:ap-east-1", colo: "HKG", city: "Hong Kong", closestToOrigin: true },
+  { region: "aws:ap-northeast-2", colo: "ICN", city: "Seoul" },
+  { region: "aws:ap-northeast-1", colo: "NRT", city: "Tokyo" },
+  { region: "aws:ap-northeast-3", colo: "KIX", city: "Osaka" },
+  { region: "aws:ap-southeast-1", colo: "SIN", city: "Singapore" },
 ];
 
 export interface StampedPlacement {
@@ -39,7 +41,7 @@ export interface StampedPlacement {
 
 function closestTarget(): PlacementTarget {
   const found = ASIA_PLACEMENTS.find((p) => p.closestToOrigin);
-  if (!found) throw new Error('Asia placement list has no closestToOrigin entry');
+  if (!found) throw new Error("Asia placement list has no closestToOrigin entry");
   return found;
 }
 
@@ -53,7 +55,7 @@ export function resolvePlacement(region: string | undefined | null): StampedPlac
       where: RECORDING_ORIGIN.where,
     },
   };
-  const trimmed = (region ?? '').trim();
+  const trimmed = (region ?? "").trim();
   if (!trimmed) {
     return { pinned: false, region: null, colo: null, city: null, closestToOrigin: false, ...shared };
   }
@@ -71,17 +73,17 @@ export function resolvePlacement(region: string | undefined | null): StampedPlac
 /** Pull `placement.region` out of a wrangler jsonc file. Comments are ignored. */
 export function readPlacementRegion(jsonc: string): string | null {
   const parsed: unknown = JSON.parse(stripJsonc(jsonc));
-  if (!parsed || typeof parsed !== 'object') return null;
+  if (!parsed || typeof parsed !== "object") return null;
   const placement = (parsed as { placement?: unknown }).placement;
-  if (!placement || typeof placement !== 'object') return null;
+  if (!placement || typeof placement !== "object") return null;
   const region = (placement as { region?: unknown }).region;
-  if (typeof region !== 'string') return null;
+  if (typeof region !== "string") return null;
   const trimmed = region.trim();
   return trimmed || null;
 }
 
 export function stripJsonc(text: string): string {
-  let out = '';
+  let out = "";
   let i = 0;
   let inString = false;
   while (i < text.length) {
@@ -89,8 +91,8 @@ export function stripJsonc(text: string): string {
     const next = text[i + 1];
     if (inString) {
       out += c;
-      if (c === '\\') {
-        out += next ?? '';
+      if (c === "\\") {
+        out += next ?? "";
         i += 2;
         continue;
       }
@@ -104,18 +106,18 @@ export function stripJsonc(text: string): string {
       i += 1;
       continue;
     }
-    if (c === '/' && next === '/') {
-      while (i < text.length && text[i] !== '\n') i += 1;
+    if (c === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
       continue;
     }
-    if (c === '/' && next === '*') {
+    if (c === "/" && next === "*") {
       i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i += 1;
       i += 2;
       continue;
     }
     out += c;
     i += 1;
   }
-  return out.replace(/,\s*([}\]])/g, '$1');
+  return out.replace(/,\s*([}\]])/g, "$1");
 }

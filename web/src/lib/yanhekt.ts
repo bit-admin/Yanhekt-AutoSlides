@@ -21,6 +21,13 @@ const BASE_HEADERS: Record<string, string> = {
 export type YanhektUserData = YanhektUser;
 
 /**
+ * Yanhekt login tokens are always 32 hex characters. Routes that take one
+ * reject anything else before any cache lookup or upstream hop. A format check
+ * only: a well-formed but expired token passes.
+ */
+export const LOGIN_TOKEN_RE = /^[0-9a-f]{32}$/i;
+
+/**
  * Headers for an upstream cbiz.yanhekt.cn request. Pass `null` to omit the
  * Authorization header (some endpoints, e.g. /v1/tag/list, are unauthenticated).
  */

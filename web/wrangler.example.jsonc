@@ -27,7 +27,11 @@
   },
 
   // Region placement (dashboard: Region → AWS → ap-east-1): the isolate runs
-  // in the Cloudflare data center closest to AWS Hong Kong.
+  // in the Cloudflare data center closest to AWS Hong Kong, the closest pin to
+  // the recording origin in Beijing, so recorded HLS (/playlist, /segment)
+  // fetches over that short link. `npm run build` reads this region into the
+  // Connection page (frontend/src/lib/connection/placement.ts); rebuild after
+  // changing it, or delete the block to run in the edge city.
   "placement": {
     "region": "aws:ap-east-1"
   },
@@ -56,32 +60,16 @@
     // on this host). Unset → those routes 503. The Worker sends User-Agent
     // `AutoSlides/web` on that fetch.
     // "AI_ORIGIN": "https://ai.example.com"
-
-    // Optional. Recorded-video relay policy (see src/lib/relayPolicy.ts).
-    //
-    // With RELAY_PUBLIC_ORIGIN set, the SPA streams recorded lectures straight
-    // from that origin, so each viewer meets the relay's own protection (a
-    // campus-network allowlist, in our deployment), and this Worker's
-    // /playlist + /segment answer 403.
-    //
-    // ALLOW_OFFCAMPUS_RELAY: "true" relays everyone through the RELAY binding
-    // on this Worker instead — a Worker-to-Worker hop, so the relay's edge
-    // never sees the viewer. Off by default.
-    //
-    // Neither set (the plain clone): the binding is used, exactly as before —
-    // there is no public origin to send a browser to, so there is no gate.
-    // "RELAY_PUBLIC_ORIGIN": "https://relay.example.com",
-    // "ALLOW_OFFCAMPUS_RELAY": "true"
   },
 
-  // Optional same-account service bindings. Uncomment if you deploy ../relay
-  // (recorded HLS) and/or ../share (short links and the Index API). Unbound,
-  // GET /playlist|/segment, /api/share/* and /api/index/* return 503.
+  // Optional same-account service binding. Uncomment if you deploy ../share
+  // (short links and the Index API). Unbound, /api/share/* and /api/index/*
+  // return 503.
   // "services": [
-  //   { "binding": "RELAY", "service": "yanhekt-proxy", "remote": true },
   //   { "binding": "SHARE", "service": "autoslides-share", "remote": true }
   // ],
 
+  // Off: recorded-media URLs carry the login token in their query string.
   "observability": {
     "enabled": false
   }

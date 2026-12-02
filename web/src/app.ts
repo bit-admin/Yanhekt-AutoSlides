@@ -1,20 +1,18 @@
 /**
  * Shared route table for the AutoSlides Web Worker.
  *
- * Mounts the CORS policy and every real API route. Any deployment built on
+ * Mounts every real API route; none sends CORS headers (same-origin only). Any deployment built on
  * top of this (extra routes, different bindings) calls createApp() to get a
  * fully-wired app, mounts its own routes, then calls finalizeApp() — keeping
  * the catch-all 404 and the static-asset fallback registered last so they
  * don't shadow routes added afterwards.
  */
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import type { Env } from "./env";
 import { createLoginRouter } from "./routes/login";
 import { yanhektProxyRouter } from "./routes/yanhektProxy";
 import { yanhe2ProxyRouter } from "./routes/yanhe2Proxy";
-import { relayProxyRouter } from "./routes/relayProxy";
-import { configRouter } from "./routes/config";
+import { recordedMediaRouter } from "./routes/recordedMedia";
 import { shareProxyRouter } from "./routes/shareProxy";
 import { aiProxyRouter } from "./routes/aiProxy";
 import { indexProxyRouter } from "./routes/indexProxy";
@@ -27,22 +25,15 @@ import { indexProxyRouter } from "./routes/indexProxy";
 export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) {
   const app = new Hono<{ Bindings: TEnv }>();
 
-  app.use(
-    "/api/*",
-    cors({ origin: "*", allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], allowHeaders: ["Content-Type", "Authorization"], maxAge: 86400 }),
-  );
-
-  app.route("/api/config", configRouter);
   app.route("/api/yanhekt", yanhektProxyRouter);
   app.route("/api/yanhe2", yanhe2ProxyRouter);
   app.route("/api/ai", aiProxyRouter);
   app.route("/api/share", shareProxyRouter);
   app.route("/api/index", indexProxyRouter);
   app.route("/api", createLoginRouter(combinedSso));
-  // Root `/playlist` + `/segment` — must match the relay Worker's exact
-  // pathnames so rewritten m3u8 segment URLs stay on this origin. Register
-  // here (before finalizeApp's SPA catch-all).
-  app.route("/", relayProxyRouter);
+  // Root `/playlist` + `/segment`: recorded HLS, signed here. Registered
+  // before finalizeApp's SPA catch-all.
+  app.route("/", recordedMediaRouter);
 
   return app;
 }

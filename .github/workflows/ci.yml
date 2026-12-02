@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [web, share, relay]
+        dir: [web, share]
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -108,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [autoslides, web, share, relay]
+        dir: [autoslides, web, share]
         # No audit allowances. To add one, give each package an `allow:` entry
         # under `include:` (scripts/audit-gate.mjs `--allow ID:pkg:range`).
     defaults:

@@ -7,7 +7,6 @@ This monorepo holds five independently installed packages: no root `package.json
 | Desktop app | [`autoslides/`](../autoslides/) | Electron (Forge + Vite) + Vue 3 | GitHub Releases | [desktop.md](desktop.md) |
 | Web client | [`web/`](../web/) | Cloudflare Worker (Hono) + Vue 3 SPA | [learn.ruc.edu.kg](https://learn.ruc.edu.kg) | [web.md](web.md) |
 | Share / Index | [`share/`](../share/) | Cloudflare Worker + two React SPAs, KV + D1 | [share.ruc.edu.kg](https://share.ruc.edu.kg) | [share.md](share.md) |
-| Recorded HLS relay | [`relay/`](../relay/) | Cloudflare Worker (Cache API) | [relay.ruc.edu.kg](https://relay.ruc.edu.kg) | [relay.md](relay.md) |
 | Session indexer | [`indexer/`](../indexer/) | Node CLI + SQLite (no sign-in), uploads to Cloudflare D1 | GitHub Actions | [`indexer/README.md`](../indexer/README.md) |
 
 Commands always run **inside** the package directory (`cd autoslides && npm test`), never from the repo root, except the drift checker and the audit gate.
@@ -31,7 +30,6 @@ Commands always run **inside** the package directory (`cd autoslides && npm test
 ├── autoslides/          Electron desktop app (no package README; the root README is its user guide)
 ├── web/                 Browser client: Worker (`src/`) + Vue SPA (`frontend/`)
 ├── share/               Share viewer (`src/`, React) + Index site (`site/`, React) + Worker (v1 APIs, Index API over D1)
-├── relay/               Recorded-HLS Worker (`src/`) + static test player (`public/`)
 ├── indexer/             Node CLI: crawls Yanhekt sessions by id into SQLite, uploads to D1, publishes the course index
 ├── skills/autoslides-cli/   Agent skill for the command line, shipped inside the desktop app
 ├── scripts/             Cross-package glue: check-drift.mjs + drift-manifest.json, audit-gate.mjs
@@ -46,7 +44,7 @@ Worker config is split on purpose:
 - Tracked template: `wrangler.example.jsonc` (comments, binding *names*, dummy domain).
 - Gitignored live file: `wrangler.jsonc` (custom domain, KV/D1 ids, secrets).
 
-`web/`, `share/` and `relay/` each gitignore `wrangler.jsonc`, their build output and `.wrangler/`. `web/` also gitignores the generated `worker-configuration.d.ts` (CI regenerates it from the example config).
+`web/` and `share/` each gitignore `wrangler.jsonc`, their build output and `.wrangler/`. `web/` also gitignores the generated `worker-configuration.d.ts` (CI regenerates it from the example config).
 
 ---
 
@@ -72,16 +70,9 @@ Worker config is split on purpose:
                     ┌──────────┴──────────┐                       │
                     │       web/          │  learn.ruc.edu.kg ────┘
                     │  Worker + Vue SPA   │  /api/yanhe2/*
-                    └──┬───────────────┬──┘
-                       │ catalog/login │ recorded HLS
-                       │ /notes        │
-                       │               ▼
-                       │        ┌────────────┐
-                       │        │  relay/    │  relay.ruc.edu.kg
-                       │        │  Cache API │  /playlist, /segment
-                       │        └─────┬──────┘
-                       │              │ signed fetch
-                       └──────────────┘
+                    └─────────────────────┘
+                      /api/yanhekt/*  catalog, login, notes
+                      /playlist, /segment  recorded HLS, signed here (Cache API)
 ```
 
 The desktop app also talks to Yanhe 2.0 (`aita.yanhekt.cn`) directly from its main process. `indexer/` is not drawn: it runs on GitHub Actions (or your own machines), reads Yanhekt by id without a sign-in, and writes the D1 database that `share/`'s Index API reads plus the encrypted per-term files the desktop app downloads.
@@ -96,7 +87,7 @@ Two upstream services, two API references:
 | Stream | Desktop | Web |
 |---|---|---|
 | **Yanhekt live** | Direct CDN URLs (optional campus-intranet IP mapping + NIC bind) | Direct CDN URLs (CORS-open). No relay. |
-| **Yanhekt recorded** | Main-process HTTP proxy on `127.0.0.1` (`videoProxyService`). Signs path + query, rewrites the playlist so segments stay on localhost. The `loginToken` in the local URL is a **per-account cache key**, not forwarded to Yanhekt. | Browser talks to `relay/` (`GET /playlist`, `GET /segment`). Production policy is **direct**: the SPA streams from the relay's own origin, and the web Worker's same-origin `/playlist` + `/segment` answer 403 ([web.md](web.md#relay-policy)). |
+| **Yanhekt recorded** | Main-process HTTP proxy on `127.0.0.1` (`videoProxyService`). Signs path + query, rewrites the playlist so segments stay on localhost. The `loginToken` in the local URL is a **per-account cache key**, not forwarded to Yanhekt. | The web Worker signs and streams it itself: same-origin `GET /playlist`, `GET /segment`, with a shared anonymous video token and a per-PoP VOD cache ([web.md](web.md#recorded-media)). |
 | **Yanhe 2.0** | The same local proxy signs each `/play/` path at request time and adds the Bearer for `/live/` | Not played on the web |
 
 The desktop can also expose a **LAN relay** (`localRelayService`) with Worker-compatible `/playlist` + `/segment` for phones on the same network. Desktop only, gated by Developer Mode.
@@ -133,19 +124,18 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 - Node **24** in CI and locally (the indexer needs ≥ 22.18 for type stripping and `node:sqlite`).
 - **Vitest**, `environment: 'node'`. Tests import from `'vitest'` explicitly, so `tsc` needs no extra `types`.
 - `npm test` / `npm run typecheck` in every package. Vue packages also run `vue-tsc` (`npx vue-tsc --noEmit` in `autoslides/`, `npm run typecheck:web` in `web/`).
-- `npm audit` must report 0 at moderate and above in `autoslides/`, `web/`, `share/`, `relay/`. CI runs it through `scripts/audit-gate.mjs`, with any per-package allowances listed in `ci.yml` (each with its reason and a major-version ceiling; currently none). Prefer a targeted `overrides` entry; never `npm audit fix --force` (it has tried to downgrade Electron Forge and pptxgenjs). Drop a pin only after a temporary removal + reinstall proves the in-range latest is patched.
+- `npm audit` must report 0 at moderate and above in `autoslides/`, `web/`, `share/`. CI runs it through `scripts/audit-gate.mjs`, with any per-package allowances listed in `ci.yml` (each with its reason and a major-version ceiling; currently none). Prefer a targeted `overrides` entry; never `npm audit fix --force` (it has tried to downgrade Electron Forge and pptxgenjs). Drop a pin only after a temporary removal + reinstall proves the in-range latest is patched.
 
 ### Worker config
 
 | Package | `name` in wrangler | `main` | Bindings and vars |
 |---|---|---|---|
-| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional service bindings `RELAY` (→ `yanhekt-proxy`), `SHARE` (→ `autoslides-share`); vars `SSO_RESUME_KEY`, `AI_ORIGIN`, `RELAY_PUBLIC_ORIGIN`, `ALLOW_OFFCAMPUS_RELAY` |
+| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional service binding `SHARE` (→ `autoslides-share`); vars `SSO_RESUME_KEY`, `AI_ORIGIN` |
 | `share/` | `autoslides-share` | `src/worker.ts` | `ASSETS`, `SHARE_KV` (short links), `YANHEKT_DB` (D1 `yanhekt-index`, read-only), service binding `WEB` (→ `autoslides-web`); var `INDEX_TERMS` |
-| `relay/` | `yanhekt-proxy` | `src/index.ts` | static `public/`; **no** D1/KV |
 
-All three pin `placement.region` to `aws:ap-east-1` (Hong Kong, closest to the Yanhekt origin and to the D1 primary). `web/` needs `compatibility_flags: ["nodejs_compat", "enable_request_signal"]`: campus SSO's phone lookup uses RSA **PKCS#1 v1.5** through `node:crypto` (Web Crypto only does OAEP), and upstream fetches are tied to the request's abort signal.
+Both pin `placement.region` to `aws:ap-east-1` (Hong Kong, closest to the Yanhekt origin and to the D1 primary). `web/` needs `compatibility_flags: ["nodejs_compat", "enable_request_signal"]`: campus SSO's phone lookup uses RSA **PKCS#1 v1.5** through `node:crypto` (Web Crypto only does OAEP), and upstream fetches are tied to the request's abort signal.
 
-Observability is **off** on `web/` and `relay/`: recorded URLs carry `t=` login tokens in the query string, and the web Worker logs nothing about sign-in.
+Observability is **off** on `web/`: recorded URLs carry `t=` login tokens in the query string, and the web Worker logs nothing about sign-in.
 
 ### Product names are per surface (owner rulings)
 
@@ -201,16 +191,16 @@ node scripts/check-drift.mjs --update   # re-stamp AFTER porting (or a conscious
 - **Account sync:** Course Sync (`courseCloud`, `courseCloudPlan`, `courseCloudStore`), enrolled list, pins ↔ web Subscribed (`pinSync`, `pinSyncPlan`, `pinSnapshots`).
 - **Yanhe 2.0 on the web:** bookmarks, slides, transcript, caption sync, search, course parsing.
 - **Search:** the desktop's local course-index search ↔ share's `searchRank.ts`.
-- **Signing:** `yanhektCrypto`, the signing code only: `autoslides/src/shared/crypto.ts` ↔ `web/src/lib/yanhektSignature.ts` ↔ `relay/src/yanhekt.ts`.
+- **Signing:** `yanhektCrypto`, the signing code only: `autoslides/src/shared/crypto.ts` ↔ `web/src/lib/yanhektSignature.ts`.
 
 **Identical copies** (`IDENTICAL` in the same script; edit the source, then copy it over): `streamFallback.ts`, `workerRequests.ts` and `watchProgress.cases.json` (desktop → web); `indexer/src/grams.ts`, `d1model.ts`, `sql.ts` → `share/src/indexer/` (share's search must split text exactly as the indexer wrote it, and its tests seed D1 through the indexer's own upload statements); `indexer/src/clientIndex.ts` and `grams.ts` → `autoslides/src/main/platform/courseIndex/`.
 
-Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web and relay `yanhekt.test.ts`; `share/src/lib/copies.test.ts` and `indexer/src/yanhekt.test.ts` pin the hardcoded client signature that share and the indexer send):
+Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web `yanhekt.test.ts`; `share/src/lib/copies.test.ts` and `indexer/src/yanhekt.test.ts` pin the hardcoded client signature that share and the indexer send):
 
 - Client signature `md5(VIDEO_MAGIC + "_v1_undefined")` → `72b77856f6df3f563ab6e658631cac3d`
 - Path hash `md5(VIDEO_MAGIC + "_100")` → `c3d47d7b3aa8caf2983b313cb6cd142f`
 
-`VIDEO_MAGIC` is `1138b69dfef641d9d7ba49137d2d4875`. The literal suffix `"undefined"` on the client signature is mandatory; it is not a missing value. Workers have no Node/WebCrypto MD5: `relay/` ships a pure-JS MD5 (`relay/src/md5.ts`), `web/` uses CryptoJS, and `share/` and `indexer/` hardcode the constant client signature.
+`VIDEO_MAGIC` is `1138b69dfef641d9d7ba49137d2d4875`. The literal suffix `"undefined"` on the client signature is mandatory; it is not a missing value. Workers have no Node/WebCrypto MD5: `web/` uses CryptoJS, and `share/` and `indexer/` hardcode the constant client signature.
 
 ---
 
@@ -220,7 +210,7 @@ Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web and relay `yanhekt
 
 | File | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push to `main` + **all PRs** | `autoslides` (lint, tsc, vue-tsc, vitest, native Linux media-tools check, **drift**); `workers` matrix `web` / `share` / `relay` (typecheck, test; web also generates wrangler types and runs `typecheck:web`); `indexer` (typecheck, test; no crawl, upload or release); `security` matrix of the four npm packages (`npm audit --json` through `scripts/audit-gate.mjs`); `package` (Windows `npm run package`, with a retry loop for transient Electron downloads) |
+| `ci.yml` | push to `main` + **all PRs** | `autoslides` (lint, tsc, vue-tsc, vitest, native Linux media-tools check, **drift**); `workers` matrix `web` / `share` (typecheck, test; web also generates wrangler types and runs `typecheck:web`); `indexer` (typecheck, test; no crawl, upload or release); `security` matrix of the three npm packages (`npm audit --json` through `scripts/audit-gate.mjs`); `package` (Windows `npm run package`, with a retry loop for transient Electron downloads) |
 | `release.yml` | tag `v*` | Windows NSIS (`make:win`), Linux AppImage/deb (`make:linux`) and macOS arm64 DMG (`make:mac`, plus the Sparkle appcast), each after fetching the course index bundle; then signs every release file and creates a draft release |
 | `indexer.yml` | daily, and by hand | the course index release chain ([`indexer/README.md`](../indexer/README.md)) |
 | `ffmpeg-minimal.yml` | by hand | builds and checks the minimal FFmpeg for all three targets; with a tag, publishes it ([media-tools.md](media-tools.md)) |
@@ -230,7 +220,7 @@ Web CI generates types with `npx wrangler types -c wrangler.example.jsonc --stri
 ### Local checklist (matches CI)
 
 1. `cd autoslides && npx tsc --noEmit && npx vue-tsc --noEmit && npm run lint && npm test` (vue-tsc catches `.vue` errors tsc misses; lint includes the boundary check).
-2. Touched a Worker: `cd web|share|relay && npm run typecheck && npm test` (web also `npm run typecheck:web`). Touched the indexer: `cd indexer && npm run typecheck && npm test`.
+2. Touched a Worker: `cd web|share && npm run typecheck && npm test` (web also `npm run typecheck:web`). Touched the indexer: `cd indexer && npm run typecheck && npm test`.
 3. Touched a copied file: port it, `node scripts/check-drift.mjs`, then `--update`.
 4. `npm audit` in each touched package must report 0 through the gate.
 5. Smoke the domain you changed (`npm start` / `wrangler dev`). UI review is a human pass on the running app.
@@ -239,13 +229,12 @@ Web CI generates types with `npx wrangler types -c wrangler.example.jsonc --stri
 
 ```bash
 cp wrangler.example.jsonc wrangler.jsonc
-# web:   set the domain, SSO_RESUME_KEY (openssl rand -base64 32), optional RELAY_PUBLIC_ORIGIN, AI_ORIGIN
-#        and the service bindings RELAY=yanhekt-proxy, SHARE=autoslides-share
+# web:   set the domain, SSO_RESUME_KEY (openssl rand -base64 32), optional AI_ORIGIN
+#        and the service binding SHARE=autoslides-share
 # share: wrangler kv namespace create SHARE_KV
 #        wrangler d1 create yanhekt-index --location apac   (filled by indexer/)
 #        set INDEX_TERMS; bind WEB=autoslides-web for the course page
-# relay: set the domain; keep observability off
-npm run build && npm run deploy    # web and share; relay has no frontend build
+npm run build && npm run deploy
 ```
 
 Leaving `SSO_RESUME_KEY` unset is valid (second-factor accounts degrade to token paste). Leaving `AI_ORIGIN` unset 503s `/api/ai/*`. Leaving a service binding unbound 503s the routes that use it.

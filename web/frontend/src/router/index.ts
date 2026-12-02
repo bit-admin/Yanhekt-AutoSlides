@@ -27,6 +27,7 @@ const LoginPage = () => import("../components/LoginPage.vue");
 const AppsPage = () => import("../components/AppsPage.vue");
 const LegalPage = () => import("../components/legal/LegalPage.vue");
 const ImageComparisonPage = () => import("../components/lab/ImageComparisonPage.vue");
+const ConnectionPage = () => import("../components/ConnectionPage.vue");
 
 // Routes are the source of truth for navigation; navigationStore is a thin
 // façade over this instance. Exported as a module singleton so the singleton
@@ -155,6 +156,14 @@ export const router = createRouter({
       path: "/test",
       component: ImageComparisonPage,
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "lab.imageComparison" },
+    },
+    {
+      // How this browser reaches the site and where recordings travel. Linked
+      // from the sidebar footer and the first-run notice, opened in its own tab.
+      name: "connection",
+      path: "/connection",
+      component: ConnectionPage,
+      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "connection.pageTitle" },
     },
     {
       // Route names match LegalDocId — the legal sidebar links by name.

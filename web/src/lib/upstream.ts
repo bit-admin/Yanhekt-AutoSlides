@@ -15,7 +15,6 @@ export const UPSTREAM_TIMEOUTS_MS = {
   yanhe2: 20_000,
   ai: 120_000,
   index: 15_000,
-  relay: 30_000,
 } as const;
 
 const STATUS: Record<UpstreamFailure, number> = { timeout: 504, cancelled: 499, unreachable: 502 };

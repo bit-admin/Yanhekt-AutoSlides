@@ -103,7 +103,7 @@ const GROUPS = [
     // The signing code only. share/ and indexer/ send just the finished
     // client signature as hardcoded hex, pinned by golden-vector tests.
     name: 'yanhektCrypto',
-    sides: [['autoslides/src/shared/crypto.ts'], ['web/src/lib/yanhektSignature.ts'], ['relay/src/yanhekt.ts']],
+    sides: [['autoslides/src/shared/crypto.ts'], ['web/src/lib/yanhektSignature.ts']],
   },
 ];
 

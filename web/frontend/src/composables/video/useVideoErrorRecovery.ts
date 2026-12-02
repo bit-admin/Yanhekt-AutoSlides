@@ -50,18 +50,6 @@ function retryNetworkLoad(hlsInstance: Hls, data: ErrorData): void {
 }
 
 /**
- * Watch every network-type error on an instance, fatal or not, without taking
- * part in recovery. Used to spot a cause the retry ladder cannot fix (the relay
- * refusing this network) and fail fast instead of spinning — see
- * `lib/relayDiagnostics.ts`.
- */
-export function attachNetworkErrorSniffer(hlsInstance: Hls, onNetworkError: (data: ErrorData) => void): void {
-  hlsInstance.on(Events.ERROR, (_event, data) => {
-    if (data.type === ErrorTypes.NETWORK_ERROR) onNetworkError(data);
-  });
-}
-
-/**
  * Call `onEmpty` once when a finished playlist adds up to no playable time — a
  * failed transcode Yanhekt still serves with HTTP 200. hls.js raises no error
  * for it, so without this the player just never becomes ready. Loading stops;

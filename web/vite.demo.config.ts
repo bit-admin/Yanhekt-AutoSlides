@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { featureFlags, manualChunks } from "./vite.shared";
+import { buildPlacement, featureFlags, manualChunks } from "./vite.shared";
 
 const DEMO_ENTRY = fileURLToPath(new URL("./frontend/src/demo/main.ts", import.meta.url));
 const OPENCV_STUB = fileURLToPath(
@@ -29,7 +29,7 @@ const HLS_STUB = fileURLToPath(new URL("./frontend/src/demo/hlsStub.ts", import.
 export default defineConfig({
   root: "frontend",
   base: "/demo/",
-  define: { __DEMO__: "true", ...featureFlags },
+  define: { __DEMO__: "true", ...featureFlags, ...buildPlacement() },
   plugins: [
     vue(),
     {

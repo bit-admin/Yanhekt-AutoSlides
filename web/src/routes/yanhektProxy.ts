@@ -3,7 +3,8 @@
  *
  * cbiz.yanhekt.cn sends no CORS headers, so the browser frontend cannot call
  * it directly. Every `/api/yanhekt/*` request from the SPA must carry a
- * 32-hex login token (same early-403 gate as relay/`t=`); missing/malformed
+ * 32-hex login token (the same early-403 gate as `t=` on `/playlist` and
+ * `/segment`); missing/malformed
  * tokens are rejected before any upstream work. When forwarding to Yanhekt,
  * Authorization is omitted on endpoints that work anonymously (catalog,
  * public live, course detail, tag list) and kept on personal/session-list/
@@ -13,15 +14,12 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../env";
-import { upstreamHeaders } from "../lib/yanhekt";
+import { LOGIN_TOKEN_RE, upstreamHeaders } from "../lib/yanhekt";
 import { BODY_LIMITS, readRequestLimited, tooLarge } from "../lib/body";
 import { UPSTREAM_TIMEOUTS_MS, fetchUpstream, isUpstreamFailure } from "../lib/upstream";
 import { endpointFor, omitsCredential } from "../lib/yanhektEndpoints";
 
 const UPSTREAM_BASE = "https://cbiz.yanhekt.cn";
-
-/** Same check as relay/src/index.ts — reject before any cache/upstream hop. */
-const LOGIN_TOKEN_RE = /^[0-9a-f]{32}$/i;
 
 /**
  * Only the endpoint+method pairs the frontend actually uses are forwarded —
@@ -48,7 +46,7 @@ async function forward(c: Context<{ Bindings: Env }>): Promise<Response> {
     return c.json({ success: false, error: "Not Found" }, 404);
   }
 
-  // Gate first — same idea as relay's `t=` 32-hex 403 before cache/upstream.
+  // Gate first: a malformed token 403s before any upstream work.
   const token = parseLoginToken(c.req.header("Authorization"));
   if (!token || !LOGIN_TOKEN_RE.test(token)) {
     return c.json({ success: false, error: "Invalid login token" }, 403);

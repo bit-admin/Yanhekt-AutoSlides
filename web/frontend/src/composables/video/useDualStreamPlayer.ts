@@ -1,6 +1,6 @@
 import { ref, shallowRef, computed, type Ref, type ShallowRef, type ComputedRef } from "vue";
 import Hls, { Events, type FragmentLoaderConstructor } from "hls.js";
-import { attachEmptyRecordingGuard, attachNetworkErrorSniffer, setupDualHlsErrorHandler } from "./useVideoErrorRecovery";
+import { attachEmptyRecordingGuard, setupDualHlsErrorHandler } from "./useVideoErrorRecovery";
 import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import type { VideoStream, DualAudioSource } from "./useVideoPlayer";
 import { demoHooks } from "../../lib/demoRegistry";
@@ -40,8 +40,6 @@ export interface DualStreamPlayerDeps {
   cleanupSingleVideoSource: () => void;
   /** Shared playback-ended handler. */
   onEnded: () => Promise<void>;
-  /** Diagnose a network failure; true means the relay access error was reported. */
-  onNetworkError?: () => Promise<boolean>;
   /** A stream turned out to hold no video (see attachEmptyRecordingGuard). */
   onEmptyStream: (type: VideoStream["type"]) => void;
   /** Move out of dual mode to a stream that has not failed, if one remains. */
@@ -74,7 +72,6 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
     handleTaskError,
     cleanupSingleVideoSource,
     onEnded,
-    onNetworkError,
     onEmptyStream,
     onStreamFailed,
     getProgressFragmentLoader,
@@ -337,8 +334,6 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
     isCurrent: () => boolean,
   ) => {
     if (!isCurrent()) return;
-    if (reason === "failed" && await onNetworkError?.()) return;
-    if (!isCurrent()) return;
     if (onStreamFailed?.(type, reason, message)) return;
     error.value = message;
     isVideoLoading.value = false;
@@ -371,9 +366,6 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
       onSourceReady(video, label, seekToTime, shouldAutoPlay, isCurrent);
     });
 
-    if (onNetworkError) attachNetworkErrorSniffer(hlsInstance, () => {
-      if (isCurrent()) void onNetworkError();
-    });
     attachEmptyRecordingGuard(hlsInstance, () => {
       if (isCurrent()) onEmptyStream(stream.type);
     });
@@ -415,7 +407,6 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
     };
     const onError = async () => {
       if (!isCurrent() || !video.error || video.error.code === 1) return;
-      if (await onNetworkError?.() || !isCurrent()) return;
       const missing = await isMissingMedia(stream.url);
       if (!isCurrent()) return;
       await failStream(stream.type, missing ? "missing" : "failed",

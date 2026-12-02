@@ -8,6 +8,13 @@
  */
 declare const __DEMO__: boolean;
 
+/**
+ * Where the Worker runs, from wrangler `placement.region` at build time
+ * (`vite.shared.ts` `buildPlacement`), for the Connection page. Unknown
+ * outside a Vite build (tests): read it through `lib/connection/buildPlacement.ts`.
+ */
+declare const __PLACEMENT__: import("./lib/connection/placement").StampedPlacement;
+
 declare module "*.vue" {
   import type { DefineComponent } from "vue";
   const component: DefineComponent<object, object, unknown>;

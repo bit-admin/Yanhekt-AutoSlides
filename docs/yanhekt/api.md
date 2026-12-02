@@ -64,7 +64,7 @@ Ids arrive as **JSON numbers**. Normalise with `String(...)` at router / `Map` /
 
 ## 2. Headers and signatures
 
-Server-side callers (Electron main, `web/` Worker, `share/`, `relay/`) send:
+Server-side callers (Electron main, `web/` Worker, `share/`) send:
 
 ```http
 Origin: https://www.yanhekt.cn
@@ -643,7 +643,7 @@ A failed Yanhekt transcode is still HTTP 200: `#EXT-X-TARGETDURATION:0` and one 
 
 ### Path encrypt + query signature
 
-Used by desktop `videoProxyService` / `m3u8DownloadService` / LAN relay and by `relay/src/yanhekt.ts`. Web does not sign; it asks the relay.
+Used by desktop `videoProxyService` / `m3u8DownloadService` / LAN relay and by the web Worker's `/playlist` + `/segment` (`web/src/lib/yanhektSignature.ts`). The SPA does not sign; it asks the Worker.
 
 1. Path: insert `md5(VIDEO_MAGIC + "_100")` = `c3d47d7b3aa8caf2983b313cb6cd142f` immediately before the filename.
 2. Query: `Xvideo_Token` (from the token endpoint), `Xclient_Timestamp`, `Xclient_Signature = md5(VIDEO_MAGIC + "_v1_" + timestamp)`, `Xclient_Version=v1`, `Platform=yhkt_user`.
@@ -653,7 +653,7 @@ https://cvideo.yanhekt.cn/vod/…/Video1/c3d47d7b3aa8caf2983b313cb6cd142f/Video1
   ?Xvideo_Token=…&Xclient_Timestamp=…&Xclient_Signature=…&Xclient_Version=v1&Platform=yhkt_user
 ```
 
-A CDN **403** means the video token or signature was rejected. Retry: drop the cached token, re-mint, re-sign (desktop, LAN relay, and cloud relay: up to 3 attempts). Never send the user Bearer to `cvideo`.
+A CDN **403** means the video token or signature was rejected. Retry: drop the cached token, re-mint, re-sign (desktop, LAN relay, and the web Worker: up to 3 attempts). Never send the user Bearer to `cvideo`.
 
 Live `clive*.yanhekt.cn` URLs play **unsigned**. Desktop may rewrite the host to a campus-intranet IP and bind the NIC; web plays the raw URL.
 

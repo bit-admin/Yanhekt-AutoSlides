@@ -257,7 +257,8 @@ const router = useRouter()
 /** Quiet footer row: sister sites + Image Lab (all open in a new tab). */
 const FOOTER_LINKS = computed(() => [
   { href: 'https://it.ruc.edu.kg', labelKey: 'footerLinks.itCentre' },
-  { href: 'https://relay.ruc.edu.kg', labelKey: 'footerLinks.publicRelay' },
+  // The Connection page: an in-app route opened as its own tab, like Lab.
+  { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
   { href: 'https://share.ruc.edu.kg', labelKey: 'footerLinks.publicIndex' },
   // Lab is an in-app route opened as its own tab (same idea as Apps).
   { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },

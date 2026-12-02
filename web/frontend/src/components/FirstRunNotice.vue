@@ -48,7 +48,7 @@
                 <template #check>
                   <a
                     class="notice-inline-link"
-                    href="https://relay.ruc.edu.kg"
+                    :href="connectionHref"
                     target="_blank"
                     rel="noopener noreferrer"
                   >{{ $t('notice.checkConnection') }}</a>
@@ -99,9 +99,12 @@
 
 <script setup lang="ts">
 import { useId } from 'vue'
+import { useRouter } from 'vue-router'
 import { noticeStore } from '../stores/noticeStore'
 
 const titleId = useId()
+// The Connection page, opened in its own tab so this notice stays put.
+const connectionHref = useRouter().resolve({ name: 'connection' }).href
 
 // Only the icon varies per row; the text lives in notice.items.*
 const ITEMS = [

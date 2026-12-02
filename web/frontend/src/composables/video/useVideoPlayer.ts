@@ -1,8 +1,7 @@
-import { ref, shallowRef, computed, nextTick, watch, type Ref } from "vue";
+import { ref, shallowRef, computed, nextTick, type Ref } from "vue";
 import Hls, { Events, ErrorDetails } from "hls.js";
 import {
   attachEmptyRecordingGuard,
-  attachNetworkErrorSniffer,
   createFatalErrorReporter,
   createSingleStreamHlsErrorHandler,
 } from "./useVideoErrorRecovery";
@@ -10,9 +9,7 @@ import { useDualStreamPlayer } from "./useDualStreamPlayer";
 import { isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from "./streamFallback";
 import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import { authStore } from "../../stores/authStore";
-import { getRecordedPlaybackData, getLivePlaybackData, getRelayBase, type PlaybackData, type VideoStream } from "../../lib/streamUrls";
-import { ensureRuntimeConfig, runtimeConfigStore } from "../../stores/runtimeConfigStore";
-import { probeRelayReach } from "../../lib/relayDiagnostics";
+import { getRecordedPlaybackData, getLivePlaybackData, type PlaybackData, type VideoStream } from "../../lib/streamUrls";
 import { demoHooks } from "../../lib/demoRegistry";
 import type { Course } from "../useCourseList";
 import { courseTermKey, getMicAudioUrl, type CourseRef, type SessionData } from "../../lib/api";
@@ -42,11 +39,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   // Reactive state
   const loading = ref(true);
   const error = ref<string | null>(null);
-  // Set alongside `error` when the failure has a known cause worth explaining
-  // rather than just reporting. Currently only one: this deployment streams
-  // recorded video from the relay's own origin, and that origin would not
-  // answer this browser.
-  const errorKind = ref<"relay_offcampus" | null>(null);
   const playbackData = ref<PlaybackData | null>(null);
   const selectedStream = ref<string>("");
   const isPlaying = ref(false);
@@ -143,7 +135,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
   const fallBackFrom = (type: VideoStream["type"], reason: StreamFailureReason, message: string): boolean => {
     const streams = playbackData.value?.streams;
-    if (!streams || errorKind.value || (__DEMO__ && demoHooks.playback)) return false;
+    if (!streams || (__DEMO__ && demoHooks.playback)) return false;
     failedStreams.set(type, reason);
     const next = pickPlayableStream(Object.values(streams).map((stream) => stream.type), failedStreams.keys());
     const key = next ? Object.keys(streams).find((key) => streams[key].type === next) : undefined;
@@ -433,8 +425,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     handleTaskError,
     cleanupSingleVideoSource,
     onEnded: () => onEnded(),
-    // Lazy call: classifyRelayFailure is defined below this hook.
-    onNetworkError: () => classifyRelayFailure(),
     onEmptyStream,
     onStreamFailed: fallBackFrom,
     getProgressFragmentLoader: () => progressSync.fragmentLoader(),
@@ -445,7 +435,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     try {
       loading.value = true;
       error.value = null;
-      errorKind.value = null;
       emptyStreamTypes.value = [];
       failedStreams.clear();
       fallbackNotice.value = null;
@@ -461,11 +450,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       if (mode === "live" && course.value) {
         result = getLivePlaybackData(course.value);
       } else if (mode === "recorded" && session.value) {
-        // Recorded URLs depend on the deployment's relay policy; live doesn't,
-        // and neither does a custom Settings relay, which always wins. This is
-        // the app's only reason to fetch `/api/config`, so it is not fetched at
-        // startup — it runs here, in parallel with the other lookups.
-        const configPromise = configStore.relayEndpoint.trim() ? null : ensureRuntimeConfig();
         // The mic URL: a session from a `/v1` list costs no request (its row
         // already answered); otherwise GET /v1/video, memoised by video id. Live has no
         // mic track at all. A failed resolve must not fail video playback.
@@ -473,7 +457,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // adds no serial latency to opening a lecture.
         const resumePromise = progressSync.resume();
         const resolvedMicUrl = await getMicAudioUrl(String(session.value.video_id), token, courseRef());
-        await configPromise;
         // `sid` is what opts the relay into reporting: without it the segment
         // requests stay exactly what they were.
         result = getRecordedPlaybackData(
@@ -489,11 +472,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       }
 
       playbackData.value = result;
-
-      // Warm the relay verdict while the player sets up: a blocked viewer's
-      // first error then resolves immediately instead of after a round trip.
-      const relayOrigin = relayPolicyOrigin();
-      if (relayOrigin) void probeRelayReach(relayOrigin);
 
       const streamKeys = Object.keys(result.streams);
       if (streamKeys.length > 0) {
@@ -515,59 +493,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       loading.value = false;
     }
   };
-
-  /**
-   * The relay origin this playback depends on, when the deployment sends the
-   * browser there itself. Null for live, for same-origin relaying, and when a
-   * custom Settings endpoint is in play (that relay is the user's own).
-   */
-  const relayPolicyOrigin = (): string | null => {
-    if (mode !== "recorded") return null;
-    const relay = runtimeConfigStore.config.value.relay;
-    if (relay.mode !== "direct" || !relay.origin) return null;
-    return getRelayBase() === relay.origin ? relay.origin : null;
-  };
-
-  /**
-   * Why did recorded playback fail? When the browser reaches the relay itself,
-   * the likeliest answer is that the relay's edge did not admit this network —
-   * and hls.js cannot tell us, because a challenge response is cross-origin
-   * with no CORS headers, so the request fails opaquely. Probe the relay's
-   * beacon (memoised per origin) and, when it is refusing us too, stop: the
-   * retry ladder cannot fix a network the relay will not serve, and the viewer
-   * would otherwise watch a spinner until every retry has been spent.
-   */
-  const classifyRelayFailure = async (): Promise<boolean> => {
-    if (errorKind.value) return true;
-    const origin = relayPolicyOrigin();
-    if (!origin) return false;
-    const generation = playbackGeneration;
-    const reach = await probeRelayReach(origin);
-    if (generation !== playbackGeneration) return false;
-    if (errorKind.value) return true;
-    // An unknown probe or a stream that recovered still deserves its retries.
-    if (reach !== "blocked" || isPlaying.value) return false;
-    if ((videoPlayer.value?.readyState ?? 0) >= 2) return false;
-
-    errorKind.value = "relay_offcampus";
-    hls.value?.stopLoad();
-    dual.cleanupDualVideoSources();
-    isVideoLoading.value = false;
-    isRetrying.value = false;
-    retryMessage.value = "";
-    if (!error.value) error.value = "Recorded playback could not be loaded from the relay";
-    return true;
-  };
-
-  // Backstop for paths with no error sniffer (native HLS on Safari/iOS): once a
-  // failure has surfaced, still say why.
-  watch(error, (message) => {
-    if (!message) {
-      errorKind.value = null;
-      return;
-    }
-    classifyRelayFailure();
-  });
 
   // Shared HLS scaffold for the two single-stream load paths.
   type SingleStreamErrorConfig = Omit<
@@ -615,10 +540,9 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       const videoUrl = stream.url;
       const generation = sourceGeneration;
       const isCurrent = () => generation === sourceGeneration &&
-        currentStreamData.value === stream && videoPlayer.value === video && !errorKind.value;
+        currentStreamData.value === stream && videoPlayer.value === video;
       const reportFatal = createFatalErrorReporter({ error, isRetrying, retryMessage, handleTaskError });
       const fail = async (reason: "missing" | "failed", message: string) => {
-        if (reason === "failed" && await classifyRelayFailure()) return;
         if (!isCurrent()) return;
         if (!fallBackFrom(stream.type, reason, message)) {
           isVideoLoading.value = false;
@@ -644,9 +568,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
         hls.value.on(Events.MANIFEST_PARSED, onReady);
 
-        attachNetworkErrorSniffer(hls.value, () => {
-          if (isCurrent()) void classifyRelayFailure();
-        });
         attachEmptyRecordingGuard(hls.value, () => {
           if (isCurrent()) onEmptyStream(stream.type);
         });
@@ -867,7 +788,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     playbackGeneration++;
     const generation = playbackGeneration;
     error.value = null;
-    errorKind.value = null;
     isHlsRecovering = false;
     isRetrying.value = false;
     retryMessage.value = "";
@@ -935,14 +855,11 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     const target = event.target as HTMLVideoElement;
     const errorCode = target.error?.code;
     const errorMessage = target.error?.message;
-    if (target !== videoPlayer.value || !errorCode || errorKind.value) return;
+    if (target !== videoPlayer.value || !errorCode) return;
     const generation = sourceGeneration;
     const stream = currentStreamData.value;
     const isCurrent = () => generation === sourceGeneration && target === videoPlayer.value &&
-      currentStreamData.value === stream && !errorKind.value;
-    if (usingNativeHls && errorCode === 2) {
-      if (await classifyRelayFailure() || !isCurrent()) return;
-    }
+      currentStreamData.value === stream;
 
     if (isHlsRecovering) {
       scheduleSourceCallback(() => {
@@ -999,7 +916,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
     const retriesLeft = shouldRetry && videoErrorRetryCount < maxVideoErrorRetries.value;
     if (!retriesLeft && errorCode !== 1 && stream) {
-      if (await classifyRelayFailure() || !isCurrent()) return;
       const missing = usingNativeHls && await isMissingMedia(stream.url);
       if (!isCurrent()) return;
       if (fallBackFrom(stream.type, missing ? "missing" : "failed", userMessage)) return;
@@ -1108,7 +1024,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     isVideoMuted,
     isRetrying,
     retryMessage,
-    errorKind,
     fallbackNotice,
     visibleEmptyStreamTypes,
     maxVideoErrorRetries,

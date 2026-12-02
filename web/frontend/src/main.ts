@@ -25,9 +25,6 @@ authStore.consumeUrlToken();
 // at startup: standalone pages (Apps, legal, Lab, Slides) set meta.skipSession
 // and cost no Worker request. Registered before `.use(router)`, which starts
 // the initial navigation. The UI shows the verifying state meanwhile.
-//
-// There is deliberately no startup `/api/config` fetch either: only recorded
-// playback reads it, and useVideoPlayer awaits it alongside its other lookups.
 router.beforeEach((to) => {
   if (!to.meta.skipSession) void authStore.ensureStoredSession();
 });

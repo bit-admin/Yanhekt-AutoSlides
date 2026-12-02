@@ -58,7 +58,7 @@ export interface LocalRelayStatus {
 /**
  * Rewrite a raw m3u8 so every media / key line goes through this relay's
  * Worker-compatible /playlist and /segment routes (absolute URLs using the
- * client-facing origin). Ported from relay/src/index.ts rewriteM3u8.
+ * client-facing origin). Ported from web/src/lib/recordedMedia.ts rewriteM3u8.
  */
 export function rewriteRelayM3u8(
   content: string,

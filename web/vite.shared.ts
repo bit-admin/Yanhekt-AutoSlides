@@ -2,6 +2,21 @@
  * Build settings shared by the production and demo configs, so the two builds
  * can never disagree about what is compiled in or how it is chunked.
  */
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { readPlacementRegion, resolvePlacement } from "./frontend/src/lib/connection/placement";
+
+/**
+ * `__PLACEMENT__`: where the Worker runs, read from wrangler `placement.region`
+ * (the real, gitignored wrangler.jsonc, else the example) so the Connection
+ * page can explain the path a recording takes. Rebuild after changing the pin.
+ */
+export function buildPlacement(): Record<string, string> {
+  const live = fileURLToPath(new URL("./wrangler.jsonc", import.meta.url));
+  const example = fileURLToPath(new URL("./wrangler.example.jsonc", import.meta.url));
+  const config = readFileSync(existsSync(live) ? live : example, "utf8");
+  return { __PLACEMENT__: JSON.stringify(resolvePlacement(readPlacementRegion(config))) };
+}
 
 /**
  * Build-time feature flags.

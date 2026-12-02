@@ -113,13 +113,13 @@
     "signInTitle": "开始使用 AutoSlides"
   },
   "footerLinks": {
+    "connection": "检查连接",
     "copilot": "Copilot",
     "coss": "COSS",
     "cvForge": "CV Forge",
     "demo": "演示",
     "itCentre": "IT 中心",
     "publicIndex": "公共索引",
-    "publicRelay": "公共中继",
     "shortLink": "短链接"
   },
   "lab": {
@@ -234,14 +234,6 @@
     "postProcessing": "处理中…",
     "professors": "教授",
     "refresh": "刷新",
-    "relayBlocked": {
-      "advice": "请连接校园网后重试，或向我们反馈。",
-      "body": "本站可能未开放校外访问录播中继。录播视频经 {host} 中继，该服务仅允许校园网络访问，其他网络可能会被验证或拦截。",
-      "checkConnection": "检查连接",
-      "network": "你当前的网络（AS{asn}）不在其中。",
-      "sendFeedback": "发送反馈",
-      "title": "无法开始播放录播。"
-    },
     "retry": "重试",
     "selectOneStreamToCopy": "请先选择单一视频流再复制地址",
     "selectStream": "选择视频源",
@@ -359,7 +351,7 @@
     "language": "语言",
     "light": "浅色",
     "relay": "中继服务器",
-    "relayDescription": "录播默认使用本站配置的中继完成延河课堂 URL 签名。本地开发时可改填其他中继地址（例如在 relay 目录运行 wrangler dev，或 AutoSlides 桌面版的局域网中继）。直播不受影响。",
+    "relayDescription": "录播默认由本站完成延河课堂 URL 签名并中继。本地开发时可改填其他中继地址（例如本地运行的 wrangler dev，或 AutoSlides 桌面版的局域网中继）。直播不受影响。",
     "relayEndpoint": "中继服务器地址",
     "relayHttpNote": "当前地址为 HTTP。页面同为 HTTP 时可用（本地开发）；在 HTTPS 页面上浏览器会拦截 HTTP 中继。",
     "relayInvalid": "请输入有效的 http:// 或 https:// 地址（主机名与可选端口）。",
@@ -647,5 +639,102 @@
     "storeOutdatedTitle": "AutoSlides 已在另一个标签页中更新",
     "storeOutdatedMessage": "此标签页无法再保存幻灯片。重新加载后即可继续。",
     "reload": "重新加载"
+  },
+  "connection": {
+    "pageTitle": "连接",
+    "title": "连接详情",
+    "lead": "此浏览器如何访问 AutoSlides，以及录播视频的回传路径。",
+    "checking": "正在检查你的连接…",
+    "traceFailed": "无法读取此连接的 Cloudflare 跟踪信息。",
+    "unknown": "未知",
+    "unavailable": "不可用",
+    "unknownCountry": "未知国家或地区",
+    "unknownCity": "未知城市",
+    "sameAsEdge": "与边缘节点相同",
+    "pinned": "已固定",
+    "notPinned": "未固定",
+    "summary": {
+      "you": "你位于{country}，经 {city} 接入 Cloudflare。",
+      "worker": "录播从 {city} 中继。",
+      "unpinned": "中继未固定区域，因此也在该城市运行。",
+      "unknownWorker": "无法判断中继在哪里运行。"
+    },
+    "cloudflareHint": "边缘节点是你接入 Cloudflare 的城市；Worker 是中继运行并从延河课堂获取录播的地方。",
+    "rows": {
+      "you": "你",
+      "edge": "边缘节点",
+      "worker": "Worker",
+      "ip": "IP",
+      "protocol": "协议"
+    },
+    "origin": "录播存放在北京的 {host}（{address}）。",
+    "originNoAddress": "录播存放在北京的 {host}。",
+    "placement": {
+      "unknown": "无法判断中继在哪里运行。",
+      "unpinned": "中继未固定区域，会在你接入的 Cloudflare 城市运行，并从那里回源北京。",
+      "pinnedUnnamed": "中继固定在 {region}，本页无法识别该区域。离北京最近的 Cloudflare 区域是 {closest}。",
+      "pinnedClosest": "中继固定在 {pin}，即离北京最近的 Cloudflare 区域，无论你从哪里接入。",
+      "pinnedOther": "中继固定在 {pin}。{closest} 离北京更近。"
+    },
+    "path": {
+      "unknownEdgePinned": "无法判断你接入了哪个 Cloudflare 城市。录播仍会从北京到 {pin}，再到该城市，最后到你这里。",
+      "unknownEdgeUnpinned": "无法判断你接入了哪个 Cloudflare 城市。中继未固定区域，因此也在该城市运行。",
+      "unknownEdge": "无法判断你接入了哪个 Cloudflare 城市。",
+      "impossible": "这本不应该发生。Cloudflare 在中国大陆没有自己的数据中心，但这个请求却从 {city} 接入。你是怎么做到的？",
+      "unknownWorker": "你位于{country}，经 {city} 接入 Cloudflare。无法判断中继在哪里运行，因此无法评估这条路径。",
+      "unpinnedShortest": "你位于{country}，经 {city} 接入 Cloudflare。中继未固定区域，因此也在那里运行。录播从北京到 {city}，再到你这里。这是最短的路径。",
+      "unpinnedNear": "你位于{country}，经 {city} 接入 Cloudflare。中继未固定区域，因此也在那里运行。录播从北京到 {city}，再到你这里。{closest} 离北京更近，但这仍是一条短路径。",
+      "unpinnedFar": "你位于{country}，经 {city} 接入 Cloudflare。中继未固定区域，因此也在那里运行。录播从北京到 {city}，再到你这里。从北京回源的距离很远。为 {host} 设置一条在 {closest} 附近出口的代理规则可以缩短它。",
+      "atWorker": "你位于{country}，经 {city} 接入 Cloudflare，中继正在那里运行。录播从北京到 {city}，再到你这里。",
+      "atWorkerShortest": "你位于{country}，经 {city} 接入 Cloudflare，中继正在那里运行。录播从北京到 {city}，再到你这里。这是最短的路径。",
+      "pinnedNear": "你位于{country}，经 {city} 接入 Cloudflare。录播从北京到 {pin}，再到 {city}，最后到你这里。绕行不远。",
+      "pinnedFar": "你位于{country}，经 {city} 接入 Cloudflare。录播从北京到 {pin}，再到 {city}，最后到你这里。这条路绕得很远。为 {host} 设置一条在 {pin} 附近出口的代理规则可以缩短它。"
+    },
+    "rawTrace": "原始 /cdn-cgi/trace",
+    "access": {
+      "title": "连接访问",
+      "allowlist": "来自校园网的连接应已在允许列表中。如果你认为你的连接被错误限制，请联系 {email}。",
+      "notConfirmed": "能打开此页面并不代表可以正常播放。"
+    },
+    "explain": {
+      "title": "这是什么意思？",
+      "noMainland": "中继运行在 Cloudflare 上，而 Cloudflare 在中国大陆没有自己的数据中心。校园网的每个连接都会出境，在其他某个城市接入 Cloudflare，也就是上方的“边缘节点”。",
+      "carrier": "这个城市由运营商决定，而且不是按距离选择的。从校园网接入时，边缘节点最常见的是阿姆斯特丹（AMS）或新加坡（SIN），偶尔是圣何塞（SJC）。",
+      "pinning": "录播存放在北京，离它最近的 Cloudflare 区域是 {closest}。固定在那里的中继总是通过这条短链路回源，所以较远的边缘节点只会拉长回到你这里的最后一段。未固定区域的中继在边缘节点运行，较远的边缘节点就得自己从北京回源。",
+      "route": "连接详情描述的是路径，而不是媒体请求能否成功。此页面、播放列表和媒体分片的可用性可能各不相同。",
+      "players": "某些访问检查可能需要浏览器功能，而 VLC、ffmpeg 等专用 HLS 播放器并不具备。"
+    },
+    "rdap": {
+      "hint": "你的 IP 地址的注册记录。",
+      "browserLeaks": "在 BrowserLeaks 查看",
+      "loading": "正在查询注册记录…",
+      "failed": "无法加载此 IP 的注册记录。",
+      "empty": "此 IP 的注册记录为空。",
+      "contacts": "联系人",
+      "raw": "原始 {rir} RDAP",
+      "name": "名称",
+      "network": "网络",
+      "remarks": "备注",
+      "country": "国家或地区",
+      "range": "地址段",
+      "addresses": "地址范围",
+      "handle": "句柄",
+      "type": "类型",
+      "status": "状态",
+      "registered": "注册时间",
+      "changed": "更新时间",
+      "roles": "角色",
+      "address": "地址",
+      "phone": "电话",
+      "mobile": "手机",
+      "fax": "传真",
+      "email": "邮箱",
+      "roleAbuse": "滥用投诉",
+      "roleAdministrative": "管理",
+      "roleTechnical": "技术",
+      "roleRegistrant": "注册人",
+      "roleBilling": "账务",
+      "roleNoc": "NOC"
+    }
   }
 }
