@@ -1,5 +1,5 @@
 /**
- * Lecture details for a slide share (`/v1/api/get`, `/v1/api/meta`): course
+ * Lecture details for a slide share (`/api/share/get`, `/api/share/meta`): course
  * and session titles, teachers, college, term. Read from Yanhekt without an
  * account; when Yanhekt no longer describes the course (an earlier term), the
  * Index's own row stands in.
@@ -182,7 +182,7 @@ async function indexedCourse(
 }
 
 /**
- * Look up session and course details in parallel. Used by /v1/api/meta and /v1/api/get.
+ * Look up session and course details in parallel. Used by /api/share/meta and /api/share/get.
  * When Yanhekt gives no course, the Index's copy stands in and can label a
  * session by position if Yanhekt didn't supply its title.
  */

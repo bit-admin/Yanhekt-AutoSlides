@@ -1,13 +1,13 @@
 /**
  * Slide-share short links: a content-addressed id for a share fragment, kept
  * in KV (`SHARE_KV`). The viewer at `/v1/s/<id>` resolves one through
- * `GET /v1/api/get`.
+ * `GET /api/share/get`.
  */
 
 /** The longest fragment accepted (a few hundred slides fit easily). */
 export const MAX_FRAGMENT_BYTES = 8192;
 export const ID_LENGTH = 10;
-/** What `GET /v1/api/get?id=` accepts; ids are base62. */
+/** What `GET /api/share/get?id=` accepts; ids are base62. */
 export const SHORT_ID = /^[A-Za-z0-9]{1,64}$/;
 const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

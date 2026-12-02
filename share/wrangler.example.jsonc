@@ -6,7 +6,7 @@
   // A static Worker with no code: every request is an asset request (free and
   // not counted as a Worker request). It serves the slide viewer (dist/v1, at
   // /v1/) and the Index site (dist/index.html, at /). Their API lives in the
-  // web Worker (../web), whose wrangler config routes `/v1/api/*` on the share
+  // web Worker (../web), whose wrangler config routes `/api/share/*` on the share
   // hostname and `/api/index/*` on the Index hostname to itself; on the same
   // hostname a route takes precedence over this Worker's custom domain.
   "$schema": "node_modules/wrangler/config-schema.json",

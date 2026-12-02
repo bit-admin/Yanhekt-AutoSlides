@@ -1,10 +1,10 @@
 /**
  * Slide-share API for the `/v1` viewer (served by the frontends Worker on the
- * share hostname, which routes `/v1/api/*` here) and the desktop app:
+ * share hostname, which routes `/api/share/*` here) and the desktop app:
  *
- *   POST /v1/api/shorten { fragment }       → { id, url }
- *   GET  /v1/api/get?id=<id>                → { fragment, meta }
- *   GET  /v1/api/meta?courseId&sessionId    → { ok, meta }   (long links)
+ *   POST /api/share/shorten { fragment }       → { id, url }
+ *   GET  /api/share/get?id=<id>                → { fragment, meta }
+ *   GET  /api/share/meta?courseId&sessionId    → { ok, meta }   (long links)
  *
  * Short links live in `SHARE_KV`; lecture details come from Yanhekt, with the
  * Index standing in for an earlier term's course. Unbound (no `SHARE_KV`) →
@@ -76,7 +76,7 @@ shortLinksRouter.get("/meta", async (c) => {
   const courseId = url.searchParams.get("courseId") ?? url.searchParams.get("c") ?? "";
   const sessionId = url.searchParams.get("sessionId") ?? url.searchParams.get("s") ?? "";
   if (!courseId && !sessionId) return json({ error: "missing-ids" }, 400);
-  const key = new URL(`${url.origin}/v1/api/meta`);
+  const key = new URL(`${url.origin}/api/share/meta`);
   if (courseId) key.searchParams.set("courseId", courseId);
   if (sessionId) key.searchParams.set("sessionId", sessionId);
   return edgeCached(key.toString(), c.executionCtx, META_EDGE_TTL, async () => {

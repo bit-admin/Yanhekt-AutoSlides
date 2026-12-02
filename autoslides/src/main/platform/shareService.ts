@@ -314,7 +314,7 @@ export class ShareService {
    * share Worker. Runs in the main process so it doesn't hit renderer CORS.
    */
   async shortenShareUrl(fragment: string): Promise<{ url: string }> {
-    const res = await httpFetch(`${SHARE_ORIGIN}${SHARE_PATH}/api/shorten`, {
+    const res = await httpFetch(`${SHARE_ORIGIN}/api/share/shorten`, {
       method: 'POST',
       headers: this.shareHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ fragment }),
@@ -391,11 +391,11 @@ export class ShareService {
   }
 
   /**
-   * Look up a short-link id via the public share Worker. `/v1/api/get` returns
+   * Look up a short-link id via the public share Worker. `/api/share/get` returns
    * `{ fragment, meta }` so the folder title can be rebuilt without a second hop.
    */
   private async fetchShortLink(id: string): Promise<{ fragment: string; meta: ShareLectureMeta | null }> {
-    const res = await httpFetch(`${SHARE_ORIGIN}${SHARE_PATH}/api/get?id=${encodeURIComponent(id)}`, {
+    const res = await httpFetch(`${SHARE_ORIGIN}/api/share/get?id=${encodeURIComponent(id)}`, {
       headers: this.shareHeaders(),
     });
     if (!res.ok) throw new Error(`Short-link lookup failed (${res.status})`);
@@ -428,7 +428,7 @@ export class ShareService {
     if (courseId) params.set('courseId', courseId);
     if (sessionId) params.set('sessionId', sessionId);
     try {
-      const res = await httpFetch(`${SHARE_ORIGIN}${SHARE_PATH}/api/meta?${params}`, {
+      const res = await httpFetch(`${SHARE_ORIGIN}/api/share/meta?${params}`, {
         headers: this.shareHeaders(),
       });
       if (!res.ok) return null;

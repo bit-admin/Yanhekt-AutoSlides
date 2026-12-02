@@ -48,7 +48,7 @@
   "routes": [
     { "pattern": "example.com", "custom_domain": true },
     { "pattern": "search.example.com/api/index/*", "zone_name": "example.com" },
-    { "pattern": "share.example.com/v1/api/*", "zone_name": "example.com" }
+    { "pattern": "share.example.com/api/share/*", "zone_name": "example.com" }
   ],
 
   // D1 `yanhekt-index`, filled by ../indexer (see its README); read-only
@@ -58,7 +58,7 @@
     { "binding": "YANHEKT_DB", "database_name": "yanhekt-index", "database_id": "<YOUR_D1_DATABASE_ID>" }
   ],
 
-  // KV for slide-share short links (/v1/api/*). Unbound → those routes 503.
+  // KV for slide-share short links (/api/share/*). Unbound → those routes 503.
   // Create with:  wrangler kv namespace create SHARE_KV
   "kv_namespaces": [
     { "binding": "SHARE_KV", "id": "<YOUR_KV_NAMESPACE_ID>" }

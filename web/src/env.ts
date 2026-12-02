@@ -11,7 +11,7 @@
  * - YANHEKT_DB: the `yanhekt-index` D1 database (filled by indexer/), read by
  *   the Index API. Unset → `/api/index/*` 503.
  * - INDEX_TERMS: terms the Index offers, newest first, comma-separated.
- * - SHARE_KV: slide-share short links. Unset → `/v1/api/*` 503.
+ * - SHARE_KV: slide-share short links. Unset → `/api/share/*` 503.
  * - AI_ORIGIN: origin this Worker fetches for `/api/ai/*`. Unset → 503.
  */
 import type { IndexDb } from "./lib/courseIndex/d1";
@@ -23,7 +23,7 @@ export interface Env {
   YANHEKT_DB?: IndexDb;
   /** Terms the Index offers, newest first (`2026-2027-1,2025-2026-2`). Edit and redeploy when a term's data is uploaded. */
   INDEX_TERMS?: string;
-  /** Slide-share short links (id → share fragment). Unset → `/v1/api/*` 503. */
+  /** Slide-share short links (id → share fragment). Unset → `/api/share/*` 503. */
   SHARE_KV?: KVNamespace;
   /** Builtin AI origin (`https://…`, no trailing path). Unset → `/api/ai/*` 503. */
   AI_ORIGIN?: string;

@@ -25,7 +25,7 @@ export interface ExportFolderInfo {
 }
 
 /**
- * Yanhekt titles hydrated by the share Worker (`/v1/api/get` or `/v1/api/meta`).
+ * Yanhekt titles hydrated by the share Worker (`/api/share/get` or `/api/share/meta`).
  * Used to rebuild a managed note title / on-disk folder stem after v2 payloads
  * dropped the human `t` field.
  */

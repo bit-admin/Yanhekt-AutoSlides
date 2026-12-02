@@ -22,7 +22,7 @@ const env = () =>
 const call = (path: string, init?: RequestInit, e: Env = env()) => app.request(`https://share.test${path}`, init, e, ctx);
 const fragment = encodeSharePayload({ v: 2, c: "1", s: "2", p: "2026/6", n: 2, h: "aaaabbbb" });
 const shorten = (body: unknown, e?: Env) =>
-  call("/v1/api/shorten", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }, e);
+  call("/api/share/shorten", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }, e);
 
 beforeEach(() => {
   store = new Map();
@@ -39,7 +39,7 @@ describe("short links", () => {
     expect(await first.json()).toEqual({ id, url: `https://share.test/v1/s/${id}` });
     expect(await (await shorten({ fragment })).json()).toMatchObject({ id });
     expect(puts).toBe(1);
-    const got = await call(`/v1/api/get?id=${id}`);
+    const got = await call(`/api/share/get?id=${id}`);
     expect(await got.json()).toEqual({ fragment, meta: null });
   });
 
@@ -48,26 +48,26 @@ describe("short links", () => {
     expect(await (await shorten({})).json()).toEqual({ error: "missing-fragment" });
     expect(await (await shorten({ fragment: "AAAA" })).json()).toEqual({ error: "invalid-payload" });
     expect((await shorten({ fragment: "a".repeat(MAX_FRAGMENT_BYTES + 1) })).status).toBe(413);
-    expect((await call("/v1/api/shorten")).status).toBe(405);
+    expect((await call("/api/share/shorten")).status).toBe(405);
     expect(puts).toBe(0);
   });
 
   it("answers not-found for an unknown or malformed id", async () => {
-    expect((await call("/v1/api/get")).status).toBe(400);
-    expect((await call("/v1/api/get?id=unknown12")).status).toBe(404);
-    expect((await call("/v1/api/get?id=..%2F")).status).toBe(404);
+    expect((await call("/api/share/get")).status).toBe(400);
+    expect((await call("/api/share/get?id=unknown12")).status).toBe(404);
+    expect((await call("/api/share/get?id=..%2F")).status).toBe(404);
   });
 
-  it("answers 503 without the KV binding, and a JSON 404 for other /v1/api paths", async () => {
+  it("answers 503 without the KV binding, and the JSON 404 for other /api/share paths", async () => {
     const bare = { ASSETS: env().ASSETS } as Env;
     expect((await shorten({ fragment }, bare)).status).toBe(503);
-    expect((await call("/v1/api/get?id=abc", undefined, bare)).status).toBe(503);
-    const other = await call("/v1/api/elsewhere");
+    expect((await call("/api/share/get?id=abc", undefined, bare)).status).toBe(503);
+    const other = await call("/api/share/elsewhere");
     expect(other.status).toBe(404);
-    expect(await other.json()).toEqual({ error: "not-found" });
+    expect(await other.json()).toEqual({ success: false, error: "Not Found" });
   });
 
   it("needs a course or session id for meta", async () => {
-    expect(await (await call("/v1/api/meta")).json()).toEqual({ error: "missing-ids" });
+    expect(await (await call("/api/share/meta")).json()).toEqual({ error: "missing-ids" });
   });
 });

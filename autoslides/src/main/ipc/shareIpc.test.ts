@@ -113,7 +113,7 @@ describe('Share through the cloudNotes bridge', () => {
     const url = `${shareOrigin}/v1/s/Test123`;
     fetchMock.mockResolvedValueOnce(Response.json({ url }));
     await expect(cloudNotes.shortenShareUrl('fixture-fragment')).resolves.toEqual({ ok: true, data: { url } });
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${shareOrigin}/v1/api/shorten`, {
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${shareOrigin}/api/share/shorten`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json', 'User-Agent': expect.stringMatching(/^AutoSlides\/0\.0\.0 /),
@@ -147,7 +147,7 @@ describe('Share through the cloudNotes bridge', () => {
       },
     });
     expect(fetchMock.mock.calls).toEqual([
-      [`${shareOrigin}/v1/api/get?id=Test123`, { headers: { 'User-Agent': expect.stringMatching(/^AutoSlides\//) } }],
+      [`${shareOrigin}/api/share/get?id=Test123`, { headers: { 'User-Agent': expect.stringMatching(/^AutoSlides\//) } }],
     ]);
     expect(result).toMatchObject({ ok: true, data: { sourceLink: { shortUrl: `${shareOrigin}/v1/s/Test123` } } });
     expect(send.mock.calls.map(([request]) => [request.method, request.url, request.responseType])).toEqual([
@@ -188,7 +188,7 @@ describe('Share through the cloudNotes bridge', () => {
     await expect(cloudNotes.resolveShareLink(v2)).resolves.toMatchObject({
       ok: true, data: { title: 'c1s2 · 合成课程 · 合成课时', lectureMeta: courseMeta, timeline: null },
     });
-    expect(fetchMock).toHaveBeenCalledWith(`${shareOrigin}/v1/api/meta?courseId=1&sessionId=2`, {
+    expect(fetchMock).toHaveBeenCalledWith(`${shareOrigin}/api/share/meta?courseId=1&sessionId=2`, {
       headers: { 'User-Agent': expect.stringMatching(/^AutoSlides\//), Authorization: 'Bearer fixture-token' },
     });
   });

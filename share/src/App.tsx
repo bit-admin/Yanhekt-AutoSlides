@@ -20,7 +20,7 @@ async function fetchMeta(courseId?: string, sessionId?: string): Promise<ViewerM
   if (courseId) params.set('courseId', courseId);
   if (sessionId) params.set('sessionId', sessionId);
   try {
-    const res = await fetch(`/v1/api/meta?${params}`);
+    const res = await fetch(`/api/share/meta?${params}`);
     if (!res.ok) return null;
     const data = (await res.json()) as { meta?: ViewerMeta };
     return data.meta ?? null;
@@ -40,7 +40,7 @@ async function loadShare(): Promise<{ fragment: string; meta: ViewerMeta | null 
   const m = location.pathname.match(/\/v1\/s\/([A-Za-z0-9]+)\/?$/);
   if (m) {
     try {
-      const res = await fetch(`/v1/api/get?id=${encodeURIComponent(m[1])}`);
+      const res = await fetch(`/api/share/get?id=${encodeURIComponent(m[1])}`);
       if (res.ok) {
         const data = (await res.json()) as { fragment?: string; meta?: ViewerMeta | null };
         if (data.fragment) return { fragment: data.fragment, meta: data.meta ?? null };
