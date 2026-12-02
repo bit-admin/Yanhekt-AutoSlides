@@ -34,7 +34,6 @@ Commands always run **inside** the package directory (`cd autoslides && npm test
 ├── relay/               Recorded-HLS Worker (`src/`) + static test player (`public/`)
 ├── indexer/             Node CLI: crawls Yanhekt sessions by id into SQLite, uploads to D1, publishes the course index
 ├── skills/autoslides-cli/   Agent skill for the command line, shipped inside the desktop app
-├── retired/             Archived source that is not built, linted, tested or packaged (README inside)
 ├── scripts/             Cross-package glue: check-drift.mjs + drift-manifest.json, audit-gate.mjs
 ├── docs/                Developer documentation (start at docs/README.md), README screenshots in docs/images/
 ├── .github/workflows/   ci.yml, release.yml, indexer.yml, ffmpeg-minimal.yml

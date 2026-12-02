@@ -99,7 +99,7 @@ Slides → Select → **Share Slides** queues the selected folders (`shared/serv
 - **Clone Slides from Link** (`components/results/CloneSlidesModal.vue`) rebuilds a folder from any link, in a hidden `.autoslides-clone-*` folder that is then renamed. It writes `metadata.json` with `extractor: 'share'`, a `timeline.json` when the link carries one, and upload records for slides whose bytes match their URL (PNG downloads are kept byte for byte). Titles come from the app's own lookups (`ApiClient.getLectureTitles`), never from the share Worker's position label.
 - **IPC.** `drive:folders`, `drive:folder`, `drive:upload`, `drive:cancel`, `drive:shortenShare`, `drive:removeShare`, `drive:recordClone` (`driveIpc.ts`); `cloudNotes:*` is the Share service bridge (`platform/shareService.ts`).
 
-The desktop does not edit Yanhekt notes (the old editor and sync are archived in [`retired/desktop-yanhekt-drive/`](../retired/desktop-yanhekt-drive/README.md), which is never built). Course Sync is the one desktop feature that writes Yanhekt notes.
+The desktop does not edit Yanhekt notes. Course Sync is the one desktop feature that writes Yanhekt notes.
 
 ---
 
