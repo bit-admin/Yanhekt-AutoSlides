@@ -39,8 +39,29 @@
   // Custom domain — Cloudflare creates/manages the DNS record and attaches this
   // Worker to the whole hostname. Adjust to your own zone, or remove to fall
   // back to the workers.dev subdomain.
+  //
+  // The two path routes lend this Worker the API paths on the hostnames of
+  // ../share (the Index site and the slide viewer, a code-free static
+  // Worker): on the same hostname a route takes precedence over a custom
+  // domain, so those sites call their API same-origin. Remove them if you do
+  // not deploy ../share.
   "routes": [
-    { "pattern": "example.com", "custom_domain": true }
+    { "pattern": "example.com", "custom_domain": true },
+    { "pattern": "search.example.com/api/index/*", "zone_name": "example.com" },
+    { "pattern": "share.example.com/v1/api/*", "zone_name": "example.com" }
+  ],
+
+  // D1 `yanhekt-index`, filled by ../indexer (see its README); read-only
+  // here, by the Index API (/api/index/*). Unbound → those routes 503.
+  // Create with:  wrangler d1 create yanhekt-index --location apac
+  "d1_databases": [
+    { "binding": "YANHEKT_DB", "database_name": "yanhekt-index", "database_id": "<YOUR_D1_DATABASE_ID>" }
+  ],
+
+  // KV for slide-share short links (/v1/api/*). Unbound → those routes 503.
+  // Create with:  wrangler kv namespace create SHARE_KV
+  "kv_namespaces": [
+    { "binding": "SHARE_KV", "id": "<YOUR_KV_NAMESPACE_ID>" }
   ],
 
   // Key the Worker seals the mid-login state of an SMS second factor with. Not a
@@ -59,15 +80,12 @@
     // Optional. Origin this Worker fetches for `/api/ai/*` (the browser stays
     // on this host). Unset → those routes 503. The Worker sends User-Agent
     // `AutoSlides/web` on that fetch.
-    // "AI_ORIGIN": "https://ai.example.com"
+    // "AI_ORIGIN": "https://ai.example.com",
+    // Terms the Index can search, newest first. A search naming any other
+    // term is refused (term-not-indexed), so add a term once its data is in
+    // D1, then redeploy.
+    "INDEX_TERMS": "2026-2027-1,2025-2026-2,2025-2026-1,2024-2025-2,2024-2025-1,2023-2024-2,2023-2024-1"
   },
-
-  // Optional same-account service binding. Uncomment if you deploy ../share
-  // (short links and the Index API). Unbound, /api/share/* and /api/index/*
-  // return 503.
-  // "services": [
-  //   { "binding": "SHARE", "service": "autoslides-share", "remote": true }
-  // ],
 
   // Off: recorded-media URLs carry the login token in their query string.
   "observability": {

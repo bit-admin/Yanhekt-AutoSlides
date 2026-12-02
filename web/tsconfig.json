@@ -18,6 +18,9 @@
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
+    // src/indexer/ is a byte-identical copy of indexer/src, which imports with
+    // `.ts` extensions (Node runs it without a build step).
+    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": false,
     "noEmit": true
   },

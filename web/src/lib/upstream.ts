@@ -1,5 +1,5 @@
-// One way for every Worker route to call its upstream (Yanhekt, the AI origin,
-// a service binding): the caller hanging up cancels the upstream request, a
+// One way for every Worker route to call its upstream (Yanhekt, Yanhe 2.0,
+// the AI origin): the caller hanging up cancels the upstream request, a
 // response must start within a time budget, and a failure is answered the
 // same way everywhere instead of as the framework's 500.
 //
@@ -14,6 +14,7 @@ export const UPSTREAM_TIMEOUTS_MS = {
   yanhekt: 30_000,
   yanhe2: 20_000,
   ai: 120_000,
+  /** Anonymous Yanhekt reads for the Index and share-link details. */
   index: 15_000,
 } as const;
 

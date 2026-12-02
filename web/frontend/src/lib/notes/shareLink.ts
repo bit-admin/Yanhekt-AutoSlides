@@ -313,9 +313,8 @@ export function parseShareLink(input: string): ParsedShareLink | null {
 
 /**
  * Fast local check before any COSS listing. Short links return `'short'`
- * (fragment lives in share-Worker KV). The web player resolves those via
- * same-origin `GET /api/share/get` (service binding), not a browser request
- * to share.ruc.edu.kg. Desktop returns `'ok'` and resolves via main.
+ * (the fragment lives in the Worker's KV, behind `GET /v1/api/get`).
+ * Desktop returns `'ok'` and resolves via main.
  */
 export type ShareTimelinePrecheck = 'ok' | 'empty' | 'invalid' | 'no-timeline' | 'short';
 

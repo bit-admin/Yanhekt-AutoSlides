@@ -176,7 +176,6 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
   }
 
   if (path.startsWith("/api/ai/")) return aiCompletion(body);
-  if (path === "/api/share/get") return json({ error: "not found" }, 404);
   // The course index (earlier-term search, session-id fallback).
   if (path === "/api/index/search") {
     const q = params.get("q") ?? "";

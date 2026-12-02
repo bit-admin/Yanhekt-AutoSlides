@@ -1,6 +1,6 @@
 /**
  * The Index (course search over past terms, a course's session ids), reached
- * same-origin through the Worker's `/api/index/*` service binding. No login: the Index answers the same to everyone.
+ * same-origin from the Worker's `/api/index/*`. No login: the Index answers the same to everyone.
  */
 import { cached } from "./requestCache";
 

@@ -13,9 +13,9 @@ import { createLoginRouter } from "./routes/login";
 import { yanhektProxyRouter } from "./routes/yanhektProxy";
 import { yanhe2ProxyRouter } from "./routes/yanhe2Proxy";
 import { recordedMediaRouter } from "./routes/recordedMedia";
-import { shareProxyRouter } from "./routes/shareProxy";
 import { aiProxyRouter } from "./routes/aiProxy";
-import { indexProxyRouter } from "./routes/indexProxy";
+import { courseIndexRouter } from "./routes/courseIndex";
+import { shortLinksRouter } from "./routes/shortLinks";
 
 /**
  * `combinedSso` lets a password sign-in also mint a Yanhe 2.0 session from the
@@ -28,9 +28,10 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
   app.route("/api/yanhekt", yanhektProxyRouter);
   app.route("/api/yanhe2", yanhe2ProxyRouter);
   app.route("/api/ai", aiProxyRouter);
-  app.route("/api/share", shareProxyRouter);
-  app.route("/api/index", indexProxyRouter);
+  app.route("/api/index", courseIndexRouter);
   app.route("/api", createLoginRouter(combinedSso));
+  // Slide-share short links for the /v1 viewer (on the share hostname) and the desktop app.
+  app.route("/v1/api", shortLinksRouter);
   // Root `/playlist` + `/segment`: recorded HLS, signed here. Registered
   // before finalizeApp's SPA catch-all.
   app.route("/", recordedMediaRouter);
@@ -45,6 +46,7 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
  */
 export function finalizeApp<TEnv extends Env>(app: Hono<{ Bindings: TEnv }>) {
   app.all("/api/*", (c) => c.json({ success: false, error: "Not Found" }, 404));
+  app.all("/v1/api/*", (c) => c.json({ error: "not-found" }, 404));
   app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
   return app;
 }
