@@ -117,7 +117,7 @@
           <line x1="15" y1="9" x2="9" y2="15"/>
           <line x1="9" y1="9" x2="15" y2="15"/>
         </svg>
-        <div class="error-details">
+        <div class="error-details selectable">
           <p class="error-message">{{ error }}</p>
           <div v-if="lastPlaybackPosition > 0" class="error-info">
             <p class="playback-position">
@@ -156,23 +156,23 @@
             <div v-if="props.mode === 'recorded' && showSpeedWarning" class="warning-message">
               {{ $t('playback.highSpeedWarning') }}
             </div>
-            <div v-if="aiFilteringError.type === '403'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === '403'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError403') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === '413'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === '413'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError413') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === '429'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === '429'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError429') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === 'http'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === 'http'" class="warning-message ai-error selectable">
               {{ $t('playback.aiErrorHttp', { code: aiFilteringError.httpCode }) }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === 'unknown'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === 'unknown'" class="warning-message ai-error selectable">
               {{ $t('playback.aiErrorUnknown') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>

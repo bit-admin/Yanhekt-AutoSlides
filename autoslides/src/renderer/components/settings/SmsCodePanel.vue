@@ -25,7 +25,7 @@
       />
     </div>
 
-    <p v-if="error" class="sms-error">{{ errorMessage }}</p>
+    <p v-if="error" class="sms-error selectable">{{ errorMessage }}</p>
     <p class="sms-note">{{ $t('auth.smsPrivacyNote') }}</p>
 
     <button

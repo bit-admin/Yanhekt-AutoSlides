@@ -82,7 +82,7 @@
           </button>
         </div>
       </div>
-      <div v-if="mlModelActionFailed || mlModelInfo?.downloadStatus === 'failed'" class="setting-description ml-model-error" role="status">
+      <div v-if="mlModelActionFailed || mlModelInfo?.downloadStatus === 'failed'" class="setting-description ml-model-error selectable" role="status">
         {{ $t(mlModelActionFailed ? 'advanced.ai.ml.modelActionFailed' : 'advanced.ai.ml.modelDownloadFailed') }}
       </div>
     </div>
@@ -146,10 +146,10 @@
             <div class="loading-spinner-small"></div>
             <span>{{ $t('advanced.ai.loadingModel') }}</span>
           </div>
-          <div v-else-if="builtinModelError === 'notLoggedIn'" class="model-error">
+          <div v-else-if="builtinModelError === 'notLoggedIn'" class="selectable model-error">
             <span>{{ $t('advanced.ai.modelNotLoggedIn') }}</span>
           </div>
-          <div v-else-if="builtinModelError === 'cloudflareBlocked'" class="model-error cloudflare-error">
+          <div v-else-if="builtinModelError === 'cloudflareBlocked'" class="selectable model-error cloudflare-error">
             <span>{{ $t('advanced.ai.modelCloudflareBlocked') }}</span>
             <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -160,7 +160,7 @@
               </svg>
             </button>
           </div>
-          <div v-else-if="builtinModelError === 'temporarilyUnavailable'" class="model-error model-error-warning">
+          <div v-else-if="builtinModelError === 'temporarilyUnavailable'" class="selectable model-error model-error-warning">
             <span>{{ $t('advanced.ai.modelTemporarilyUnavailable') }}</span>
             <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -171,7 +171,7 @@
               </svg>
             </button>
           </div>
-          <div v-else-if="builtinModelError === 'fetchFailed'" class="model-error">
+          <div v-else-if="builtinModelError === 'fetchFailed'" class="selectable model-error">
             <span>{{ $t('advanced.ai.modelFetchFailed') }}</span>
             <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -266,7 +266,7 @@
         </div>
 
         <!-- Error messages -->
-        <div v-if="copilotOAuthError" class="copilot-error">
+        <div v-if="copilotOAuthError" class="copilot-error selectable">
           <span v-if="copilotOAuthError === 'expired_token'">{{ $t('advanced.ai.copilotDeviceCodeExpired') }}</span>
           <span v-else-if="copilotOAuthError === 'access_denied'">{{ $t('advanced.ai.copilotAccessDenied') }}</span>
           <span v-else-if="copilotOAuthError === 'invalid_token'">{{ $t('advanced.ai.copilotInvalidToken') }}</span>

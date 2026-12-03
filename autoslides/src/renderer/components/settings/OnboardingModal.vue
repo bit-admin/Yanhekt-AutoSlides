@@ -177,7 +177,7 @@
               >
                 {{ $t('onboarding.aiContinue') }}
               </button>
-              <p v-if="copilotOAuthError" class="copilot-error-text">{{ $t('onboarding.copilotError') }}</p>
+              <p v-if="copilotOAuthError" class="copilot-error-text selectable">{{ $t('onboarding.copilotError') }}</p>
             </template>
 
             <button v-if="!isUsingGithubAi && !isCopilotLoading" class="skip-link ai-configure-later" @click="proceed">

@@ -20,7 +20,7 @@
           height="408"
           draggable="false"
         />
-        <p v-if="failed" class="community-error" role="alert">{{ $t('titlebar.communityOpenFailed') }}</p>
+        <p v-if="failed" class="community-error selectable" role="alert">{{ $t('titlebar.communityOpenFailed') }}</p>
         <div class="dialog-actions">
           <button ref="closeButton" type="button" class="btn dialog-btn" @click="emit('close')">
             {{ $t('titlebar.close') }}

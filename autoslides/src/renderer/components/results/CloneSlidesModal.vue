@@ -31,7 +31,7 @@
           autocomplete="off"
           @keydown.enter.prevent="onClone"
         />
-        <p v-if="error" class="clone-error">{{ error }}</p>
+        <p v-if="error" class="clone-error selectable">{{ error }}</p>
         <div class="dialog-actions">
           <button type="button" class="btn dialog-btn" :disabled="resolving" @click="emit('close')">
             {{ $t('trash.cancel') }}
@@ -81,7 +81,7 @@
         <p v-if="shareExp.item.value.missing > 0" class="clone-hint" role="status">
           {{ $t(shareExp.item.value.timeline ? 'lectures.cloneMissingSlidesAndTimeline' : 'lectures.cloneMissingSlides', { count: shareExp.item.value.missing }) }}
         </p>
-        <p v-if="failureText" class="clone-error" role="alert">{{ failureText }}</p>
+        <p v-if="failureText" class="clone-error selectable" role="alert">{{ failureText }}</p>
         <div class="dialog-actions">
           <button
             v-if="canRetry"

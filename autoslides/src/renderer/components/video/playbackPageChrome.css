@@ -214,6 +214,7 @@
 .error-message {
   /* A message may carry its own line break (the live 404 is two rows). */
   white-space: pre-line;
+  text-wrap: balance;
   font-size: 16px;
   font-weight: 500;
   margin-bottom: 12px;

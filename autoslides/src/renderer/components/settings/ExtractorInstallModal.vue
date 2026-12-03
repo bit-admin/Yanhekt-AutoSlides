@@ -17,7 +17,7 @@
         </div>
 
         <div v-else-if="loadError" class="error-section">
-          <p>{{ $t('extractorInstall.loadError') }}: {{ loadError }}</p>
+          <p class="selectable">{{ $t('extractorInstall.loadError') }}: {{ loadError }}</p>
           <button class="btn action-btn" @click="loadRelease">{{ $t('extractorInstall.retry') }}</button>
         </div>
 
@@ -81,7 +81,7 @@
                     {{ $t('extractorInstall.downloadWithProxy') }}
                   </button>
                 </div>
-                <p v-if="installError" class="install-error">{{ $t('extractorInstall.installFailed', { error: installError }) }}</p>
+                <p v-if="installError" class="install-error selectable">{{ $t('extractorInstall.installFailed', { error: installError }) }}</p>
               </div>
 
               <!-- Download, then unpack and check -->

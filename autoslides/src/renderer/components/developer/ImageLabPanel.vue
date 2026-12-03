@@ -25,7 +25,7 @@
         </div>
       </div>
 
-      <p v-if="loadError" class="lab-error stage-error">{{ loadError }}</p>
+      <p v-if="loadError" class="selectable lab-error stage-error">{{ loadError }}</p>
 
       <section class="bench">
         <div class="bench-rail">
@@ -117,7 +117,7 @@
             {{ yolo.running ? $t('developer.autoCrop.testing') : $t('developer.autoCrop.testYolo') }}
           </button>
         </div>
-        <p v-if="canny.error" class="lab-error">{{ canny.error }}</p>
+        <p v-if="canny.error" class="selectable lab-error">{{ canny.error }}</p>
         <details v-if="canny.result" :key="'canny-' + canny.runId" open>
           <summary>{{ $t('developer.autoCrop.cannyResults') }}</summary>
           <dl class="lab-meta">
@@ -147,7 +147,7 @@
             </div>
           </dl>
         </details>
-        <p v-if="yolo.error" class="lab-error">{{ yolo.error }}</p>
+        <p v-if="yolo.error" class="selectable lab-error">{{ yolo.error }}</p>
         <details v-if="yolo.result" :key="'yolo-' + yolo.runId" open>
           <summary>{{ $t('developer.autoCrop.yoloResults') }}</summary>
           <dl class="lab-meta">
@@ -192,7 +192,7 @@
             {{ ml.running ? $t('developer.ai.testing') : $t('developer.ai.testMl') }}
           </button>
         </div>
-        <p v-if="llm.error" class="lab-error">{{ llm.error }}</p>
+        <p v-if="llm.error" class="selectable lab-error">{{ llm.error }}</p>
         <details v-if="llm.result" :key="'llm-' + llm.runId" open>
           <summary>{{ $t('developer.ai.llmResults') }}</summary>
           <dl class="lab-meta">
@@ -210,7 +210,7 @@
             </div>
           </dl>
         </details>
-        <p v-if="ml.error" class="lab-error">{{ ml.error }}</p>
+        <p v-if="ml.error" class="selectable lab-error">{{ ml.error }}</p>
         <details v-if="ml.result" :key="'ml-' + ml.runId" open>
           <summary>{{ $t('developer.ai.mlResults') }}</summary>
           <dl class="lab-meta">
@@ -266,7 +266,7 @@
             {{ phash.running ? $t('developer.comparison.testing') : $t('developer.comparison.testPhash') }}
           </button>
         </div>
-        <p v-if="ssim.error" class="lab-error">{{ ssim.error }}</p>
+        <p v-if="ssim.error" class="selectable lab-error">{{ ssim.error }}</p>
         <details v-if="ssim.result" :key="'ssim-' + ssim.runId" open>
           <summary>{{ $t('developer.comparison.ssimResults') }}</summary>
           <dl class="lab-meta">
@@ -297,7 +297,7 @@
             </div>
           </dl>
         </details>
-        <p v-if="phash.error" class="lab-error">{{ phash.error }}</p>
+        <p v-if="phash.error" class="selectable lab-error">{{ phash.error }}</p>
         <details v-if="phash.result" :key="'phash-' + phash.runId" open>
           <summary>{{ $t('developer.comparison.phashResults') }}</summary>
           <dl class="lab-meta">

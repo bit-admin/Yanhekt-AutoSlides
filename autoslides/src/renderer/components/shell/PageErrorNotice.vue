@@ -6,8 +6,8 @@
     @recheck="runRetry"
   >
     <template v-if="problem">
-      <span class="page-error-row">{{ $t(messageKey, { dir: problem.dir }) }}</span>
-      <i18n-t class="page-error-row page-error-hint" tag="span" scope="global" :keypath="hintKey">
+      <span class="page-error-row selectable">{{ $t(messageKey, { dir: problem.dir }) }}</span>
+      <i18n-t class="page-error-row page-error-hint selectable" tag="span" scope="global" :keypath="hintKey">
         <template #privacy>
           <button type="button" class="page-banner-link" @click="openPrivacySettings">{{ $t('pageError.outputDir.privacyLink') }}</button>
         </template>
@@ -18,7 +18,7 @@
           <button type="button" class="page-banner-link" @click="changeOutputFolder">{{ $t('pageError.outputDir.folderLink') }}</button>
         </template>
       </i18n-t>
-      <span v-if="folderBusy" class="page-error-row page-error-hint" role="alert">{{ $t('settings.outputDirectoryBusy') }}</span>
+      <span v-if="folderBusy" class="page-error-row page-error-hint selectable" role="alert">{{ $t('settings.outputDirectoryBusy') }}</span>
     </template>
     <template v-else>{{ message }}</template>
   </PageBanner>

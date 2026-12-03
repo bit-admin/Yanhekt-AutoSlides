@@ -126,7 +126,7 @@
         </div>
       </div>
 
-      <p v-if="errorText" class="en-error" role="status">{{ errorText }}</p>
+      <p v-if="errorText" class="en-error selectable" role="status">{{ errorText }}</p>
     </div>
 
     <div v-show="!picking" class="en-queue-head">{{ $t('cloudNotes.watchNotes.external.queueTitle') }}</div>

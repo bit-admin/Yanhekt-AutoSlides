@@ -150,7 +150,7 @@
           <div v-else class="body-editor">
             <textarea v-model="body" class="text-input mono body-input" spellcheck="false" placeholder="{ }" />
             <div class="body-foot">
-              <span v-if="bodyError" class="body-error">{{ $t('developer.api.bodyNotJson') }}</span>
+              <span v-if="bodyError" class="body-error selectable">{{ $t('developer.api.bodyNotJson') }}</span>
               <span v-else class="hint">{{ $t('developer.api.bodyHint') }}</span>
               <button type="button" class="btn btn--sm" :disabled="!!bodyError || !body.trim()" @click="formatBody">{{ $t('developer.api.format') }}</button>
             </div>
@@ -191,7 +191,7 @@
             {{ state.running ? $t('developer.api.sending') : $t('developer.api.emptyResponse') }}
           </div>
           <template v-else>
-            <p v-if="!state.response.ok" class="response-error">{{ state.response.error }}</p>
+            <p v-if="!state.response.ok" class="response-error selectable">{{ state.response.error }}</p>
             <pre v-if="responseTab === 'body' && state.response.ok" class="response-pre custom-scrollbar">{{ prettyBody }}</pre>
             <dl v-else-if="responseTab === 'headers' && state.response.ok" class="header-list custom-scrollbar">
               <div v-for="(value, key) in state.response.headers" :key="key">

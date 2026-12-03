@@ -47,10 +47,18 @@ defineProps<{
   font-size: 14px;
 }
 
+.empty-set-title,
+.empty-set-hint {
+  /* Centred copy: even line lengths, never one stranded word or character. */
+  text-wrap: balance;
+}
+
 .empty-set-hint {
   margin: 0;
   max-width: 28rem;
   font-size: 13px;
   line-height: 1.45;
+  /* A two-sentence hint puts each sentence on its own row via a \n in the locale. */
+  white-space: pre-line;
 }
 </style>
