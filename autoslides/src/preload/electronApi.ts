@@ -302,14 +302,6 @@ export interface SetInterfaceIpResponse {
   warning?: 'interface-not-found';
 }
 
-export interface LocalRelayStatus {
-  enabled: boolean;
-  running: boolean;
-  port: number;
-  bindAddresses: string[];
-  error: string | null;
-}
-
 export interface PowerManagementResponse {
   success: boolean;
   error?: string;
@@ -593,13 +585,6 @@ export interface ElectronAPI {
     setRememberPassword: (enabled: boolean) => Promise<AppConfig>;
     setAutoSignIn: (enabled: boolean) => Promise<AppConfig>;
     setYanhe2SignInWithMain: (enabled: boolean) => Promise<AppConfig>;
-    setLocalRelayConfig: (patch: {
-      enabled?: boolean;
-      port?: number;
-      whitelistEnabled?: boolean;
-      includeCurrentToken?: boolean;
-      tokenWhitelist?: string[];
-    }) => Promise<{ config: AppConfig; status: LocalRelayStatus }>;
     upsertAccount: (account: StoredAccount) => Promise<void>;
     removeAccount: (badge: string) => Promise<void>;
     setSavedSearches: (mode: 'live' | 'recorded', searches: string[]) => Promise<void>;
@@ -732,10 +717,6 @@ export interface ElectronAPI {
     getInterfaceIp: () => Promise<string | null>;
     setInterfaceIp: (ip: string | null) => Promise<SetInterfaceIpResponse>;
     checkCampusConnection: () => Promise<CampusProbeResult>;
-  };
-
-  localRelay: {
-    getStatus: () => Promise<LocalRelayStatus>;
   };
 
   /**

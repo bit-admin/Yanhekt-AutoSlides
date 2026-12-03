@@ -9,7 +9,6 @@ import { api, enrolled, pins } from './course';
 import { update, extractorHelper } from './update';
 import { guestView } from './guestView';
 import { intranet } from './intranet';
-import { localRelay } from './localRelay';
 import { cli } from './cli';
 import { deepLink } from './deepLink';
 import { cloudNotes, notionNotes, obsidianNotes } from './notes';
@@ -28,7 +27,6 @@ const electronAPI: ElectronAPI = {
   pins,
   enrolled,
   intranet,
-  localRelay,
   cli,
   deepLink,
   video,

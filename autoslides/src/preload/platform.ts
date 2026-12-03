@@ -170,13 +170,6 @@ export const config: ElectronAPI['config'] = {
   setRememberPassword: (enabled: boolean) => invoke('config:setRememberPassword', enabled),
   setAutoSignIn: (enabled: boolean) => invoke('config:setAutoSignIn', enabled),
   setYanhe2SignInWithMain: (enabled: boolean) => invoke('config:setYanhe2SignInWithMain', enabled),
-  setLocalRelayConfig: (patch: {
-    enabled?: boolean;
-    port?: number;
-    whitelistEnabled?: boolean;
-    includeCurrentToken?: boolean;
-    tokenWhitelist?: string[];
-  }) => invoke('config:setLocalRelayConfig', patch),
   upsertAccount: (account: StoredAccount) => invoke('config:upsertAccount', account),
   removeAccount: (badge: string) => invoke('config:removeAccount', badge),
   setSavedSearches: (mode: 'live' | 'recorded', searches: string[]) => invoke('config:setSavedSearches', mode, searches),

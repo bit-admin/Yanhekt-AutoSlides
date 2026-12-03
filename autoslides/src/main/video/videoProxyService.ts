@@ -565,7 +565,7 @@ export class VideoProxyService {
 
   /**
    * GET a recorded-video URL with 403 re-sign retries. Policy lives in
-   * `fetchRecordedWithResign` (shared with the LAN relay): each 403 invalidates
+   * `fetchRecordedWithResign`: each 403 invalidates
    * the cached video token before re-signing, so a rejected/expired token is
    * actually replaced rather than retried.
    */

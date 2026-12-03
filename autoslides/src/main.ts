@@ -22,7 +22,6 @@ import { DevApiConsole } from '@main/platform/devApiConsole';
 import { DevSsoLab } from '@main/platform/devSso/devSsoLab';
 import { routeYanhe2Through } from '@main/platform/yanhe2/yanhe2Http';
 import { VideoProxyService } from '@main/video/videoProxyService';
-import { LocalRelayService } from '@main/video/localRelayService';
 import { ThumbnailService } from '@main/video/thumbnailService';
 import { LocalLecturePosterService } from '@main/video/localLecturePosterService';
 import {
@@ -431,7 +430,6 @@ const videoProxyService = new VideoProxyService(
   configService,
   (account) => yanhe2Service.getPlayIdentity(account),
 );
-const localRelayService = new LocalRelayService(apiClient, intranetMappingService, configService);
 const ffmpegService = new FFmpegService();
 const thumbnailService = new ThumbnailService(videoProxyService, ffmpegService);
 const localLecturePosterService = new LocalLecturePosterService(configService, ffmpegService);
@@ -586,8 +584,6 @@ app.whenReady().then(() => {
   });
   // Tray icon, when Settings → Download & Playback keeps the app running in the tray.
   trayService.applyConfig();
-  // Start LAN relay if Developer mode is on and the user left it enabled.
-  void localRelayService.applyConfig();
   // A demo launch leaves the command socket, the agent skill and the course
   // index to the real app: it may be running beside it, and the demo reads none.
   if (!isDemoLaunch()) {
@@ -615,7 +611,6 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   powerManagementService.cleanup();
   trayService.destroy();
-  void localRelayService.stop();
   if (!cliRun) cliControlServer.stop();
   yanhektCatalogStore.flushSync();
   flushLogFile();
@@ -634,7 +629,6 @@ if (!cliRun) registerAllIpcHandlers({
   configService,
   intranetMappingService,
   videoProxyService,
-  localRelayService,
   thumbnailService,
   localLecturePosterService,
   m3u8DownloadService,
