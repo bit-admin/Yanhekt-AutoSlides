@@ -9,16 +9,16 @@
  * The desktop app PUTs the playhead on a 5-second wall-clock interval. Doing
  * that here would cost ~1000 Worker requests per 90-minute lecture, four times
  * what streaming it costs. So instead the hls.js fragment loader appends the
- * playhead to each `/segment` URL as `p=`, and the relay Worker forwards it to
+ * playhead to each `/hls/segment` URL as `p=`, and the Worker forwards it to
  * Yanhekt as a subrequest — which Cloudflare does not bill as a request. The
  * relay cannot work the position out for itself: hls.js fetches up to a full
  * buffer (30s) ahead of the playhead, so a segment's own media offset would
  * resume the lecture roughly a minute late.
  *
  * **The heartbeat is free or it does not happen.** Where the piggyback cannot
- * run — native HLS has no loader to hook, and an older or LAN relay ignores
- * `sid` — we do *not* fall back to a billed wall-clock heartbeat. Progress is
- * simply recorded at the edges instead:
+ * run — native HLS has no loader to hook, and an older relay ignores `sid` —
+ * we do *not* fall back to a billed wall-clock heartbeat. Progress is simply
+ * recorded at the edges instead:
  *
  *  - **On pause**, detected from the play→pause edge in the local tick below
  *    rather than a listener, so it covers the button, the keyboard, media keys,

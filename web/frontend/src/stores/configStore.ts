@@ -23,7 +23,7 @@ export interface WebConfig {
   savedSearchesRecorded: string[];
   sidebarCollapsed: boolean;
   // Origin of an optional recorded-HLS relay (no trailing slash). Empty =
-  // built-in same-origin `/playlist`+`/segment` on this Worker. Any other
+  // built-in same-origin `/hls/*` on this Worker. Any other
   // origin is a custom endpoint and is persisted as-is. Scheme matters: an
   // https page cannot fetch an http relay — see
   // settingsStore.setRelayEndpoint / isMixedContentRelay.
@@ -33,7 +33,7 @@ export interface WebConfig {
   // (the desktop's second toggle covers its Lectures workspace, which the web
   // client does not have). **On by default**, like Yanhekt's own player: the
   // position is the user's own, on the platform they are signed in to. Safe
-  // against any relay — only the mid-session heartbeat rides `/segment`;
+  // against any relay — only the mid-session heartbeat rides `/hls/segment`;
   // resume and the pause/close report go through `/api/yanhekt` regardless.
   resumeFromServerProgress: boolean;
   // Run post-processing (pHash phases) automatically after each saved slide
@@ -143,8 +143,8 @@ export function normalizeRelayEndpoint(raw: string): string | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  // Drop path/query/hash — the relay routes are always /playlist + /segment
-  // at the origin. Non-default ports are preserved via URL.origin.
+  // Drop path/query/hash — the relay routes are always under /hls/ at the
+  // origin. Non-default ports are preserved via URL.origin.
   const origin = url.origin; // already no trailing slash
   return origin;
 }

@@ -28,7 +28,7 @@
 
   // Region placement (dashboard: Region → AWS → ap-east-1): the isolate runs
   // in the Cloudflare data center closest to AWS Hong Kong, the closest pin to
-  // the recording origin in Beijing, so recorded HLS (/playlist, /segment)
+  // the recording origin in Beijing, so recorded HLS (/hls/*)
   // fetches over that short link. `npm run build` reads this region into the
   // Connection page (frontend/src/lib/connection/placement.ts); rebuild after
   // changing it, or delete the block to run in the edge city.

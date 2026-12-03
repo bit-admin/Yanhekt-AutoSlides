@@ -12,6 +12,7 @@ import type { Env } from "./env";
 import { createLoginRouter } from "./routes/login";
 import { yanhektProxyRouter } from "./routes/yanhektProxy";
 import { yanhe2ProxyRouter } from "./routes/yanhe2Proxy";
+import { HLS_PREFIX } from "./lib/recordedMedia";
 import { recordedMediaRouter } from "./routes/recordedMedia";
 import { aiProxyRouter } from "./routes/aiProxy";
 import { courseIndexRouter } from "./routes/courseIndex";
@@ -32,9 +33,8 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
   // Slide-share short links for the /v1 viewer (on the share hostname) and the desktop app.
   app.route("/api/share", shortLinksRouter);
   app.route("/api", createLoginRouter(combinedSso));
-  // Root `/playlist` + `/segment`: recorded HLS, signed here. Registered
-  // before finalizeApp's SPA catch-all.
-  app.route("/", recordedMediaRouter);
+  // Recorded HLS, signed here.
+  app.route(HLS_PREFIX, recordedMediaRouter);
 
   return app;
 }

@@ -1,14 +1,15 @@
 /**
- * `GET /playlist?u=<m3u8>&t=<token>` and `GET /segment?u=<url>&t=<token>`:
- * recorded-lecture HLS, signed and streamed from this origin (see
- * lib/recordedMedia.ts). Root paths, because the SPA's custom relay endpoint
- * and the desktop's LAN relay speak the same two routes.
+ * Recorded-lecture HLS under `/hls/`, signed and streamed from this origin
+ * (see lib/recordedMedia.ts):
  *
- * Both accept `&nocache=1` to bypass the shared VOD cache (read and write);
- * `/playlist` carries it into the URLs it emits. Optional `&sid=` opts into
- * watch progress: `/playlist` carries it into every segment URL, and a
- * `/segment` request with `&p=<seconds>` then reports that playhead in the
- * background.
+ *   GET /hls/playlist.m3u8?u=<m3u8>&t=<token>   a rewritten playlist
+ *   GET /hls/segment?u=<url>&t=<token>          a segment (or key), streamed
+ *
+ * Any other path under `/hls/` is a plain-text 404. Both accept `&nocache=1`
+ * to bypass the shared VOD cache (read and write); the playlist carries it
+ * into the URLs it emits. Optional `&sid=` opts into watch progress: the
+ * playlist carries it into every segment URL, and a segment request with
+ * `&p=<seconds>` then reports that playhead in the background.
  *
  * `t=` must be a well-formed login token (32 hex) and `u=` a Yanhekt address,
  * checked before any cache lookup or upstream fetch, so junk cannot ride the
@@ -24,6 +25,9 @@ import type { Env } from "../env";
 import { LOGIN_TOKEN_RE } from "../lib/yanhekt";
 import {
   getRawPlaylist,
+  HLS_PREFIX,
+  PLAYLIST_PATH,
+  SEGMENT_PATH,
   getSegment,
   isAllowedUpstream,
   parseSeconds,
@@ -48,7 +52,7 @@ function streamMedia(res: Response): Response {
   return new Response(res.body, { status: res.status, headers });
 }
 
-for (const path of ["/playlist", "/segment"] as const) {
+for (const path of [PLAYLIST_PATH, SEGMENT_PATH] as const) {
   recordedMediaRouter.all(path, async (c) => {
     if (c.req.method !== "GET") return text("Method not allowed", 405);
 
@@ -64,7 +68,7 @@ for (const path of ["/playlist", "/segment"] as const) {
     const ctx = c.executionCtx;
 
     try {
-      if (path === "/playlist") {
+      if (path === PLAYLIST_PATH) {
         const raw = await getRawPlaylist(u, ctx, noCache);
         if (raw.status !== 200) {
           return text(`Upstream playlist request failed with status ${raw.status}`, raw.status === 403 ? 403 : 502);
@@ -85,3 +89,6 @@ for (const path of ["/playlist", "/segment"] as const) {
     }
   });
 }
+
+// Anything else under the prefix: a plain 404, never the SPA shell.
+recordedMediaRouter.all("*", () => text(`Not found: ${HLS_PREFIX}${PLAYLIST_PATH} and ${HLS_PREFIX}${SEGMENT_PATH} only`, 404));

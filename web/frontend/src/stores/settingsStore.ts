@@ -65,7 +65,7 @@ export function setRelayEndpoint(raw: string): string | null {
   return normalized;
 }
 
-/** Restore built-in same-origin `/playlist` (empty endpoint). */
+/** Restore built-in same-origin `/hls/` (empty endpoint). */
 export function resetRelayEndpoint(): string {
   configStore.relayEndpoint = "";
   persistConfig();

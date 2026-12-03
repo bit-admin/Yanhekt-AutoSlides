@@ -8,7 +8,7 @@ import type { LegalDoc } from "./types";
 //   - Keep Me Signed In           -> src/lib/rememberedSignIn.ts, stores/rememberedSignIn.ts
 //   - API proxy (incl. notes)     -> src/routes/yanhektProxy.ts -> cbiz.yanhekt.cn
 //   - recorded video relay        -> lib/streamUrls.ts, src/routes/recordedMedia.ts
-//                                    (same-origin /playlist; optional custom
+//                                    (same-origin /hls/; optional custom
 //                                    endpoint in config)
 //   - Notes and image sharing    -> lib/notes/notesClient.ts, lib/notes/noteImageShare.ts
 //   - AI filtering                -> lib/ai/aiFilteringClient.ts, lib/ai/llmClient.ts

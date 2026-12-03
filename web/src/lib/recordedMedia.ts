@@ -358,9 +358,14 @@ export async function reportProgress(sessionId: string, seconds: number, loginTo
 
 // ---- m3u8 rewriting ------------------------------------------------------------------
 
+/** Where the router is mounted, and its two paths below that prefix. */
+export const HLS_PREFIX = "/hls";
+export const PLAYLIST_PATH = "/playlist.m3u8";
+export const SEGMENT_PATH = "/segment";
+
 /**
  * Point every child line (variants, segments, `#EXT-X-KEY` URIs) back at this
- * origin's `/playlist` or `/segment`, root-relative so the same playlist works
+ * origin's `/hls/playlist.m3u8` or `/hls/segment`, root-relative so the same playlist works
  * on any host this Worker answers on (and behind the Vite dev proxy). `sid`
  * rides into every child URL, nested variant playlists included, so the
  * segment requests that follow can report progress. Safe to bake in: only the
@@ -370,8 +375,8 @@ export function rewriteM3u8(content: string, baseUrl: string, t: string, noCache
   const tEnc = encodeURIComponent(t);
   const suffix = `${noCache ? "&nocache=1" : ""}${sid ? `&sid=${sid}` : ""}`;
   const proxify = (abs: string): string => {
-    const route = abs.split("?")[0].toLowerCase().endsWith(".m3u8") ? "playlist" : "segment";
-    return `/${route}?u=${encodeURIComponent(abs)}&t=${tEnc}${suffix}`;
+    const route = abs.split("?")[0].toLowerCase().endsWith(".m3u8") ? PLAYLIST_PATH : SEGMENT_PATH;
+    return `${HLS_PREFIX}${route}?u=${encodeURIComponent(abs)}&t=${tEnc}${suffix}`;
   };
 
   return content

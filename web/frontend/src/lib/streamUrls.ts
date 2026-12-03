@@ -5,9 +5,9 @@
  *
  * Recorded streams go through a relay that signs Yanhekt's anti-hotlink
  * scheme and rewrites the playlist so any HLS player can stream it. Empty
- * `configStore.relayEndpoint` (the default) is this origin's own `/playlist`,
- * which the web Worker answers itself. A custom endpoint is a LAN relay (the
- * desktop app's) or a local `wrangler dev`, and always wins. The generated URL
+ * `configStore.relayEndpoint` (the default) is this origin's own
+ * `/hls/playlist.m3u8`, which the web Worker answers itself. A custom endpoint
+ * (another deployment, or a local `wrangler dev`) always wins. The generated URL
  * embeds the login token — treat it as a secret (never log it or surface it in
  * shareable UI; use original_url for that).
  *
@@ -43,7 +43,7 @@ export function getRelayBase(): string {
  */
 function relayPlaylistUrl(m3u8Url: string, loginToken: string, reportSessionId?: string): string {
   const sid = reportSessionId ? `&sid=${encodeURIComponent(reportSessionId)}` : "";
-  const query = `/playlist?u=${encodeURIComponent(m3u8Url)}&t=${encodeURIComponent(loginToken)}${sid}`;
+  const query = `/hls/playlist.m3u8?u=${encodeURIComponent(m3u8Url)}&t=${encodeURIComponent(loginToken)}${sid}`;
   const base = getRelayBase();
   return base ? `${base}${query}` : query;
 }
