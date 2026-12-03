@@ -149,7 +149,7 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 **Enrolled and Subscribed** are ports of the desktop services (drift pairs `enrolledRefresh`, `pinSync`, `pinSyncPlan`, `pinSnapshots`, `yanhe2Bookmarks`, …). A full sync runs at most every 10 minutes per account; a toggle writes at once plus a light sync 1.5 s later.
 
-**Playback.** Recorded playback goes through this Worker's `/hls/` routes ([above](#recorded-media)), or a custom relay endpoint from Settings (a local `wrangler dev`); live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
+**Playback.** Recorded playback goes through this Worker's `/hls/` routes ([above](#recorded-media)); live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
 
 **Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/chat/completions`; a custom provider is called from the browser.
 
