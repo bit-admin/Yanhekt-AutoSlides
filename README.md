@@ -749,7 +749,7 @@ flowchart LR
 ```
 
 - **直播**：桌面和网页都直连延河课堂 CDN（桌面可选校园网 IP 映射）。
-- **录播**：桌面走主进程本地 HTTP 代理（`videoProxyService`）；网页由 `web/` 的 Worker 自己签名并中继（同源 `/playlist`、`/segment`，共享匿名视频令牌与按节点缓存）。
+- **录播**：桌面走主进程本地 HTTP 代理（`videoProxyService`）；网页由 `web/` 的 Worker 自己签名并中继（同源 `/hls/playlist.m3u8`、`/hls/segment`，共享匿名视频令牌与按节点缓存）。
 - **延河 2.0**：桌面的请求在内网模式下走校园网地址；媒体经本地代理按请求签名。请求层说明见 [`docs/yanhe2/requests.md`](docs/yanhe2/requests.md)。
 - **幻灯片**：桌面写本地 `slides_*` 文件夹（附带 `metadata.json` / `timeline.json`）；网页写 IndexedDB。
 - **分享**：桌面 `分享幻灯片` 把图片上传到延河课堂的公开图片服务器，链接只存课程 / 课时 ID 和图片指纹，标题在读取时从延河课堂拉取；`share/` 解析这些链接。

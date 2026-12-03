@@ -246,7 +246,7 @@ npm run deploy                             # 构建并发布
 
 部署相关的配置：
 
-- `placement.region` — 录播的 `/playlist`、`/segment` 由本 Worker 签名并拉流，示例配置把它固定在离北京最近的香港（`aws:ap-east-1`）。`npm run build` 会把这个区域写进 `连接检查` 页面，改了之后重新构建。
+- `placement.region` — 录播的 `/hls/*` 由本 Worker 签名并拉流，示例配置把它固定在离北京最近的香港（`aws:ap-east-1`）。`npm run build` 会把这个区域写进 `连接检查` 页面，改了之后重新构建。
 - `SSO_RESUME_KEY` — Worker 用来加密短信验证过程中那份「未完成的登录状态」的随机字符串（`openssl rand -base64 32` 自行生成），并非任何机构颁发的凭据。留空也能部署，只是需要短信验证的账号会被引导去用 Token 登录。
 - `AI_ORIGIN` — 未配置时 `/api/ai/*` 返回 503。
 - `d1_databases`（`YANHEKT_DB`，由 [`../indexer`](../indexer) 写入的 `yanhekt-index`）与 `INDEX_TERMS` — 课程索引 API `/api/index/*`；未绑定时返回 503。

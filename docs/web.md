@@ -43,7 +43,7 @@ cp wrangler.example.jsonc wrangler.jsonc
 npm run cf-typegen          # worker-configuration.d.ts (gitignored)
 npm run build               # Vite → dist/, THEN dist/demo/ (order matters)
 npm run dev                 # wrangler dev :8787, serves dist/
-npm run dev:web             # Vite :5173, proxies /api /playlist /segment → :8787
+npm run dev:web             # Vite :5173, proxies /api /hls → :8787
 npm run demo                # static /demo/ only
 npm run typecheck && npm run typecheck:web && npm test
 npm run screenshots         # demo captures → web/docs/*.png (English UI)
@@ -73,7 +73,7 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN` (builtin AI); `User-Agent: AutoSlides/web`. Unset → 503 |
 | `GET /api/index/*` | `routes/courseIndex.ts` | The Index API over D1 `YANHEKT_DB` ([below](#index-api), contract [index-api.md](index-api.md)). Unbound → 503 |
 | `/api/share/shorten`, `/api/share/get`, `/api/share/meta` | `routes/shortLinks.ts` | Slide-share short links in KV `SHARE_KV` and lecture details ([below](#slide-share-short-links)). Unbound KV → 503 |
-| `GET /playlist`, `GET /segment` | `routes/recordedMedia.ts` | Recorded HLS signed and streamed by this Worker ([below](#recorded-media)). Same two routes as the desktop's LAN relay, so a custom relay endpoint speaks the same protocol |
+| `GET /hls/playlist.m3u8`, `GET /hls/segment` | `routes/recordedMedia.ts` | Recorded HLS signed and streamed by this Worker ([below](#recorded-media)). Any other path under `/hls/` is a plain-text 404 |
 
 Login routes sit **outside** the Yanhekt Bearer gate. Request bodies are capped (`lib/body.ts` `BODY_LIMITS`), and every upstream fetch goes through `lib/upstream.ts` `fetchUpstream` (a header deadline, tied to the request's abort signal).
 
@@ -89,13 +89,13 @@ Query strings are forwarded **verbatim** (PHP-style `semesters[]=`). Non-GET bod
 
 `lib/recordedMedia.ts` + `routes/recordedMedia.ts`: a cloud port of the desktop's `videoProxyService.ts`, recorded path only. It signs Yanhekt's recorded VOD (`cvideo.yanhekt.cn`) so hls.js, or any HLS player, can stream it from this origin. Live streams play unsigned from the CDN.
 
-**Gates, before cache or upstream.** `t` must match `/^[0-9a-f]{32}$/i` (else 403 `Invalid login token`; junk must not ride the shared cache), and the host of `u` must be `yanhekt.cn` or `*.yanhekt.cn` (else 403; open-proxy guard). Redirects are followed by hand, at most 3 hops, each checked the same way and never https → http; otherwise 502. `t=` is a format gate, not sent to the CDN and not used to mint the video token; it is rewritten into every playlist URL so later `/segment` hits keep the same check. Treat generated URLs as secrets. `&nocache=1` bypasses the VOD cache read and write, and `/playlist` carries it into child URLs. Same-origin only: no CORS headers; any method other than GET → 405.
+**Gates, before cache or upstream.** `t` must match `/^[0-9a-f]{32}$/i` (else 403 `Invalid login token`; junk must not ride the shared cache), and the host of `u` must be `yanhekt.cn` or `*.yanhekt.cn` (else 403; open-proxy guard). Redirects are followed by hand, at most 3 hops, each checked the same way and never https → http; otherwise 502. `t=` is a format gate, not sent to the CDN and not used to mint the video token; it is rewritten into every playlist URL so later segment hits keep the same check. Treat generated URLs as secrets. `&nocache=1` bypasses the VOD cache read and write, and the playlist carries it into child URLs. Same-origin only: no CORS headers; any method other than GET → 405.
 
 **Shared anonymous video token.** `GET https://cbiz.yanhekt.cn/v1/auth/video/token?id=0` with the client signature headers and no user Bearer, cached under a synthetic Cache API key for Yanhekt's expiry minus 30 s (floor 60 s). Concurrent mints in one isolate share one Promise; `tokenGeneration` stops a mint begun before a rejection from being cached. A CDN 403 drops the token, mints a fresh one (skipping the cache) and re-signs, up to 3 attempts.
 
-**Shared VOD cache.** Recorded content is token-independent and immutable, so raw playlists and full 200 segment bodies are keyed by `md5(upstream URL)` alone, 6 h, per PoP, best-effort. Segments `tee()` to the viewer and into the cache (`waitUntil`, so a hang-up still fills it); a ranged miss streams uncached. Playlists are read up to `BODY_LIMITS.playlist` (4 MB) and never from a non-200 body; segments declared over 64 MB stream uncached. A cold playlist fetch finishes in the background even if the player gives up, so its retry finds the cache warm. Rewritten playlists use root-relative child URLs (`/segment?u=…`), so they work on every host the Worker answers on and behind the Vite proxy.
+**Shared VOD cache.** Recorded content is token-independent and immutable, so raw playlists and full 200 segment bodies are keyed by `md5(upstream URL)` alone, 6 h, per PoP, best-effort. Segments `tee()` to the viewer and into the cache (`waitUntil`, so a hang-up still fills it); a ranged miss streams uncached. Playlists are read up to `BODY_LIMITS.playlist` (4 MB) and never from a non-200 body; segments declared over 64 MB stream uncached. A cold playlist fetch finishes in the background even if the player gives up, so its retry finds the cache warm. Rewritten playlists use root-relative child URLs (`/hls/segment?u=…`, `/hls/playlist.m3u8?u=…`), so they work on every host the Worker answers on and behind the Vite proxy.
 
-**Watch progress piggyback.** An optional `&sid=<session id>` on `/playlist` is carried into every rewritten line; a segment request that also has `&p=<seconds>` makes the Worker `PUT /v1/course/session/user/progress` inside `waitUntil` with `t=` as the Bearer: the one place `t=` reaches Yanhekt, and only when the caller opts in. A Worker `fetch` is a subrequest, so this costs no extra request ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)). Bad or missing params mean no report, never a 400; `sid` and `p` never reach the cache key (a test pins that). A URL with `sid=` also lets its holder overwrite that account's position.
+**Watch progress piggyback.** An optional `&sid=<session id>` on the playlist is carried into every rewritten line; a segment request that also has `&p=<seconds>` makes the Worker `PUT /v1/course/session/user/progress` inside `waitUntil` with `t=` as the Bearer: the one place `t=` reaches Yanhekt, and only when the caller opts in. A Worker `fetch` is a subrequest, so this costs no extra request ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)). Bad or missing params mean no report, never a 400; `sid` and `p` never reach the cache key (a test pins that). A URL with `sid=` also lets its holder overwrite that account's position.
 
 **Placement.** `placement.region` pins the Worker next to AWS Hong Kong, the closest region to the recording origin in Beijing, so every Worker fetch from cvideo takes that short link. The Worker has no network gate of its own; it serves whoever reaches it.
 
@@ -149,7 +149,7 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 **Enrolled and Subscribed** are ports of the desktop services (drift pairs `enrolledRefresh`, `pinSync`, `pinSyncPlan`, `pinSnapshots`, `yanhe2Bookmarks`, …). A full sync runs at most every 10 minutes per account; a toggle writes at once plus a light sync 1.5 s later.
 
-**Playback.** Recorded playback goes through this Worker's `/playlist` ([above](#recorded-media)), or a custom relay endpoint from Settings (the desktop's LAN relay, a local `wrangler dev`); live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
+**Playback.** Recorded playback goes through this Worker's `/hls/` routes ([above](#recorded-media)), or a custom relay endpoint from Settings (a local `wrangler dev`); live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
 
 **Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/chat/completions`; a custom provider is called from the browser.
 
@@ -181,7 +181,7 @@ These are the ones that cause bugs when porting a fix:
 4. Notes is web-only; Pinned (desktop) vs Subscribed (web) is intentional.
 5. IndexedDB stores `ArrayBuffer`s, never `Blob`s ([below](#indexeddb-blobs-on-webkit)).
 6. SMS sign-in is two requests with a sealed bag instead of a parked cookie jar.
-7. Recorded playback is this Worker's `/playlist` + `/segment`, not a localhost port.
+7. Recorded playback is this Worker's `/hls/` routes, not a localhost port.
 8. No local course index: callers must pass the course's term, and session lists use `/v1` only ([yanhekt/requests.md §5](yanhekt/requests.md#5-the-web-app)).
 9. Every request is a billed Worker request, so a request saved matters more than on the desktop.
 

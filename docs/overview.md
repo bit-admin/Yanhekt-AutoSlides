@@ -73,7 +73,7 @@ Worker config is split on purpose:
                     │  KV + D1            │
                     └─────────────────────┘
                       /api/yanhekt/*  catalog, login, notes
-                      /playlist, /segment  recorded HLS, signed here (Cache API)
+                      /hls/*  recorded HLS, signed here (Cache API)
                       /api/index/*  Index API;  /api/share/*  share links
 ```
 
@@ -89,10 +89,8 @@ Two upstream services, two API references:
 | Stream | Desktop | Web |
 |---|---|---|
 | **Yanhekt live** | Direct CDN URLs (optional campus-intranet IP mapping + NIC bind) | Direct CDN URLs (CORS-open). No relay. |
-| **Yanhekt recorded** | Main-process HTTP proxy on `127.0.0.1` (`videoProxyService`). Signs path + query, rewrites the playlist so segments stay on localhost. The `loginToken` in the local URL is a **per-account cache key**, not forwarded to Yanhekt. | The web Worker signs and streams it itself: same-origin `GET /playlist`, `GET /segment`, with a shared anonymous video token and a per-PoP VOD cache ([web.md](web.md#recorded-media)). |
+| **Yanhekt recorded** | Main-process HTTP proxy on `127.0.0.1` (`videoProxyService`). Signs path + query, rewrites the playlist so segments stay on localhost. The `loginToken` in the local URL is a **per-account cache key**, not forwarded to Yanhekt. | The web Worker signs and streams it itself: same-origin `GET /hls/playlist.m3u8`, `GET /hls/segment`, with a shared anonymous video token and a per-PoP VOD cache ([web.md](web.md#recorded-media)). |
 | **Yanhe 2.0** | The same local proxy signs each `/play/` path at request time and adds the Bearer for `/live/` | Not played on the web |
-
-The desktop can also expose a **LAN relay** (`localRelayService`) with Worker-compatible `/playlist` + `/segment` for phones on the same network. Desktop only, gated by Developer Mode.
 
 ### Slides
 
