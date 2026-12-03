@@ -8,7 +8,7 @@ import type { LegalDoc } from "./types";
 export const termsDoc: LegalDoc = {
   id: "terms",
   title: { en: "Terms and Conditions", zh: "條款及細則" },
-  updated: "2026-12-02",
+  updated: "2026-12-03",
   intro: [
     {
       en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at learn.ruc.edu.kg (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
@@ -19,8 +19,8 @@ export const termsDoc: LegalDoc = {
       zh: "本條款應與本服務一併刊出的《私隱政策》、《版權及知識產權聲明》及《公共儲存空間披露》一併閱讀。該等文件構成用戶與開發者之間合約框架的一部分。就私隱處理事宜如有衝突，概以《私隱政策》為準；就知識產權歸屬及權利持有人通知，以《版權及知識產權聲明》作為開發者的詳細立場；就平台筆記圖像儲存的公開性質，以《公共儲存空間披露》作為開發者的詳細告知。本條款管轄軟件的一般使用。",
     },
     {
-      en: '**In short:** AutoSlides is an independent third-party tool for retrieving and working with course materials from Yanhe Classroom at the User\'s direction. It is not affiliated with BIT. Content remains the rights holders\'. The Software is provided "as is"; the User is responsible for lawful use, for what they upload to the Platform (including note images that may be publicly listable), and for any AI or relay endpoints they enable.',
-      zh: "**簡而言之：** AutoSlides 為獨立的第三方工具，按用戶指示從延河課堂獲取及處理課程資料。其與 BIT 無關聯。內容仍屬權利持有人所有。軟件按「原樣」提供；用戶須對合法使用、上傳至平台的內容（包括可能可被公開列出的筆記圖像），以及所啟用的任何 AI 或中轉端點負責。",
+      en: '**In short:** AutoSlides is an independent third-party tool for retrieving and working with course materials from Yanhe Classroom at the User\'s direction. It is not affiliated with BIT. Content remains the rights holders\'. The Software is provided "as is"; the User is responsible for lawful use, for what they upload to the Platform (including note images that may be publicly listable), and for any custom AI endpoints they enable.',
+      zh: "**簡而言之：** AutoSlides 為獨立的第三方工具，按用戶指示從延河課堂獲取及處理課程資料。其與 BIT 無關聯。內容仍屬權利持有人所有。軟件按「原樣」提供；用戶須對合法使用、上傳至平台的內容（包括可能可被公開列出的筆記圖像），以及所啟用的任何自訂 AI 端點負責。",
     },
   ],
   sections: [
@@ -260,8 +260,8 @@ export const termsDoc: LegalDoc = {
           zh: "**平台及學校系統。** 課程資料、播放網址、筆記及上傳由平台處理；登入則由學校統一身份認證系統處理。其可用性、準確性及政策均非開發者所能控制。用戶對平台的使用仍受平台及機構自身條款約束。",
         },
         {
-          en: "**8.2 Relays and infrastructure.** Recorded playback is proxied by the Service through this site, or by another relay endpoint the User configures. Access to the Service may be restricted to particular networks, and edge security may challenge or refuse requests from others. Hosting and edge security for the web Service may be provided by infrastructure providers such as Cloudflare. Those parties process technical traffic as needed to deliver the feature; their own terms may apply to their networks.",
-          zh: "**中轉及基礎設施。** 錄播播放由本服務經由本網站代理，亦可由用戶設定的其他中轉端點代理。本服務的存取或僅限於特定網絡，邊緣安全措施或會對其他網絡的請求作出驗證或拒絕。網頁服務的託管及邊緣安全或由 Cloudflare 等基礎設施供應商提供。該等各方按提供功能所需處理技術流量；其自身條款或適用於其網絡。",
+          en: "**8.2 Relays and infrastructure.** Recorded playback is proxied by the Service through this site. Access to the Service may be restricted to particular networks, and edge security may challenge or refuse requests from others. Hosting and edge security for the web Service may be provided by infrastructure providers such as Cloudflare. Those parties process technical traffic as needed to deliver the feature; their own terms may apply to their networks.",
+          zh: "**中轉及基礎設施。** 錄播播放由本服務經由本網站代理。本服務的存取或僅限於特定網絡，邊緣安全措施或會對其他網絡的請求作出驗證或拒絕。網頁服務的託管及邊緣安全或由 Cloudflare 等基礎設施供應商提供。該等各方按提供功能所需處理技術流量；其自身條款或適用於其網絡。",
         },
         {
           en: "**8.3 AI filtering.** When AI filtering is enabled, slide images may be sent to the AI provider the User has selected (built-in endpoint or a custom OpenAI-compatible endpoint), solely for classification. The Developer does not warrant the accuracy of any classification. Custom endpoints and keys are chosen and controlled by the User; the Developer is not responsible for those providers.",

@@ -3,19 +3,15 @@
  * the desktop app's videoProxyService.getVideoPlaybackUrls /
  * getLiveStreamUrls results).
  *
- * Recorded streams go through a relay that signs Yanhekt's anti-hotlink
- * scheme and rewrites the playlist so any HLS player can stream it. Empty
- * `configStore.relayEndpoint` (the default) is this origin's own
- * `/hls/playlist.m3u8`, which the web Worker answers itself. A custom endpoint
- * (another deployment, or a local `wrangler dev`) always wins. The generated URL
- * embeds the login token — treat it as a secret (never log it or surface it in
+ * Recorded streams go through this origin's `/hls/playlist.m3u8`: the web
+ * Worker signs Yanhekt's anti-hotlink scheme and rewrites the playlist so any
+ * HLS player can stream it. The generated URL embeds the login token — treat it as a secret (never log it or surface it in
  * shareable UI; use original_url for that).
  *
  * Live streams are unsigned and their CDN is CORS-open, so they play
  * directly from the raw m3u8.
  */
 import type { LiveStream, SessionData } from "./api";
-import { configStore } from "../stores/configStore";
 
 export interface VideoStream {
   type: "camera" | "screen";
@@ -30,22 +26,14 @@ export interface PlaybackData {
   audioUrl?: string;
 }
 
-/** Origin to prefix relay paths with (no trailing slash), or "" for this origin. */
-export function getRelayBase(): string {
-  return (configStore.relayEndpoint || "").trim().replace(/\/+$/, "");
-}
-
 /**
- * `reportSessionId` opts this stream into watch-progress reporting: the relay
+ * `reportSessionId` opts this stream into watch-progress reporting: the Worker
  * carries `sid` into every segment URL it emits, and each segment request then
- * PUTs the playhead the player appended as `p=`. Omitting it is the off switch
- * — an older relay simply ignores the param, so nothing breaks either way.
+ * PUTs the playhead the player appended as `p=`. Omitting it is the off switch.
  */
-function relayPlaylistUrl(m3u8Url: string, loginToken: string, reportSessionId?: string): string {
+function hlsPlaylistUrl(m3u8Url: string, loginToken: string, reportSessionId?: string): string {
   const sid = reportSessionId ? `&sid=${encodeURIComponent(reportSessionId)}` : "";
-  const query = `/hls/playlist.m3u8?u=${encodeURIComponent(m3u8Url)}&t=${encodeURIComponent(loginToken)}${sid}`;
-  const base = getRelayBase();
-  return base ? `${base}${query}` : query;
+  return `/hls/playlist.m3u8?u=${encodeURIComponent(m3u8Url)}&t=${encodeURIComponent(loginToken)}${sid}`;
 }
 
 /** Yanhekt sometimes JSON-escapes slashes in stream URLs (`https:\/\/...`). */
@@ -67,7 +55,7 @@ export function getRecordedPlaybackData(
     streams.main = {
       type: "camera",
       name: "Camera",
-      url: relayPlaylistUrl(original, loginToken, reportSessionId),
+      url: hlsPlaylistUrl(original, loginToken, reportSessionId),
       original_url: original,
     };
   }
@@ -77,7 +65,7 @@ export function getRecordedPlaybackData(
     streams.vga = {
       type: "screen",
       name: "Screen",
-      url: relayPlaylistUrl(original, loginToken, reportSessionId),
+      url: hlsPlaylistUrl(original, loginToken, reportSessionId),
       original_url: original,
     };
   }

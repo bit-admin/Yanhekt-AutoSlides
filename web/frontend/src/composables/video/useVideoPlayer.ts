@@ -183,9 +183,9 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
   /**
    * Yanhekt's own watch position for this recorded session. The two accessors
-   * above already cover single *and* dual playback. Reporting rides the relay's
+   * above already cover single *and* dual playback. Reporting rides the `/hls/`
    * segment requests, so it costs nothing; where that is unavailable (native
-   * HLS, or a relay that ignores `sid`) the position is recorded on pause and
+   * HLS) the position is recorded on pause and
    * close instead of falling back to a billed heartbeat.
    */
   const resumeProgressEnabled = () =>

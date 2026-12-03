@@ -39,7 +39,7 @@ vi.mock("hls.js", async (importOriginal) => ({
 }));
 vi.mock("../../stores/authStore", () => ({ authStore: { token: { value: "test-token" } } }));
 vi.mock("../../stores/configStore", () => ({
-  configStore: { relayEndpoint: "", resumeFromServerProgress: true },
+  configStore: { resumeFromServerProgress: true },
 }));
 vi.mock("../../lib/api", () => ({ getMicAudioUrl: vi.fn(async () => undefined), courseTermKey: () => null }));
 vi.mock("./useWatchProgress", () => ({

@@ -163,55 +163,13 @@
             </div>
           </div>
         </div>
-
-        <!-- Hidden debug section: reveal with Ctrl/Cmd+Shift+D while Settings is open.
-             If a custom endpoint is already stored, show it so the user can reset. -->
-        <div v-if="relaySectionVisible" class="advanced-setting-section">
-          <h4>{{ $t('settings.relay') }}</h4>
-          <div class="setting-item">
-            <div class="setting-description">{{ $t('settings.relayDescription') }}</div>
-            <label class="setting-label" for="settings-relay-endpoint">
-              {{ $t('settings.relayEndpoint') }}
-            </label>
-            <div class="relay-row">
-              <input
-                id="settings-relay-endpoint"
-                v-model="relayDraft"
-                type="url"
-                class="text-input relay-endpoint-input"
-                spellcheck="false"
-                autocomplete="off"
-                placeholder=""
-                @change="commitRelay"
-                @keyup.enter="commitRelay"
-              />
-              <button
-                type="button"
-                class="btn btn--sm"
-                :disabled="isBuiltInRelay"
-                @click="onResetRelay"
-              >
-                {{ $t('settings.relayUseBuiltIn') }}
-              </button>
-            </div>
-            <div v-if="relayError" class="setting-hint setting-hint--error">
-              {{ relayError }}
-            </div>
-            <div v-else-if="mixedContent" class="setting-hint setting-hint--warning">
-              {{ $t('settings.relayMixedContent') }}
-            </div>
-            <div v-else-if="isHttpRelay" class="setting-hint">
-              {{ $t('settings.relayHttpNote') }}
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   configStore,
@@ -220,13 +178,7 @@ import {
   type LanguageMode,
   type ThemeMode,
 } from '../stores/configStore'
-import {
-  setThemeMode,
-  setLanguageMode,
-  setRelayEndpoint,
-  resetRelayEndpoint,
-  isMixedContentRelay,
-} from '../stores/settingsStore'
+import { setThemeMode, setLanguageMode } from '../stores/settingsStore'
 import { authStore } from '../stores/authStore'
 
 defineOptions({ name: 'SettingsPage' })
@@ -235,77 +187,6 @@ const { t } = useI18n()
 
 const themeMode = computed(() => configStore.themeMode)
 const languageMode = computed(() => configStore.languageMode)
-const RELAY_UNLOCK_KEY = 'autoslides.relaySettingsUnlocked'
-
-function isCustomRelay(endpoint: string): boolean {
-  return Boolean((endpoint || '').trim())
-}
-
-// Hidden by default. Unlocked via Ctrl/Cmd+Shift+D (session), or auto-shown
-// when a custom relay is already configured so it can still be cleared.
-const relayUnlocked = ref(
-  typeof sessionStorage !== 'undefined' && sessionStorage.getItem(RELAY_UNLOCK_KEY) === '1'
-)
-const relaySectionVisible = computed(
-  () => relayUnlocked.value || isCustomRelay(configStore.relayEndpoint)
-)
-
-function unlockRelaySection(): void {
-  relayUnlocked.value = true
-  try {
-    sessionStorage.setItem(RELAY_UNLOCK_KEY, '1')
-  } catch {
-    // private mode / blocked storage — in-memory unlock still works this visit
-  }
-}
-
-function onDebugKeydown(e: KeyboardEvent): void {
-  // Ctrl+Shift+D (Windows/Linux) or Cmd+Shift+D (macOS) — common "debug panel" chord.
-  // Ignore when typing in an input so we don't fight form shortcuts.
-  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return
-  if (e.key !== 'd' && e.key !== 'D') return
-  const target = e.target as HTMLElement | null
-  const tag = target?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-    return
-  }
-  e.preventDefault()
-  unlockRelaySection()
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onDebugKeydown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', onDebugKeydown)
-})
-
-// Draft text so typing doesn't thrash localStorage / playback mid-keystroke;
-// commit on blur (change) or Enter.
-const relayDraft = ref(configStore.relayEndpoint)
-const relayError = ref<string | null>(null)
-
-watch(
-  () => configStore.relayEndpoint,
-  (v) => {
-    // External reset / heal — keep the input in sync when we didn't just type.
-    if (v !== relayDraft.value) relayDraft.value = v
-  }
-)
-
-const isBuiltInRelay = computed(() => !configStore.relayEndpoint.trim())
-
-const isHttpRelay = computed(() => {
-  try {
-    return new URL(configStore.relayEndpoint).protocol === 'http:'
-  } catch {
-    return false
-  }
-})
-
-const mixedContent = computed(() => isMixedContentRelay(configStore.relayEndpoint))
-
 const onThemeChange = (e: Event) => {
   setThemeMode((e.target as HTMLSelectElement).value as ThemeMode)
 }
@@ -348,28 +229,6 @@ const onCustomFieldChange = (
 ) => {
   configStore[field] = (e.target as HTMLInputElement).value.trim()
   persistConfig()
-}
-
-const commitRelay = () => {
-  relayError.value = null
-  const raw = relayDraft.value.trim()
-  if (!raw) {
-    relayDraft.value = resetRelayEndpoint()
-    return
-  }
-  const stored = setRelayEndpoint(raw)
-  if (!stored) {
-    relayError.value = t('settings.relayInvalid')
-    // Revert the draft to the last good value so the user sees what's active.
-    relayDraft.value = configStore.relayEndpoint
-    return
-  }
-  relayDraft.value = stored
-}
-
-const onResetRelay = () => {
-  relayError.value = null
-  relayDraft.value = resetRelayEndpoint()
 }
 </script>
 
@@ -585,24 +444,6 @@ const onResetRelay = () => {
 
 
 
-.relay-row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.relay-endpoint-input {
-  flex: 1;
-  min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-}
-
-.relay-row .btn {
-  flex-shrink: 0;
-  align-self: stretch;
-}
-
 .setting-hint {
   margin-top: 6px;
   font-size: 11px;
@@ -621,10 +462,6 @@ const onResetRelay = () => {
 @media (max-width: 600px) {
   .settings-body {
     padding: 16px 24px 28px;
-  }
-
-  .relay-row {
-    flex-direction: column;
   }
 }
 </style>

@@ -1,7 +1,6 @@
 import {
   configStore,
   persistConfig,
-  normalizeRelayEndpoint,
   type LanguageMode,
   type ThemeMode,
 } from "./configStore";
@@ -44,48 +43,6 @@ export function setLanguageMode(mode: LanguageMode): void {
   configStore.languageMode = mode;
   persistConfig();
   applyLanguage();
-}
-
-/**
- * Persist a relay endpoint after normalization. Empty string stores built-in
- * (same-origin). Returns the stored origin (possibly ""), or null if the
- * input was invalid (config is left unchanged).
- */
-export function setRelayEndpoint(raw: string): string | null {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) {
-    configStore.relayEndpoint = "";
-    persistConfig();
-    return "";
-  }
-  const normalized = normalizeRelayEndpoint(trimmed);
-  if (!normalized) return null;
-  configStore.relayEndpoint = normalized;
-  persistConfig();
-  return normalized;
-}
-
-/** Restore built-in same-origin `/hls/` (empty endpoint). */
-export function resetRelayEndpoint(): string {
-  configStore.relayEndpoint = "";
-  persistConfig();
-  return "";
-}
-
-/**
- * True when the page is served over HTTPS but the configured relay is HTTP.
- * Browsers block that as mixed active content — HLS fetch/XHR will fail.
- * Local Electron relays are plain HTTP, so this is the common LAN pitfall.
- */
-export function isMixedContentRelay(endpoint?: string): boolean {
-  if (typeof window === "undefined") return false;
-  if (window.location.protocol !== "https:") return false;
-  const ep = endpoint ?? configStore.relayEndpoint;
-  try {
-    return new URL(ep).protocol === "http:";
-  } catch {
-    return false;
-  }
 }
 
 /** Apply persisted preferences at startup and follow OS scheme in system mode. */

@@ -47,7 +47,6 @@ function demoProfile(): Record<string, string> {
       savedSearchesLive: ["Functional Analysis", "Complex Analysis"],
       savedSearchesRecorded: ["Functional Analysis", "Real Analysis", "Abstract Algebra"],
       sidebarCollapsed: false,
-      relayEndpoint: "",
       autoPostProcessingLive: true,
       aiFilteringEnabled: true,
       aiServiceType: "builtin",
