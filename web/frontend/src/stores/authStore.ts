@@ -1,8 +1,9 @@
-import { computed, ref, toRaw } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   loginWithPassword as apiLogin,
   loginWithRememberedSignIn as apiLoginRemembered,
   submitSmsCode as apiSubmitSmsCode,
+  sendSmsCode as apiSendSmsCode,
   verifyToken,
   revokeToken,
   type LoginResponse,
@@ -14,6 +15,7 @@ import { parseBookmarkletReturn, RETURN_PARAMS, type BookmarkletReturn } from ".
 import { getYanhe2Profile, verifyYanhe2, type Yanhe2Verification } from "../lib/yanhe2Api";
 import type { Yanhe2Session } from "../../../shared/yanhe2Session";
 import {
+  YANHE2_SESSION_KEY,
   clearLapsedYanhe2Session,
   clearYanhe2Session,
   hasLapsedYanhe2Session,
@@ -21,6 +23,15 @@ import {
   saveYanhe2Session,
 } from "./yanhe2Session";
 import { clearRememberedSignIn, readRememberedSignIn, saveRememberedSignIn } from "./rememberedSignIn";
+import {
+  readStoredChallenge,
+  readStoredDeferredFlow,
+  readStoredDeferredRenewal,
+  storeChallenge,
+  storeDeferredFlow,
+  storeDeferredRenewal,
+  type StoredDeferredFlow,
+} from "./signInResume";
 import {
   clearYanhektSession,
   readYanhektAccount,
@@ -34,12 +45,12 @@ import {
 // proxy against /v1/user, or comes with a password sign-in, which the Worker
 // has already checked against /v1/user.
 
-/**
- * Sealed remembered-device state from the Worker. Opaque here, and persisted on
- * purpose: handing it back is what lets campus SSO skip the SMS second factor.
- * Unlike the resume token below, it is useless without valid credentials.
- */
-const KEEPSAKE_KEY = "autoslides.ssoDevice";
+// Retired: the Worker's sealed remembered-device cookies. BIT has its trusted-
+// device manager switched off, so sign-in keeps none; an old copy is deleted,
+// not migrated.
+try {
+  localStorage.removeItem("autoslides.ssoDevice");
+} catch { /* storage disabled: nothing stored either */ }
 
 const token = ref<string | null>(readYanhektToken());
 const userData = ref<UserData | null>(null);
@@ -53,9 +64,11 @@ const pendingSignIn = ref<BookmarkletReturn | null>(null);
  * An SMS second factor awaiting a code.
  *
  * `resumeToken` seals the mid-login CAS flow and is a genuine session secret:
- * whoever holds it plus the texted code can finish this sign-in. So it lives
- * here in memory and nowhere else — never localStorage, never sessionStorage,
- * never a log. A page reload correctly loses it and the user starts over.
+ * whoever holds it plus the texted code can finish this sign-in. It is kept
+ * in memory and mirrored to this tab's sessionStorage (`signInResume.ts`)
+ * until it expires (five minutes) or is spent or cancelled, so a reload
+ * returns to the code already texted instead of sending another. Never
+ * localStorage, never a log.
  */
 export interface SmsChallengeState {
   phoneHint: string;
@@ -63,24 +76,66 @@ export interface SmsChallengeState {
   resumeNonce: string;
   /** Epoch ms after which the Worker will refuse the code. */
   expiresAt: number;
+  /** Epoch ms the school last texted (or kept) the code, for Resend Code's wait. */
+  sentAt: number;
   /** What the sign-in waiting for the code is for. */
   purpose: SignInPurpose;
+  /** The campus ID it signs in, for a login page opened after the code was sent. */
+  account: string;
 }
 
 /**
  * What a campus sign-in is for:
  * - `full`: a sign-in, of whichever account the school says.
  * - `yanhe2`: Sign In to Yanhe 2.0, adding it to the account signed in now
- *   (typed on the login page, or renewed from Keep Me Signed In).
+ *   (typed on the login page, or renewed from Keep Me Signed In). `quiet`:
+ *   a renewal the page started by itself, which keeps the working Yanhekt
+ *   token so nothing on screen sees an identity change (Notes would close
+ *   the note being edited); the sign-in's own new token goes unused.
  * - `renew`: the stored Yanhekt token died; the same account again, from
  *   Keep Me Signed In.
  */
 export type SignInPurpose =
   | { kind: "full" }
-  | { kind: "yanhe2" }
+  | { kind: "yanhe2"; quiet?: boolean }
   | { kind: "renew"; account: string };
 
-const smsChallenge = ref<SmsChallengeState | null>(null);
+const smsChallenge = ref<SmsChallengeState | null>(readStoredChallenge());
+watch(smsChallenge, challenge => storeChallenge(challenge), { flush: "sync" });
+
+/**
+ * The stored Yanhekt token died and Keep Me Signed In could renew it only
+ * with a texted code, so the renewal stopped before one was sent (see
+ * `runSignIn`'s `unattended`). The dead session is cleared, and with it the
+ * stored copy, so the copy is held here, in memory, for the login page to
+ * offer: the code is sent only when the user asks for it there. Mirrored to
+ * this tab's sessionStorage so a reload still offers it; gone on any identity
+ * change (a stored token at load means one happened).
+ */
+const deferredRenewal = ref<{ account: string; sealed: string } | null>(
+  readYanhektToken() ? null : readStoredDeferredRenewal(),
+);
+watch(deferredRenewal, deferred => storeDeferredRenewal(deferred), { flush: "sync" });
+if (!deferredRenewal.value) storeDeferredRenewal(null);
+
+/**
+ * The school's sign-in flow of a renewal stopped before its code, sealed by
+ * the Worker (`sms_deferred`): Continue on the saved sign-in panel texts the
+ * code in it (`/api/login/sms/send`) instead of signing in from the start.
+ * Lasts as long as the Worker's seal (five minutes); spent on first use;
+ * mirrored to this tab's sessionStorage; gone on any identity change.
+ */
+const deferredFlow = ref<StoredDeferredFlow | null>(readStoredDeferredFlow());
+watch(deferredFlow, flow => storeDeferredFlow(flow), { flush: "sync" });
+
+/**
+ * Set when a renewal the page started by itself stopped at a texted code
+ * (nothing sent): the app takes the user to the login page's saved sign-in
+ * panel, which sends the code when they continue, and then back to where they
+ * were. The login page takes it, so it leads there once. Gone on any identity
+ * change.
+ */
+const renewalNeedsCode = ref<{ account: string } | null>(null);
 
 /**
  * The current account's Yanhe 2.0 session, for the user menu's badge. A copy
@@ -130,6 +185,9 @@ function storeSession(session: YanhektSession | null) {
   const previous = token.value;
   identityGeneration += 1;
   token.value = value;
+  deferredRenewal.value = null;
+  deferredFlow.value = null;
+  renewalNeedsCode.value = null;
   if (session === null) {
     yanhe2Session.value = null;
     // A sign-out or failed hydration in an older tab still clears that tab's
@@ -322,6 +380,8 @@ function consumeUrlToken(): void {
 }
 
 let storedSessionHydration: Promise<void> | null = null;
+/** The Yanhe 2.0 renewal running (page load or tab shown), so only one runs at a time. */
+let yanhe2Renewal: Promise<void> | null = null;
 
 /**
  * Verify the stored token (`GET /v1/user`) so an existing session hydrates —
@@ -359,25 +419,28 @@ async function hydrateStoredSession(): Promise<void> {
         } catch { /* storage full: keep the verified session */ }
         userData.value = result.userData;
         notifyIdentityReady();
-        void keepYanhe2Current(yanhe2Lapsed);
+        yanhe2Renewal = keepYanhe2Current(yanhe2Lapsed).finally(() => {
+          yanhe2Renewal = null;
+        });
       } else if (!result.networkError) {
         // Definitively invalid: sign in again from Keep Me Signed In, or clear
         // it. On network errors keep the token so a transient outage doesn't
         // sign the user out.
-        if (await renewDeadToken()) return;
+        const renewal = await renewDeadToken();
+        if (renewal === "signed_in") return;
         if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
         storeSession(null);
         userData.value = null;
+        if (renewal) {
+          deferredRenewal.value = { account: renewal.account, sealed: renewal.sealed };
+          if (renewal.flow) deferredFlow.value = renewal.flow;
+          renewalNeedsCode.value = { account: renewal.account };
+        }
       }
     } finally {
       endVerification();
     }
   }
-}
-
-/** Persist the sealed remembered-device blob whenever the Worker issues a new one. */
-function storeKeepsake(keepsake: string | undefined) {
-  if (keepsake) localStorage.setItem(KEEPSAKE_KEY, keepsake);
 }
 
 export interface SignInAttempt {
@@ -393,6 +456,8 @@ export interface SignInAttempt {
   reason?: SignInReason;
   /** True when an SMS code is now required; see `smsChallenge`. */
   smsRequired?: boolean;
+  /** `sms_deferred` with the Worker's sealed flow: no code was texted yet. */
+  deferred?: { resumeToken: string; resumeNonce: string; expiresAt: number };
 }
 
 /**
@@ -405,8 +470,7 @@ async function finishSignIn(
   attempt: number,
   purpose: SignInPurpose,
 ): Promise<SignInAttempt> {
-  storeKeepsake(result.deviceKeepsake);
-  if (purpose.kind === "yanhe2") return finishYanhe2SignIn(result, attempt);
+  if (purpose.kind === "yanhe2") return finishYanhe2SignIn(result, attempt, purpose.quiet === true);
   if (purpose.kind === "renew") {
     const outcome = await finishSameAccountSignIn(result, attempt, purpose.account);
     return outcome.committed ? { success: true } : { success: false, error: outcome.error };
@@ -445,6 +509,7 @@ async function finishSameAccountSignIn(
   result: Extract<LoginResponse, { status: "signed_in" }>,
   attempt: number,
   account: string,
+  keepToken = false,
 ): Promise<{ committed: boolean; yanhe2?: Yanhe2Session; error?: string }> {
   const generation = identityGeneration;
   const { token: candidate } = result.yanhekt;
@@ -456,7 +521,12 @@ async function finishSameAccountSignIn(
   const yanhe2 = result.yanhe2.status === "signed_in" && result.yanhe2.session.account === account
     ? result.yanhe2.session
     : undefined;
-  commitSignIn(candidate, user, yanhe2);
+  if (keepToken && currentSessionAccount() === account) {
+    if (yanhe2) saveYanhe2Session(account, yanhe2);
+    refreshYanhe2Session();
+  } else {
+    commitSignIn(candidate, user, yanhe2);
+  }
   keepRememberedSignIn(result.rememberedSignIn);
   return { committed: true, yanhe2 };
 }
@@ -465,8 +535,9 @@ async function finishSameAccountSignIn(
 async function finishYanhe2SignIn(
   result: Extract<LoginResponse, { status: "signed_in" }>,
   attempt: number,
+  quiet: boolean,
 ): Promise<SignInAttempt> {
-  const outcome = await finishSameAccountSignIn(result, attempt, currentSessionAccount());
+  const outcome = await finishSameAccountSignIn(result, attempt, currentSessionAccount(), quiet);
   if (!outcome.committed) {
     return outcome.error === "account_mismatch"
       ? { success: false, yanhe2Error: "account_mismatch" }
@@ -482,65 +553,200 @@ async function loginWithPassword(
   keepSignedIn = false,
   purpose: "full" | "yanhe2" = "full",
 ): Promise<SignInAttempt> {
-  return runSignIn(keepsake => apiLogin(username, password, keepsake, keepSignedIn), { kind: purpose });
+  const account = purpose === "yanhe2" ? currentSessionAccount() : username;
+  return runSignIn(() => apiLogin(username, password, keepSignedIn), { kind: purpose }, account);
 }
 
 /**
- * Sign in again from a Keep Me Signed In copy, through the same /api/login.
- * May end in an SMS challenge like a typed sign-in; a copy the Worker cannot
- * open any more is forgotten.
+ * Answers that make a Keep Me Signed In copy useless: the Worker cannot open
+ * it, or the school refuses the password inside it (changed since, or the
+ * account is locked). Retrying such a copy on every page load could only
+ * lock the account, so it is forgotten and the user types the password.
  */
-async function signInFromRemembered(sealed: string, purpose: SignInPurpose): Promise<SignInAttempt> {
-  const outcome = await runSignIn(keepsake => apiLoginRemembered(sealed, keepsake), purpose);
-  if (outcome.reason === "remembered_sign_in_expired") clearRememberedSignIn();
+const DEAD_COPY_REASONS: ReadonlySet<SignInReason> = new Set<SignInReason>([
+  "remembered_sign_in_expired",
+  "bad_credentials",
+  "account_locked",
+  "account_inactive",
+  "account_dormant",
+]);
+
+/**
+ * Sign in again from a Keep Me Signed In copy, through the same /api/login.
+ * Asked by the user (the login page), it may end in an SMS challenge like a
+ * typed sign-in. `unattended` (a renewal the page starts by itself) never
+ * texts a code: a second factor ends it with reason `sms_deferred`.
+ */
+async function signInFromRemembered(
+  sealed: string,
+  purpose: Exclude<SignInPurpose, { kind: "full" }>,
+  account: string,
+  unattended = false,
+): Promise<SignInAttempt> {
+  const outcome = await runSignIn(
+    () => apiLoginRemembered(sealed, !unattended),
+    purpose,
+    account,
+    unattended,
+  );
+  if (outcome.reason && DEAD_COPY_REASONS.has(outcome.reason)) {
+    if (readRememberedSignIn(account) === sealed) clearRememberedSignIn();
+    if (deferredRenewal.value?.sealed === sealed) deferredRenewal.value = null;
+  }
   return outcome;
 }
 
 /**
  * Page load, the stored Yanhekt token refused: sign the same account in again
- * from its Keep Me Signed In copy, if there is one. True once signed in. An
- * SMS step is left waiting in `smsChallenge` for the login page, which the
- * app opens; the dead session is cleared meanwhile.
+ * from its Keep Me Signed In copy, if there is one, without texting a code.
+ * `signed_in` once signed in; the copy when only a texted code stands in the
+ * way (the caller keeps it in `deferredRenewal` for the login page); else null.
  */
-async function renewDeadToken(): Promise<boolean> {
+async function renewDeadToken(): Promise<
+  "signed_in" | { account: string; sealed: string; flow?: StoredDeferredFlow } | null
+> {
   const account = readYanhektAccount();
   const sealed = readRememberedSignIn(account);
-  if (!sealed) return false;
-  const outcome = await signInFromRemembered(sealed, { kind: "renew", account });
-  if (outcome.success) clearLapsedYanhe2Session(account);
-  return outcome.success;
+  if (!sealed) return null;
+  const outcome = await signInFromRemembered(sealed, { kind: "renew", account }, account, true);
+  if (outcome.success) {
+    clearLapsedYanhe2Session(account);
+    return "signed_in";
+  }
+  if (outcome.reason !== "sms_deferred") return null;
+  return { account, sealed, flow: outcome.deferred && { account, kind: "renew", ...outcome.deferred } };
 }
 
 /**
- * Page load, signed in: when the Yanhe 2.0 session has run out or aita
- * refuses it, add it again from Keep Me Signed In, as Sign In to Yanhe 2.0
- * would. Only a session that was there is renewed, and only if nothing else
- * has started a sign-in on this page; an SMS step is dropped rather than
- * interrupting the page. Whatever happens, the run-out record is forgotten,
- * so a renewal that cannot bring Yanhe 2.0 back is not retried on every load.
+ * Signed in (page load, or the tab shown again): when the Yanhe 2.0 session
+ * has run out or aita refuses it, add it again from Keep Me Signed In, as
+ * Sign In to Yanhe 2.0 would, but never texting a code: the user may be
+ * anywhere by the time the school asks for one, or gone. When it does ask,
+ * `renewalNeedsCode` takes the user to the saved sign-in panel, which sends
+ * the code when they continue.
+ * Only a session that was there is renewed. Whatever happens, the run-out
+ * record is forgotten, so one that cannot be renewed is not retried.
  */
 async function keepYanhe2Current(lapsed: boolean): Promise<void> {
   const refused = !lapsed && (await recheckYanhe2Session());
   if (!lapsed && !refused) return;
   const account = currentSessionAccount();
   const sealed = readRememberedSignIn(account);
-  if (sealed && adoptAttempts === 0) {
-    const purpose: SignInPurpose = { kind: "yanhe2" };
-    const outcome = await signInFromRemembered(sealed, purpose);
-    if (outcome.smsRequired && toRaw(smsChallenge.value)?.purpose === purpose) smsChallenge.value = null;
+  const generation = identityGeneration;
+  if (sealed) {
+    const outcome = await signInFromRemembered(sealed, { kind: "yanhe2", quiet: true }, account, true);
+    if (outcome.reason === "sms_deferred" && generation === identityGeneration && currentSessionAccount() === account) {
+      if (outcome.deferred) deferredFlow.value = { account, kind: "yanhe2", ...outcome.deferred };
+      renewalNeedsCode.value = { account };
+    }
   }
   clearLapsedYanhe2Session(account);
 }
 
-/** One /api/login round, typed or remembered. The newest attempt owns the outcome. */
+/** For the login page: whether a stopped renewal sent the user here; clears it. */
+function takeRenewalNeedsCode(): boolean {
+  const pending = renewalNeedsCode.value !== null;
+  renewalNeedsCode.value = null;
+  return pending;
+}
+
+/**
+ * A tab left open past the Yanhe 2.0 session's 24 hours and shown again:
+ * renew it like a page load would. Only the run-out record starts one, and
+ * the attempt forgets it, so each session is renewed at most once.
+ */
+function renewLapsedYanhe2OnShow(): void {
+  if (document.visibilityState !== "visible" || yanhe2Renewal) return;
+  const account = currentSessionAccount();
+  if (!account || !hasLapsedYanhe2Session(account)) return;
+  yanhe2Renewal = keepYanhe2Current(true).finally(() => {
+    yanhe2Renewal = null;
+  });
+}
+
+/**
+ * Another tab signed in to Yanhe 2.0, renewed it, or dropped it: follow, so
+ * this tab neither shows a stale badge nor renews a session already renewed.
+ */
+function followYanhe2Storage(event: StorageEvent): void {
+  if (event.key === YANHE2_SESSION_KEY || event.key === null) refreshYanhe2Session();
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", renewLapsedYanhe2OnShow);
+  window.addEventListener("storage", followYanhe2Storage);
+}
+
+/**
+ * The Keep Me Signed In copy the login page can offer, and what for: adding
+ * Yanhe 2.0 to the account signed in now, or the dead session renewal held
+ * back for its code. Null when there is none.
+ */
+function savedSignIn(): { account: string; sealed: string; purpose: Exclude<SignInPurpose, { kind: "full" }> } | null {
+  const account = currentSessionAccount();
+  if (account) {
+    const sealed = readRememberedSignIn(account);
+    return sealed ? { account, sealed, purpose: { kind: "yanhe2" } } : null;
+  }
+  if (token.value) return null; // a stored session still being checked
+  const deferred = deferredRenewal.value;
+  return deferred ? { ...deferred, purpose: { kind: "renew", account: deferred.account } } : null;
+}
+
+/** The account the login page can sign in with a saved sign-in, or "". */
+function savedSignInAccount(): string {
+  return savedSignIn()?.account ?? "";
+}
+
+/**
+ * The login page's Continue with Saved Sign-In: the user is there and asked,
+ * so this sign-in may text a code (and usually does, the page-load renewal
+ * having stopped at one), ending in `smsRequired` like a typed password.
+ */
+async function continueSavedSignIn(): Promise<SignInAttempt> {
+  const saved = savedSignIn();
+  if (!saved) return { success: false, error: "No saved sign-in" };
+  // The stopped renewal's own flow, if the school still holds it open: only
+  // the code is left to text. Spent either way; a closed flow (or a seal that
+  // has run out) falls back to signing in from the start.
+  const flow = deferredFlow.value;
+  deferredFlow.value = null;
+  if (flow && flow.account === saved.account && flow.kind === saved.purpose.kind && flow.expiresAt > Date.now()) {
+    const sent = await runSignIn(() => apiSendSmsCode(flow.resumeToken, flow.resumeNonce), saved.purpose, saved.account);
+    if (sent.reason !== "challenge_expired") return sent;
+  }
+  return signInFromRemembered(saved.sealed, saved.purpose, saved.account);
+}
+
+/** Sign-in requests on the wire: /api/login and /api/login/sms rounds. */
+let signInsInFlight = 0;
+
+/**
+ * One /api/login round, typed or remembered. The newest attempt owns the
+ * outcome. An `unattended` one (a renewal the page starts by itself) yields
+ * to the user: it does not start while a sign-in is on the wire or a code is
+ * awaited, leaves that code prompt alone, and is outranked by any sign-in
+ * started after it.
+ */
 async function runSignIn(
-  request: (keepsake: string | null) => Promise<LoginResponse>,
+  request: () => Promise<LoginResponse>,
   purpose: SignInPurpose,
+  account: string,
+  unattended = false,
 ): Promise<SignInAttempt> {
+  if (unattended && (signInsInFlight > 0 || smsChallenge.value)) {
+    return { success: false, error: "A sign-in is already in progress" };
+  }
   const attempt = ++adoptAttempts;
   const generation = signOuts;
-  smsChallenge.value = null;
-  const result = await request(localStorage.getItem(KEEPSAKE_KEY));
+  if (!unattended) smsChallenge.value = null;
+  signInsInFlight += 1;
+  let result: LoginResponse;
+  try {
+    result = await request();
+  } finally {
+    signInsInFlight -= 1;
+  }
   if (attempt !== adoptAttempts || generation !== signOuts) {
     return { success: false, error: "Sign-in was replaced by a newer one" };
   }
@@ -552,9 +758,21 @@ async function runSignIn(
       resumeToken: result.sms.resumeToken,
       resumeNonce: result.sms.resumeNonce,
       expiresAt: Date.now() + result.sms.expiresIn * 1000,
+      sentAt: Date.now(),
       purpose,
+      account,
     };
     return { success: false, smsRequired: true };
+  }
+
+  // `sendSms: false` and the school wants a code: none was texted.
+  if (result.status === "sms_deferred") {
+    const { resumeToken, resumeNonce, expiresIn } = result.deferred;
+    return {
+      success: false,
+      reason: "sms_deferred",
+      deferred: { resumeToken, resumeNonce, expiresAt: Date.now() + expiresIn * 1000 },
+    };
   }
 
   if (result.status !== "signed_in") {
@@ -575,7 +793,13 @@ async function submitSmsCode(code: string): Promise<SignInAttempt> {
   }
 
   const attempt = ++adoptAttempts;
-  const result = await apiSubmitSmsCode(challenge.resumeToken, challenge.resumeNonce, code);
+  signInsInFlight += 1;
+  let result: LoginResponse;
+  try {
+    result = await apiSubmitSmsCode(challenge.resumeToken, challenge.resumeNonce, code);
+  } finally {
+    signInsInFlight -= 1;
+  }
   if (attempt !== adoptAttempts || challenge !== smsChallenge.value) {
     return { success: false, error: "Sign-in was replaced by a newer one" };
   }
@@ -586,13 +810,57 @@ async function submitSmsCode(code: string): Promise<SignInAttempt> {
     return finishSignIn(result, attempt, challenge.purpose);
   }
 
-  if (result.status === "sms_required") {
+  if (result.status === "sms_required" || result.status === "sms_deferred") {
     return { success: false, reason: "unknown", error: "Verification failed" };
   }
   // The flow behind an expired/spent resume token is gone, so give up the prompt.
   if (result.reason === "challenge_expired") smsChallenge.value = null;
 
   return { success: false, error: result.error || "Verification failed", reason: result.reason };
+}
+
+export interface ResendResult {
+  success: boolean;
+  /** The school sent nothing new: the code it texted earlier is still valid. */
+  stillValid?: boolean;
+  reason?: SignInReason;
+  error?: string;
+}
+
+/**
+ * Resend Code: ask the school to text the pending code again, in the same
+ * sign-in. The code step stays whatever happens, except when its sign-in is
+ * gone (`challenge_expired`), which ends it like a refused code would.
+ */
+async function resendSmsCode(): Promise<ResendResult> {
+  const challenge = smsChallenge.value;
+  if (!challenge || Date.now() >= challenge.expiresAt) {
+    smsChallenge.value = null;
+    return { success: false, reason: "challenge_expired", error: "Please sign in again" };
+  }
+  signInsInFlight += 1;
+  let result: LoginResponse;
+  try {
+    result = await apiSendSmsCode(challenge.resumeToken, challenge.resumeNonce);
+  } finally {
+    signInsInFlight -= 1;
+  }
+  // Answered, cancelled or replaced meanwhile: this resend says nothing about it.
+  if (challenge !== smsChallenge.value) return { success: false, error: "Sign-in was replaced by a newer one" };
+  if (result.status === "sms_required") {
+    smsChallenge.value = {
+      ...challenge,
+      phoneHint: result.sms.phoneHint || challenge.phoneHint,
+      resumeToken: result.sms.resumeToken,
+      resumeNonce: result.sms.resumeNonce,
+      expiresAt: Date.now() + result.sms.expiresIn * 1000,
+      sentAt: result.sms.stillValid ? challenge.sentAt : Date.now(),
+    };
+    return { success: true, stillValid: result.sms.stillValid === true };
+  }
+  if (result.status !== "failed") return { success: false, reason: "unknown", error: "Resend failed" };
+  if (result.reason === "challenge_expired") smsChallenge.value = null;
+  return { success: false, reason: result.reason, error: result.error };
 }
 
 /** Abandon a pending second factor, discarding the resume token. */
@@ -637,6 +905,11 @@ export const authStore = {
   signInYanhe2WithJwt,
   loginWithPassword,
   submitSmsCode,
+  resendSmsCode,
   cancelSmsChallenge,
+  savedSignInAccount,
+  continueSavedSignIn,
+  renewalNeedsCode,
+  takeRenewalNeedsCode,
   signOut,
 };

@@ -149,8 +149,8 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
     );
   }
 
-  if (path === "/api/login") {
-    // Always answer with the second factor: it is the interesting half of the
+  if (path === "/api/login" || path === "/api/login/sms/send") {
+    // Always answer with the second factor (texting a deferred one's code too): it is the interesting half of the
     // flow, and the demo's whole point is showing what sign-in looks like.
     return json(
       {
@@ -171,7 +171,6 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
       status: "signed_in",
       yanhekt: { token: demo.DEMO_TOKEN, user: demo.demoUser() },
       yanhe2: { status: "signed_in", session: demoSignIn() },
-      deviceKeepsake: "demo-keepsake",
     });
   }
 

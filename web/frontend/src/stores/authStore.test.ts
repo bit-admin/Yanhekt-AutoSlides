@@ -9,6 +9,7 @@ vi.mock("../lib/api", () => ({
   loginWithPassword: vi.fn(),
   loginWithRememberedSignIn: vi.fn(),
   submitSmsCode: vi.fn(),
+  sendSmsCode: vi.fn(),
 }));
 vi.mock("../lib/requestCache", () => ({ invalidateAll: () => {} }));
 vi.mock("../lib/yanhe2Api", () => ({
@@ -25,6 +26,7 @@ async function freshStore(storedToken: string | null, record?: string) {
   vi.resetModules();
   pending.length = 0;
   localStorage.clear();
+  sessionStorage.clear();
   const session = record ?? (storedToken && JSON.stringify({ v: 1, account: "", token: storedToken }));
   if (session !== null) localStorage.setItem("autoslides.yanhektSession", session);
   const { authStore, onIdentityReady } = await import("./authStore");
@@ -39,6 +41,14 @@ beforeEach(() => {
 
 describe("Yanhekt session persistence", () => {
   const key = "autoslides.yanhektSession";
+
+  it("deletes the retired remembered-device copy at load", async () => {
+    await freshStore(null);
+    localStorage.setItem("autoslides.ssoDevice", "sealed-old");
+    vi.resetModules();
+    await import("./authStore");
+    expect(localStorage.getItem("autoslides.ssoDevice")).toBeNull();
+  });
 
   it("deletes the retired bare token unread, signing that browser out", async () => {
     await freshStore(null);
@@ -363,7 +373,7 @@ describe("Sign In to Yanhe 2.0 for the account signed in", () => {
       ? await authStore.submitSmsCode("123456")
       : await authStore.loginWithPassword("A", "fixture", true, "yanhe2");
     expect(outcome).toEqual({ success: true });
-    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[3]).toBe(true);
+    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[2]).toBe(true);
     expect(authStore.yanhe2Session.value).toEqual(session());
     expect(authStore.token.value).toBe(TOKEN_B);
     expect(JSON.parse(localStorage.getItem("autoslides.rememberedSignIn")!)).toMatchObject({ account: "A", sealed: "rs1.fixture" });
@@ -508,7 +518,7 @@ describe("Keep me signed in", () => {
     const api = await import("../lib/api");
     vi.mocked(api.loginWithPassword).mockResolvedValueOnce(signedIn("rs1.fixture"));
     expect(await authStore.loginWithPassword("A", "fixture", true)).toEqual({ success: true });
-    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[3]).toBe(true);
+    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[2]).toBe(true);
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, account: "A", sealed: "rs1.fixture", savedAt: expect.any(Number) });
     authStore.signOut();
     expect(localStorage.getItem(key)).toBeNull();
@@ -520,7 +530,7 @@ describe("Keep me signed in", () => {
     localStorage.setItem(key, JSON.stringify({ v: 1, account: "A", sealed: "rs1.old", savedAt: 1 }));
     vi.mocked(api.loginWithPassword).mockResolvedValueOnce(signedIn());
     expect(await authStore.loginWithPassword("A", "fixture")).toEqual({ success: true });
-    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[3]).toBe(false);
+    expect(vi.mocked(api.loginWithPassword).mock.lastCall?.[2]).toBe(false);
     expect(localStorage.getItem(key)).toBeNull();
   });
 
@@ -555,6 +565,10 @@ describe("Signing in again from Keep me signed in", () => {
   const sms = { status: "sms_required" as const, sms: {
     phoneHint: "", resumeToken: "fixture", resumeNonce: "fixture", expiresIn: 300,
   } };
+  const deferred = { status: "failed" as const, reason: "sms_deferred" as const, error: "code needed" };
+  /** Whether the last remembered sign-in let the Worker text a code. */
+  const textedAllowed = (api: { loginWithRememberedSignIn: unknown }) =>
+    vi.mocked(api.loginWithRememberedSignIn as (...args: unknown[]) => unknown).mock.lastCall?.[1];
 
   /** A stored sign-in of A with its Keep Me Signed In copy, checked once with `answer`. */
   async function load(answer: Result, extra: { yanhe2?: object; copy?: boolean } = {}) {
@@ -614,7 +628,88 @@ describe("Signing in again from Keep me signed in", () => {
       expect(authStore.token.value).toBeNull();
     });
 
-    it("leaves an SMS step for the login page, which finishes the same account", async () => {
+    it("texts no code by itself, and holds the renewal for the login page to finish when asked", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(deferred);
+      await hydrate();
+      expect(textedAllowed(api)).toBe(false);
+      expect(authStore.token.value).toBeNull();
+      expect(authStore.smsChallenge.value).toBeNull();
+      expect(localStorage.getItem(key)).toBeNull(); // only held in memory
+      expect(authStore.savedSignInAccount()).toBe("A");
+      expect(authStore.renewalNeedsCode.value).toEqual({ account: "A" });
+      expect(authStore.takeRenewalNeedsCode()).toBe(true);
+      expect(authStore.takeRenewalNeedsCode()).toBe(false);
+
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
+      expect(await authStore.continueSavedSignIn()).toEqual({ success: false, smsRequired: true });
+      expect(vi.mocked(api.loginWithRememberedSignIn).mock.lastCall?.slice(0, 1)).toEqual(["rs1.old"]);
+      expect(textedAllowed(api)).toBe(true);
+      expect(authStore.smsChallenge.value).toMatchObject({ purpose: { kind: "renew", account: "A" }, account: "A" });
+      vi.mocked(api.submitSmsCode).mockResolvedValueOnce(campus("A"));
+      expect(await authStore.submitSmsCode("123456")).toEqual({ success: true });
+      expect(authStore.token.value).toBe(TOKEN_B);
+      expect(authStore.savedSignInAccount()).toBe("A"); // now the fresh stored copy
+      expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
+    });
+
+    it("texts the code in the stopped flow on Continue, and keeps it across a reload", async () => {
+      const { api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+        status: "sms_deferred", deferred: { resumeToken: "flow", resumeNonce: "flow-nonce", expiresIn: 300 },
+      });
+      await hydrate();
+      expect(JSON.parse(sessionStorage.getItem("autoslides.deferredFlow")!))
+        .toMatchObject({ v: 1, account: "A", kind: "renew", resumeToken: "flow", resumeNonce: "flow-nonce" });
+
+      vi.resetModules();
+      const reloaded = (await import("./authStore")).authStore;
+      const reloadedApi = await import("../lib/api");
+      vi.mocked(reloadedApi.loginWithRememberedSignIn).mockReset();
+      vi.mocked(reloadedApi.sendSmsCode).mockResolvedValueOnce(sms);
+      expect(await reloaded.continueSavedSignIn()).toEqual({ success: false, smsRequired: true });
+      expect(vi.mocked(reloadedApi.sendSmsCode).mock.lastCall).toEqual(["flow", "flow-nonce"]);
+      expect(reloadedApi.loginWithRememberedSignIn).not.toHaveBeenCalled();
+      expect(reloaded.smsChallenge.value).toMatchObject({ purpose: { kind: "renew", account: "A" }, account: "A" });
+      expect(sessionStorage.getItem("autoslides.deferredFlow")).toBeNull(); // spent
+    });
+
+    it("signs in from the start when the school has closed the stopped flow", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+        status: "sms_deferred", deferred: { resumeToken: "flow", resumeNonce: "flow-nonce", expiresIn: 300 },
+      });
+      await hydrate();
+      vi.mocked(api.sendSmsCode).mockResolvedValueOnce({ status: "failed", reason: "challenge_expired", error: "gone" });
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
+      expect(await authStore.continueSavedSignIn()).toEqual({ success: false, smsRequired: true });
+      expect(vi.mocked(api.loginWithRememberedSignIn).mock.lastCall?.slice(0, 1)).toEqual(["rs1.old"]);
+      expect(textedAllowed(api)).toBe(true);
+    });
+
+    it("still offers the held renewal after a reload of the tab, and forgets it on sign-out", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(deferred);
+      await hydrate();
+      expect(JSON.parse(sessionStorage.getItem("autoslides.deferredRenewal")!)).toEqual({ v: 1, account: "A", sealed: "rs1.old" });
+      vi.resetModules();
+      const reloaded = (await import("./authStore")).authStore;
+      expect(reloaded.savedSignInAccount()).toBe("A");
+      expect(authStore.renewalNeedsCode.value).toEqual({ account: "A" }); // the jump is not repeated after a reload
+      expect(reloaded.renewalNeedsCode.value).toBeNull();
+      reloaded.signOut();
+      expect(sessionStorage.getItem("autoslides.deferredRenewal")).toBeNull();
+    });
+
+    it("forgets a copy whose password the school refuses", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({ status: "failed", reason: "bad_credentials", error: "no" });
+      await hydrate();
+      expect(authStore.token.value).toBeNull();
+      expect(authStore.savedSignInAccount()).toBe("");
+    });
+
+    it("still leaves the code step when a Worker without sendSms texted one", async () => {
       const { authStore, api, hydrate } = await load(refused);
       vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
       await hydrate();
@@ -640,7 +735,8 @@ describe("Signing in again from Keep me signed in", () => {
       vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("A", { status: "signed_in", session: session() }));
       await hydrate();
       await vi.waitFor(() => expect(authStore.yanhe2Session.value).toEqual(session()));
-      expect(authStore.token.value).toBe(TOKEN_B);
+      // The working Yanhekt token stays: no identity change under the open page.
+      expect(authStore.token.value).toBe(TOKEN_A);
       expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ account: "A", sealed: "rs1.fresh" });
     });
 
@@ -666,15 +762,50 @@ describe("Signing in again from Keep me signed in", () => {
       vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(campus("A"));
       await hydrate();
       await vi.waitFor(() => expect(localStorage.getItem(yanhe2Key)).toBeNull());
-      expect(authStore.token.value).toBe(TOKEN_B);
+      expect(authStore.token.value).toBe(TOKEN_A);
     });
 
-    it("drops an SMS step instead of interrupting the page", async () => {
+    it("texts no code by itself; Sign In to Yanhe 2.0 offers the saved sign-in, which may", async () => {
       const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
-      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(deferred);
       await hydrate();
       await vi.waitFor(() => expect(localStorage.getItem(yanhe2Key)).toBeNull());
+      expect(textedAllowed(api)).toBe(false);
       expect(authStore.smsChallenge.value).toBeNull();
+      expect(authStore.token.value).toBe(TOKEN_A);
+      expect(authStore.savedSignInAccount()).toBe("A");
+      expect(authStore.renewalNeedsCode.value).toEqual({ account: "A" });
+
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
+      await authStore.continueSavedSignIn();
+      expect(textedAllowed(api)).toBe(true);
+      expect(authStore.smsChallenge.value).toMatchObject({ purpose: { kind: "yanhe2" }, account: "A" });
+      vi.mocked(api.submitSmsCode).mockResolvedValueOnce(campus("A", { status: "signed_in", session: session() }));
+      expect(await authStore.submitSmsCode("123456")).toEqual({ success: true });
+      expect(authStore.yanhe2Session.value).toEqual(session());
+    });
+
+    it("texts the code in the stopped Yanhe 2.0 renewal's flow on Continue", async () => {
+      const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+        status: "sms_deferred", deferred: { resumeToken: "flow", resumeNonce: "flow-nonce", expiresIn: 300 },
+      });
+      await hydrate();
+      await vi.waitFor(() => expect(authStore.renewalNeedsCode.value).toEqual({ account: "A" }));
+      vi.mocked(api.sendSmsCode).mockResolvedValueOnce(sms);
+      await authStore.continueSavedSignIn();
+      expect(vi.mocked(api.loginWithRememberedSignIn)).toHaveBeenCalledTimes(1);
+      expect(authStore.smsChallenge.value).toMatchObject({ purpose: { kind: "yanhe2" }, account: "A" });
+    });
+
+    it("forgets the copy when the school refuses its password", async () => {
+      const { authStore, api, hydrate } = await load(user("A"), { yanhe2: session("A", Date.now() - 1) });
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({ status: "failed", reason: "account_locked", error: "no" });
+      await hydrate();
+      await vi.waitFor(() => expect(localStorage.getItem(yanhe2Key)).toBeNull());
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(authStore.savedSignInAccount()).toBe("");
+      expect(authStore.renewalNeedsCode.value).toBeNull();
       expect(authStore.token.value).toBe(TOKEN_A);
     });
 
@@ -687,5 +818,72 @@ describe("Signing in again from Keep me signed in", () => {
       expect(api.loginWithRememberedSignIn).not.toHaveBeenCalled();
       expect(authStore.smsChallenge.value?.purpose).toEqual({ kind: "full" });
     });
+  });
+});
+
+describe("The SMS step across a reload", () => {
+  const key = "autoslides.smsChallenge";
+  const sms = { status: "sms_required" as const, sms: {
+    phoneHint: "1**", resumeToken: "fixture-resume", resumeNonce: "fixture-nonce", expiresIn: 300,
+  } };
+
+  it("comes back with the code already texted, and goes once spent", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(sms);
+    await authStore.loginWithPassword("A", "fixture");
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ v: 1, resumeToken: "fixture-resume", account: "A", purpose: { kind: "full" } });
+    expect(localStorage.getItem(key)).toBeNull();
+
+    vi.resetModules();
+    const reloaded = (await import("./authStore")).authStore;
+    const reloadedApi = await import("../lib/api");
+    expect(reloaded.smsChallenge.value).toMatchObject({ resumeToken: "fixture-resume", resumeNonce: "fixture-nonce", account: "A" });
+    vi.mocked(reloadedApi.submitSmsCode).mockResolvedValueOnce({
+      status: "signed_in", yanhekt: { token: TOKEN_A, user: { badge: "A", nickname: "A" } }, yanhe2: { status: "skipped" },
+    });
+    expect(await reloaded.submitSmsCode("123456")).toEqual({ success: true });
+    expect(vi.mocked(reloadedApi.submitSmsCode).mock.lastCall).toEqual(["fixture-resume", "fixture-nonce", "123456"]);
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it("Resend Code swaps in the fresh token, keeps the wait when the school kept the code, and ends on a closed flow", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(sms);
+    await authStore.loginWithPassword("A", "fixture");
+    const sentAt = authStore.smsChallenge.value!.sentAt;
+
+    vi.mocked(api.sendSmsCode).mockResolvedValueOnce({ ...sms, sms: { ...sms.sms, resumeToken: "kept", stillValid: true } });
+    expect(await authStore.resendSmsCode()).toEqual({ success: true, stillValid: true });
+    expect(vi.mocked(api.sendSmsCode).mock.lastCall).toEqual(["fixture-resume", "fixture-nonce"]);
+    expect(authStore.smsChallenge.value).toMatchObject({ resumeToken: "kept", sentAt, account: "A" });
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ resumeToken: "kept" });
+
+    vi.mocked(api.sendSmsCode).mockResolvedValueOnce({ status: "failed", reason: "sms_send_failed", error: "busy" });
+    expect(await authStore.resendSmsCode()).toMatchObject({ success: false, reason: "sms_send_failed" });
+    expect(authStore.smsChallenge.value?.resumeToken).toBe("kept");
+
+    vi.mocked(api.sendSmsCode).mockResolvedValueOnce({ status: "failed", reason: "challenge_expired", error: "gone" });
+    expect(await authStore.resendSmsCode()).toMatchObject({ success: false, reason: "challenge_expired" });
+    expect(authStore.smsChallenge.value).toBeNull();
+  });
+
+  it("drops an expired or cancelled one", async () => {
+    await freshStore(null);
+    sessionStorage.setItem(key, JSON.stringify({
+      v: 1, phoneHint: "", resumeToken: "r", resumeNonce: "n", expiresAt: Date.now() - 1, purpose: { kind: "full" }, account: "A",
+    }));
+    vi.resetModules();
+    const expired = (await import("./authStore")).authStore;
+    expect(expired.smsChallenge.value).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
+
+    const api = await import("../lib/api");
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(sms);
+    await expired.loginWithPassword("A", "fixture");
+    expect(sessionStorage.getItem(key)).not.toBeNull();
+    expired.cancelSmsChallenge();
+    expect(sessionStorage.getItem(key)).toBeNull();
   });
 });

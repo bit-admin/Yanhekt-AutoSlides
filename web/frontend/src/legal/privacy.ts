@@ -3,7 +3,7 @@ import type { LegalDoc } from "./types";
 // Drafted to describe what this app actually does. Each claim maps to code:
 //   - localStorage keys           -> stores/authStore.ts, stores/configStore.ts
 //   - slides in IndexedDB         -> lib/slideStore.ts, lib/idb.ts
-//   - password / SMS / keepsake   -> src/routes/login.ts, src/lib/campusSso.ts,
+//   - password / SMS              -> src/routes/login.ts, src/lib/campusSso.ts,
 //                                    src/lib/resumeSeal.ts, stores/authStore.ts
 //   - Keep Me Signed In           -> src/lib/rememberedSignIn.ts, stores/rememberedSignIn.ts
 //   - API proxy (incl. notes)     -> src/routes/yanhektProxy.ts -> cbiz.yanhekt.cn
@@ -25,7 +25,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-12-03",
+  updated: "2026-12-04",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -80,23 +80,19 @@ export const privacyDoc: LegalDoc = {
           zh: "**登入權杖。** 閣下登入後，平台的存取權杖會連同閣下的帳戶識別碼、平台顯示的姓名及登入時間，一併保存在瀏覽器的本機儲存空間（local storage），使閣下在下次到訪時仍保持登入狀態。該權杖不會被寫入本服務營運的任何用戶檔案資料庫。",
         },
         {
-          en: "**2.2 Remembered device.** After a successful password or SMS sign-in, the Service may return a sealed device keepsake so the school's sign-in system can skip a later SMS check on the same browser. That sealed blob is stored only in local storage on your device. The Service cannot read its contents without the seal key held on the Worker during a login request. It is not removed when you sign out (so the next password sign-in on this device can still skip SMS); clearing this site's data removes it.",
-          zh: "**已記住的裝置。** 密碼或短訊登入成功後，本服務或會回傳一個經密封的裝置憑證，以便學校登入系統在同一瀏覽器上略過其後的短訊驗證。該密封資料僅保存在閣下裝置的本機儲存空間。除登入請求期間 Worker 所持有的密封金鑰外，本服務無法讀取其內容。登出時不會刪除該憑證（以便下次在此裝置以密碼登入時仍可略過短訊）；清除本網站資料即可將其移除。",
-        },
-        {
-          en: "**2.3 Settings and app data.** Your preferences, any credentials you enter for optional features (for example a key for an AI service), and information the Service saves for your later visits (for example your course lists and details already obtained from the Platform or Yanhe 2.0) are kept in local storage on your device. Some of it is also kept in step with your accounts so that the AutoSlides app and your other browsers show the same thing: for example, your course lists are matched with your Platform subscriptions, with your Yanhe 2.0 bookmarks when you are signed in to Yanhe 2.0, and with notes under your Platform account that name each course.",
+          en: "**2.2 Settings and app data.** Your preferences, any credentials you enter for optional features (for example a key for an AI service), and information the Service saves for your later visits (for example your course lists and details already obtained from the Platform or Yanhe 2.0) are kept in local storage on your device. Some of it is also kept in step with your accounts so that the AutoSlides app and your other browsers show the same thing: for example, your course lists are matched with your Platform subscriptions, with your Yanhe 2.0 bookmarks when you are signed in to Yanhe 2.0, and with notes under your Platform account that name each course.",
           zh: "**設定及應用程式資料。** 閣下的偏好設定、閣下為選用功能輸入的任何憑證（例如 AI 服務的金鑰），以及本服務為閣下日後瀏覽而保存的資訊（例如閣下的課程清單，以及已從平台或延河 2.0 取得的資料），均保存在閣下裝置的本機儲存空間內。其中部分資料亦與閣下的帳戶保持一致，使 AutoSlides 應用程式及閣下的其他瀏覽器顯示相同內容：例如閣下的課程清單會與閣下在平台上的訂閱、登入延河 2.0 時與延河 2.0 的收藏，以及閣下平台帳戶下標示各課程的筆記保持一致。",
         },
         {
-          en: "**2.4 Extracted slides.** Slides captured during playback are written to your browser's IndexedDB storage on your own device. Exporting to PDF or ZIP is performed locally in your browser. By default the slides are not uploaded anywhere; the optional cases in which a slide image leaves the browser are described in section 5.",
+          en: "**2.3 Extracted slides.** Slides captured during playback are written to your browser's IndexedDB storage on your own device. Exporting to PDF or ZIP is performed locally in your browser. By default the slides are not uploaded anywhere; the optional cases in which a slide image leaves the browser are described in section 5.",
           zh: "**已提取的幻燈片。** 播放期間所擷取的幻燈片會寫入閣下裝置上瀏覽器的 IndexedDB 儲存空間。匯出 PDF 或 ZIP 均在閣下的瀏覽器本機完成。預設不會上傳幻燈片；幻燈片圖像離開瀏覽器的可選情況見第 5 節。",
         },
         {
-          en: "**2.5 Cookies.** The Service sets no cookies of its own for advertising, analytics, or cross-site tracking. The Service is protected by Cloudflare, which may set strictly necessary cookies in your browser — for example when a verification check is used to distinguish real visitors from automated traffic. Such cookies exist for security and delivery of the Service and are not used by the Developer to build a marketing profile of you.",
+          en: "**2.4 Cookies.** The Service sets no cookies of its own for advertising, analytics, or cross-site tracking. The Service is protected by Cloudflare, which may set strictly necessary cookies in your browser — for example when a verification check is used to distinguish real visitors from automated traffic. Such cookies exist for security and delivery of the Service and are not used by the Developer to build a marketing profile of you.",
           zh: "**Cookie。** 本服務不會為廣告、分析或跨網站追蹤而設定任何自身的 Cookie。本服務由 Cloudflare 保護，其可能在閣下的瀏覽器中設定必要的 Cookie——例如在使用驗證檢查以區分真實訪客與自動化流量時。該等 Cookie 僅為保安及提供本服務而存在，開發者不會用以建立閣下的營銷剖析檔案。",
         },
         {
-          en: "**2.6 Retention on device.** Data in local storage and IndexedDB remains until you clear it, sign out (for the token), uninstall the browser profile, or the browser purges site data under its own policies. The Developer cannot remotely wipe your browser storage.",
+          en: "**2.5 Retention on device.** Data in local storage and IndexedDB remains until you clear it, sign out (for the token), uninstall the browser profile, or the browser purges site data under its own policies. The Developer cannot remotely wipe your browser storage.",
           zh: "**裝置上的保留。** 本機儲存空間及 IndexedDB 中的資料會一直保留，直至閣下清除、登出（就權杖而言）、刪除瀏覽器設定檔，或瀏覽器按其自身政策清除網站資料為止。開發者無法遠端抹除閣下瀏覽器的儲存空間。",
         },
       ],
@@ -114,20 +110,20 @@ export const privacyDoc: LegalDoc = {
           zh: "**密碼登入。** 如閣下以學校帳戶登入，閣下的用戶名稱及密碼會經加密連線傳送至本服務；本服務僅使用一次，向學校自身的統一身份認證系統（sso.bit.edu.cn）進行認證並取得存取權杖。**該認證請求完成後，本服務不會儲存、記錄或保留閣下的學校密碼。** 如閣下勾選「保持登錄」，請參閱第 3.2 段。",
         },
         {
-          en: "**3.2 Keep Me Signed In.** This box is off unless you tick it. If you tick it, the Service encrypts (seals) your school username and password with a key held only by the Service, and returns the sealed copy to your browser, which keeps it in local storage for up to 30 days. Your browser cannot read it, and the Service does not keep its own copy. To sign you in again without asking for your password, your browser sends the sealed copy back; the Service opens it only for that sign-in request, signs in to the school's system exactly as in section 3.1, and returns a fresh sealed copy valid for another 30 days. Anyone who obtains the sealed copy from this browser could use the Service to sign in as you until it expires, so do not tick the box on a shared or public computer. Signing out, or signing in again without the box ticked, deletes it from this browser; the Developer can also invalidate every sealed copy at once by changing the key.",
-          zh: "**保持登錄。** 此選項預設不勾選。如閣下勾選，本服務會以只有本服務持有的金鑰加密（密封）閣下的學校用戶名稱及密碼，並把密封副本回傳至閣下的瀏覽器，保存在本機儲存空間最長 30 日。閣下的瀏覽器無法讀取其內容，本服務亦不會自行保留副本。如需在毋須再次輸入密碼的情況下重新為閣下登入，閣下的瀏覽器會把密封副本送回；本服務僅在該次登入請求中開啟副本，按第 3.1 段的相同方式登入學校系統，並回傳一份新的密封副本，有效期再延長 30 日。任何從此瀏覽器取得該密封副本的人，在其失效前均可透過本服務以閣下身分登入，因此請勿在共用或公用電腦上勾選此選項。登出，或在不勾選此選項的情況下再次登入，均會從此瀏覽器刪除該副本；開發者亦可透過更換金鑰，一次令所有密封副本失效。",
+          en: "**3.2 Keep Me Signed In.** This box is off unless you tick it. If you tick it, the Service encrypts (seals) your school username and password with a key held only by the Service, and returns the sealed copy to your browser, which keeps it in local storage for up to 30 days. Your browser cannot read it, and the Service does not keep its own copy. To sign you in again without asking for your password, your browser sends the sealed copy back; the Service opens it only for that sign-in request, signs in to the school's system exactly as in section 3.1, and returns a fresh sealed copy valid for another 30 days. Anyone who obtains the sealed copy from this browser could use the Service to sign in as you until it expires, so do not tick the box on a shared or public computer. If it can only be used again with an SMS code, your browser moves it from local storage to the session storage of that tab until you continue, sign in another way, or close the tab. Signing out, or signing in again without the box ticked, deletes it from this browser; the Developer can also invalidate every sealed copy at once by changing the key.",
+          zh: "**保持登錄。** 此選項預設不勾選。如閣下勾選，本服務會以只有本服務持有的金鑰加密（密封）閣下的學校用戶名稱及密碼，並把密封副本回傳至閣下的瀏覽器，保存在本機儲存空間最長 30 日。閣下的瀏覽器無法讀取其內容，本服務亦不會自行保留副本。如需在毋須再次輸入密碼的情況下重新為閣下登入，閣下的瀏覽器會把密封副本送回；本服務僅在該次登入請求中開啟副本，按第 3.1 段的相同方式登入學校系統，並回傳一份新的密封副本，有效期再延長 30 日。任何從此瀏覽器取得該密封副本的人，在其失效前均可透過本服務以閣下身分登入，因此請勿在共用或公用電腦上勾選此選項。如該副本須輸入短訊驗證碼方可再次使用，閣下的瀏覽器會把它由本機儲存空間移至該分頁的工作階段儲存空間，直至閣下繼續、以其他方式登入或關閉該分頁為止。登出，或在不勾選此選項的情況下再次登入，均會從此瀏覽器刪除該副本；開發者亦可透過更換金鑰，一次令所有密封副本失效。",
         },
         {
-          en: "**3.3 SMS second factor.** If the school requires a one-time SMS code, the Service returns a sealed resume token that holds only the mid-login state needed to finish the flow (cookies and form context for the school system), plus the sealed copy described in section 3.2 if you ticked Keep Me Signed In. That resume token is kept in your browser's memory for up to five minutes, never written to local storage, and is lost if you reload or cancel. You send the sealed token back with the SMS code; the Service unseals it for that request only, completes the school sign-in, and discards the transient credentials. The Service does not store SMS codes.",
-          zh: "**短訊雙重驗證。** 如學校要求一次性短訊驗證碼，本服務會回傳一個經密封的續期權杖，僅載有完成登入流程所需的中途狀態（學校系統的 Cookie 及表單上下文），以及閣下勾選「保持登錄」時第 3.2 段所述的密封副本。該續期權杖最多在閣下瀏覽器的記憶體中保留五分鐘，絕不會寫入本機儲存空間，重新載入或取消即會遺失。閣下將密封權杖連同短訊驗證碼一併送回；本服務僅在該次請求中解密、完成學校登入，並丟棄短暫憑證。本服務不會儲存短訊驗證碼。",
+          en: "**3.3 SMS second factor.** If the school requires a one-time SMS code, the Service returns a sealed resume token that holds only the mid-login state needed to finish the flow (cookies and form context for the school system), plus the sealed copy described in section 3.2 if you ticked Keep Me Signed In. That resume token is kept by your browser for up to five minutes, in memory and in the session storage of that browser tab (so reloading the page does not send another code), never in local storage; it is deleted when it is used, when you cancel, when it expires, or when you close the tab. When your browser renews a sign-in on its own and the school asks for a code, no code is sent until you choose to continue; the Service returns the same kind of sealed token for the paused sign-in, kept in the same way, so that continuing only needs the code to be sent. You send the sealed token back with the SMS code; the Service unseals it for that request only, completes the school sign-in, and discards the transient credentials. The Service does not store SMS codes.",
+          zh: "**短訊雙重驗證。** 如學校要求一次性短訊驗證碼，本服務會回傳一個經密封的續期權杖，僅載有完成登入流程所需的中途狀態（學校系統的 Cookie 及表單上下文），以及閣下勾選「保持登錄」時第 3.2 段所述的密封副本。該續期權杖最多由閣下的瀏覽器保留五分鐘，存放於記憶體及該瀏覽器分頁的工作階段儲存空間（因此重新載入頁面不會再次發送驗證碼），絕不會寫入本機儲存空間；權杖一經使用、閣下取消、到期或關閉該分頁即會刪除。如閣下的瀏覽器自行續期登入而學校要求驗證碼，在閣下選擇繼續之前不會發送任何驗證碼；本服務會就暫停的登入回傳同類密封權杖，並以相同方式保存，使繼續時只需發送驗證碼。閣下將密封權杖連同短訊驗證碼一併送回；本服務僅在該次請求中解密、完成學校登入，並丟棄短暫憑證。本服務不會儲存短訊驗證碼。",
         },
         {
           en: "**3.4 Token sign-in.** Alternatively you may supply sign-in tokens that already exist in your own browser: the Platform token and, optionally, your Yanhe 2.0 session token (the optional bookmarklet reads them from the Platform's local storage and from the cookie Yanhe 2.0 sets for yanhekt.cn). The Service passes each token to the platform that issued it, to check that it is valid and that both belong to the same account; if either check fails, nothing is signed in. Your password and SMS code are never sent to the Service in this case. A Yanhe 2.0 session is then stored as described in section 3.6.",
           zh: "**權杖登入。** 閣下亦可改為提供已存在於閣下瀏覽器中的登入權杖：平台權杖，以及可選的延河 2.0 工作階段權杖（可選的書籤小工具會從平台的本機儲存空間，以及延河 2.0 為 yanhekt.cn 設定的 Cookie 中讀取）。本服務會把每個權杖轉交簽發它的平台，以核實其有效並屬於同一帳戶；任何一項核實失敗，均不會登入。在此情況下，閣下的密碼及短訊驗證碼絕不會傳送至本服務。延河 2.0 工作階段其後按第 3.6 段所述儲存。",
         },
         {
-          en: "**3.5 Signing out.** Signing out deletes the stored Platform token and any Keep Me Signed In copy from your browser immediately and asks the Platform to revoke that token. It does not by itself delete your extracted slides, settings, or remembered-device keepsake on this browser.",
-          zh: "**登出。** 登出會立即從閣下的瀏覽器中刪除已儲存的平台權杖及任何「保持登錄」副本，並請求平台撤銷該權杖。登出本身不會刪除此瀏覽器上已提取的幻燈片、設定或已記住裝置的憑證。",
+          en: "**3.5 Signing out.** Signing out deletes the stored Platform token and any Keep Me Signed In copy from your browser immediately and asks the Platform to revoke that token. It does not by itself delete your extracted slides or settings on this browser.",
+          zh: "**登出。** 登出會立即從閣下的瀏覽器中刪除已儲存的平台權杖及任何「保持登錄」副本，並請求平台撤銷該權杖。登出本身不會刪除此瀏覽器上已提取的幻燈片或設定。",
         },
         {
           en: "**3.6 Yanhe 2.0.** After a successful campus sign-in, the Service can use the same campus session to request a separate sign-in for Yanhe 2.0. Your password and SMS code are not sent to Yanhe 2.0. If it accepts the session, this browser stores the Yanhe 2.0 session token, together with your account identifier, your name as Yanhe 2.0 shows it, your Yanhe 2.0 user and school identifiers, the phone number Yanhe 2.0 uses to sign video addresses, the session's expiry time and the time it was issued. The Service does not keep a copy; when this browser asks Yanhe 2.0 for something (for example, to check on each visit that the session is still valid), the Service passes the token to Yanhe 2.0 for that request only. Signing out removes the session from this browser; it does not sign you out of the school's sites.",
@@ -281,8 +277,8 @@ export const privacyDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**9.1 Data on your device.** Because the Service keeps its copy of your token, settings, and local slides only in your browser, you can remove that copy yourself: sign out to delete the token (and ask the Platform to revoke it), and clear this site's data in your browser settings to erase settings, the remembered-device keepsake, and every slide stored in IndexedDB. The Service holds no separate server-side archive of those items for the Developer to delete on your behalf.",
-          zh: "**裝置上的資料。** 由於本服務對閣下權杖、設定及本機幻燈片的保存僅存在於閣下的瀏覽器內，閣下可自行將其移除：登出即可刪除權杖（並請求平台撤銷該權杖）；在瀏覽器設定中清除本網站的資料，即可抹除設定、已記住裝置憑證，以及 IndexedDB 中所有已儲存的幻燈片。本服務並無另存伺服器端歸檔可供開發者代閣下刪除。",
+          en: "**9.1 Data on your device.** Because the Service keeps its copy of your token, settings, and local slides only in your browser, you can remove that copy yourself: sign out to delete the token (and ask the Platform to revoke it), and clear this site's data in your browser settings to erase settings and every slide stored in IndexedDB. The Service holds no separate server-side archive of those items for the Developer to delete on your behalf.",
+          zh: "**裝置上的資料。** 由於本服務對閣下權杖、設定及本機幻燈片的保存僅存在於閣下的瀏覽器內，閣下可自行將其移除：登出即可刪除權杖（並請求平台撤銷該權杖）；在瀏覽器設定中清除本網站的資料，即可抹除設定及 IndexedDB 中所有已儲存的幻燈片。本服務並無另存伺服器端歸檔可供開發者代閣下刪除。",
         },
         {
           en: "**9.2 Data on the Platform.** Deleting local browser data does not remove notes, uploaded images, or other material that already sits in your Platform account. Use the Platform's own note tools — or contact the Platform — to manage or delete that material. It also does not close or alter your school account.",

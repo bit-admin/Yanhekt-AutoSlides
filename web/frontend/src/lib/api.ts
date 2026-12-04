@@ -1159,7 +1159,7 @@ export async function getAvailableSemesters(token: string): Promise<SemesterOpti
 
 export type { LoginResponse, SignInReason, Yanhe2SignIn } from "../../../shared/login";
 
-const LOGIN_STATUSES = new Set(["signed_in", "sms_required", "failed"]);
+const LOGIN_STATUSES = new Set(["signed_in", "sms_required", "sms_deferred", "failed"]);
 
 /** Take the Worker's answer at its word only when it has a known `status`. */
 async function readLoginResponse(response: Response): Promise<LoginResponse> {
@@ -1175,22 +1175,19 @@ const NETWORK_FAILURE: LoginResponse = { status: "failed", reason: "network", er
 /**
  * Password login through the Worker's CAS route. `sms_required` means the
  * password was accepted but a texted code is still needed: finish with
- * submitSmsCode(). Its resume token is a short-lived session secret, so keep
- * it in memory only. `deviceKeepsake` on success is opaque here; handing it
- * back next time is what lets campus SSO skip the SMS second factor.
+ * submitSmsCode(). Its resume token is a short-lived session secret.
  * `rememberMe` asks for `rememberedSignIn` on success ("Keep me signed in").
  */
 export async function loginWithPassword(
   username: string,
   password: string,
-  deviceKeepsake?: string | null,
   rememberMe = false,
 ): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password, deviceKeepsake: deviceKeepsake ?? undefined, rememberMe }),
+      body: JSON.stringify({ username, password, rememberMe }),
     });
     return await readLoginResponse(response);
   } catch {
@@ -1198,16 +1195,41 @@ export async function loginWithPassword(
   }
 }
 
-/** The same sign-in, from a Keep Me Signed In copy the Worker sealed earlier. */
+/**
+ * The same sign-in, from a Keep Me Signed In copy the Worker sealed earlier.
+ * `sendSms: false` for a renewal nobody is watching: a second factor then
+ * answers `sms_deferred` (the flow sealed for `sendSmsCode`) and no code is
+ * texted.
+ */
 export async function loginWithRememberedSignIn(
   rememberedSignIn: string,
-  deviceKeepsake?: string | null,
+  sendSms = true,
 ): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rememberedSignIn, deviceKeepsake: deviceKeepsake ?? undefined }),
+      body: JSON.stringify({ rememberedSignIn, sendSms }),
+    });
+    return await readLoginResponse(response);
+  } catch {
+    return NETWORK_FAILURE;
+  }
+}
+
+/**
+ * Text the code in a sealed school flow: the first code of a sign-in that
+ * stopped before it (`sms_deferred` token), or again for Resend Code
+ * (`sms_required` token). `sms_required` with a fresh token, `sms.stillValid`
+ * when the school kept the earlier code; `challenge_expired` once the flow is
+ * gone (sign in again).
+ */
+export async function sendSmsCode(resumeToken: string, resumeNonce: string): Promise<LoginResponse> {
+  try {
+    const response = await fetch("/api/login/sms/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resumeToken, resumeNonce }),
     });
     return await readLoginResponse(response);
   } catch {

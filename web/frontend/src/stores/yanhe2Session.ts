@@ -1,6 +1,7 @@
 import { isCurrentYanhe2Session, type Yanhe2Session } from "../../../shared/yanhe2Session";
 
-const KEY = "autoslides.yanhe2Session";
+export const YANHE2_SESSION_KEY = "autoslides.yanhe2Session";
+const KEY = YANHE2_SESSION_KEY;
 /** Bump when the record changes shape. */
 const VERSION = 1;
 

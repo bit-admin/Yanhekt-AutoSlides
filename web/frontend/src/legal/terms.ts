@@ -8,7 +8,7 @@ import type { LegalDoc } from "./types";
 export const termsDoc: LegalDoc = {
   id: "terms",
   title: { en: "Terms and Conditions", zh: "條款及細則" },
-  updated: "2026-12-03",
+  updated: "2026-12-04",
   intro: [
     {
       en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at learn.ruc.edu.kg (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
@@ -156,8 +156,8 @@ export const termsDoc: LegalDoc = {
           zh: "**並無 AutoSlides 帳戶。** 本服務並不建立自設的用戶帳戶資料庫。登入乃透過學校統一身份認證系統及／或用戶提供的平台權杖完成，詳見《私隱政策》。",
         },
         {
-          en: "**5.2 User control of credentials.** The User is solely responsible for safeguarding passwords, SMS codes, device keepsakes, Platform tokens, and any API keys or third-party tokens the User enters into the Software (for example a custom AI key). The User must not share credentials in a manner that violates Platform or institutional rules.",
-          zh: "**用戶對憑證的控制。** 用戶須自行全權負責保管密碼、短訊驗證碼、裝置憑證、平台權杖，以及用戶輸入本軟件的任何 API 金鑰或第三方權杖（例如自訂 AI 金鑰）。用戶不得以違反平台或機構規則的方式分享憑證。",
+          en: "**5.2 User control of credentials.** The User is solely responsible for safeguarding passwords, SMS codes, Platform tokens, and any API keys or third-party tokens the User enters into the Software (for example a custom AI key). The User must not share credentials in a manner that violates Platform or institutional rules.",
+          zh: "**用戶對憑證的控制。** 用戶須自行全權負責保管密碼、短訊驗證碼、平台權杖，以及用戶輸入本軟件的任何 API 金鑰或第三方權杖（例如自訂 AI 金鑰）。用戶不得以違反平台或機構規則的方式分享憑證。",
         },
         {
           en: "**5.3 Acts under the User's credentials.** Any action the Software performs using the User's token or session — including listing courses, streaming, creating or editing Platform notes, and uploading images — is performed as the User vis-à-vis the Platform. The Developer does not assume the User's Platform obligations.",

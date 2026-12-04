@@ -12,7 +12,7 @@ it("only its own sealer opens a remembered sign-in, for 30 days", async () => {
   expect(await openRememberedSignIn("test-secret", blob)).toEqual({ username: "fixture-user", password: "fixture-password" });
   expect(await openRememberedSignIn("other-key", blob)).toBeNull();
   expect(await openRememberedSignIn("test-secret", blob.slice(4))).toBeNull();
-  // The resume and keepsake key cannot open it.
+  // The resume key cannot open it.
   expect(await (await Sealer.from("test-secret"))!.open(blob.slice(4))).toBeNull();
   vi.advanceTimersByTime(REMEMBERED_SIGN_IN_TTL_SECONDS * 1000 + 1);
   expect(await openRememberedSignIn("test-secret", blob)).toBeNull();

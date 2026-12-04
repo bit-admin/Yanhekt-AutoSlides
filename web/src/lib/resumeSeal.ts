@@ -8,15 +8,10 @@
  * Object or KV challenge table) buys stricter secrecy at the cost of real
  * infrastructure; this keeps the Worker stateless.
  *
- * Two blob kinds, same construction:
- *
- * - **resume token** — one mid-login CAS flow (cookies + 2FA context). Short
- *   lived, single use, and a genuine session secret: whoever holds it *and* the
- *   texted code can finish the sign-in. Treat it accordingly — memory-only in
- *   the SPA, never logged.
- * - **device keepsake** — the long-lived cookies CAS sets for a remembered
- *   device. Harmless on its own (it only makes CAS skip a second factor) and
- *   deliberately persistent, since that is the entire point.
+ * The blob is a **resume token**: one mid-login CAS flow (cookies + 2FA
+ * context). Short lived and a genuine session secret: whoever holds it *and*
+ * the texted code can finish the sign-in. The SPA keeps it in memory and in
+ * that tab's sessionStorage only, never logs it.
  *
  * AES-256-GCM, so a tampered or truncated blob fails to open rather than
  * decrypting to garbage. The key is derived from the SSO_RESUME_KEY secret; with
@@ -31,9 +26,6 @@ const IV_BYTES = 12;
 
 /** Matches the desktop app's parked-challenge window. */
 export const RESUME_TTL_SECONDS = 300;
-
-/** Long enough to be worth having; short enough to age out of a shared browser. */
-export const KEEPSAKE_TTL_SECONDS = 180 * 24 * 60 * 60;
 
 interface SealedPayload<T> {
   v: string;

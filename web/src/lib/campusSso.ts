@@ -41,8 +41,11 @@ const SERVICE_URL = "https://cbiz.yanhekt.cn/v1/cas/callback";
 /** Server-side classification for second-factor messages. */
 const SECOND_FACTOR_BUSINESS_NO = "0008";
 
-/** Ask CAS to remember the device, so a repeat sign-in may skip the SMS. */
-const TRUST_THIS_DEVICE = true;
+/**
+ * Do not ask CAS to trust this device: BIT has its trusted-device manager
+ * switched off, so no device cookie is kept between sign-ins either.
+ */
+const TRUST_THIS_DEVICE = false;
 
 const MAX_PAGE_REDIRECTS = 3;
 
@@ -123,14 +126,33 @@ interface CompletedSignIn {
   yanhe2: Yanhe2SignIn;
 }
 
+/**
+ * A sign-in stopped at the second-factor page before any code was texted
+ * (`textCode` false): enough to text the code on a later request, as long as
+ * CAS keeps the flow open.
+ */
+export interface DeferredSecondFactor {
+  cookies: DurableCookie[];
+  username: string;
+  execution: string;
+  formAction: string;
+  userObjectId: string;
+  displayPhone: string;
+}
+
+type SecondFactorStarted = {
+  kind: "second_factor";
+  context: SecondFactorContext;
+  /** Masked number as CAS renders it, for display only. */
+  phoneHint: string;
+  /** CAS sent nothing new: the code it texted earlier is still valid. */
+  stillValid: boolean;
+};
+
 export type PasswordSignInOutcome =
   | CompletedSignIn
-  | {
-      kind: "second_factor";
-      context: SecondFactorContext;
-      /** Masked number as CAS renders it, for display only. */
-      phoneHint: string;
-    };
+  | SecondFactorStarted
+  | { kind: "second_factor_deferred"; deferred: DeferredSecondFactor };
 
 // ---------------------------------------------------------------------------
 // Cookie jar
@@ -171,22 +193,29 @@ class CookieJar {
     }
   }
 
-  /** Pre-load cookies from a previous attempt (or a resume bag). */
+  /**
+   * Pre-load cookies from a previous attempt (or a resume bag). `asSession`
+   * restores a resume bag's session cookies as such; one it carried with a
+   * future lifetime stays durable.
+   */
   seed(cookies: readonly DurableCookie[] | undefined, asSession = false): void {
     const now = Date.now();
     for (const cookie of cookies ?? []) {
       if (!cookie?.name || !cookie.host) continue;
-      if (!asSession && cookie.expiresAt <= now) continue;
+      const durable = cookie.expiresAt > now;
+      if (!asSession && !durable) continue;
       this.entries.set(`${cookie.host}|${cookie.name}`, {
         name: cookie.name,
         value: cookie.value,
         host: cookie.host,
         path: cookie.path || "/",
         expiresAt: cookie.expiresAt,
-        session: asSession,
+        session: !durable,
       });
     }
   }
+
+
 
   /** Only cookies CAS gave a future lifetime — the trust-this-device material. */
   exportDurable(): DurableCookie[] {
@@ -343,6 +372,24 @@ function appendCacheBuster(url: string): string {
 // ---------------------------------------------------------------------------
 // Payload crypto
 // ---------------------------------------------------------------------------
+
+/**
+ * The password form's extra fields, as BIT's page sends them: an empty
+ * `captcha_payload` always, and when the page names the USTC risk engine its
+ * fields with `risk_payload` = `{"error":true}`. That is the page's answer when
+ * the engine's script cannot be loaded, which at BIT is always: the switch is
+ * on, but the script and everything under `/ustc-rba-front/` answer 404. So no
+ * fingerprint request is made (the desktop app's Developer → SSO still tries).
+ */
+function noEngineRiskFields(html: string, pageKey: string): Record<string, string> {
+  const fields: Record<string, string> = { captcha_payload: encryptFormValue(pageKey, "{}") };
+  if (readElementText(html, "riskSystemSwitch").trim().toUpperCase() !== "USTC") return fields;
+  fields.risk_payload = encryptFormValue(pageKey, JSON.stringify({ error: true }));
+  fields.targetSystem = readElementText(html, "targetSystem") || "sso";
+  fields.siteId = readElementText(html, "siteId") || "sourceId";
+  fields.riskEngine = "true";
+  return fields;
+}
 
 function encryptFormValue(pageKey: string, plaintext: string): string {
   if (!pageKey) throw new Error("The login page did not publish an encryption key.");
@@ -589,17 +636,17 @@ function readString(record: Record<string, unknown> | null, key: string): string
 /**
  * Run the password half. Either finishes the sign-in, or stops at a
  * second-factor prompt with the SMS already sent and a resumable context.
+ * With `textCode` false it stops at that prompt before anything is texted and
+ * hands back the flow (`second_factor_deferred`), for `sendDeferredCode` once
+ * the user asks: a sign-in nobody is watching must not send a code.
  */
 export async function startPasswordSignIn(
   username: string,
   password: string,
-  trustedCookies: readonly DurableCookie[] = [],
   alsoYanhe2 = false,
+  textCode = true,
 ): Promise<PasswordSignInOutcome> {
   const transport = new CasTransport();
-  // Remembered-device cookies go in before the first hop, while CAS is still
-  // deciding whether to demand a second factor.
-  transport.jar.seed(trustedCookies);
 
   const page = await loadCredentialPage(transport);
   const pageKey = readElementText(page.html, "login-croypto");
@@ -616,6 +663,8 @@ export async function startPasswordSignIn(
   // submitting a blank one and reporting a bogus password error.
   await assertNoCaptchaRequired(transport, username);
 
+  const risk = noEngineRiskFields(page.html, pageKey);
+
   const form = new URLSearchParams({
     username,
     password: encryptFormValue(pageKey, password),
@@ -625,6 +674,7 @@ export async function startPasswordSignIn(
     croypto: pageKey,
     geolocation: "",
     captcha_code: "",
+    ...risk,
   });
 
   const formAction = resolveFormAction(page.html, page.url);
@@ -645,13 +695,17 @@ export async function startPasswordSignIn(
   // All three signals, so an ordinary re-rendered login page (which also has a
   // flowkey) is never mistaken for a 2FA prompt.
   if (secondFactorExecution && userObjectId && hasSecondFactorMarker(html)) {
-    return startSecondFactor(transport, {
+    const page = {
       username,
       execution: secondFactorExecution,
       formAction: resolveFormAction(html, formAction),
       userObjectId,
       displayPhone: readElementText(html, "phone-number"),
-    });
+    };
+    if (!textCode) {
+      return { kind: "second_factor_deferred", deferred: { ...page, cookies: transport.jar.exportAll() } };
+    }
+    return startSecondFactor(transport, page);
   }
 
   // A 2FA-looking page we could not parse. Worth saying so distinctly: it means
@@ -668,6 +722,18 @@ export async function startPasswordSignIn(
     message: "Login failed. If this persists, please sign in with token.",
   });
   throw new CasSignInError(failure.message, failure.reason);
+}
+
+/**
+ * Text the code for a sign-in that stopped before it (`second_factor_deferred`),
+ * in the CAS flow it left open. Throws like the password half when CAS has
+ * closed that flow since; the caller can then start the sign-in again.
+ */
+export async function sendDeferredCode(deferred: DeferredSecondFactor): Promise<SecondFactorStarted> {
+  const transport = new CasTransport();
+  transport.jar.seed(deferred.cookies, true);
+  const { cookies: _cookies, ...page } = deferred;
+  return startSecondFactor(transport, page);
 }
 
 /** Finish a second factor from a resumed context. */
@@ -775,7 +841,7 @@ function redirectTarget(response: Response, base: string): URL | null {
 
 /** The aita JWT for the CAS session in `campus`, once infosimple accepts it.
  * Separate cookie jars: only campus CAS gets the authenticated CAS session;
- * only casapi gets its PHP session. No Yanhe 2.0 cookie enters a device keepsake.
+ * only casapi gets its PHP session. No Yanhe 2.0 cookie leaves the Worker.
  * Throws on a network failure or timeout. */
 async function reuseCampusSession(campus: CasTransport, signal: AbortSignal): Promise<Yanhe2Leg> {
   async function hop(transport: CasTransport, url: string) {
@@ -830,7 +896,7 @@ async function startSecondFactor(
     userObjectId: string;
     displayPhone: string;
   },
-): Promise<PasswordSignInOutcome> {
+): Promise<SecondFactorStarted> {
   // The protected SMS APIs are called from the CAS app root, not the form URL —
   // CAS cross-checks the referer, so match what the page itself sends.
   transport.setReferer(`${CAS_ORIGIN}/cas/`);
@@ -844,22 +910,12 @@ async function startSecondFactor(
     );
   }
 
-  const send = await postJson(transport, SEND_CODE_URL, {
-    phone: phoneHandle,
-    businessNo: SECOND_FACTOR_BUSINESS_NO,
-  });
-
-  const sendMessage = readApiMessage(send);
-  if (readApiCode(send) !== 200 && !isCodeStillValidNotice(sendMessage)) {
-    throw new CasSignInError(
-      sendMessage || "Failed to send the verification code. Please try again.",
-      "sms_send_failed",
-    );
-  }
+  const { stillValid } = await textCode(transport, phoneHandle);
 
   return {
     kind: "second_factor",
     phoneHint: phone.masked,
+    stillValid,
     context: {
       cookies: transport.jar.exportAll(),
       execution: page.execution,
@@ -868,6 +924,37 @@ async function startSecondFactor(
       phoneHandle,
     },
   };
+}
+
+/**
+ * Ask CAS to text the second-factor code. Inside the code's validity CAS
+ * sends nothing and says the code is still valid (`stillValid`), as the
+ * official page's Send button does when clicked again.
+ */
+async function textCode(transport: CasTransport, phoneHandle: string): Promise<{ stillValid: boolean }> {
+  const send = await postJson(transport, SEND_CODE_URL, {
+    phone: phoneHandle,
+    businessNo: SECOND_FACTOR_BUSINESS_NO,
+  });
+  const sendMessage = readApiMessage(send);
+  if (readApiCode(send) === 200) return { stillValid: false };
+  if (isCodeStillValidNotice(sendMessage)) return { stillValid: true };
+  throw new CasSignInError(
+    sendMessage || "Failed to send the verification code. Please try again.",
+    "sms_send_failed",
+  );
+}
+
+/**
+ * Resend Code on the code step: text the code again in the same CAS flow,
+ * which a still-valid earlier code makes a no-op (`stillValid`).
+ */
+export async function resendCode(context: SecondFactorContext): Promise<{ context: SecondFactorContext; stillValid: boolean }> {
+  const transport = new CasTransport();
+  transport.jar.seed(context.cookies, true);
+  transport.setReferer(`${CAS_ORIGIN}/cas/`);
+  const { stillValid } = await textCode(transport, context.phoneHandle);
+  return { context: { ...context, cookies: transport.jar.exportAll() }, stillValid };
 }
 
 async function lookupBoundPhone(

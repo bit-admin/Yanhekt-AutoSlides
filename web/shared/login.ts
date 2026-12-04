@@ -16,6 +16,8 @@ export type SignInReason =
   /** The Keep Me Signed In copy is expired, tampered with, or sealed under an old key. */
   | "remembered_sign_in_expired"
   | "sms_unavailable"
+  /** `sendSms: false`, the school wants a texted code, and nothing could seal the flow. */
+  | "sms_deferred"
   | "sms_send_failed"
   | "unsupported_page"
   | "network"
@@ -41,28 +43,38 @@ export type Yanhe2SignIn =
   | { status: "signed_in"; session: Yanhe2Session }
   | { status: "skipped" | "no_session" | "rejected" | "account_mismatch" | "unavailable" };
 
+/** A sign-in stopped before its code was texted; `/login/sms/send` texts it. */
+export interface DeferredSignIn {
+  resumeToken: string;
+  resumeNonce: string;
+  /** Seconds the token (and so the chance to text the code in this flow) lasts. */
+  expiresIn: number;
+}
+
 export interface SmsChallenge {
   phoneHint: string;
   resumeToken: string;
   resumeNonce: string;
   /** Seconds the resume token stays valid. */
   expiresIn: number;
+  /** Resend Code only: CAS sent nothing new, the earlier code is still valid. */
+  stillValid?: true;
 }
 
 /**
- * 200 `signed_in`, 202 `sms_required`, 400/401 `failed`.
+ * 200 `signed_in`, 202 `sms_required` or `sms_deferred`, 400/401 `failed`.
  * `yanhekt.user` is the Worker's own `/v1/user` read of the new token; it is
  * missing when that read failed, and the SPA then verifies the token itself.
- * `deviceKeepsake` is missing when there is nothing new to remember.
  */
 export type LoginResponse =
   | {
       status: "signed_in";
       yanhekt: { token: string; user?: YanhektUser };
       yanhe2: Yanhe2SignIn;
-      deviceKeepsake?: string;
       /** Only when the request asked `rememberMe`; opaque, opened only by the Worker. */
       rememberedSignIn?: string;
     }
   | { status: "sms_required"; sms: SmsChallenge }
+  /** `sendSms: false` and the school wants a code: none sent; the flow, sealed for `/login/sms/send`. */
+  | { status: "sms_deferred"; deferred: DeferredSignIn }
   | { status: "failed"; reason: SignInReason; error: string };
