@@ -97,7 +97,7 @@ const fillListFields = async (
   upgradeSubscribe: boolean,
 ): Promise<void> => {
   if (!course.value || !realCourseId || !needsListHydration(course.value)) return
-  const list = await lookupCourseById(token, realCourseId)
+  const list = await lookupCourseById(token, realCourseId, { term: courseTermKey(course.value) })
   if (!list || !course.value) return
   course.value = attachListFields(course.value, list)
   if (upgradeSubscribe) {
@@ -128,7 +128,7 @@ const hydrateRecorded = async (token: string): Promise<void> => {
   const detailPromise = getCourseDetailIfAvailable(courseId, token, term)
   const sessionPromise = !session.value && sessionId ? getSessionById(sessionId, token, courseId, term) : Promise.resolve(null)
   const listPromise = needsListHydration(course.value)
-    ? lookupCourseById(token, courseId)
+    ? lookupCourseById(token, courseId, { term })
     : Promise.resolve(null)
   const [info, lookup, listCourse] = await Promise.all([detailPromise, sessionPromise, listPromise])
 

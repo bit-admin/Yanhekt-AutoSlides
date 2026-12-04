@@ -234,7 +234,6 @@ export class CourseLookup {
       school_year: schoolYear,
       semester,
       college_name: '',
-      participant_count: 0,
     };
     try {
       // The index row's term: an earlier term's course is refused without asking.

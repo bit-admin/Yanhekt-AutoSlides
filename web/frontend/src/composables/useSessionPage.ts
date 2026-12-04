@@ -134,9 +134,11 @@ export function useSessionPage(options: UseSessionPageOptions): UseSessionPageRe
       const courseId = course.value.id;
       // Sessions always need getCourseInfo. List lookup runs in parallel only
       // when classrooms are missing — grid/search handoffs already have them.
-      const infoPromise = getCourseInfo(courseId, token, courseTermKey(course.value));
+      const term = courseTermKey(course.value);
+      const infoPromise = getCourseInfo(courseId, token, term);
+      // An earlier term's course is on no list: the lookup asks nothing for it.
       const listPromise = needsListHydration(course.value)
-        ? lookupCourseById(token, courseId)
+        ? lookupCourseById(token, courseId, { term })
         : Promise.resolve(null);
 
       const [response, listCourse] = await Promise.all([infoPromise, listPromise]);

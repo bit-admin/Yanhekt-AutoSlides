@@ -401,7 +401,7 @@ The payload is a live-list row **plus** more, so `transformLiveStreamToCourse` c
 
 The only upstream source of the current term. `/v1/tag/list?with_sub=true` has no `semesters` row (only `degrees`, `colleges`, `attributes`), so Yanhekt offers no term list. This one anonymous call returns the current term's row: `{ id: 110, parent_id: 4, name: "2026-2027 第一学期", param: "semesters", sort: 17, … }`. `parseSemesterName` turns `2025-2026 第一学期` into `{ schoolYear: 2025, semester: 1, labelEn: "2025 Fall" }`. `getAvailableSemesters` (desktop main and `web/frontend/src/lib/api.ts`) returns it; the desktop Search page lists earlier terms back from it (`termOptionsBackFrom`). No hardcoded fallback: a failure throws.
 
-`/v2/course/list` **ignores** `semesters[]` (every filter answers the same current-term courses), so Yanhekt's own course search covers the current term only. Earlier terms are searched in the course index (the desktop's local copy or the online Index, [share.md](../share.md)).
+`/v2/course/list` **ignores** `semesters[]` (every filter answers the same current-term courses), so Yanhekt's own course search covers the current term only. No course list returns an earlier term's course, not even with its id as the keyword: `/v1` and `/v2` `course/list`, `/v1` and `/v2` `course/private/list`, and `/v1/course/subscription/list` all answer `code: 0` without it. So an earlier term's course has no classrooms or participant count anywhere (only list rows carry them). Earlier terms are searched in the course index (the desktop's local copy or the online Index, [share.md](../share.md)).
 
 ### Personal course lists (auth)
 

@@ -549,8 +549,8 @@
               <p v-if="course?.professors && course.professors.length > 0">
                 <strong>{{ $t('playback.professors') }}:</strong> {{ course.professors.join(', ') }}
               </p>
-              <p v-if="course?.participant_count !== undefined">
-                <strong>{{ $t('sessions.participants') }}:</strong> {{ course.participant_count }}
+              <p v-if="(course?.participant_count ?? 0) > 0">
+                <strong>{{ $t('sessions.participants') }}:</strong> {{ course?.participant_count }}
               </p>
               <p v-if="currentStreamData || isDualStreamSelected">
                 <strong>{{ $t('playback.currentStream') }}:</strong> 

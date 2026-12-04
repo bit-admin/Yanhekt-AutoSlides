@@ -229,7 +229,8 @@ interface CourseInfoApiResponse extends BaseApiResponse {
     // Often empty ("") even when the nested college object is populated —
     // verified against the live API. NO classrooms / participant_count here;
     // those exist only in the course list/search responses (recover via
-    // `lookupCourseById` — keyword = course id, all semesters).
+    // `lookupCourseById` — keyword = course id; current term only, the lists
+    // never hold an earlier term's course).
     college_name?: string;
     college?: { name?: string; image_url?: string };
     image_url?: string;
@@ -311,7 +312,7 @@ async function currentTermKey(token: string): Promise<string | null> {
 const earlierTermCourses = new Set<string>();
 
 /** Whether a course is from an earlier term. `term` is the caller's term key when it knows it. */
-async function isEarlierTermCourse(courseId: string, token: string, term?: string | null): Promise<boolean> {
+export async function isEarlierTermCourse(courseId: string, token: string, term?: string | null): Promise<boolean> {
   const id = String(courseId);
   if (earlierTermCourses.has(id)) return true;
   if (!term) return false;

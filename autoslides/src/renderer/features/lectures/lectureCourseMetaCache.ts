@@ -4,6 +4,7 @@
 import { ApiClient } from '@shared/services/apiClient'
 import { tokenManager } from '@shared/services/authService'
 import { lookupCourseById } from '@features/course/lookupCourseById'
+import { courseTermKey } from '@common/searchSources'
 import { createLogger } from '@shared/utils/logger'
 
 const log = createLogger('LectureCourseMetaCache')
@@ -83,10 +84,10 @@ export async function getCourseMeta(
     }
 
     try {
-      const [info, list] = await Promise.all([
-        apiClient.getCourseInfo(id, token),
-        lookupCourseById(token, id),
-      ])
+      // The folder name gives no term: the detail's (or the index's) term
+      // decides the list lookup, which asks nothing for an earlier term.
+      const info = await apiClient.getCourseInfo(id, token)
+      const list = await lookupCourseById(token, id, { term: courseTermKey(info) })
       const meta: LectureCourseMeta = {
         courseId: id,
         title: info.title || list?.title || fallbackTitle || id,

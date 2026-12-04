@@ -81,7 +81,8 @@ export interface CourseData {
   school_year: string;
   semester: string;
   college_name: string;
-  participant_count: number;
+  /** Absent when unknown. Yanhekt's list rows report 0 for an earlier term's course. */
+  participant_count?: number;
   /** Course cover from Yanhekt (college banner or custom). Empty string = missing. */
   image_url?: string;
 }

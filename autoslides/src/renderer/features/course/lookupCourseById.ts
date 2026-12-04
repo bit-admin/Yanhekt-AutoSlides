@@ -5,8 +5,13 @@
 // search with the numeric course id across all semesters returns the exact row.
 // That is the recovery path for thin pins, cold opens, and live rows that only
 // carry `session.course_id`.
+//
+// The course lists hold the current term only: an earlier term's course is on
+// none of them, so with its term known nothing is asked (no endpoint gives its
+// classrooms or participant count).
 
 import { ApiClient, type CourseData, type CourseListResponse } from '@shared/services/apiClient'
+import { termKeyOfOption } from '@common/termOptions'
 import type { Course } from './useCourseList'
 import { courseNumberOf } from './courseNumber'
 import { createLogger } from '@shared/utils/logger'
@@ -69,18 +74,44 @@ export function pickCourseFromList(courseId: string, rows: CourseData[] | null |
   return hit ? courseFromListRow(hit) : null
 }
 
+/** The current term's key (`2026-2027-1`), or null when it cannot be read. */
+async function currentTermKey(): Promise<string | null> {
+  try {
+    const [current] = await apiClient.getAvailableSemesters()
+    return current ? termKeyOfOption(current) : null
+  } catch {
+    return null
+  }
+}
+
+export interface LookupCourseOptions {
+  /** The course's term key when the caller knows it (`courseTermKey`); an earlier term asks nothing. */
+  term?: string | null
+  fetchList?: CourseListFetcher
+  /** The current term's key; tests inject it. */
+  currentTerm?: () => Promise<string | null>
+}
+
 /**
  * Look up the full list-shaped course for `courseId` via
  * `GET /v2/course/list?keyword=<id>` with no semester filter (all semesters).
- * Soft-fails to `null` on network/API errors or no exact match.
+ * Soft-fails to `null` on network/API errors or no exact match, and is `null`
+ * without a request for a course whose `term` is before the current one.
+ * An unknown term (or current term) asks.
  */
 export async function lookupCourseById(
   token: string,
   courseId: string | number | null | undefined,
-  fetchList: CourseListFetcher = (t, options) => apiClient.getCourseList(t, options),
+  options: LookupCourseOptions = {},
 ): Promise<Course | null> {
   const id = courseId == null ? '' : String(courseId).trim()
   if (!token || !id) return null
+  const fetchList = options.fetchList ?? ((t, o) => apiClient.getCourseList(t, o))
+
+  if (options.term) {
+    const current = await (options.currentTerm ?? currentTermKey)()
+    if (current !== null && options.term < current) return null
+  }
 
   const existing = inflight.get(id)
   if (existing) return existing
@@ -90,7 +121,6 @@ export async function lookupCourseById(
       const response = await fetchList(token, {
         keyword: id,
         // Empty = all semesters (Search page documents the same semantics).
-        // Searching only the latest term would miss re-offered courses.
         semesters: [],
         page: 1,
         pageSize: 16,

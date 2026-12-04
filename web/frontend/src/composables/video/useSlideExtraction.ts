@@ -28,7 +28,7 @@ import {
 } from '../../lib/postProcessing/runner'
 import { configStore } from '../../stores/configStore'
 import type { Course } from '../useCourseList'
-import type { SessionData } from '../../lib/api'
+import { courseTermKey, type SessionData } from '../../lib/api'
 import { demoHooks } from '../../lib/demoRegistry'
 import { rememberLiveSessionId, resolveLiveSessionId } from '../liveSessionIds'
 import { createLogger } from '../../lib/logger'
@@ -160,7 +160,9 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   const addCourseNumber = async (folder: string, courseId: unknown): Promise<void> => {
     const id = courseId === undefined || courseId === null ? '' : String(courseId)
     if (!id) return
-    const courseNumber = await courseNumberOf(id, authStore.token.value)
+    // The page's course term, when this is that course (an earlier term asks the Index).
+    const term = course.value && String(course.value.id) === id ? courseTermKey(course.value) : null
+    const courseNumber = await courseNumberOf(id, authStore.token.value, term)
     if (courseNumber) await setFolderCourseNumber(folder, id, courseNumber)
   }
 

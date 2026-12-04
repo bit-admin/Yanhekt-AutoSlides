@@ -1,4 +1,4 @@
-import { courseTermKey, getCourseDetailIfAvailable, getCourseList } from "../lib/api";
+import { courseTermKey, getCourseDetailIfAvailable, getCourseList, isEarlierTermCourse } from "../lib/api";
 import { plainEnrolled } from "../lib/enrolledList";
 import type { TwinLookup } from "../lib/enrolledRefresh";
 import { IndexError, searchIndex } from "../lib/indexApi";
@@ -86,8 +86,9 @@ const numberOf = (value: unknown): string => (value === undefined || value === n
 /**
  * The number, name, teachers and term aita is searched by. From the row when
  * it has them all; else the Index by id (every term, no sign-in), then
- * Yanhekt's list by id (current term). Null when none of them has a number for
- * it; `unknown` when neither could be asked.
+ * Yanhekt's list by id, only for a course not known to be from an earlier term
+ * (the lists hold the current term only). Null when none of them has a number
+ * for it; `unknown` when nothing could be asked.
  */
 async function yanhe2KeyOf(row: Yanhe2TwinSource, token: string): Promise<Yanhe2CourseKey | null | "unknown"> {
   const term = courseTermKey(row);
@@ -106,6 +107,7 @@ async function yanhe2KeyOf(row: Yanhe2TwinSource, token: string): Promise<Yanhe2
     // An Index refusal is an answer (not there); only no answer at all is not.
     if (error instanceof IndexError && error.code !== "network") asked = true;
   }
+  if (await isEarlierTermCourse(id, token, term)) return asked ? null : "unknown";
   try {
     const listed = await getCourseList(token, { keyword: id, semesters: [], page: 1, pageSize: 16 });
     asked = true;

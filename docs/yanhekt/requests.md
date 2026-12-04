@@ -60,7 +60,11 @@ Yanhekt answers `12121028` (课程已过期) for an earlier
 term's course on `/v1/course`, `/v2/course/session/list`,
 `/v1/course/session` and `/v1/video`, signed in or not. Only the signed-in
 `/v1/course/session/list` answers, with playback URLs, mic URLs and watch
-positions.
+positions. The course lists (`/v1` and `/v2` `course/list` and
+`course/private/list`, `/v1/course/subscription/list`) never hold an earlier
+term's course, not even by its id: they answer `code: 0` without it. So its
+classrooms and participant count (list-only fields) are unknown, and its
+registrar number comes from the course index.
 
 - **T1.** A course is *earlier* when this run already saw an expiry answer
   for it, or its term is before the current term. Its term: the caller's when
@@ -120,6 +124,11 @@ positions.
   facts only, never by id or from the online Index.
 - **D8.** An empty list is an answer (no recordings, or no permission:
   Yanhekt cannot tell them apart), never an error.
+- **D9.** List-only fields (classrooms, participant count) by course id
+  (`lookupCourseById`, `/v2/course/list?keyword=<id>`): only for a course not
+  known to be earlier (T1 with the caller's term). An earlier term's course
+  asks nothing and keeps neither field; a missing participant count is shown
+  as nothing, never 0.
 
 ## 3. Endpoints
 
@@ -129,9 +138,9 @@ positions.
 | `GET /v1/cas/logout` | bearer | — | `revokeToken` |
 | `GET /v2/live/list` | anonymous-ok (bearer for the account's own) | — | Home, Live search |
 | `GET /v1/live` | anonymous-ok | — | live session id + registrar number |
-| `GET /v2/course/list` | anonymous-ok | — (current term only) | Search, `search` |
-| `GET /v2/course/private/list` | bearer | — | enrolled courses, `mine` |
-| `GET /v1/course/subscription/list`, `POST/DELETE /v1/course/subscription` | bearer | — | Pinned sync |
+| `GET /v2/course/list` | anonymous-ok | not listed | Search, `search`, D9 |
+| `GET /v2/course/private/list` | bearer | not listed | enrolled courses, `mine` |
+| `GET /v1/course/subscription/list`, `POST/DELETE /v1/course/subscription` | bearer | not listed | Pinned sync |
 | `GET /v1/course` | anonymous-ok | refused | D4, course names |
 | `GET /v1/course/session/list` | bearer | answers | D1, D5, D5′, D6, D7 |
 | `GET /v2/course/session/list` | bearer | refused | D2 |
@@ -168,7 +177,7 @@ Starting from **a session id only** (the guessing is the point here):
 
 | Feature | Knows | Calls | Path |
 |---|---|---|---|
-| Search page Open by ID, `autoslides://session/<id>` (`openById.ts`) | session id | `getSessionDownloadInfo`, then `getCourseInfo(…, term of the answer)` | D5 |
+| Search page Open by ID, `autoslides://session/<id>` (`openById.ts`) | session id | `getSessionDownloadInfo`, then `getCourseInfo` and `lookupCourseById` with the answer's term | D5, D9 |
 | Download panel session-id box (`useSessionIdDownload.ts`) | session id | `getSessionDownloadInfo` | D5 |
 | CLI `session <id>`, `download <id>` (`downloadPlan.resolveLecture`, `commands/session.ts`) | session id | `getSessionDownloadInfo` (+ `listToken`) | D5 |
 
@@ -176,13 +185,13 @@ Starting from **a course**:
 
 | Feature | Knows | Passes |
 |---|---|---|
-| Course page (`useSessionPage` → `getCourseInfo`) | the course it was opened with (row, pin, search card) | course id + its term when it has one; else the term is read from the detail inside |
+| Course page (`useSessionPage` → `getCourseInfo`, `lookupCourseById`) | the course it was opened with (row, pin, search card) | course id + its term when it has one (to both); else the term is read from the detail inside |
 | Course page mic buttons (`getMicAudioUrl`) | video id; the page's course | `CourseRef` from the merged course details (`courseRefOf`) |
 | Player (`PlaybackPage` → `useVideoPlayer`: mic, watch position) | session row; `props.course` | `CourseRef` (course id + `courseTermKey(props.course)`) |
 | Download queue, audio rows (`downloadService`) | session snapshot with its course | `CourseRef` (`item.courseId` + the snapshot's term) |
 | Lectures player (`useLocalLecturePlayer`: mic, watch position) | library course | `CourseRef` (course id + the library's `schoolYear` / `semester` when known) |
 | Home "My Courses" row thumbnails (`useHomeThumbnails` → `getCourseInfo`) | the row, from `/v2/course/private/list` (current term) | course id + term |
-| Lectures course metadata (`lectureCourseMetaCache` → `getCourseInfo`) | course id from the folder name | course id (no term to give) |
+| Lectures course metadata (`lectureCourseMetaCache` → `getCourseInfo`, then `lookupCourseById`) | course id from the folder name | course id (no term to give); the lookup gets the detail's term |
 | CLI `course <id>`, `download --course` | course id; then the detail (or the index) | the detail's term to `getCourseSessions` |
 | CLI mic of a `--course` row or by-id lecture (`resolveStreamUrl`) | the lecture | the row's `audio_url` / the lookup's `audioUrl`; else `CourseRef` |
 | Yanhe 2.0 twin (`yanhe2TwinResolver`) | the Yanhekt course found for the aita course | its term (else aita's) to `getCourseSessions` |
@@ -235,11 +244,12 @@ request, so a request saved matters more than on the desktop.
 
 | Feature | Passes |
 |---|---|
-| Course page (`useSessionPage` → `getCourseInfo`) | course id + `courseTermKey(course)` |
+| Course page (`useSessionPage` → `getCourseInfo`, `lookupCourseById`) | course id + `courseTermKey(course)` |
 | Playback page session list (`PlaybackPage` → `getCourseInfo`) | course id + term |
-| Player cold link (`PlayerRoute` → `getCourseDetailIfAvailable`, `getSessionById`) | the link's course id + term |
+| Player cold link (`PlayerRoute` → `getCourseDetailIfAvailable`, `getSessionById`, `lookupCourseById`) | the link's course id + term |
+| Slide metadata registrar number (`useSlideExtraction` → `courseNumberOf`) | course id + term: an earlier term's course is read from the Index by id; otherwise the list, and the Index when the list does not give it |
 | Player mic and resume (`useVideoPlayer` → `getMicAudioUrl`, `useWatchProgress` → `getResumePosition`) | `CourseRef` (course id + `courseTermKey(course)`) |
-| Yanhe 2.0 twin (`courseTwins` → `getCourseDetailIfAvailable`) | course id + the row's term |
+| Yanhe 2.0 twin (`courseTwins` → `getCourseDetailIfAvailable`; number from the Index by id, then the list only for a course not known to be earlier) | course id + the row's term |
 
 ## 6. Watch progress
 

@@ -4,8 +4,12 @@
 // `getCourseInfo` never returns those fields — they exist only on
 // `/v2/course/list`. Keyword search with the numeric course id across all
 // semesters returns the exact row (no dedicated by-id list endpoint).
+//
+// The course lists hold the current term only: an earlier term's course is on
+// none of them, so for one known to be earlier nothing is asked (no endpoint
+// gives its classrooms or participant count).
 
-import { getCourseList, type CourseData, type CourseListResponse } from "../lib/api";
+import { getCourseList, isEarlierTermCourse, type CourseData, type CourseListResponse } from "../lib/api";
 import type { Course } from "./useCourseList";
 import { createLogger } from "../lib/logger";
 
@@ -65,18 +69,29 @@ export function pickCourseFromList(
   return hit ? courseFromListRow(hit) : null;
 }
 
+export interface LookupCourseOptions {
+  /** The course's term key when the caller knows it (`courseTermKey`). */
+  term?: string | null;
+  fetchList?: CourseListFetcher;
+  /** Tests inject it; the default is `api.ts`'s earlier-term rule (term, or an expiry seen on this page). */
+  isEarlier?: (courseId: string, token: string, term?: string | null) => Promise<boolean>;
+}
+
 /**
  * Look up the full list-shaped course for `courseId` via
  * `GET /v2/course/list?keyword=<id>` with no semester filter (all semesters).
- * Soft-fails to `null` on network/API errors or no exact match.
+ * Soft-fails to `null` on network/API errors or no exact match, and is `null`
+ * without a request for a course known to be from an earlier term.
  */
 export async function lookupCourseById(
   token: string,
   courseId: string | number | null | undefined,
-  fetchList: CourseListFetcher = getCourseList,
+  options: LookupCourseOptions = {},
 ): Promise<Course | null> {
   const id = courseId == null ? "" : String(courseId).trim();
   if (!token || !id) return null;
+  const fetchList = options.fetchList ?? getCourseList;
+  if (await (options.isEarlier ?? isEarlierTermCourse)(id, token, options.term)) return null;
 
   const existing = inflight.get(id);
   if (existing) return existing;
@@ -85,8 +100,7 @@ export async function lookupCourseById(
     try {
       const response = await fetchList(token, {
         keyword: id,
-        // Empty = all semesters. Searching only the latest term would miss
-        // re-offered courses under older semester tags.
+        // Empty = all semesters.
         semesters: [],
         page: 1,
         pageSize: 16,

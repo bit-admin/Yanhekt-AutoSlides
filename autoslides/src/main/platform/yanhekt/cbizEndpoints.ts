@@ -12,9 +12,9 @@
 //   GET  /v1/cas/logout               bearer        -
 //   GET  /v2/live/list                anonymous-ok  - (bearer for the personal list)
 //   GET  /v1/live                     anonymous-ok  -
-//   GET  /v2/course/list              anonymous-ok  -
-//   GET  /v2/course/private/list      bearer        -
-//   GET  /v1/course/subscription/list bearer        -
+//   GET  /v2/course/list              anonymous-ok  not listed
+//   GET  /v2/course/private/list      bearer        not listed
+//   GET  /v1/course/subscription/list bearer        not listed
 //   POST/DELETE /v1/course/subscription bearer      -
 //   GET  /v1/course                   anonymous-ok  refused
 //   GET  /v1/course/session/list      bearer        answers (the only one that does)
@@ -26,6 +26,10 @@
 //   GET  /v1/auth/video/token         anonymous-ok  -
 //   POST /v1/minio/upload             bearer        - (plain headers)
 //   /v1/note…, /v1/note/group…        bearer        - (plain headers)
+//
+// "not listed": the course lists (and their /v1 twins) hold current-term
+// courses only; an earlier term's course is on none of them, not even with
+// its id as the keyword.
 import type {
   CourseListResponse,
   LiveListResponse,
@@ -69,8 +73,9 @@ export interface CourseBody extends CbizBody {
     number?: string | null;
     // Present on the /v1/course single-course response (confirmed against the
     // live API). Note: `classrooms` is NOT returned here — only on the course
-    // list response. Recover list-only fields via keyword=id on /v2/course/list
-    // (renderer `lookupCourseById`), not from this endpoint.
+    // list response. For a current-term course, recover list-only fields via
+    // keyword=id on /v2/course/list (renderer `lookupCourseById`); an earlier
+    // term's course is on no list, so nothing gives them.
     school_year?: string;
     semester?: number | string;
     college_name?: string;
