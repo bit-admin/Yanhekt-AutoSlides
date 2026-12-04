@@ -726,4 +726,4 @@ Not Yanhekt, but it is how we mint the 32-hex token. Desktop `campusSso/casFlow.
 | 7 | `POST` 2FA form | `type=smsLogin`, `password=<code>`, `trustDevice=true`. 302 → ticket |
 | 8 | `GET https://cbiz.yanhekt.cn/v1/cas/callback?ticket=ST-…` | 302 `Location` with `?token=<32-hex>` |
 
-Desktop parks the live CAS cookie jar in memory for 300s (dies on renderer reload). Web AES-GCM-seals that bag into a `resumeToken` (`SSO_RESUME_KEY`; unset → 2FA accounts fall back to token-paste). Durable `trustDevice` cookies skip SMS on a known device (desktop `ssoDeviceCookies`; web `deviceKeepsake`). Browser login / paste-token remain the escape hatch.
+Desktop parks the live CAS cookie jar in memory for 300s (dies on renderer reload). Web AES-GCM-seals that bag into a `resumeToken` (`SSO_RESUME_KEY`; unset → 2FA accounts fall back to token-paste). No device is remembered: BIT's trusted-device manager is switched off, so sign-in sends `trustDevice: false` and keeps no device cookies; expect a code on most sign-ins. Browser login / paste-token remain the escape hatch.
