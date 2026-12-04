@@ -2,9 +2,9 @@
  * `CasTransport` durability rules.
  *
  * The transport's job during a login is broad — one jar, every host the flow
- * touches. Its job *across* logins is narrow: `exportDurableCookies` feeds
- * `ssoDeviceCookies`, which is replayed on the next attempt, so only the
- * campus SSO hosts may appear there. These tests pin that boundary.
+ * touches. Its job *across* logins is narrow: what `exportDurableCookies`
+ * returns may be replayed on a later attempt (Developer → SSO's Trusted
+ * Device option), so only the campus SSO hosts may appear there. These tests pin that boundary.
  */
 import { describe, it, expect } from 'vitest';
 import { CasTransport, keepableDurableCookies } from './casTransport';
@@ -135,5 +135,26 @@ describe('keepableDurableCookies', () => {
     );
 
     expect(kept.map((c) => c.name)).toEqual(['SOURCEID_TGC', 'device']);
+  });
+});
+
+describe('CasTransport risk engine cookies', () => {
+  it('keeps the device cookie it makes with the remembered-device cookies, and reads it back after a reseed', () => {
+    const transport = new CasTransport('https://sso.bit.edu.cn/');
+    expect(transport.cookieValue('device')).toBe('');
+    transport.setCookie('device', 'd1', Date.now() + DAY_MS);
+    expect(transport.cookieValue('device')).toBe('d1');
+    const durable = transport.exportDurableCookies();
+    expect(durable).toEqual([expect.objectContaining({ name: 'device', value: 'd1', host: 'sso.bit.edu.cn', path: '/' })]);
+
+    const next = new CasTransport('https://sso.bit.edu.cn/');
+    next.seedDurableCookies(durable);
+    expect(next.cookieValue('device')).toBe('d1');
+  });
+
+  it('reads a group cookie scoped to the parent domain', () => {
+    const transport = new CasTransport('https://sso.bit.edu.cn/');
+    absorb(transport, 'https://sso.bit.edu.cn/ustc-rba-front/fp', ['riskSystemGroupId=g1; Domain=.bit.edu.cn; Path=/']);
+    expect(transport.cookieValue('riskSystemGroupId')).toBe('g1');
   });
 });

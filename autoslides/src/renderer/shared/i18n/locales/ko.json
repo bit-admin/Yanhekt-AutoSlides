@@ -1949,7 +1949,7 @@
       "run": "실행",
       "details": "세부 정보",
       "trustedDeviceShort": "신뢰할 수 있는 기기 ({count})",
-      "trustedDeviceHint": "이 컴퓨터에 저장된 신뢰할 수 있는 기기 쿠키를 보냅니다. 끄면 CAS가 SMS 코드를 요구합니다.",
+      "trustedDeviceHint": "이 실험실의 마지막 성공 실행에서 받은 신뢰할 수 있는 기기 쿠키를 보내고(앱 종료 시까지 보관) CAS에 이 기기를 신뢰하도록 요청합니다. 일반 로그인은 저장하지 않습니다. 베이징이공대학은 신뢰할 수 있는 기기 기능을 꺼 두었습니다.",
       "stepModeShort": "단계마다 일시 정지",
       "revealShort": "원본 값",
       "noNotes": "이 단계에 기록된 내용이 없습니다."

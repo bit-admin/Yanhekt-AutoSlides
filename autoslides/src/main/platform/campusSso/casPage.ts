@@ -27,8 +27,11 @@ export interface CredentialPage {
   pageKey: string;
   /** Absolute URL to POST the credential form to. */
   formAction: string;
-  /** Risk engine id, e.g. `USTC`. Read for diagnostics; we send no risk fields. */
+  /** Risk engine id, e.g. `USTC`: the form then carries its fields (`casRisk.ts`). */
   riskSystem: string;
+  /** The risk engine's names for this sign-in, sent back with its fields. */
+  targetSystem: string;
+  siteId: string;
 }
 
 export interface SecondFactorPage {
@@ -55,6 +58,8 @@ export function parseCredentialPage(html: string, responseUrl: string): Credenti
     pageKey,
     formAction: resolveFormAction(html, responseUrl),
     riskSystem: readElementText(html, 'riskSystemSwitch'),
+    targetSystem: readElementText(html, 'targetSystem'),
+    siteId: readElementText(html, 'siteId'),
   };
 }
 

@@ -14,7 +14,7 @@
 //   config written by an older or newer version is left alone.
 //
 // Only keys of `AppConfig` are checked. Standalone keys (`authToken`,
-// `ssoDeviceCookies`, `yanhe2Sessions`, saved logins, …) are not in the schema
+// `yanhe2Sessions`, saved logins, …) are not in the schema
 // and are never read or touched here.
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import schema from './appConfig.schema.json';

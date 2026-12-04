@@ -395,7 +395,7 @@ const devApiConsole = new DevApiConsole(
   (account) => yanhe2Service.getJwt(account),
 );
 // Developer → SSO: the campus sign-in, step by step. Stores nothing.
-const devSsoLab = new DevSsoLab(configService, () => configService.getDeveloperMode());
+const devSsoLab = new DevSsoLab(() => configService.getDeveloperMode());
 // Developer-mode catalog of raw cbiz responses, written under logs/. A command
 // line run does not open the log file (the app may already hold it), and it
 // does not record into the catalog either.

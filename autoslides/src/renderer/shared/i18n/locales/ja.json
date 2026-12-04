@@ -1949,7 +1949,7 @@
       "run": "実行",
       "details": "詳細",
       "trustedDeviceShort": "信頼済みデバイス（{count}）",
-      "trustedDeviceHint": "このコンピュータに保存された信頼済みデバイス Cookie を送信します。オフにすると CAS が SMS コードを求めます。",
+      "trustedDeviceHint": "このラボの前回成功した実行で得た信頼済みデバイス Cookie を送信し（アプリ終了まで保持）、CAS にこのデバイスの信頼を求めます。通常のサインインでは保存しません。北京理工大学では信頼済みデバイスがオフになっています。",
       "stepModeShort": "各ステップで一時停止",
       "revealShort": "生の値",
       "noNotes": "このステップの記録はありません。"

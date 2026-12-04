@@ -1949,7 +1949,7 @@
       "run": "运行",
       "details": "详情",
       "trustedDeviceShort": "可信设备（{count}）",
-      "trustedDeviceHint": "发送本机保存的可信设备 Cookie。关闭后 CAS 会要求短信验证码。",
+      "trustedDeviceHint": "发送本实验室上次成功运行得到的可信设备 Cookie（保留到应用退出），并请求 CAS 信任此设备。正式登录不保存这些 Cookie：北理工已关闭可信设备功能。",
       "stepModeShort": "每步暂停",
       "revealShort": "原始值",
       "noNotes": "此步骤没有记录。"

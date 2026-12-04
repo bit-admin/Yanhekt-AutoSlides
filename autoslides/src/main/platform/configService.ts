@@ -88,19 +88,6 @@ export {
 };
 
 /**
- * A campus-SSO cookie worth remembering between sign-ins. Structurally the same
- * shape the SSO transport exports; declared here rather than imported so the
- * config layer stays free of any dependency on the auth flow.
- */
-export interface StoredSsoCookie {
-  name: string;
-  value: string;
-  host: string;
-  path: string;
-  expiresAt: number;
-}
-
-/**
  * One account's Yanhe 2.0 (aita) session. Main-process only — the JWT is a bearer
  * credential and carries the student's real name. Keyed by student id (the JWT's
  * `account`) in the standalone `yanhe2Sessions` store key.
@@ -798,40 +785,11 @@ export class ConfigService {
     return this.store.get('authToken') ?? null;
   }
 
-  // Campus SSO "remembered device" cookies. Main-process only, on purpose:
-  // there is no IPC channel and they are not part of AppConfig, so they never
-  // reach a renderer or a config:onUpdate broadcast. Only cookies CAS gave an
-  // explicit lifetime are ever written here (see casTransport), which is the
-  // mechanism that lets a trusted device skip the SMS second factor. Every
-  // successful sign-in replaces the whole bag.
-  //
-  // Malformed and expired entries are filtered on read. Which *hosts* may be
-  // kept is the auth flow's rule, not this layer's: MainAuthService prunes the
-  // stored bag through casTransport's filter at launch.
-  getSsoDeviceCookies(): StoredSsoCookie[] {
-    const stored = this.store.get('ssoDeviceCookies') as StoredSsoCookie[] | undefined;
-    if (!Array.isArray(stored)) return [];
-    const now = Date.now();
-    return stored.filter(
-      (cookie) =>
-        !!cookie &&
-        typeof cookie.name === 'string' &&
-        cookie.name.length > 0 &&
-        typeof cookie.host === 'string' &&
-        cookie.host.length > 0 &&
-        typeof cookie.expiresAt === 'number' &&
-        cookie.expiresAt > now,
-    );
-  }
-
-  setSsoDeviceCookies(cookies: StoredSsoCookie[]): void {
-    if (cookies.length === 0) {
-      // Checked first so the launch-time prune costs no disk write when there
-      // is nothing stored.
-      if (this.store.has('ssoDeviceCookies')) this.store.delete('ssoDeviceCookies');
-    } else {
-      this.store.set('ssoDeviceCookies', cookies);
-    }
+  // Retired standalone key: campus SSO trusted-device cookies. Sign-in keeps
+  // none now (BIT's trusted-device manager is off), so a stored bag is
+  // deleted at launch, not migrated.
+  deleteRetiredSsoDeviceCookies(): void {
+    if (this.store.has('ssoDeviceCookies')) this.store.delete('ssoDeviceCookies');
   }
 
   // Notion connection token. Stored like `authToken` (plain, standalone key).
@@ -904,7 +862,7 @@ export class ConfigService {
     return out;
   }
 
-  // Remembered SSO logins. Same isolation as `ssoDeviceCookies`: a standalone
+  // Remembered SSO logins. Same isolation as `authToken`: a standalone
   // key, not a field of AppConfig, so the ciphertext is never part of
   // config:onUpdate. Passwords are already encrypted by the caller. Logout does
   // not clear these — the sign-in flyout is what they exist for.

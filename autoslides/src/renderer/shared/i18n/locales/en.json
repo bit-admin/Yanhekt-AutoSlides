@@ -1949,7 +1949,7 @@
       "run": "Run",
       "details": "Details",
       "trustedDeviceShort": "Trusted device ({count})",
-      "trustedDeviceHint": "Send the trusted-device cookies stored on this computer. Turn off to make CAS ask for the SMS code.",
+      "trustedDeviceHint": "Send the trusted-device cookies from this lab's last successful run (kept until the app quits) and ask CAS to trust this device. Sign-in itself keeps none: BIT has device trust switched off.",
       "stepModeShort": "Pause each step",
       "revealShort": "Raw values",
       "noNotes": "Nothing recorded for this step."

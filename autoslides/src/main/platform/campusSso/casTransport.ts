@@ -20,6 +20,7 @@ import type { AxiosInstance, AxiosResponse } from 'axios';
 import { createHttpClient } from '@main/infra/http';
 import { buildGuardHeaders } from './casPayloads';
 import type { CasExchange } from './casProbe';
+import type { RiskTransport } from './casRisk';
 import { describeErrorSafely } from './casDiagnostics';
 
 /** A cookie we are willing to persist between login attempts. */
@@ -46,6 +47,9 @@ interface JarEntry {
  * client that started it, so every hop — including the plain password POST —
  * must present the same headers.
  */
+/** The campus SSO host, where the risk engine's `device` cookie lives. */
+const CAS_HOST = 'sso.bit.edu.cn';
+
 const CLIENT_HEADERS: Record<string, string> = {
   'User-Agent':
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36',
@@ -58,9 +62,10 @@ const CLIENT_HEADERS: Record<string, string> = {
 /**
  * The only hosts whose long-lived cookies are worth keeping between sign-ins.
  *
- * This is a security boundary, not a tidiness one: `exportDurableCookies` is
- * handed straight to `ssoDeviceCookies`, and that bag is later seeded into a
- * fresh transport — i.e. replayed on the next login. Everything in the jar
+ * This is a security boundary, not a tidiness one: what `exportDurableCookies`
+ * returns can be seeded into a fresh transport — i.e. replayed on the next
+ * login (today only Developer → SSO's Trusted Device option does so; sign-in
+ * proper keeps no device cookies). Everything in the jar
  * besides the campus SSO session is a *downstream* service's cookie: today the
  * yanhekt callback, tomorrow whatever else a hop passes through. Persisting
  * those would mean replaying a bearer token we never asked to keep.
@@ -79,11 +84,8 @@ function isDurableHost(host: string): boolean {
 }
 
 /**
- * The subset of persisted rows that may be replayed: well-formed, unexpired,
- * and on a campus SSO host. Rows come off disk and may predate the host filter
- * (older builds persisted the yanhekt callback's cookies too), so every read
- * path goes through this — and `MainAuthService` writes the result back so the
- * rejected rows do not linger on disk either.
+ * The subset of kept cookies that may be replayed: well-formed, unexpired,
+ * and on a campus SSO host. Every seed goes through this.
  */
 export function keepableDurableCookies(
   cookies: readonly DurableCookie[],
@@ -115,9 +117,14 @@ export interface CasRequestOptions {
    * redirect, for instance, must be replayed exactly as issued.
    */
   cacheBust?: boolean;
+  /** Shorter than the transport's own timeout, for an optional request. */
+  timeoutMs?: number;
 }
 
-export class CasTransport {
+/** The risk engine is optional: a slow one costs the form its token, not the sign-in. */
+const RISK_TIMEOUT_MS = 8_000;
+
+export class CasTransport implements RiskTransport {
   private readonly http: AxiosInstance;
   private readonly jar = new Map<string, JarEntry>();
   private referer: string;
@@ -139,6 +146,28 @@ export class CasTransport {
 
   get userAgent(): string {
     return CLIENT_HEADERS['User-Agent'];
+  }
+
+  /** A cookie the campus SSO host holds in this jar, or ''. */
+  cookieValue(name: string): string {
+    const now = Date.now();
+    for (const entry of this.jar.values()) {
+      if (entry.name !== name || (entry.expiresAt !== null && entry.expiresAt <= now)) continue;
+      if (hostMatches(CAS_HOST, entry.host)) return entry.value;
+    }
+    return '';
+  }
+
+  /** A cookie we make ourselves on the campus SSO host, as the CAS page's script does. */
+  setCookie(name: string, value: string, expiresAt: number): void {
+    this.jar.set(`${CAS_HOST}|${name}`, { name, value, host: CAS_HOST, path: '/', expiresAt });
+  }
+
+  /** POST JSON and parse the JSON answer; throws on a non-2xx answer or bad JSON. */
+  async postJson(url: string, body: unknown): Promise<unknown> {
+    const response = await this.request(url, { method: 'POST', json: body, timeoutMs: RISK_TIMEOUT_MS });
+    if (response.status < 200 || response.status >= 300) throw new Error(`answered ${response.status}`);
+    return JSON.parse(typeof response.data === 'string' ? response.data : '') as unknown;
   }
 
   /** Developer → SSO: see every exchange, raw. Sign-in proper never sets one. */
@@ -194,6 +223,7 @@ export class CasTransport {
         method,
         headers,
         data: body,
+        ...(options.timeoutMs !== undefined && { timeout: options.timeoutMs }),
       });
     } catch (error) {
       this.report({ method, url: target, headers, body, options, startedAt, error });
