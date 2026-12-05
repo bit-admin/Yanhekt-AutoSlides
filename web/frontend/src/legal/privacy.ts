@@ -8,8 +8,8 @@ import type { LegalDoc } from "./types";
 //   - Keep Me Signed In           -> src/lib/rememberedSignIn.ts, stores/rememberedSignIn.ts
 //   - API proxy (incl. notes)     -> src/routes/yanhektProxy.ts -> cbiz.yanhekt.cn
 //   - recorded video relay        -> lib/streamUrls.ts, src/routes/recordedMedia.ts
-//                                    (same-origin /hls/; optional custom
-//                                    endpoint in config)
+//                                    (same-origin /hls/), progress heartbeat
+//                                    -> composables/video/useWatchProgress.ts
 //   - Notes and image sharing    -> lib/notes/notesClient.ts, lib/notes/noteImageShare.ts
 //   - AI filtering                -> lib/ai/aiFilteringClient.ts, lib/ai/llmClient.ts
 //                                    (/api/ai / custom; src/routes/aiProxy.ts)
@@ -25,7 +25,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-12-04",
+  updated: "2026-12-05",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -148,8 +148,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**為何需要轉送。** 瀏覽器無法直接呼叫平台的 API（跨來源及簽署要求），因此課程列表、播放資訊，以及閣下發起的筆記與圖像上傳，均經由本服務請求；本服務將其轉送至平台（cbiz.yanhekt.cn），再把回應傳回閣下。由於平台需要藉此識別閣下身分，閣下的權杖會隨該等請求一併傳送。",
         },
         {
-          en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. Access to the Service, including this relay, may be limited to certain networks. Treat any generated stream URL as sensitive. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",
-          zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。本服務（包括此中轉）的存取或僅限於特定網絡。任何產生的串流網址均應視作敏感資料。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
+          en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. Access to the Service, including this relay, may be limited to certain networks. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",
+          zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。本服務（包括此中轉）的存取或僅限於特定網絡。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
         },
         {
           en: "**4.3 No server-side user archive.** The Service is designed as a **stateless relay**: it does not operate a Developer database of your account, your viewing history, or the Content you access, and it does not retain school passwords after the login request completes (section 3; a Keep Me Signed In copy is held sealed by your browser, not by the Service). Mid-login state for SMS is sealed and held only by your browser for a few minutes. Ordinary request handling may involve ephemeral processing in memory on the edge in order to forward traffic; that is not a persistent archive of your activity for the Developer to browse later.",

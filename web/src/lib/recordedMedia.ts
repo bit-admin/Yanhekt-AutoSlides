@@ -8,8 +8,7 @@
  * mint, kept for its real lifetime), plus raw VOD m3u8 bodies and full 200
  * segment bodies keyed by upstream URL alone. Recorded content is immutable
  * and byte-identical for every viewer, so the cache is deliberately shared
- * across login tokens. The caller's `t=` is still required (32-hex, checked by
- * the route before any of this runs) so cache hits are not free.
+ * across viewers.
  */
 import { BODY_LIMITS, readTextLimited } from "./body";
 import { upstreamHeaders } from "./yanhekt";
@@ -54,9 +53,8 @@ export function parseSeconds(raw: string | null): number | null {
 }
 
 /**
- * This module signs and fetches whatever `u` points at, so it is restricted to
- * Yanhekt hosts; otherwise any token holder could use it as an open fetch
- * proxy. Recorded media lives on cvideo.yanhekt.cn.
+ * Where a fetch may go: a Yanhekt host. Recorded media lives on
+ * cvideo.yanhekt.cn; the check guards the redirects the CDN might answer with.
  */
 export function isAllowedUpstream(rawUrl: string): boolean {
   let parsed: URL;
@@ -205,11 +203,11 @@ export async function fetchSignedMedia(rawUrl: string, ctx: BackgroundContext, r
 }
 
 // ---- Raw m3u8 cache ------------------------------------------------------------
-// The raw upstream playlist is identical whichever login token asked for it
-// (segment lines are relative and token-independent; signing happens per
-// segment fetch), so it is cached by URL alone and rewritten per request with
-// the caller's token. That keeps the slow "mint + round trip to Beijing" off
-// all but the first open of a recording per PoP.
+// The raw upstream playlist is identical whoever asked for it (segment lines
+// are relative and viewer-independent; signing happens per segment fetch), so
+// it is cached by URL alone and rewritten per request. That keeps the slow
+// "mint + round trip to Beijing" off all but the first open of a recording
+// per PoP.
 
 const VOD_TTL = 21600; // 6 h: recorded lectures never change once processed
 /** Segments declared larger than this stream through uncached. */
@@ -327,12 +325,12 @@ export async function getSegment(
 // Worker request per heartbeat (~1000 for a 90-minute lecture), but the browser
 // already asks for a segment every ~20 s and a fetch inside a Worker is a
 // subrequest, which is not billed as a request. So the heartbeat rides along:
-// the player appends its true playhead as `p=` to each segment URL (it cannot
-// be inferred here: hls.js fetches up to a full buffer ahead) and it is
-// forwarded in the background while the segment streams.
-//
-// This is the one place `t=` reaches Yanhekt, as the Bearer the progress API
-// requires, and only when the caller opts in with `sid=`.
+// the player appends the session as `sid=` and its true playhead as `p=` to the
+// segment URLs it fetches while playing (the playhead cannot be inferred here:
+// hls.js fetches up to a full buffer ahead), with the viewer's login token as
+// `Authorization: Bearer` on those requests only, and it is forwarded in the
+// background while the segment streams. That Bearer is the one the progress
+// API requires; it never appears in a media URL or a cache key.
 
 // Collapses the burst of fragment fetches hls.js issues at one playhead on open
 // into a single PUT. Per isolate and best-effort; missing costs one redundant PUT.
@@ -356,27 +354,79 @@ export async function reportProgress(sessionId: string, seconds: number, loginTo
   }
 }
 
-// ---- m3u8 rewriting ------------------------------------------------------------------
+// ---- Paths ---------------------------------------------------------------------
+// `/hls/<path>` streams `https://cvideo.yanhekt.cn/<path>`: the path below the
+// prefix IS the recording's path on the CDN. Every recording lives under
+// `/vod/`, so nothing else is fetched; the gate runs before any cache lookup or
+// upstream fetch, so junk cannot ride the shared cache.
 
-/** Where the router is mounted, and its two paths below that prefix. */
+/** Where the router is mounted. */
 export const HLS_PREFIX = "/hls";
-export const PLAYLIST_PATH = "/playlist.m3u8";
-export const SEGMENT_PATH = "/segment";
+export const MEDIA_ORIGIN = "https://cvideo.yanhekt.cn";
+/** The only CDN paths recordings use. */
+const ALLOWED_PREFIXES = ["/vod/"] as const;
+/** One path segment: URL-safe characters only, so no `%` escape (an encoded `/` or `\`) gets through. */
+const SEGMENT_RE = /^[A-Za-z0-9._~!$&'()*+,;=:@-]+$/;
 
 /**
- * Point every child line (variants, segments, `#EXT-X-KEY` URIs) back at this
- * origin's `/hls/playlist.m3u8` or `/hls/segment`, root-relative so the same playlist works
- * on any host this Worker answers on (and behind the Vite dev proxy). `sid`
- * rides into every child URL, nested variant playlists included, so the
- * segment requests that follow can report progress. Safe to bake in: only the
- * RAW upstream m3u8 is cached; this rewrite happens per request.
+ * The CDN path for a path under the prefix (`/vod/…`), or null when it is not
+ * a plain recording path: no empty, `.` or `..` segments, no escapes, and
+ * under one of the allowed prefixes.
  */
-export function rewriteM3u8(content: string, baseUrl: string, t: string, noCache: boolean, sid: string | null = null): string {
-  const tEnc = encodeURIComponent(t);
-  const suffix = `${noCache ? "&nocache=1" : ""}${sid ? `&sid=${sid}` : ""}`;
-  const proxify = (abs: string): string => {
-    const route = abs.split("?")[0].toLowerCase().endsWith(".m3u8") ? PLAYLIST_PATH : SEGMENT_PATH;
-    return `${HLS_PREFIX}${route}?u=${encodeURIComponent(abs)}&t=${tEnc}${suffix}`;
+export function mediaPath(path: string): string | null {
+  if (!ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix))) return null;
+  const segments = path.slice(1).split("/");
+  for (const segment of segments) {
+    if (!SEGMENT_RE.test(segment) || segment === "." || segment === "..") return null;
+  }
+  return path;
+}
+
+/** Playlists are told apart from segments (and keys) by extension. */
+export function isPlaylistPath(path: string): boolean {
+  return path.toLowerCase().endsWith(".m3u8");
+}
+
+/** The upstream address for an allowed CDN path. */
+export function upstreamUrl(path: string): string {
+  return `${MEDIA_ORIGIN}${path}`;
+}
+
+// ---- m3u8 rewriting ------------------------------------------------------------------
+
+/** A playlist line pointing somewhere this Worker does not stream. */
+export class ForeignPlaylistEntry extends Error {
+  constructor() {
+    super("The playlist points outside the recording host");
+  }
+}
+
+/** A URI line written relative to its playlist's folder (no scheme, no leading `/`). */
+function isPathRelative(uri: string): boolean {
+  return !/^[a-z][a-z0-9+.-]*:/i.test(uri) && !uri.startsWith("/");
+}
+
+/**
+ * Point every child line (variants, segments, `#EXT-X-KEY` URIs) at this
+ * origin's `/hls/`. A path-relative line already resolves under `/hls/…`
+ * because the path below the prefix is the CDN path, so it is left as it is;
+ * a root-relative or absolute `cvideo.yanhekt.cn` address becomes
+ * `/hls/<path>`, root-relative so the same playlist works on any host this
+ * Worker answers on (and behind the Vite dev proxy). Anything that resolves to
+ * another host, or outside the recording paths, refuses the whole playlist
+ * (`ForeignPlaylistEntry`): real recordings never do that, and a playlist with
+ * holes in it would only fail later and less clearly. `nocache=1` rides into
+ * every child URL. Safe to do per request: only the RAW upstream m3u8 is
+ * cached.
+ */
+export function rewriteM3u8(content: string, baseUrl: string, noCache: boolean): string {
+  const proxify = (rawUri: string): string => {
+    const uri = rawUri.trim();
+    const resolved = new URL(uri, baseUrl);
+    if (resolved.origin !== MEDIA_ORIGIN || !mediaPath(resolved.pathname)) throw new ForeignPlaylistEntry();
+    const out = isPathRelative(uri) ? uri : `${HLS_PREFIX}${resolved.pathname}`;
+    if (!noCache) return out;
+    return `${out}${out.includes("?") ? "&" : "?"}nocache=1`;
   };
 
   return content
@@ -385,12 +435,12 @@ export function rewriteM3u8(content: string, baseUrl: string, t: string, noCache
       if (line.startsWith("#")) {
         // Key URIs route through here too (defensive: recordings are not encrypted).
         if (line.startsWith("#EXT-X-KEY") && line.includes('URI="')) {
-          return line.replace(/URI="([^"]+)"/, (_m, uri: string) => `URI="${proxify(new URL(uri, baseUrl).toString())}"`);
+          return line.replace(/URI="([^"]+)"/, (_m, uri: string) => `URI="${proxify(uri)}"`);
         }
         return line;
       }
       if (line.trim() === "") return line;
-      return proxify(new URL(line.trim(), baseUrl).toString());
+      return proxify(line);
     })
     .join("\n");
 }

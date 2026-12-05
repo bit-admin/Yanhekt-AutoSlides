@@ -27,7 +27,7 @@ export interface WebConfig {
   // (the desktop's second toggle covers its Lectures workspace, which the web
   // client does not have). **On by default**, like Yanhekt's own player: the
   // position is the user's own, on the platform they are signed in to. Only the
-  // mid-session heartbeat rides `/hls/segment`; resume and the pause/close
+  // mid-session heartbeat rides the `/hls/` segment requests; resume and the pause/close
   // report go through `/api/yanhekt`.
   resumeFromServerProgress: boolean;
   // Run post-processing (pHash phases) automatically after each saved slide

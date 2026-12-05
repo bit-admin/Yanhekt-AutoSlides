@@ -457,14 +457,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // adds no serial latency to opening a lecture.
         const resumePromise = progressSync.resume();
         const resolvedMicUrl = await getMicAudioUrl(String(session.value.video_id), token, courseRef());
-        // `sid` is what opts the relay into reporting: without it the segment
-        // requests stay exactly what they were.
-        result = getRecordedPlaybackData(
-          session.value,
-          token,
-          resolvedMicUrl,
-          resumeProgressEnabled() ? String(session.value.session_id) : undefined,
-        );
+        result = getRecordedPlaybackData(session.value, resolvedMicUrl);
         pendingResumeSeconds = await resumePromise;
         progressSync.start();
       } else {

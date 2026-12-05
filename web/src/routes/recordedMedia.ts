@@ -2,20 +2,19 @@
  * Recorded-lecture HLS under `/hls/`, signed and streamed from this origin
  * (see lib/recordedMedia.ts):
  *
- *   GET /hls/playlist.m3u8?u=<m3u8>&t=<token>   a rewritten playlist
- *   GET /hls/segment?u=<url>&t=<token>          a segment (or key), streamed
+ *   GET /hls/<path>.m3u8   https://cvideo.yanhekt.cn/<path>.m3u8, rewritten
+ *   GET /hls/<path>        any other file there (segment, key), streamed
  *
- * Any other path under `/hls/` is a plain-text 404. Both accept `&nocache=1`
- * to bypass the shared VOD cache (read and write); the playlist carries it
- * into the URLs it emits. Optional `&sid=` opts into watch progress: the
- * playlist carries it into every segment URL, and a segment request with
- * `&p=<seconds>` then reports that playhead in the background.
+ * e.g. `/hls/vod/2025/09/16/46531323/0/Video1/Video1.m3u8`. The path must be a
+ * plain recording path (`mediaPath`), checked before any cache lookup or
+ * upstream fetch; anything else under `/hls/` is a plain-text 404. Only GET.
  *
- * `t=` must be a well-formed login token (32 hex) and `u=` a Yanhekt address,
- * checked before any cache lookup or upstream fetch, so junk cannot ride the
- * shared cache. The token check is a format check only: `t=` is not sent to
- * the CDN and does not mint the video token. Generated URLs embed it, so treat
- * them as secrets.
+ * Of the query only three keys are read; the rest is ignored and never
+ * reaches the CDN. `nocache=1` bypasses the shared VOD cache (read and write),
+ * and a playlist carries it into the URLs it emits. A segment request with
+ * `sid=<session id>&p=<seconds>` and the viewer's login token as
+ * `Authorization: Bearer` reports that playhead in the background (watch
+ * progress); without all three it is an ordinary segment request.
  *
  * Same-origin only: no CORS headers and no preflight answer, so another site's
  * page cannot read these responses.
@@ -24,16 +23,17 @@ import { Hono } from "hono";
 import type { Env } from "../env";
 import { LOGIN_TOKEN_RE } from "../lib/yanhekt";
 import {
-  getRawPlaylist,
+  ForeignPlaylistEntry,
   HLS_PREFIX,
-  PLAYLIST_PATH,
-  SEGMENT_PATH,
+  getRawPlaylist,
   getSegment,
-  isAllowedUpstream,
+  isPlaylistPath,
+  mediaPath,
   parseSeconds,
   parseSessionId,
   reportProgress,
   rewriteM3u8,
+  upstreamUrl,
 } from "../lib/recordedMedia";
 
 export const recordedMediaRouter = new Hono<{ Bindings: Env }>();
@@ -52,43 +52,45 @@ function streamMedia(res: Response): Response {
   return new Response(res.body, { status: res.status, headers });
 }
 
-for (const path of [PLAYLIST_PATH, SEGMENT_PATH] as const) {
-  recordedMediaRouter.all(path, async (c) => {
-    if (c.req.method !== "GET") return text("Method not allowed", 405);
-
-    const url = new URL(c.req.url);
-    const u = url.searchParams.get("u");
-    const t = url.searchParams.get("t");
-    if (!u || !t) return text("Missing required params: u (media url) and t (login token)", 400);
-    if (!LOGIN_TOKEN_RE.test(t)) return text("Invalid login token", 403);
-    if (!isAllowedUpstream(u)) return text("Upstream host not allowed", 403);
-    const noCache = url.searchParams.get("nocache") === "1";
-    // Optional, and never fatal: a bad value just means "don't report".
-    const sid = parseSessionId(url.searchParams.get("sid"));
-    const ctx = c.executionCtx;
-
-    try {
-      if (path === PLAYLIST_PATH) {
-        const raw = await getRawPlaylist(u, ctx, noCache);
-        if (raw.status !== 200) {
-          return text(`Upstream playlist request failed with status ${raw.status}`, raw.status === 403 ? 403 : 502);
-        }
-        return text(rewriteM3u8(raw.body, u, t, noCache, sid), 200, "application/vnd.apple.mpegurl");
-      }
-
-      const res = await getSegment(u, ctx, c.req.header("Range") ?? null, noCache);
-      const seconds = parseSeconds(url.searchParams.get("p"));
-      // Only for media that reached the viewer, and in the background so the
-      // segment is never held up by the heartbeat.
-      if (sid && seconds !== null && res.status < 400) {
-        ctx.waitUntil(reportProgress(sid, seconds, t));
-      }
-      return streamMedia(res);
-    } catch (err) {
-      return text(`Proxy error: ${err instanceof Error ? err.message : String(err)}`, 502);
-    }
-  });
+/** The login token on a heartbeat request, when it is one (32 hex). */
+function bearerToken(header: string | undefined): string | null {
+  if (!header?.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  return LOGIN_TOKEN_RE.test(token) ? token : null;
 }
 
-// Anything else under the prefix: a plain 404, never the SPA shell.
-recordedMediaRouter.all("*", () => text(`Not found: ${HLS_PREFIX}${PLAYLIST_PATH} and ${HLS_PREFIX}${SEGMENT_PATH} only`, 404));
+recordedMediaRouter.all("*", async (c) => {
+  if (c.req.method !== "GET") return text("Method not allowed", 405);
+
+  const url = new URL(c.req.url);
+  const path = mediaPath(url.pathname.slice(HLS_PREFIX.length));
+  if (!path) return text("Not found", 404);
+  const upstream = upstreamUrl(path);
+  const noCache = url.searchParams.get("nocache") === "1";
+  const ctx = c.executionCtx;
+
+  try {
+    if (isPlaylistPath(path)) {
+      const raw = await getRawPlaylist(upstream, ctx, noCache);
+      if (raw.status !== 200) {
+        return text(`Upstream playlist request failed with status ${raw.status}`, raw.status === 403 ? 403 : 502);
+      }
+      return text(rewriteM3u8(raw.body, upstream, noCache), 200, "application/vnd.apple.mpegurl");
+    }
+
+    const res = await getSegment(upstream, ctx, c.req.header("Range") ?? null, noCache);
+    // Optional, and never fatal: a bad value just means "don't report".
+    const sid = parseSessionId(url.searchParams.get("sid"));
+    const seconds = parseSeconds(url.searchParams.get("p"));
+    const token = sid && seconds !== null ? bearerToken(c.req.header("Authorization")) : null;
+    // Only for media that reached the viewer, and in the background so the
+    // segment is never held up by the heartbeat.
+    if (sid && seconds !== null && token && res.status < 400) {
+      ctx.waitUntil(reportProgress(sid, seconds, token));
+    }
+    return streamMedia(res);
+  } catch (err) {
+    if (err instanceof ForeignPlaylistEntry) return text(err.message, 502);
+    return text(`Proxy error: ${err instanceof Error ? err.message : String(err)}`, 502);
+  }
+});

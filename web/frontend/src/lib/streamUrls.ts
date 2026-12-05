@@ -3,10 +3,10 @@
  * the desktop app's videoProxyService.getVideoPlaybackUrls /
  * getLiveStreamUrls results).
  *
- * Recorded streams go through this origin's `/hls/playlist.m3u8`: the web
- * Worker signs Yanhekt's anti-hotlink scheme and rewrites the playlist so any
- * HLS player can stream it. The generated URL embeds the login token — treat it as a secret (never log it or surface it in
- * shareable UI; use original_url for that).
+ * Recorded streams go through this origin's `/hls/`: `/hls/<path>` is
+ * `https://cvideo.yanhekt.cn/<path>`, signed by the web Worker for Yanhekt's
+ * anti-hotlink scheme and streamed from this origin so any HLS player can
+ * play it. The URL carries nothing of the viewer (no login token).
  *
  * Live streams are unsigned and their CDN is CORS-open, so they play
  * directly from the raw m3u8.
@@ -26,14 +26,22 @@ export interface PlaybackData {
   audioUrl?: string;
 }
 
+const MEDIA_HOST = "cvideo.yanhekt.cn";
+
 /**
- * `reportSessionId` opts this stream into watch-progress reporting: the Worker
- * carries `sid` into every segment URL it emits, and each segment request then
- * PUTs the playhead the player appended as `p=`. Omitting it is the off switch.
+ * The `/hls/` address of a recorded playlist: the same path on this origin.
+ * Anything that is not a cvideo address is returned as it is (the Worker
+ * streams that host only).
  */
-function hlsPlaylistUrl(m3u8Url: string, loginToken: string, reportSessionId?: string): string {
-  const sid = reportSessionId ? `&sid=${encodeURIComponent(reportSessionId)}` : "";
-  return `/hls/playlist.m3u8?u=${encodeURIComponent(m3u8Url)}&t=${encodeURIComponent(loginToken)}${sid}`;
+export function hlsPlaylistUrl(m3u8Url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(m3u8Url);
+  } catch {
+    return m3u8Url;
+  }
+  if (parsed.hostname.toLowerCase() !== MEDIA_HOST) return m3u8Url;
+  return `/hls${parsed.pathname}`;
 }
 
 /** Yanhekt sometimes JSON-escapes slashes in stream URLs (`https:\/\/...`). */
@@ -42,12 +50,7 @@ function fixUrlEscaping(url: string): string {
 }
 
 /** Recorded sessions: main_url = camera, vga_url = screen; keys match the desktop app. */
-export function getRecordedPlaybackData(
-  session: SessionData,
-  loginToken: string,
-  audioUrl?: string,
-  reportSessionId?: string,
-): PlaybackData {
+export function getRecordedPlaybackData(session: SessionData, audioUrl?: string): PlaybackData {
   const streams: Record<string, VideoStream> = {};
 
   if (session.main_url) {
@@ -55,7 +58,7 @@ export function getRecordedPlaybackData(
     streams.main = {
       type: "camera",
       name: "Camera",
-      url: hlsPlaylistUrl(original, loginToken, reportSessionId),
+      url: hlsPlaylistUrl(original),
       original_url: original,
     };
   }
@@ -65,7 +68,7 @@ export function getRecordedPlaybackData(
     streams.vga = {
       type: "screen",
       name: "Screen",
-      url: hlsPlaylistUrl(original, loginToken, reportSessionId),
+      url: hlsPlaylistUrl(original),
       original_url: original,
     };
   }
