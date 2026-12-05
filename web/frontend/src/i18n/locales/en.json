@@ -106,7 +106,6 @@
   },
   "home": {
     "academicCourse": "Academic Course",
-    "domainMigration": "AutoSlides Web is moving to a new home at {domain}",
     "liveSession": "Live Session",
     "myLiveStreams": "My Live Streams",
     "myRecordings": "My Recordings",

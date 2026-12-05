@@ -1,22 +1,11 @@
 <template>
   <div ref="pageEl" class="home-page custom-scrollbar">
-    <div :class="isLoggedIn ? 'home-hero' : 'signin-panel'">
-      <i18n-t
-        v-if="showDomainMigration"
-        keypath="home.domainMigration"
-        :tag="isLoggedIn ? 'h1' : 'h2'"
-        :class="isLoggedIn ? 'home-greeting' : 'signin-panel-title'"
-      >
-        <template #domain>
-          <a class="domain-migration-link" :href="`https://${newHost}`">{{ newDomain }}</a>
-        </template>
-      </i18n-t>
-      <h1 v-else-if="isLoggedIn" class="home-greeting">{{ greetingText }}</h1>
-      <h2 v-else class="signin-panel-title">{{ $t('home.signInTitle') }}</h2>
-      <p v-if="!isLoggedIn" class="signin-panel-subtitle">{{ $t('home.signInHint') }}</p>
-    </div>
-
     <template v-if="isLoggedIn">
+      <!-- Greeting & Header -->
+      <div class="home-hero">
+        <h1 class="home-greeting">{{ greetingText }}</h1>
+      </div>
+
       <!-- YouTube-style scrollable horizontal chips -->
       <div class="chips-container custom-scrollbar-x">
         <button
@@ -219,6 +208,10 @@
         </div>
       </section>
     </template>
+    <div v-else class="signin-panel">
+      <h2 class="signin-panel-title">{{ $t('home.signInTitle') }}</h2>
+      <p class="signin-panel-subtitle">{{ $t('home.signInHint') }}</p>
+    </div>
 
     <Teleport to="body">
       <div
@@ -362,10 +355,6 @@ onUnmounted(() => {
   window.removeEventListener('resize', syncSearchErrorPos)
 })
 
-const newDomain = 'yanhekt.org'
-const newHost = `www.${newDomain}`
-const showDomainMigration = window.location.hostname !== newHost
-
 const greetingText = computed(() => {
   const hour = new Date().getHours()
   const zh = locale.value.startsWith('zh')
@@ -465,10 +454,6 @@ watch(activeNav, (nav) => {
   font-weight: 700;
   letter-spacing: -0.03rem;
   color: var(--text-primary);
-}
-
-.domain-migration-link {
-  text-decoration: underline;
 }
 
 .home-tagline {
