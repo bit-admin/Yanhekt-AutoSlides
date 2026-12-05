@@ -1778,6 +1778,19 @@
       "stop": "停止",
       "preview": "播放预览",
       "hint": "使用 API 返回的直链：延河课堂支持 .m3u8、.aac，延河 2.0 支持 .m3u8、.mp4、.aac。",
+      "playlist": {
+        "title": "播放列表",
+        "copy": "复制播放列表",
+        "empty": "HLS 播放列表加载后会显示在这里。",
+        "hint": "经本地播放代理的链接显示为其对应的上游地址。",
+        "kinds": {
+          "multivariant": "多码率",
+          "media": "媒体"
+        },
+        "lines": "{count} 行",
+        "segments": "{count} 个分片",
+        "reloads": "已重新加载 {count} 次"
+      },
       "downloadArea": {
         "title": "下载",
         "hint": "以开发者文件名保存到输出文件夹，不提取幻灯片。",

@@ -58,6 +58,7 @@
         <p v-if="!source && problem" class="stage-message" role="alert">{{ problem }}</p>
         </div>
       </section>
+      <PlaybackPlaylistPanel v-if="playlists.length || source?.format === 'hls'" :playlists="playlists" />
       <PlaybackDownloadPanel :url="urlText" />
       </div>
 
@@ -92,15 +93,17 @@
 </template>
 
 <script setup lang="ts">
-import Hls, { Events } from 'hls.js'
+import Hls, { Events, type NullableNetworkDetails } from 'hls.js'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DevPlaybackSource } from '@common/devPlayback'
 import { yanhe2ActiveBadge } from '@features/platform/yanhe2AccountUi'
 import { getHlsConfig } from '@features/video/hlsConfig'
 import { attachEmptyRecordingGuard } from '@features/video/useVideoErrorRecovery'
+import { playlistKindOf, playlistLabel, restoreProxiedPlaylist, upstreamOfProxyUrl } from '@features/developer/devPlaylist'
 import { createLatest } from '@shared/utils/latest'
 import PlaybackDownloadPanel from './PlaybackDownloadPanel.vue'
+import PlaybackPlaylistPanel, { type DevPlaylist } from './PlaybackPlaylistPanel.vue'
 
 const props = defineProps<{ active: boolean }>()
 const { t } = useI18n()
@@ -112,6 +115,21 @@ const mediaEl = ref<HTMLMediaElement | null>(null)
 const state = ref<'idle' | 'loading' | 'ready' | 'playing' | 'buffering' | 'paused' | 'ended'>('idle')
 const problem = ref('')
 let hls: Hls | null = null
+// The playlists hls.js loaded, with proxy links shown as upstream ones. Like
+// the log, they outlive a failed stream (an empty recording fails right after
+// its playlist loads).
+const playlists = shallowRef<DevPlaylist[]>([])
+
+function recordPlaylist(proxyUrl: string, networkDetails: NullableNetworkDetails) {
+  // The default loader is XHR; a fetch Response body has already been read.
+  if (!(networkDetails instanceof XMLHttpRequest) || typeof networkDetails.responseText !== 'string') return
+  const raw = networkDetails.responseText
+  const id = upstreamOfProxyUrl(proxyUrl) ?? proxyUrl
+  const text = restoreProxiedPlaylist(raw)
+  const known = playlists.value.find((item) => item.id === id)
+  const entry: DevPlaylist = { id, label: playlistLabel(proxyUrl), kind: playlistKindOf(raw), text, loads: (known?.loads ?? 0) + 1 }
+  playlists.value = known ? playlists.value.map((item) => item === known ? entry : item) : [...playlists.value, entry]
+}
 
 // The log and stats outlive a failed stream, so the cause stays readable. They
 // never hold a media URL: the local proxy URL carries the account's login token.
@@ -246,6 +264,7 @@ async function play() {
   stop()
   Object.assign(stats, emptyStats())
   logEntries.value = []
+  playlists.value = []
   startedAt = performance.now()
   const current = latest.begin()
   state.value = 'loading'
@@ -272,6 +291,17 @@ async function play() {
       media.src = result.url
     } else if (Hls.isSupported()) {
       hls = new Hls(getHlsConfig(result.live ? 'live' : 'recorded'))
+      // Before the empty-recording guard, which stops the stream on the same event.
+      hls.on(Events.MANIFEST_LOADED, (_event, data) => {
+        // A media playlist loaded as the manifest is recorded once, by LEVEL_LOADED.
+        if (current() && data.levels.some((level) => level.url !== data.url)) recordPlaylist(data.url, data.networkDetails)
+      })
+      hls.on(Events.LEVEL_LOADED, (_event, data) => {
+        if (current()) recordPlaylist(data.details.url, data.networkDetails)
+      })
+      hls.on(Events.AUDIO_TRACK_LOADED, (_event, data) => {
+        if (current()) recordPlaylist(data.details.url, data.networkDetails)
+      })
       attachEmptyRecordingGuard(hls, () => {
         if (current()) fail(t('developer.playback.errors.emptyRecording'))
       })

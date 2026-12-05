@@ -1778,6 +1778,19 @@
       "stop": "Stop",
       "preview": "Playback Preview",
       "hint": "Use a direct URL from the API: .m3u8 or .aac for Yanhekt, .m3u8, .mp4 or .aac for Yanhe 2.0.",
+      "playlist": {
+        "title": "Playlist",
+        "copy": "Copy Playlist",
+        "empty": "The HLS playlist appears here once it loads.",
+        "hint": "Links through the local playback proxy are shown as the upstream addresses they stand for.",
+        "kinds": {
+          "multivariant": "Multivariant",
+          "media": "Media"
+        },
+        "lines": "{count} line | {count} lines",
+        "segments": "{count} segment | {count} segments",
+        "reloads": "reloaded {count} time | reloaded {count} times"
+      },
       "downloadArea": {
         "title": "Download",
         "hint": "Saves to your output folder with a developer file name. No slide extraction.",

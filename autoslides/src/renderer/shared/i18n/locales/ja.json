@@ -1778,6 +1778,19 @@
       "stop": "停止",
       "preview": "再生プレビュー",
       "hint": "API が返す直接 URL を使ってください。Yanhekt は .m3u8、.aac、Yanhe 2.0 は .m3u8、.mp4、.aac に対応しています。",
+      "playlist": {
+        "title": "プレイリスト",
+        "copy": "プレイリストをコピー",
+        "empty": "HLS プレイリストは読み込まれるとここに表示されます。",
+        "hint": "ローカル再生プロキシ経由のリンクは、対応する上流のアドレスで表示されます。",
+        "kinds": {
+          "multivariant": "マルチバリアント",
+          "media": "メディア"
+        },
+        "lines": "{count} 行",
+        "segments": "{count} セグメント",
+        "reloads": "{count} 回再読み込み"
+      },
       "downloadArea": {
         "title": "ダウンロード",
         "hint": "開発者用のファイル名で出力フォルダに保存します。スライドは抽出しません。",
