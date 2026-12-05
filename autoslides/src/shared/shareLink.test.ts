@@ -95,6 +95,8 @@ describe('shareLink codec', () => {
     const frag = url.split('#')[1];
     expect(parseShareLink(url)).toEqual({ fragment: frag });
     expect(parseShareLink(`  ${url}\n`)).toEqual({ fragment: frag });
+    expect(parseShareLink('https://share.yanhekt.org/v1/s/k1erPIw4WM')).toEqual({ shortId: 'k1erPIw4WM' });
+    // Links made on the earlier share host still parse when pasted.
     expect(parseShareLink('https://share.ruc.edu.kg/v1/s/k1erPIw4WM')).toEqual({ shortId: 'k1erPIw4WM' });
     expect(parseShareLink('https://share.ruc.edu.kg/v1/s/k1erPIw4WM/')).toEqual({ shortId: 'k1erPIw4WM' });
     expect(parseShareLink(frag)).toEqual({ fragment: frag });

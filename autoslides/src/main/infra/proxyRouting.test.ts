@@ -30,7 +30,7 @@ describe('hostGroup', () => {
   });
 
   it('puts everything else in the other group', () => {
-    for (const host of ['openai.ruc.edu.kg', 'share.ruc.edu.kg', 'github.com', 'api.notion.com', 'notyanhekt.cn', 'yanhekt.cn.evil.com', '8.8.8.8']) {
+    for (const host of ['openai.ruc.edu.kg', 'share.yanhekt.org', 'github.com', 'api.notion.com', 'notyanhekt.cn', 'yanhekt.cn.evil.com', '8.8.8.8']) {
       expect(hostGroup(host)).toBe('other');
     }
   });

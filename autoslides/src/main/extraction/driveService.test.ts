@@ -33,7 +33,7 @@ async function setup(withMetadata = true, timeline: SlideTimeline | null = null)
       uploads.push(filename);
       return { url: `https://coss.yanhekt.cn/images/2026/11/${md5Of(new Uint8Array(bytes as ArrayBuffer))}.png` };
     }),
-    shortenShareUrl: vi.fn(async () => ({ url: 'https://share.ruc.edu.kg/v1/s/abc' })),
+    shortenShareUrl: vi.fn(async () => ({ url: 'https://share.yanhekt.org/v1/s/abc' })),
   };
   const timelines = { read: vi.fn(async () => timeline) };
   const service = new DriveService(uploader as never, metadata, timelines as never, () => true);
@@ -93,7 +93,7 @@ describe('DriveService', () => {
     const first = (await service.folderSummary(folder)).shares;
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({ imageCount: 2, canShorten: true, timeline: false });
-    expect(first[0].longUrl).toMatch(/^https:\/\/share\.ruc\.edu\.kg\/v1#/);
+    expect(first[0].longUrl).toMatch(/^https:\/\/share\.yanhekt\.org\/v1#/);
     expect(decodeSharePayload(first[0].longUrl.slice(first[0].longUrl.indexOf('#')))).toMatchObject({ v: 2, c: '1', s: '2', n: 7 });
     // Read again: the same link is not recorded twice.
     expect((await service.folderSummary(folder)).shares).toHaveLength(1);
@@ -107,10 +107,10 @@ describe('DriveService', () => {
     expect(second[0].id).toBe(first[0].id);
     expect(second[1].longUrl).not.toBe(first[0].longUrl);
 
-    expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.ruc.edu.kg/v1/s/abc' } });
+    expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.yanhekt.org/v1/s/abc' } });
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true });
     expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(1);
-    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.ruc.edu.kg/v1/s/abc');
+    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.yanhekt.org/v1/s/abc');
     expect(await service.shortenShare(folder, 'missing')).toMatchObject({ ok: false, error: 'not-found' });
 
     // Removing: the current link stays, an older one can go, the last one stays.
@@ -198,9 +198,9 @@ describe('DriveService', () => {
     const one = md5Of(Buffer.from('one'));
     const slides = [{ filename: 'Slide_001.png', url: `https://coss.yanhekt.cn/images/2026/10/${one}.png` }];
     const longUrl = buildSlideShareLink({ courseId: '1', sessionId: '2' }, slides)?.longUrl ?? '';
-    const shortUrl = 'https://share.ruc.edu.kg/v1/s/Test123';
+    const shortUrl = 'https://share.yanhekt.org/v1/s/Test123';
 
-    await service.recordClone(folder, { source: { courseId: '1', sessionId: '2' }, slides, sourceLink: { longUrl: longUrl.replace('share.ruc.edu.kg', 'example.test'), shortUrl } });
+    await service.recordClone(folder, { source: { courseId: '1', sessionId: '2' }, slides, sourceLink: { longUrl: longUrl.replace('share.yanhekt.org', 'example.test'), shortUrl } });
     expect((await metadata.read(folder))?.shares).toBeUndefined();
 
     await service.recordClone(folder, { source: { courseId: '1', sessionId: '2' }, slides, sourceLink: { longUrl, shortUrl } });

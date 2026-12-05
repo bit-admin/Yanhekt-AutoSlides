@@ -15,7 +15,7 @@
  * by listing the public coss `images` bucket. Images are world-readable.
  */
 
-export const SHARE_ORIGIN = 'https://share.ruc.edu.kg';
+export const SHARE_ORIGIN = 'https://share.yanhekt.org';
 export const SHARE_PATH = '/v1';
 
 /** Default number of leading md5 hex chars stored per image. */

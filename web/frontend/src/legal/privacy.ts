@@ -28,8 +28,8 @@ export const privacyDoc: LegalDoc = {
   updated: "2026-12-05",
   intro: [
     {
-      en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at learn.ruc.edu.kg (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
-      zh: "本《私隱政策》（下稱「本政策」）說明閣下使用位於 learn.ruc.edu.kg 的 AutoSlides 網頁服務（下稱「本服務」，由 AutoSlides 開發者提供）時，資料的處理方式。本政策構成《條款及細則》、《版權及知識產權聲明》及《公共儲存空間披露》的一部分，並應與其一併閱讀。",
+      en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at www.yanhekt.org (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
+      zh: "本《私隱政策》（下稱「本政策」）說明閣下使用位於 www.yanhekt.org 的 AutoSlides 網頁服務（下稱「本服務」，由 AutoSlides 開發者提供）時，資料的處理方式。本政策構成《條款及細則》、《版權及知識產權聲明》及《公共儲存空間披露》的一部分，並應與其一併閱讀。",
     },
     {
       en: 'In this Policy, "Developer" means the creator and operator of the Service (contact: info@ruc.edu.kg); "Platform" means the Yanhe Classroom (Yanhekt) systems of the Beijing Institute of Technology; and "User" means you. Capitalised terms not defined here have the meaning given in the Terms where applicable.',
@@ -50,8 +50,8 @@ export const privacyDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**1.1 Scope.** This Policy applies to the AutoSlides web Service at learn.ruc.edu.kg, including its sign-in proxy, Platform API proxy, and related pages published by the Developer as part of that Service. It does not, by itself, govern third-party sites you open from links (for example the Platform, GitHub, or a custom AI endpoint you configure).",
-          zh: "**範圍。** 本政策適用於位於 learn.ruc.edu.kg 的 AutoSlides 網頁服務，包括其登入代理、平台 API 代理，以及開發者作為該服務一部分刊出的相關頁面。本政策本身並不管轄閣下從連結開啟的第三方網站（例如平台、GitHub，或閣下設定的自訂 AI 端點）。",
+          en: "**1.1 Scope.** This Policy applies to the AutoSlides web Service at www.yanhekt.org, including its sign-in proxy, Platform API proxy, and related pages published by the Developer as part of that Service. It does not, by itself, govern third-party sites you open from links (for example the Platform, GitHub, or a custom AI endpoint you configure).",
+          zh: "**範圍。** 本政策適用於位於 www.yanhekt.org 的 AutoSlides 網頁服務，包括其登入代理、平台 API 代理，以及開發者作為該服務一部分刊出的相關頁面。本政策本身並不管轄閣下從連結開啟的第三方網站（例如平台、GitHub，或閣下設定的自訂 AI 端點）。",
         },
         {
           en: "**1.2 Desktop application.** The AutoSlides desktop application is a separate client that may store data on your computer under its own local configuration. Where that application opens this Policy or the Terms in a browser, the documents describe the web Service and the shared product principles; local desktop file storage remains on your device under your control.",

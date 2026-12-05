@@ -8,11 +8,11 @@ import type { LegalDoc } from "./types";
 export const termsDoc: LegalDoc = {
   id: "terms",
   title: { en: "Terms and Conditions", zh: "條款及細則" },
-  updated: "2026-12-04",
+  updated: "2026-12-05",
   intro: [
     {
-      en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at learn.ruc.edu.kg (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
-      zh: "存取、下載、安裝或使用 AutoSlides 軟件應用程式或位於 learn.ruc.edu.kg 的 AutoSlides 網頁服務（合稱「軟件」或「本服務」），即表示閣下（下稱「用戶」）同意受本條款及細則（下稱「條款」）的法律約束。如閣下不同意本條款，則不得存取或使用本軟件。",
+      en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at www.yanhekt.org (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
+      zh: "存取、下載、安裝或使用 AutoSlides 軟件應用程式或位於 www.yanhekt.org 的 AutoSlides 網頁服務（合稱「軟件」或「本服務」），即表示閣下（下稱「用戶」）同意受本條款及細則（下稱「條款」）的法律約束。如閣下不同意本條款，則不得存取或使用本軟件。",
     },
     {
       en: "These Terms should be read together with the Privacy Policy, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure published with the Service. Those documents form part of the contractual framework between the User and the Developer. In the event of any conflict on a matter of privacy handling, the Privacy Policy prevails for that matter; on intellectual-property ownership and rights-holder notices, the Copyright & Intellectual Property Notice states the Developer's detailed position; on the public character of Platform note-image storage, the Public Storage Disclosure states the Developer's detailed notice. These Terms govern use of the Software generally.",

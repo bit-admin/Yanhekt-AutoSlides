@@ -259,7 +259,7 @@ const FOOTER_LINKS = computed(() => [
   { href: 'https://it.ruc.edu.kg', labelKey: 'footerLinks.itCentre' },
   // The Connection page: an in-app route opened as its own tab, like Lab.
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
-  { href: 'https://search.ruc.edu.kg', labelKey: 'footerLinks.publicIndex' },
+  { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   // Lab is an in-app route opened as its own tab (same idea as Apps).
   { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },
   { href: 'https://copilot.ruc.edu.kg', labelKey: 'footerLinks.copilot' },

@@ -12,13 +12,13 @@
  */
 
 /** AutoSlides Web (the browser app). Hosts the canonical legal pages and token verification. */
-export const WEB_ORIGIN = 'https://learn.ruc.edu.kg';
+export const WEB_ORIGIN = 'https://www.yanhekt.org';
 
 /** Slide share: the `/v1` viewer and the short-link API under `/api/share`. */
-export const SHARE_ORIGIN = 'https://share.ruc.edu.kg';
+export const SHARE_ORIGIN = 'https://share.yanhekt.org';
 
 /** AutoSlides Index: the Index site and the Index API under `/api/index`. */
-export const INDEX_ORIGIN = 'https://search.ruc.edu.kg';
+export const INDEX_ORIGIN = 'https://search.yanhekt.org';
 
 /** Built-in AI proxy (OpenAI-compatible). */
 export const AI_PROXY_ORIGIN = 'https://openai.ruc.edu.kg';

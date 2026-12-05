@@ -11,11 +11,11 @@ export const copyrightDoc: LegalDoc = {
     en: "Copyright & Intellectual Property Notice",
     zh: "版權及知識產權聲明",
   },
-  updated: "2026-11-22",
+  updated: "2026-12-05",
   intro: [
     {
-      en: 'This Copyright & Intellectual Property Notice ("Notice") is published by the Developer of AutoSlides in connection with the AutoSlides software application and web service at learn.ruc.edu.kg (together, the "Software" or "Service"). It explains who owns what, what Users must and must not do with course materials, and how the Developer uses reasonable efforts to remind Users that exported or processed files may contain copyrighted material.',
-      zh: "本《版權及知識產權聲明》（下稱「本聲明」）由 AutoSlides 開發者就 AutoSlides 軟件應用程式及位於 learn.ruc.edu.kg 的網頁服務（合稱「軟件」或「本服務」）刊出。本聲明說明各項權利的歸屬、用戶對課程資料必須遵守及不得從事的行為，以及開發者如何以合理努力提醒用戶：匯出或處理後的檔案可能含有受版權保護的材料。",
+      en: 'This Copyright & Intellectual Property Notice ("Notice") is published by the Developer of AutoSlides in connection with the AutoSlides software application and web service at www.yanhekt.org (together, the "Software" or "Service"). It explains who owns what, what Users must and must not do with course materials, and how the Developer uses reasonable efforts to remind Users that exported or processed files may contain copyrighted material.',
+      zh: "本《版權及知識產權聲明》（下稱「本聲明」）由 AutoSlides 開發者就 AutoSlides 軟件應用程式及位於 www.yanhekt.org 的網頁服務（合稱「軟件」或「本服務」）刊出。本聲明說明各項權利的歸屬、用戶對課程資料必須遵守及不得從事的行為，以及開發者如何以合理努力提醒用戶：匯出或處理後的檔案可能含有受版權保護的材料。",
     },
     {
       en: "This Notice should be read together with the Terms and Conditions, the Privacy Policy, and the Public Storage Disclosure. It does not replace those documents. In the event of any conflict on a matter of contract between the User and the Developer, the Terms prevail; this Notice is intended to state intellectual-property positions and practical notice procedures in fuller detail.",
@@ -230,8 +230,8 @@ export const copyrightDoc: LegalDoc = {
           zh: "a. 指稱被侵權的受版權保護作品的識別資料（如一份通知涵蓋多件作品，則提供具代表性的清單）；",
         },
         {
-          en: "b. Identification of the material that is claimed to be infringing, and information reasonably sufficient to permit the Developer to locate it (for example URLs on learn.ruc.edu.kg, description of a Software feature, or account identifiers if known);",
-          zh: "b. 指稱構成侵權的材料的識別資料，以及足以合理使開發者定位該材料的資訊（例如 learn.ruc.edu.kg 上的 URL、軟件功能描述，或已知的帳戶識別碼）；",
+          en: "b. Identification of the material that is claimed to be infringing, and information reasonably sufficient to permit the Developer to locate it (for example URLs on www.yanhekt.org, description of a Software feature, or account identifiers if known);",
+          zh: "b. 指稱構成侵權的材料的識別資料，以及足以合理使開發者定位該材料的資訊（例如 www.yanhekt.org 上的 URL、軟件功能描述，或已知的帳戶識別碼）；",
         },
         {
           en: "c. Your contact information (name, organisation if any, email, and postal address if available);",
