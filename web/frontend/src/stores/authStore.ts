@@ -34,6 +34,7 @@ import {
   type StoredDeferredFlow,
 } from "./signInResume";
 import {
+  YANHEKT_SESSION_KEY,
   clearYanhektSession,
   readYanhektAccount,
   readYanhektToken,
@@ -753,9 +754,49 @@ function followYanhe2Storage(event: StorageEvent): void {
   if (event.key === YANHE2_SESSION_KEY || event.key === null) refreshYanhe2Session();
 }
 
+/**
+ * Another tab signed in, signed in again, or signed out: follow the stored
+ * sign-in, so this tab neither keeps sending a token that has been replaced
+ * (and re-checks it back into use while the other tab uses the new one) nor
+ * stays signed in after a sign-out. A token another tab stores has already
+ * passed /v1/user there; the same account's carries on without a request,
+ * another account's is checked like a stored token on page load.
+ */
+function followStoredSignIn(): void {
+  const stored = readYanhektToken();
+  if (stored === token.value) return;
+  if (stored === null) {
+    // Storage is already clear, so this only drops this tab's state.
+    storeSession(null);
+    userData.value = null;
+    return;
+  }
+  const sameAccount = userData.value !== null && readYanhektAccount() === userData.value.badge;
+  identityGeneration += 1;
+  token.value = stored;
+  deferredRenewal.value = null;
+  deferredFlow.value = null;
+  renewalNeedsCode.value = null;
+  invalidateAll();
+  if (sameAccount) {
+    lastSignInCheck = Date.now();
+    notifyIdentityReady();
+    return;
+  }
+  userData.value = null;
+  storedSessionHydration = hydrateStoredSession().finally(() => {
+    storedSessionChecked = true;
+  });
+}
+
+function followYanhektStorage(event: StorageEvent): void {
+  if (event.key === YANHEKT_SESSION_KEY || event.key === null) followStoredSignIn();
+}
+
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   document.addEventListener("visibilitychange", renewLapsedYanhe2OnShow);
   window.addEventListener("storage", followYanhe2Storage);
+  window.addEventListener("storage", followYanhektStorage);
 }
 
 /**
@@ -981,6 +1022,7 @@ export const authStore = {
   },
   consumeUrlToken,
   ensureStoredSession,
+  followStoredSignIn,
   takePendingSignIn,
   adoptToken,
   signInYanhe2WithJwt,

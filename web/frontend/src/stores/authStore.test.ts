@@ -943,3 +943,63 @@ describe("re-checking the sign-in while the page is open", () => {
     expect(pending).toHaveLength(0);
   });
 });
+
+describe("following another tab's sign-in", () => {
+  async function signedInAs(account: string) {
+    const store = await freshStore(TOKEN_A);
+    const hydration = store.authStore.ensureStoredSession();
+    pending[0].answer(user(account));
+    await hydration;
+    pending.length = 0;
+    store.ready.length = 0;
+    return store;
+  }
+
+  const storeElsewhere = (token: string, account: string) =>
+    localStorage.setItem("autoslides.yanhektSession", JSON.stringify({ v: 1, account, token, name: account }));
+
+  it("takes the same account's new token without asking, and does not re-check the old one", async () => {
+    const { authStore, ready } = await signedInAs("A");
+    storeElsewhere(TOKEN_B, "A");
+    authStore.followStoredSignIn();
+    expect(authStore.token.value).toBe(TOKEN_B);
+    expect(authStore.isLoggedIn.value).toBe(true);
+    expect(pending).toHaveLength(0);
+    expect(ready).toEqual(["A"]);
+    const { recheckSignIn } = await import("../lib/workerFetch");
+    const recheck = recheckSignIn();
+    expect(pending[0].token).toBe(TOKEN_B);
+    pending[0].answer(user("A"));
+    expect(await recheck).toBe(true);
+  });
+
+  it("checks another account's token before showing it", async () => {
+    const { authStore, ready } = await signedInAs("A");
+    storeElsewhere(TOKEN_B, "B");
+    authStore.followStoredSignIn();
+    expect(authStore.isLoggedIn.value).toBe(false);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].token).toBe(TOKEN_B);
+    pending[0].answer(user("B"));
+    await authStore.ensureStoredSession();
+    expect(authStore.userId.value).toBe("B");
+    expect(ready).toEqual(["B"]);
+  });
+
+  it("signs out when another tab signed out, leaving storage as that tab left it", async () => {
+    const { authStore } = await signedInAs("A");
+    localStorage.removeItem("autoslides.yanhektSession");
+    authStore.followStoredSignIn();
+    expect(authStore.isLoggedIn.value).toBe(false);
+    expect(authStore.token.value).toBeNull();
+    expect(pending).toHaveLength(0);
+  });
+
+  it("does nothing when the stored token is this tab's", async () => {
+    const { authStore, ready } = await signedInAs("A");
+    authStore.followStoredSignIn();
+    expect(authStore.isLoggedIn.value).toBe(true);
+    expect(pending).toHaveLength(0);
+    expect(ready).toEqual([]);
+  });
+});
