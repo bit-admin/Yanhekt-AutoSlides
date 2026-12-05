@@ -37,6 +37,21 @@
             </svg>
           </button>
 
+          <button type="button" class="feedback-row" @click="openQqGroup">
+            <span class="feedback-row-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </span>
+            <span class="feedback-row-text">
+              <span class="feedback-row-title">{{ $t('feedback.joinQq') }}</span>
+              <span class="feedback-row-desc">{{ $t('feedback.joinQqDesc') }}</span>
+            </span>
+            <svg class="feedback-row-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+
         <div class="dialog-actions">
           <button type="button" class="btn dialog-btn" @click="emit('close')">{{ $t('feedback.close') }}</button>
         </div>
@@ -52,9 +67,15 @@ const emit = defineEmits<{ close: [] }>()
 
 const ISSUE_URL = 'https://github.com/bit-admin/Yanhekt-AutoSlides/issues/new'
 const CONTACT_EMAIL = 'info@ruc.edu.kg'
+const QQ_GROUP_URL = 'https://qm.qq.com/cgi-bin/qm/qr?k=46c1-VkItO41Shd6vayUxoUUAwzGxYS2&jump_from=webapi&qr=1'
 
 const openIssue = () => {
   window.open(ISSUE_URL, '_blank', 'noopener,noreferrer')
+  emit('close')
+}
+
+const openQqGroup = () => {
+  window.open(QQ_GROUP_URL, '_blank', 'noopener,noreferrer')
   emit('close')
 }
 

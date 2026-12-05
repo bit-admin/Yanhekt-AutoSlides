@@ -97,6 +97,8 @@
   },
   "feedback": {
     "close": "关闭",
+    "joinQq": "加入 QQ 交流群",
+    "joinQqDesc": "在 AutoSlides 社区与其他同学和我们交流。",
     "lead": "遇到问题，或有功能建议？选择你方便的方式。",
     "openIssue": "提交 Issue",
     "openIssueDesc": "在 GitHub 上公开反馈，任何人都可以关注进展。",

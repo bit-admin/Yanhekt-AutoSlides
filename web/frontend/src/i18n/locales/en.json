@@ -97,6 +97,8 @@
   },
   "feedback": {
     "close": "Close",
+    "joinQq": "Join the QQ Group",
+    "joinQqDesc": "Chat with other users and the team in the AutoSlides community.",
     "lead": "Found a bug, or have a suggestion? Pick whichever suits you.",
     "openIssue": "Open an Issue",
     "openIssueDesc": "Report it on GitHub, where anyone can follow along.",
