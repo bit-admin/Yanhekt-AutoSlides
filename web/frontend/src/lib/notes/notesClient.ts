@@ -23,6 +23,7 @@ import type {
 import { createLogger } from '../logger';
 import { coalesce, invalidate } from '../requestCache';
 import { identityKey } from '../identityKey';
+import { workerFetch } from '../workerFetch';
 
 const log = createLogger('NotesClient');
 
@@ -98,7 +99,7 @@ async function send<T>(method: string, path: string, body?: Record<string, unkno
     init.body = JSON.stringify(body);
   }
 
-  const res = await fetch(`${PROXY_BASE}${path}`, init);
+  const res = await workerFetch(`${PROXY_BASE}${path}`, init);
   if (!res.ok) {
     throw new Error(`Note API request failed (${res.status}): ${method} ${path}`);
   }
@@ -272,7 +273,7 @@ export const notesClient: CloudNotesProvider = {
       form.append('file', new Blob([bytes], { type: mime || 'application/octet-stream' }), filename || 'image.png');
       form.append('bucket', 'notes');
 
-      const res = await fetch(`${PROXY_BASE}/v1/minio/upload`, {
+      const res = await workerFetch(`${PROXY_BASE}/v1/minio/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: form,

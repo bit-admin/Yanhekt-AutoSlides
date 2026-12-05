@@ -11,6 +11,7 @@ import {
   type UserData,
 } from "../lib/api";
 import { invalidateAll } from "../lib/requestCache";
+import { setSignInRecheck } from "../lib/workerFetch";
 import { parseBookmarkletReturn, RETURN_PARAMS, type BookmarkletReturn } from "../lib/bookmarkletReturn";
 import { getYanhe2Profile, verifyYanhe2, type Yanhe2Verification } from "../lib/yanhe2Api";
 import type { Yanhe2Session } from "../../../shared/yanhe2Session";
@@ -252,6 +253,7 @@ function notifyIdentityReady(): void {
 
 /** Store a token whose /v1/user answer is in hand, as a new sign-in. */
 function commitSignIn(candidate: string, user: UserData, yanhe2Session?: Yanhe2Session): void {
+  lastSignInCheck = Date.now();
   storeSession({ token: candidate, account: user.badge, name: user.nickname, signedInAt: Date.now() });
   userData.value = user;
   if (yanhe2Session) saveYanhe2Session(currentSessionAccount(), yanhe2Session);
@@ -380,6 +382,8 @@ function consumeUrlToken(): void {
 }
 
 let storedSessionHydration: Promise<void> | null = null;
+/** The visit's first check of the stored token has finished. */
+let storedSessionChecked = false;
 /** The Yanhe 2.0 renewal running (page load or tab shown), so only one runs at a time. */
 let yanhe2Renewal: Promise<void> | null = null;
 
@@ -394,7 +398,11 @@ let yanhe2Renewal: Promise<void> | null = null;
  * set up right after the guard already sees the verifying state.
  */
 function ensureStoredSession(): Promise<void> {
-  if (!storedSessionHydration) storedSessionHydration = hydrateStoredSession();
+  if (!storedSessionHydration) {
+    storedSessionHydration = hydrateStoredSession().finally(() => {
+      storedSessionChecked = true;
+    });
+  }
   return storedSessionHydration;
 }
 
@@ -411,6 +419,7 @@ async function hydrateStoredSession(): Promise<void> {
       // being checked: this answer is about a token that is no longer the one.
       if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
       if (result.valid && result.userData) {
+        lastSignInCheck = Date.now();
         // Read before notifyIdentityReady refreshes the Yanhe 2.0 session.
         const yanhe2Lapsed = hasLapsedYanhe2Session(result.userData.badge);
         // Refresh the stored account and name only after verification.
@@ -426,21 +435,93 @@ async function hydrateStoredSession(): Promise<void> {
         // Definitively invalid: sign in again from Keep Me Signed In, or clear
         // it. On network errors keep the token so a transient outage doesn't
         // sign the user out.
-        const renewal = await renewDeadToken();
-        if (renewal === "signed_in") return;
-        if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
-        storeSession(null);
-        userData.value = null;
-        if (renewal) {
-          deferredRenewal.value = { account: renewal.account, sealed: renewal.sealed };
-          if (renewal.flow) deferredFlow.value = renewal.flow;
-          renewalNeedsCode.value = { account: renewal.account };
-        }
+        await dropDeadToken(generation);
       }
     } finally {
       endVerification();
     }
   }
+}
+
+/**
+ * The stored token was refused: sign the same account in again from Keep Me
+ * Signed In without texting a code, or clear the session (keeping a renewal
+ * that only needs its code for the login page). `generation` is the identity
+ * the refused check began with; a change since leaves everything alone.
+ */
+async function dropDeadToken(generation: number): Promise<void> {
+  const renewal = await renewDeadToken();
+  if (renewal === "signed_in") return;
+  if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
+  storeSession(null);
+  userData.value = null;
+  if (renewal) {
+    deferredRenewal.value = { account: renewal.account, sealed: renewal.sealed };
+    if (renewal.flow) deferredFlow.value = renewal.flow;
+    renewalNeedsCode.value = { account: renewal.account };
+  }
+}
+
+// ---- Re-checking the sign-in while the page is open --------------------------
+// A token can die while a tab sits open (it expires, or the account signs out
+// elsewhere), and the visit's one check would never notice. So a signed-in tab
+// asks again every hour while it is visible, when it is shown again after more
+// than an hour, and whenever our Worker refuses a request with 401
+// (lib/workerFetch.ts). Each check is one `/api/yanhekt/v1/user`.
+
+const RECHECK_INTERVAL_MS = 60 * 60 * 1000;
+/** How often the visible tab looks at the clock; the look itself sends nothing. */
+const RECHECK_TICK_MS = 60 * 1000;
+/** When the stored token was last confirmed (a verified check or a sign-in), ms. */
+let lastSignInCheck = 0;
+let signInRecheck: Promise<boolean> | null = null;
+
+/**
+ * Check the stored token again, one run at a time. True when the same token
+ * still holds; false when there is none, it changed meanwhile, Yanhekt could
+ * not be reached, or it was refused (which starts the signed-out handling).
+ * Before the visit's first check has finished, that check is the answer.
+ */
+function recheckSignIn(): Promise<boolean> {
+  if (!signInRecheck) {
+    signInRecheck = runSignInRecheck().finally(() => {
+      signInRecheck = null;
+    });
+  }
+  return signInRecheck;
+}
+
+async function runSignInRecheck(): Promise<boolean> {
+  const checked = token.value;
+  if (!checked) return false;
+  if (!storedSessionChecked) {
+    await ensureStoredSession();
+    return token.value === checked && userData.value !== null;
+  }
+  // Not `isVerifyingToken`: the page carries on as signed in while it asks.
+  const generation = identityGeneration;
+  const result = await verifyToken(checked);
+  if (generation !== identityGeneration || token.value !== checked) return false;
+  if (result.valid) {
+    lastSignInCheck = Date.now();
+    return true;
+  }
+  if (!result.networkError) await dropDeadToken(generation);
+  return false;
+}
+
+/** The visible, signed-in tab's check is due. */
+function recheckIfDue(): void {
+  if (document.visibilityState !== "visible") return;
+  if (!token.value || userData.value === null || !storedSessionChecked) return;
+  if (Date.now() - lastSignInCheck < RECHECK_INTERVAL_MS) return;
+  void recheckSignIn();
+}
+
+setSignInRecheck(recheckSignIn);
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  window.setInterval(recheckIfDue, RECHECK_TICK_MS);
+  document.addEventListener("visibilitychange", recheckIfDue);
 }
 
 export interface SignInAttempt {

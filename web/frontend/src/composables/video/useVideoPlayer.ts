@@ -6,6 +6,7 @@ import {
   createSingleStreamHlsErrorHandler,
 } from "./useVideoErrorRecovery";
 import { useDualStreamPlayer } from "./useDualStreamPlayer";
+import { attachPlaybackSignInRecheck, createPlaybackSignInRecheck } from "./playbackSignInRecheck";
 import { isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from "./streamFallback";
 import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import { authStore } from "../../stores/authStore";
@@ -67,6 +68,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   let isHlsRecovering = false;
   // Set when the browser lacks MSE and plays HLS natively (Safari/iOS).
   let usingNativeHls = false;
+  const nativeSignInRecheck = createPlaybackSignInRecheck();
   let sourceGeneration = 0;
   let playbackGeneration = 0;
 
@@ -560,6 +562,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         hls.value.attachMedia(videoPlayer.value);
 
         hls.value.on(Events.MANIFEST_PARSED, onReady);
+        attachPlaybackSignInRecheck(hls.value);
 
         attachEmptyRecordingGuard(hls.value, () => {
           if (isCurrent()) onEmptyStream(stream.type);
@@ -862,6 +865,13 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         }
       }, 2000);
       return;
+    }
+
+    // Native HLS hides the status: any failure may be a sign-in that died
+    // while the page was open. Checked before the retry below reloads.
+    if (usingNativeHls && errorCode !== 1) {
+      await nativeSignInRecheck();
+      if (!isCurrent()) return;
     }
 
     if (target.currentTime > 0) {

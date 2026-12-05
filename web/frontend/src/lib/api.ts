@@ -9,6 +9,7 @@ import { parseUserProgress, progressBucket, resumePositionFor } from "./watchPro
 import { cached, invalidate } from "./requestCache";
 import { indexSessionIds } from "./indexApi";
 import { identityKey } from "./identityKey";
+import { workerFetch } from "./workerFetch";
 
 
 export type UserData = YanhektUser;
@@ -424,7 +425,7 @@ async function requestMethod<T>(
     init.body = JSON.stringify(body);
   }
 
-  const response = await fetch(`${PROXY_BASE}${path}`, init);
+  const response = await workerFetch(`${PROXY_BASE}${path}`, init);
   if (response.status === 403) {
     throw new Error("Authentication failed, please check if token is valid");
   }
@@ -1064,7 +1065,7 @@ export async function reportWatchProgress(sessionId: string, seconds: number, to
   if (!id || !token || !(seconds > 0)) return;
 
   try {
-    await fetch(`${PROXY_BASE}/v1/course/session/user/progress`, {
+    await workerFetch(`${PROXY_BASE}/v1/course/session/user/progress`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: id, seconds: progressBucket(seconds) }),

@@ -9,6 +9,7 @@
 // empty-choices 2xx gets one retry. 503 and other statuses fail fast.
 
 import { createLogger } from '../logger';
+import { workerFetch } from '../workerFetch';
 
 const log = createLogger('LLMClient');
 
@@ -129,7 +130,9 @@ async function attemptChatCompletion(req: ChatImageRequest): Promise<LLMResult> 
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await fetch(`${req.baseUrl}/chat/completions`, {
+    // Only the builtin service is this site's own Worker.
+    const send = req.baseUrl === BUILTIN_API_BASE_URL ? workerFetch : fetch;
+    response = await send(`${req.baseUrl}/chat/completions`, {
       method: 'POST',
       signal: controller.signal,
       headers: {

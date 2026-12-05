@@ -77,11 +77,13 @@ export function useTranscript(opts: {
     const playlist = toValue(opts.playlistUrl)
     try {
       const outcome = await measureCaptionDelay(
-        { fetch: (url, init) => fetch(url, { ...init, credentials: 'omit' }), decode: decodeWithWebAudio },
+        // The mic file is cross-origin and goes without credentials (the
+        // default); the screen playlist is this site's own `/hls/`.
+        { fetch: (url, init) => fetch(url, init), decode: decodeWithWebAudio },
         {
           lines: lines.value,
           micUrl: toValue(opts.micUrl),
-          playlistUrl: playlist ? withoutProgressReport(playlist) : null,
+          playlistUrl: playlist,
           signal: abort.signal,
           onProgress: (fraction) => {
             if (mine === generation) progress.value = fraction
@@ -185,13 +187,6 @@ export function useTranscript(opts: {
     setManualDelay,
     toggleCaptions,
   }
-}
-
-/** The player's relay URL opts into watch-progress reporting with `sid`; this reader must not. */
-function withoutProgressReport(playlistUrl: string): string {
-  const url = new URL(playlistUrl, window.location.origin)
-  url.searchParams.delete('sid')
-  return url.href
 }
 
 export type UseTranscriptReturn = ReturnType<typeof useTranscript>

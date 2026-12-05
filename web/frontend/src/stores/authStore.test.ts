@@ -887,3 +887,59 @@ describe("The SMS step across a reload", () => {
     expect(sessionStorage.getItem(key)).toBeNull();
   });
 });
+
+describe("re-checking the sign-in while the page is open", () => {
+  async function signedIn() {
+    const store = await freshStore(TOKEN_A);
+    const hydration = store.authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await hydration;
+    pending.length = 0;
+    const { recheckSignIn } = await import("../lib/workerFetch");
+    return { ...store, recheckSignIn };
+  }
+
+  it("answers from the visit's first check while that is still running", async () => {
+    const { authStore } = await freshStore(TOKEN_A);
+    const { recheckSignIn } = await import("../lib/workerFetch");
+    const recheck = recheckSignIn();
+    await Promise.resolve();
+    expect(pending).toHaveLength(1);
+    pending[0].answer(user("A"));
+    expect(await recheck).toBe(true);
+    expect(pending).toHaveLength(1);
+    expect(authStore.isLoggedIn.value).toBe(true);
+  });
+
+  it("asks once for callers that hit a refusal together", async () => {
+    const { recheckSignIn } = await signedIn();
+    const first = recheckSignIn();
+    const second = recheckSignIn();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].token).toBe(TOKEN_A);
+    pending[0].answer(user("A"));
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+  });
+
+  it("signs out when the token is refused, and keeps it when Yanhekt cannot be reached", async () => {
+    const offline = await signedIn();
+    const unreachable = offline.recheckSignIn();
+    pending[0].answer({ valid: false, networkError: true });
+    expect(await unreachable).toBe(false);
+    expect(offline.authStore.isLoggedIn.value).toBe(true);
+
+    const refused = await signedIn();
+    const dead = refused.recheckSignIn();
+    pending[0].answer({ valid: false });
+    expect(await dead).toBe(false);
+    expect(refused.authStore.isLoggedIn.value).toBe(false);
+    expect(localStorage.getItem("autoslides.yanhektSession")).toBeNull();
+  });
+
+  it("does nothing without a stored token", async () => {
+    await freshStore(null);
+    const { recheckSignIn } = await import("../lib/workerFetch");
+    expect(await recheckSignIn()).toBe(false);
+    expect(pending).toHaveLength(0);
+  });
+});
