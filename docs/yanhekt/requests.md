@@ -236,7 +236,7 @@ request, so a request saved matters more than on the desktop.
   lifetime (no separate main-process memo).
 - **Watch position (D5′):** `getResumePosition(sessionId, token, course,
   duration?)` reads the list row past the list's 5-minute memo (a memo would
-  resurrect a stale playhead), and the write is the `/hls/segment` piggyback or the
+  resurrect a stale playhead), and the write is the `/hls/` segment piggyback or the
   edge `PUT`, never a wall-clock heartbeat.
 - **Current term:** `getAvailableSemesters` stores it in localStorage
   (`autoslides.currentTerm`) and uses it without a request while under an
@@ -266,7 +266,7 @@ the request cache. Any failure starts at 0 without a banner.
 
 The desktop sends the `PUT` from `renderer/shared/services/watchProgressService.ts`, shared by the playback page and the Lectures player: a **wall-clock** 5 s interval reporting `floor(currentTime / 5) * 5` whenever that bucket changes and the video is playing, plus one final report on teardown. Wall-clock rather than `timeupdate` because a watch tab may run at 16x, where media time would fire several PUTs a second. Both surfaces are user-controlled (`resumeFromServerProgress` / `resumeFromServerProgressLectures`, **default on** — the position is the user's own, on the platform they are signed in to, and the official player behaves the same way); **task-queue tabs never resume or report** — a batch extraction must cover the lecture from 0.
 
-**Web sends it from its own recorded-media routes instead.** A 5 s interval would cost ~1000 Worker requests per 90-minute lecture — four times what streaming it costs — so the heartbeat rides a request the browser is already making. `getRecordedPlaybackData` adds `&sid=<session id>` to the `/hls/playlist.m3u8` URL; the web Worker's rewriter (`web/src/lib/recordedMedia.ts`) carries it into every segment line; and an hls.js `fLoader` appends the live playhead as `&p=<floor(t/5)*5>` to each segment fetch. The Worker then PUTs it inside `ctx.waitUntil` — a **subrequest**, which Cloudflare does not bill as a request. The Worker cannot derive the position itself: hls.js fetches up to a full 30 s buffer ahead, so a segment's own media offset would resume the lecture roughly a minute late. The only billed reports are at the edges: **on pause** (the play→pause edge, spotted in a purely local 5 s tick so it covers every way a video can stop, in single and dual mode) and **on close** (`stop()` plus a `pagehide` handler). There is deliberately no wall-clock fallback for sessions that cannot piggyback — native HLS, or a relay that ignores `sid` — because that would reintroduce exactly the per-lecture-minute cost the design exists to avoid; those viewers still resume correctly and lose only granularity if the tab is killed mid-play. Native HLS is narrower than "Safari": `Hls.isSupported()` is true wherever `ManagedMediaSource`, `MediaSource` or `WebKitMediaSource` exists, so desktop Safari, iPadOS and iOS 17.1+ all piggyback — it is iPhones before 17.1 and MSE-disabled browsers that do not. Dual streams report from the **master** instance only. This is the one place the recorded-media routes forward `t=` to Yanhekt, as the Bearer the progress API requires, and it only happens when the caller sends `sid`.
+**Web sends it from its own recorded-media routes instead.** A 5 s interval would cost ~1000 Worker requests per 90-minute lecture — four times what streaming it costs — so the heartbeat rides a request the browser is already making. An hls.js `fLoader`, while playing, appends `&sid=<session id>&p=<floor(t/5)*5>` to the `/hls/` segment URLs it fetches and sends the viewer's login token as `Authorization: Bearer` on those requests only (not on playlist, prefetch or paused fetches). The Worker then PUTs it inside `ctx.waitUntil` — a **subrequest**, which Cloudflare does not bill as a request. The Worker cannot derive the position itself: hls.js fetches up to a full 30 s buffer ahead, so a segment's own media offset would resume the lecture roughly a minute late. The only billed reports are at the edges: **on pause** (the play→pause edge, spotted in a purely local 5 s tick so it covers every way a video can stop, in single and dual mode) and **on close** (`stop()` plus a `pagehide` handler). There is deliberately no wall-clock fallback for sessions that cannot piggyback — native HLS — because that would reintroduce exactly the per-lecture-minute cost the design exists to avoid; those viewers still resume correctly and lose only granularity if the tab is killed mid-play. Native HLS is narrower than "Safari": `Hls.isSupported()` is true wherever `ManagedMediaSource`, `MediaSource` or `WebKitMediaSource` exists, so desktop Safari, iPadOS and iOS 17.1+ all piggyback — it is iPhones before 17.1 and MSE-disabled browsers that do not. Dual streams report from the **master** instance only. This is the one place the recorded-media routes forward the login token to Yanhekt, as the Bearer the progress API requires, and it only happens when `sid`, `p` and the Bearer are all present.
 
 ## 7. Who calls what, across packages
 
@@ -275,15 +275,15 @@ The desktop sends the `PUT` from `renderer/shared/services/watchProgressService.
 | Course list / detail / tags | `ApiClient` | `/api/yanhekt/…` | proxy; Bearer stripped | anonymous `fetchCourse` |
 | Session list | `getCourseInfo` (auth) | same | proxy; Bearer kept | — |
 | Session by id | `getSessionDownloadInfo` (download-by-id; anonymous-ok) + `getSessionProgress` (auth, `user_progress`) | `getResumePosition` reads `user_progress` | allowlisted; **Bearer kept** (it carries `user_progress`) | `fetchSession` |
-| Watch progress PUT | `reportSessionProgress` (watch + Lectures; setting, default on) | tail + native-HLS only; the rest rides `/hls/segment` | exact-match `PUT` allowlist; piggybacked on `/hls/segment?…&sid=&p=` | — |
+| Watch progress PUT | `reportSessionProgress` (watch + Lectures; setting, default on) | tail + native-HLS only; the rest rides the `/hls/` segments | exact-match `PUT` allowlist; piggybacked on `/hls/<path>?sid=&p=` with the token as Bearer | — |
 | Public live / search | anonymous-ok | proxy; stripped | stripped | — |
 | Personal live / private courses / subscribe | auth | proxy; kept | kept | — |
 | `/v1/user` | `verifyToken` | proxy | kept | — |
 | Logout | `revokeToken` | proxy | kept | — |
 | Notes | course notes sync only (`CourseCloudStore`) | `/api/yanhekt/v1/note*` | kept | — |
 | MinIO upload | `shareService` | `/api/yanhekt/v1/minio/upload` | kept | — |
-| Video token | `getVideoToken` (anonymous-ok) | — | anonymous mint `id=0` for `/hls/*` (not allowlisted for the SPA) | — |
-| Sign VOD | main-process proxy | — | `/hls/playlist.m3u8` `/hls/segment` | — |
+| Video token | `getVideoToken` (anonymous-ok) | — | anonymous mint `id=0` for `/hls/*` (web Worker mints it; not allowlisted for the SPA) | — |
+| Sign VOD | main-process proxy | — | `/hls/<cvideo path>` | — |
 | Live HLS | optional intranet map | **direct CDN** | — | — |
 | COSS list/get | `shareService` / `shareResolve` | `shareResolve` | — | `resolver.ts` |
 | CAS | `campusSso/` | `/api/login` | `campusSso.ts` | — |

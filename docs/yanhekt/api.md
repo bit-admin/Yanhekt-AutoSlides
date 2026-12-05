@@ -81,7 +81,7 @@ Authorization: Bearer <32-hex login token>   # omit on anonymous-ok GETs
 
 For public course/session/list/video **metadata** GETs, live probes show the signature is cosmetic: the headers that actually matter are **`Xdomain-Client: web_user`** plus **`Origin: https://www.yanhekt.cn`** (or that Referer). We still send the full set so we match the official SPA and the authenticated routes.
 
-**Browser on `learn.ruc.edu.kg` cannot call cbiz.** A foreign Origin is HTTP **403** at the edge (not merely missing CORS). `web/src/routes/yanhektProxy.ts` spoofs the official Origin. The SPA must still send `Authorization: Bearer <32-hex>` on every `/api/yanhekt/*` request (malformed → 403 **before** upstream) so the Worker is not an open proxy; the Worker then **strips** Bearer on anonymous-ok GETs.
+**Browser on `www.yanhekt.org` cannot call cbiz.** A foreign Origin is HTTP **403** at the edge (not merely missing CORS). `web/src/routes/yanhektProxy.ts` spoofs the official Origin. The SPA must still send `Authorization: Bearer <32-hex>` on every `/api/yanhekt/*` request (malformed → 403 **before** upstream) so the Worker is not an open proxy; the Worker then **strips** Bearer on anonymous-ok GETs.
 
 Notes (`/v1/note*`) and MinIO only require `Authorization` + `Xdomain-Client: web_user` + official Origin; desktop `ShareService` does not send `Xclient-*` for MinIO.
 

@@ -5,8 +5,8 @@ This monorepo holds five independently installed packages: no root `package.json
 | Package | Path | Runtime | Public host | Developer page |
 |---|---|---|---|---|
 | Desktop app | [`autoslides/`](../autoslides/) | Electron (Forge + Vite) + Vue 3 | GitHub Releases | [desktop.md](desktop.md) |
-| Web client | [`web/`](../web/) | Cloudflare Worker (Hono) + Vue 3 SPA; also the Index API (D1) and share links (KV) | [learn.ruc.edu.kg](https://learn.ruc.edu.kg) | [web.md](web.md) |
-| Share / Index | [`share/`](../share/) | Static Cloudflare Worker (no code), two React SPAs | [share.ruc.edu.kg](https://share.ruc.edu.kg), [search.ruc.edu.kg](https://search.ruc.edu.kg) | [share.md](share.md) |
+| Web client | [`web/`](../web/) | Cloudflare Worker (Hono) + Vue 3 SPA; also the Index API (D1) and share links (KV) | [www.yanhekt.org](https://www.yanhekt.org) | [web.md](web.md) |
+| Share / Index | [`share/`](../share/) | Static Cloudflare Worker (no code), two React SPAs | [share.yanhekt.org](https://share.yanhekt.org), [search.yanhekt.org](https://search.yanhekt.org) | [share.md](share.md) |
 | Session indexer | [`indexer/`](../indexer/) | Node CLI + SQLite (no sign-in), uploads to Cloudflare D1 | GitHub Actions | [`indexer/README.md`](../indexer/README.md) |
 
 Commands always run **inside** the package directory (`cd autoslides && npm test`), never from the repo root, except the drift checker and the audit gate.
@@ -60,15 +60,15 @@ Worker config is split on purpose:
                                │ local       │ course index files
                                │ 127.0.0.1   ▼
                                │        ┌────────────┐
-                               │        │  share/    │  share.ruc.edu.kg  /v1 viewer
-                               │        │  static    │  search.ruc.edu.kg / Index site
+                               │        │  share/    │  share.yanhekt.org  /v1 viewer
+                               │        │  static    │  search.yanhekt.org / Index site
                                │        └─────┬──────┘
                                │              │ /api/share/*, /api/index/* (routes)
                                ▼              ▼
              Yanhekt  cbiz / cvideo / coss.yanhekt.cn      Yanhe 2.0  aita.yanhekt.cn
                                ▲                                  ▲
                     ┌──────────┴──────────┐                       │
-                    │       web/          │  learn.ruc.edu.kg ────┘
+                    │       web/          │  www.yanhekt.org ────┘
                     │  Worker + Vue SPA   │  /api/yanhe2/*
                     │  KV + D1            │
                     └─────────────────────┘

@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://search.ruc.edu.kg">🌐 在线使用</a> •
+    <a href="https://search.yanhekt.org">🌐 在线使用</a> •
     <a href="../README.md">💻 桌面版</a>
   </p>
 
@@ -25,17 +25,17 @@
 > **Disclaimer**: This tool is intended strictly for personal study; users assume full legal responsibility for ensuring their usage complies with all applicable copyright laws and platform regulations. Terms and Conditions apply.
 > <br> **免责声明**：本工具严格仅供个人学习之用；用户须自行承担全部法律责任，确保其使用符合所有适用的版权法及平台规例。受条款及细则约束。
 >
-> <p align="center"><a href="https://learn.ruc.edu.kg/terms">Read full Terms and Conditions / 按此查阅完整条款及细则</a></p>
+> <p align="center"><a href="https://www.yanhekt.org/terms">Read full Terms and Conditions / 按此查阅完整条款及细则</a></p>
 >
 > This tool is NOT an official application of, and is NOT affiliated with, associated with, endorsed by, or in any way connected to Beijing Institute of Technology (BIT), or any of their subsidiaries or affiliates. All product and company names are trademarks™ or registered® trademarks of their respective holders.
 > <br> 本工具**并非**北京理工大学（BIT）的官方应用程式，亦与其或其任何附属机构或关联方无任何关联、联系、获其认可或以任何方式相关。所有产品及公司名称均为其各自持有人的商标™或注册®商标。
 
 ## ✨ 这是什么
 
-[share.ruc.edu.kg](https://share.ruc.edu.kg) 与 [search.ruc.edu.kg](https://search.ruc.edu.kg) 👈 是 [AutoSlides](../README.md) 的分享端与课程索引站：
+[share.yanhekt.org](https://share.yanhekt.org) 与 [search.yanhekt.org](https://search.yanhekt.org) 👈 是 [AutoSlides](../README.md) 的分享端与课程索引站：
 
-- **幻灯片分享页**（`share.ruc.edu.kg/v1/…`）——把一条链接里的整套课件排成一页长文档，可以整包下载、存成 PDF，也可以下载幻灯片时间轴。打开不需要登录。
-- **课程索引**（`search.ruc.edu.kg`）——按课程名、教师、课程唯一编码查找延河课堂的历年课程，数据来自 [`indexer/`](../indexer/) 爬取的课程目录。接口说明：[`docs/index-api.md`](../docs/index-api.md)。
+- **幻灯片分享页**（`share.yanhekt.org/v1/…`）——把一条链接里的整套课件排成一页长文档，可以整包下载、存成 PDF，也可以下载幻灯片时间轴。打开不需要登录。
+- **课程索引**（`search.yanhekt.org`）——按课程名、教师、课程唯一编码查找延河课堂的历年课程，数据来自 [`indexer/`](../indexer/) 爬取的课程目录。接口说明：[`docs/index-api.md`](../docs/index-api.md)。
 
 <p align="center">
   <img src="docs/viewer.png" width="80%" alt="幻灯片分享页" />

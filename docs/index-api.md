@@ -1,6 +1,6 @@
 # Index API
 
-The Index API answers questions about Yanhekt courses from our own copy of the catalogue: the `yanhekt-index` D1 database, which [`indexer/`](../indexer/) fills by walking session ids without logging in. It is served by the web Worker ([`web/`](../web/), `src/routes/courseIndex.ts`) under `/api/index/`, on the web app's own hostname and on the Index site's (`search.ruc.edu.kg`, whose `/api/index/*` is routed to the web Worker).
+The Index API answers questions about Yanhekt courses from our own copy of the catalogue: the `yanhekt-index` D1 database, which [`indexer/`](../indexer/) fills by walking session ids without logging in. It is served by the web Worker ([`web/`](../web/), `src/routes/courseIndex.ts`) under `/api/index/`, on the web app's own hostname and on the Index site's (`search.yanhekt.org`, whose `/api/index/*` is routed to the web Worker).
 
 It is deliberately small: it returns course ids and the few fields needed to show a match, plus each course's session ids. Everything else about a course or a session (times, titles, recordings) comes from Yanhekt, which serves it by id without login. A client can read it there itself, or, for a course the index holds, through [`/api/index/courses/{id}/yanhekt`](#get-apiindexcoursesidyanhekt), which reads Yanhekt live. Only the list of a course's sessions needs our crawl.
 
@@ -19,7 +19,7 @@ It is deliberately small: it returns course ids and the few fields needed to sho
 | `GET /api/index/terms` | the terms the index holds, and when it was last updated |
 | `/api/index/*` (anything else) | `404` |
 
-The Index site (`/`, `/search`, `/course/{id}` on `search.ruc.edu.kg`) is a static page that reads this API.
+The Index site (`/`, `/search`, `/course/{id}` on `search.yanhekt.org`) is a static page that reads this API.
 
 The API is not versioned in the path. Changes will be additive (new fields, new parameters); a breaking change would move to new paths.
 

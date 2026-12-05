@@ -21,7 +21,7 @@
 
   <p>
     <a href="https://github.com/bit-admin/Yanhekt-AutoSlides/releases/latest">下载桌面版</a> ·
-    <a href="https://learn.ruc.edu.kg">网页版</a> ·
+    <a href="https://www.yanhekt.org">网页版</a> ·
     <a href="#-快速开始">快速开始</a> ·
     <a href="#-功能特性">功能特性</a> ·
     <a href="#-架构设计">架构设计</a> ·
@@ -36,7 +36,7 @@
 > **Disclaimer**: AutoSlides is for personal, non-commercial study of materials you are entitled to access. Lecture recordings, slides, and other course materials remain the property of their authors, Beijing Institute of Technology, or other rights holders. **Do not redistribute, post, or sell them without permission**; doing so may infringe copyright and lead to legal liability, which you bear alone. The developer has taken reasonable efforts to remind users of this, including copyright notices in exported files. The software is provided "as is", without warranty. Use of AutoSlides is subject to the Terms and Conditions.
 > <br> **免责声明**：AutoSlides 仅供用户就其有权访问的材料作个人、非商业的学习之用。课堂录像、幻灯片及其他课程资料仍属其作者、北京理工大学或其他权利人所有。**未经许可，请勿再分发、公开发布或出售**；此等行为可能侵犯版权并引致法律责任，概由用户自行承担。开发者已采取合理措施作出提醒，包括在导出文件中加入版权提示。本软件按「现状」提供，不附带任何保证。使用 AutoSlides 须受条款及细则约束。
 >
-> <p align="center"><a href="https://learn.ruc.edu.kg/terms">Terms and Conditions / 条款及细则</a> · <a href="https://learn.ruc.edu.kg/copyright">Copyright Notice / 版权声明</a></p>
+> <p align="center"><a href="https://www.yanhekt.org/terms">Terms and Conditions / 条款及细则</a> · <a href="https://www.yanhekt.org/copyright">Copyright Notice / 版权声明</a></p>
 >
 > This tool is NOT an official application of, and is NOT affiliated with, endorsed by, or in any way connected to Beijing Institute of Technology (BIT) or Yanhe Classroom. All product and company names are trademarks™ or registered® trademarks of their respective holders.
 > <br> 本工具**并非**北京理工大学（BIT）或延河课堂的官方应用程式，亦与其无任何关联、获其认可或以任何方式相关。所有产品及公司名称均为其各自持有人的商标™或注册®商标。
@@ -80,18 +80,18 @@
   <tbody>
     <tr>
       <td>
-        <a href="https://learn.ruc.edu.kg">网页版</a> 👈
+        <a href="https://www.yanhekt.org">网页版</a> 👈
       </td>
       <td>
         <a href="web/README.md">web/README.md</a>
       </td>
       <td>
-        浏览器里的 AutoSlides：免安装，边看边提取幻灯片，导出 PDF / ZIP，支持延河 2.0 的服务端幻灯片与字幕；手机与平板同样可用。查看<a href="https://learn.ruc.edu.kg/demo/">在线演示</a> 👈，或在此<a href="https://learn.ruc.edu.kg/connection">检查网络连接</a> 👈。
+        浏览器里的 AutoSlides：免安装，边看边提取幻灯片，导出 PDF / ZIP，支持延河 2.0 的服务端幻灯片与字幕；手机与平板同样可用。查看<a href="https://www.yanhekt.org/demo/">在线演示</a> 👈，或在此<a href="https://www.yanhekt.org/connection">检查网络连接</a> 👈。
       </td>
     </tr>
     <tr>
       <td>
-        <a href="https://share.ruc.edu.kg">公共索引</a> 👈
+        <a href="https://search.yanhekt.org">公共索引</a> 👈
       </td>
       <td>
         <a href="share/README.md">share/README.md</a>
@@ -719,8 +719,8 @@ autoslides --help
 | 目录 | 角色 | 线上地址 / 产物 |
 |------|------|-----------------|
 | [`autoslides/`](autoslides/) | Electron 桌面客户端（Vue 3 + Vite + Forge），含 `yhdl` / `autoslides` 命令行 | GitHub Releases |
-| [`web/`](web/) | 浏览器客户端：Hono Worker + Vue 3 SPA | [learn.ruc.edu.kg](https://learn.ruc.edu.kg) · [`web/README.md`](web/README.md) |
-| [`share/`](share/) | 分享查看器 + 公共索引（Worker + 两套 React SPA） | [share.ruc.edu.kg](https://share.ruc.edu.kg) · [`share/README.md`](share/README.md) |
+| [`web/`](web/) | 浏览器客户端：Hono Worker + Vue 3 SPA | [www.yanhekt.org](https://www.yanhekt.org) · [`web/README.md`](web/README.md) |
+| [`share/`](share/) | 分享查看器 + 公共索引（Worker + 两套 React SPA） | [share.yanhekt.org](https://share.yanhekt.org) · [`share/README.md`](share/README.md) |
 | [`indexer/`](indexer/) | Node 命令行：抓取延河课堂公开节次，生成公共索引数据和课程索引 | GitHub Actions · [`indexer/README.md`](indexer/README.md) |
 
 图像分析算法（SSIM、pHash、ML 分类、自动裁剪）的数学推导请参阅 [AutoSlides Image Analysis Technical Report](docs/image-analysis-technical-report.pdf)。
@@ -730,8 +730,8 @@ autoslides --help
 ```mermaid
 flowchart LR
   Desktop["autoslides/<br/>Electron"]
-  Web["web/<br/>learn.ruc.edu.kg"]
-  Share["share/<br/>share.ruc.edu.kg"]
+  Web["web/<br/>www.yanhekt.org"]
+  Share["share/<br/>share.yanhekt.org"]
   Indexer["indexer/<br/>GitHub Actions"]
   Yanhekt["延河课堂<br/>cbiz / cvideo / coss"]
   Yanhe2["延河 2.0<br/>aita"]

@@ -1,6 +1,6 @@
 # `share/`: slide viewer and Index site
 
-A static Worker with no code serves two frontends from one `dist/`: the `/v1` slide share viewer and the **Index site** at `/`, a course lookup. It answers on two hostnames, `share.ruc.edu.kg` (the viewer) and `search.ruc.edu.kg` (the Index site); both serve the same files. Every request is an asset request, so none counts as a Worker request.
+A static Worker with no code serves two frontends from one `dist/`: the `/v1` slide share viewer and the **Index site** at `/`, a course lookup. It answers on two hostnames, `share.yanhekt.org` (the viewer) and `search.yanhekt.org` (the Index site); both serve the same files. Every request is an asset request, so none counts as a Worker request.
 
 Their API is the web Worker's ([web.md](web.md#slide-share-short-links)): the web Worker's wrangler config routes `/api/share/*` on the share hostname and `/api/index/*` on the Index hostname to itself. On the same hostname a route takes precedence over a custom domain, so both frontends call their API same-origin. The Index API contract is [index-api.md](index-api.md); the user-facing explanation (in Chinese) is [`share/README.md`](../share/README.md).
 
