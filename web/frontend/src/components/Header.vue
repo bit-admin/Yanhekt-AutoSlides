@@ -174,6 +174,14 @@
               </svg>
               <span>{{ $t('settings.settings') }}</span>
             </button>
+            <button class="dropdown-item" type="button" @click="openDataControl">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <span>{{ $t('settings.dataControlSection') }}</span>
+            </button>
             <div class="dropdown-divider"></div>
             <button v-if="!yanhe2Session" class="dropdown-item" type="button" @click="signInYanhe2">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -277,6 +285,12 @@ const closeUserMenu = () => {
 const openSettings = () => {
   closeUserMenu()
   navigate('settings')
+}
+
+// A shortcut to the Data Control section of Settings (SettingsPage scrolls to it).
+const openDataControl = () => {
+  closeUserMenu()
+  void router.push({ name: 'settings', hash: '#data-control' })
 }
 
 // The login page sees someone is signed in and only adds Yanhe 2.0.

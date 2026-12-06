@@ -163,14 +163,50 @@
             </div>
           </div>
         </div>
+
+        <div id="data-control" ref="dataSectionRef" class="advanced-setting-section">
+          <h4>{{ $t('settings.dataControlSection') }}</h4>
+
+          <div class="setting-item">
+            <div class="setting-description">{{ $t('settings.slidesDbDescription') }}</div>
+            <div class="data-actions">
+              <button class="btn" type="button" :disabled="dataBusy !== null" @click="exportSlidesDb">
+                {{ $t('settings.exportSlidesDb') }}
+              </button>
+              <button class="btn" type="button" :disabled="dataBusy !== null" @click="importInputRef?.click()">
+                {{ $t('settings.importSlidesDb') }}
+              </button>
+              <button class="btn btn-danger-outline" type="button" :disabled="dataBusy !== null" @click="clearAllData">
+                {{ $t('settings.clearAllData') }}
+              </button>
+              <input
+                ref="importInputRef"
+                type="file"
+                class="data-file-input"
+                :accept="importAccept"
+                @change="onImportFile"
+              />
+            </div>
+            <div class="setting-description data-actions-note">{{ $t('settings.clearAllDataDescription') }}</div>
+            <div
+              v-if="dataStatus"
+              class="setting-hint"
+              :class="{ 'setting-hint--error': dataStatus.kind === 'error' }"
+              role="status"
+            >
+              {{ dataStatus.text }}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onActivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import {
   configStore,
   persistConfig,
@@ -180,10 +216,24 @@ import {
 } from '../stores/configStore'
 import { setThemeMode, setLanguageMode } from '../stores/settingsStore'
 import { authStore } from '../stores/authStore'
+import { dialogStore } from '../stores/dialogStore'
+import {
+  SLIDE_ARCHIVE_EXTENSION,
+  SlideArchiveError,
+  buildSlideArchive,
+  parseSlideArchive,
+  slideArchiveFileName,
+} from '../lib/slideArchive'
+import { importSlideData, readAllSlideData } from '../lib/slideStore'
+import { clearAllLocalData } from '../lib/localData'
+import { downloadBlob } from '../lib/pdfExport'
+import { createLogger } from '../lib/logger'
 
 defineOptions({ name: 'SettingsPage' })
 
 const { t } = useI18n()
+const route = useRoute()
+const log = createLogger('SettingsPage')
 
 const themeMode = computed(() => configStore.themeMode)
 const languageMode = computed(() => configStore.languageMode)
@@ -229,6 +279,93 @@ const onCustomFieldChange = (
 ) => {
   configStore[field] = (e.target as HTMLInputElement).value.trim()
   persistConfig()
+}
+
+// --- Data Control ---
+
+const dataSectionRef = ref<HTMLElement | null>(null)
+const importInputRef = ref<HTMLInputElement | null>(null)
+const dataBusy = ref<null | 'export' | 'import' | 'clear'>(null)
+const dataStatus = ref<{ kind: 'info' | 'error'; text: string } | null>(null)
+// A renamed or re-zipped export still imports.
+const importAccept = `${SLIDE_ARCHIVE_EXTENSION},.zip`
+
+// The user menu's Data Control opens /settings#data-control. The page scrolls
+// inside .settings-body, so the router's own hash scrolling cannot reach it.
+const scrollToDataControl = () => {
+  if (route.hash !== '#data-control') return
+  void nextTick(() => dataSectionRef.value?.scrollIntoView({ block: 'start' }))
+}
+watch(() => route.hash, scrollToDataControl)
+onActivated(scrollToDataControl)
+
+const exportSlidesDb = async () => {
+  dataBusy.value = 'export'
+  dataStatus.value = { kind: 'info', text: t('settings.exportingSlidesDb') }
+  try {
+    const data = await readAllSlideData()
+    const bytes = buildSlideArchive(data)
+    downloadBlob(bytes, slideArchiveFileName(), 'application/octet-stream')
+    dataStatus.value = { kind: 'info', text: t('settings.exportSlidesDbDone', { count: data.slides.length }) }
+  } catch (error) {
+    if (error instanceof SlideArchiveError && error.code === 'empty') {
+      dataStatus.value = { kind: 'info', text: t('settings.exportSlidesDbEmpty') }
+    } else {
+      log.error('Slides DB export failed:', error)
+      dataStatus.value = { kind: 'error', text: t('settings.exportSlidesDbFailed') }
+    }
+  } finally {
+    dataBusy.value = null
+  }
+}
+
+const importErrorText = (error: unknown): string => {
+  if (error instanceof SlideArchiveError) {
+    if (error.code === 'invalid') return t('settings.importSlidesDbInvalid')
+    if (error.code === 'unsupportedVersion') return t('settings.importSlidesDbNewer')
+    if (error.code === 'empty') return t('settings.importSlidesDbEmpty')
+  }
+  return t('settings.importSlidesDbFailed')
+}
+
+const onImportFile = async (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // the same file can be picked again
+  if (!file) return
+  dataBusy.value = 'import'
+  dataStatus.value = { kind: 'info', text: t('settings.importingSlidesDb') }
+  try {
+    const parsed = parseSlideArchive(new Uint8Array(await file.arrayBuffer()))
+    const { imported, skipped } = await importSlideData(parsed, (done, total) => {
+      dataStatus.value = { kind: 'info', text: t('settings.importingSlidesDbProgress', { done, total }) }
+    })
+    let text = t('settings.importSlidesDbDone', { count: imported })
+    if (skipped > 0) text += ' ' + t('settings.importSlidesDbSkipped', { count: skipped })
+    if (parsed.unreadable > 0) text += ' ' + t('settings.importSlidesDbUnreadable', { count: parsed.unreadable })
+    dataStatus.value = { kind: 'info', text }
+  } catch (error) {
+    if (!(error instanceof SlideArchiveError)) log.error('Slides DB import failed:', error)
+    dataStatus.value = { kind: 'error', text: importErrorText(error) }
+  } finally {
+    dataBusy.value = null
+  }
+}
+
+const clearAllData = async () => {
+  const ok = await dialogStore.confirm({
+    title: t('settings.clearAllDataConfirmTitle'),
+    message: t('settings.clearAllDataConfirm'),
+    confirmText: t('settings.clearAllData'),
+    danger: true,
+  })
+  if (!ok) return
+  dataBusy.value = 'clear'
+  // Sign out first: it revokes the token before storage forgets it.
+  if (authStore.token.value) authStore.signOut()
+  await clearAllLocalData()
+  // Start over from a fresh page: every store read storage at import time.
+  window.location.replace(import.meta.env.BASE_URL)
 }
 </script>
 
@@ -457,6 +594,32 @@ const onCustomFieldChange = (
 
 .setting-hint--error {
   color: var(--danger);
+}
+
+.data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.data-actions-note {
+  margin: 10px 0 0;
+}
+
+.data-file-input {
+  display: none;
+}
+
+.btn-danger-outline {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--danger-hover);
+  color: var(--danger-hover);
 }
 
 @media (max-width: 600px) {

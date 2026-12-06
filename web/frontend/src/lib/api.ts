@@ -474,6 +474,8 @@ export async function revokeToken(token: string): Promise<void> {
   try {
     await fetch(`${PROXY_BASE}/v1/cas/logout`, {
       headers: { Authorization: `Bearer ${token}` },
+      // Survives the page going away (Clear All Data reloads right after).
+      keepalive: true,
     });
   } catch {
     // best-effort — ignore network failures

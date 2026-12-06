@@ -86,7 +86,9 @@ export interface FolderRecord {
   updatedAt: string;
 }
 
-const DB_NAME = 'autoslides-web';
+/** The slide store's IndexedDB name (Settings → Clear All Data deletes it). */
+export const SLIDE_DB_NAME = 'autoslides-web';
+const DB_NAME = SLIDE_DB_NAME;
 const DB_VERSION = 1;
 const SLIDES = 'slides';
 const TRASH = 'trash';
@@ -763,6 +765,79 @@ export async function commitFolderEdited(folder: string): Promise<void> {
       record.metadata.review.editedAt = new Date().toISOString();
     }
   });
+}
+
+// --- Slides DB export / import (Settings → Data Control; file format in slideArchive.ts) ---
+
+/** Every slide (with bytes), folder and trash entry, read in one transaction. */
+export async function readAllSlideData(): Promise<{ folders: FolderRecord[]; slides: SlideRecord[]; trash: TrashEntry[] }> {
+  const db = await getDb();
+  const tx = db.transaction([SLIDES, TRASH, FOLDERS]);
+  const [slides, trash, folders] = await Promise.all([
+    requestToPromise(tx.objectStore(SLIDES).getAll()) as Promise<SlideRecord[]>,
+    requestToPromise(tx.objectStore(TRASH).getAll()) as Promise<TrashEntry[]>,
+    requestToPromise(tx.objectStore(FOLDERS).getAll()) as Promise<FolderRecord[]>,
+  ]);
+  return { folders, slides, trash };
+}
+
+const IMPORT_BATCH = 25;
+
+/**
+ * Add slides read from a Slides DB file. A slide whose id is already here is
+ * kept as it is (never overwritten); its trash entry is not added either. A
+ * folder already here keeps its record, but takes the file's metadata when it
+ * has none. Records must be plain objects (they are: parseSlideArchive builds
+ * them), never Vue state.
+ */
+export async function importSlideData(
+  data: { folders: FolderRecord[]; slides: SlideRecord[]; trash: TrashEntry[] },
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ imported: number; skipped: number }> {
+  const db = await getDb();
+
+  {
+    const tx = db.transaction(FOLDERS, 'readwrite');
+    const store = tx.objectStore(FOLDERS);
+    for (const folder of data.folders) {
+      const existing = (await requestToPromise(store.get(folder.name))) as FolderRecord | undefined;
+      if (!existing) store.put(folder);
+      else if (!existing.metadata && folder.metadata) store.put({ ...existing, metadata: folder.metadata });
+    }
+    await transactionDone(tx);
+  }
+
+  const importedIds = new Set<string>();
+  let skipped = 0;
+  for (let i = 0; i < data.slides.length; i += IMPORT_BATCH) {
+    const batch = data.slides.slice(i, i + IMPORT_BATCH);
+    const tx = db.transaction(SLIDES, 'readwrite');
+    const store = tx.objectStore(SLIDES);
+    for (const record of batch) {
+      const existingKey = await requestToPromise(store.getKey(record.id));
+      if (existingKey !== undefined) {
+        skipped += 1;
+        continue;
+      }
+      store.put(record);
+      importedIds.add(record.id);
+    }
+    await transactionDone(tx);
+    onProgress?.(Math.min(i + batch.length, data.slides.length), data.slides.length);
+  }
+
+  const trash = data.trash.filter((entry) => importedIds.has(entry.trashPath));
+  if (trash.length > 0) {
+    const tx = db.transaction(TRASH, 'readwrite');
+    const store = tx.objectStore(TRASH);
+    for (const entry of trash) {
+      const existingKey = await requestToPromise(store.getKey(entry.id));
+      if (existingKey === undefined) store.put(entry);
+    }
+    await transactionDone(tx);
+  }
+
+  return { imported: importedIds.size, skipped };
 }
 
 // --- Storage usage ---
