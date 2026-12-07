@@ -2,6 +2,9 @@
  * Where AutoSlides' own services live: every first-party host, URL and address
  * the app opens or calls, in one file, so a domain move is an edit here.
  *
+ * The app calls one host for its own services: {@link API_ORIGIN}. The other
+ * origins here are what it opens in a browser or shows to the user.
+ *
  * Third-party hosts (Yanhekt, Yanhe 2.0, Notion, the GitHub mirror proxy) stay
  * with the code that talks to them. Copies outside this package keep their own
  * literals: the `shareLink` drift group (`share/`, `web/`), packaging metadata
@@ -11,17 +14,21 @@
  * Constants only, no imports: main, preload, the renderer and the CLI all read it.
  */
 
-/** AutoSlides Web (the browser app). Hosts the canonical legal pages and token verification. */
+/**
+ * AutoSlides API: the one host the app calls for its own services (credential,
+ * builtin AI, short links, Index). Main may point a development build
+ * elsewhere (`platform/apiHost.ts`).
+ */
+export const API_ORIGIN = 'https://api.yanhekt.org';
+
+/** AutoSlides Web (the browser app). Hosts the canonical legal pages. */
 export const WEB_ORIGIN = 'https://www.yanhekt.org';
 
-/** Slide share: the `/v1` viewer and the short-link API under `/api/share`. */
+/** Slide share: the `/v1` viewer that share links open. */
 export const SHARE_ORIGIN = 'https://share.yanhekt.org';
 
-/** AutoSlides Index: the Index site and the Index API under `/api/index`. */
+/** AutoSlides Index: the Index site, opened from the menus. */
 export const INDEX_ORIGIN = 'https://search.yanhekt.org';
-
-/** Built-in AI proxy (OpenAI-compatible). */
-export const AI_PROXY_ORIGIN = 'https://openai.ruc.edu.kg';
 
 /** IT Center site: software page and the custom AI service docs. */
 export const IT_CENTER_ORIGIN = 'https://it.ruc.edu.kg';
@@ -42,8 +49,17 @@ export const TERMS_URL = `${WEB_ORIGIN}/terms`;
 export const COPYRIGHT_URL = `${WEB_ORIGIN}/copyright`;
 export const DISCLOSURE_URL = `${WEB_ORIGIN}/disclosure`;
 
-/** Fire-and-forget token check that enables the built-in AI. */
-export const VERIFY_TOKEN_URL = `${WEB_ORIGIN}/api/verify-token`;
+/** API paths, under {@link API_ORIGIN}. */
+export const API_PATHS = {
+  /** Exchanges the Yanhekt token for the app's credential. */
+  verifyToken: '/api/verify-token',
+  /** Built-in AI (OpenAI-compatible): `/model` and `/chat/completions` below it. */
+  builtinAi: '/v1',
+  /** Short links: `/get`, `/meta`, `/shorten`. */
+  share: '/api/share',
+  /** The online Index. */
+  index: '/api/index',
+} as const;
 
 export const IT_CENTER_SOFTWARE_URL = `${IT_CENTER_ORIGIN}/zh/software`;
 export const IT_CENTER_DOCS_URL = `${IT_CENTER_ORIGIN}/zh/docs`;

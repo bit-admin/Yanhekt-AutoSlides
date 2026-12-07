@@ -12,6 +12,7 @@
 // handled via recursive split-batch.
 
 import { parseError, type ErrorInfo } from './errorModel'
+import { markBuiltinAiPaused } from '@shared/services/builtinAiStatus'
 import { trashReasonForAI, trashReasonDetailsForAI } from './trashWriter'
 import type {
   ClassificationValue,
@@ -374,6 +375,7 @@ export async function runAIPhase(
 
   emit()
 
+  let paused = false
   for (let i = 0; i < batches.length; i++) {
     if (ctx.signal?.aborted) break
     const batch = batches[i]
@@ -385,10 +387,23 @@ export async function runAIPhase(
     pending413.push(...outcome.pending413)
     stats.batchesCompleted = i + 1
     stats.processed = Math.min((i + 1) * batchSize, input.files.length)
+    // The built-in AI is switched off: stop here. The remaining images are
+    // not sent; they stay as they are (kept), reported as failed like the batch.
+    const pausedFailure = outcome.failed.find((f) => f.errorKind === 'ai_paused')
+    if (pausedFailure) {
+      paused = true
+      markBuiltinAiPaused()
+      for (const filename of [...batches.slice(i + 1).flat(), ...pending413.flat()]) {
+        final.failed.push({ ...pausedFailure, filename, retryCount: 0 })
+      }
+      log.warn('[PostProcessing] the built-in AI is paused; AI phase stopped')
+      emit()
+      break
+    }
     emit()
   }
 
-  if (pending413.length > 0 && !ctx.signal?.aborted) {
+  if (pending413.length > 0 && !paused && !ctx.signal?.aborted) {
     log.debug(`[PostProcessing] Processing ${pending413.length} pending 413 batches`)
     const pending413Outcome = await processPending413(
       pending413,

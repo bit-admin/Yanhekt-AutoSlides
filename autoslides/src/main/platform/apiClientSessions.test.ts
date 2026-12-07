@@ -1,17 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { INDEX_ORIGIN } from '@common/serviceUrls';
+import { API_ORIGIN } from '@common/serviceUrls';
 
 vi.mock('electron', () => ({ app: { getName: () => 'AutoSlides', getVersion: () => '0.0.0', isPackaged: false } }));
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
-// The Index client sends through httpFetch; hand it to the global fetch these tests stub.
-vi.mock('@main/infra/http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@main/infra/http')>()),
-  httpFetch: (input: string | URL, init?: RequestInit) => globalThis.fetch(input, init),
-}));
 
 import { ApiClient } from './apiClient';
 import { cbizStub } from './yanhekt/cbizStub.testkit';
-import { clearIndexMemo, indexSessionIds } from './indexClient';
+import { IndexClient } from './indexClient';
+import type { ApiRequester } from './apiCredential';
+
+// The Index through a stand-in for the credential service: it records the
+// token it was asked for and sends to the global fetch these tests stub.
+const indexTokens: string[] = [];
+const api: ApiRequester = {
+  apiFetch: async (token, path, init) => {
+    indexTokens.push(String(token));
+    return globalThis.fetch(`${API_ORIGIN}${path}`, init);
+  },
+};
+let index = new IndexClient(api);
+function clearIndexMemo(): void {
+  index = new IndexClient(api);
+  indexTokens.length = 0;
+}
+const indexSessionIds = (courseId: string, token: string) => index.sessionIds(courseId, token);
 
 // The current term, so no test asks Yanhekt for it.
 const CURRENT_TERM = '2026-2027-1';
@@ -274,8 +286,10 @@ describe('getCourseSessions → Index fallback', () => {
     const sessions = await client.getCourseSessions('70101', 'tok');
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`${INDEX_ORIGIN}/api/index/courses/70101/sessions`);
-    expect((init.headers as Record<string, string>)['User-Agent']).toBe(`AutoSlides/0.0.0 (${({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' } as Record<string, string>)[process.platform] ?? process.platform}; ${process.arch})`);
+    expect(url).toBe(`${API_ORIGIN}/api/index/courses/70101/sessions`);
+    // The Index gets the credential for the token, never the token itself.
+    expect(indexTokens).toEqual(['tok']);
+    expect(JSON.stringify(init.headers ?? {})).not.toContain('tok');
     expect(calls.filter((c) => !c.url.includes('/list')).every((c) => c.token === '')).toBe(true);
     expect(calls.filter((c) => c.url.includes('/list')).every((c) => c.token === 'tok')).toBe(true);
     expect(sessions).toEqual([

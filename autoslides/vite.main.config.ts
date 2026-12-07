@@ -16,6 +16,17 @@ function indexClientKey(): string {
   return JSON.stringify(key ? hideKey(key) : null);
 }
 
+// Client header value from the build (src/main/platform/apiHost.ts):
+// $AUTOSLIDES_CLIENT_KEY in CI, else the local Mac file. Null when neither is
+// there (the header is then left out).
+function apiClientKey(): string {
+  let text = process.env.AUTOSLIDES_CLIENT_KEY ?? '';
+  const file = path.join(os.homedir(), '.config', 'autoslides', 'api-client-key.txt');
+  if (!text.trim() && fs.existsSync(file)) text = fs.readFileSync(file, 'utf8');
+  const value = text.trim();
+  return JSON.stringify(/^[A-Za-z0-9_-]{16,256}$/.test(value) ? value : null);
+}
+
 // Copy PDFKit's bundled font metric files (AFM) and the sRGB ICC profile next
 // to the built main.cjs. PDFKit's StandardFont loader calls
 // `fs.readFileSync(__dirname + '/data/<Name>.afm')` from within its own
@@ -49,6 +60,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [pdfkitDataCopy()],
   define: {
     __AUTOSLIDES_IK__: indexClientKey(),
+    __AUTOSLIDES_CK__: apiClientKey(),
   },
   resolve: {
     alias: {

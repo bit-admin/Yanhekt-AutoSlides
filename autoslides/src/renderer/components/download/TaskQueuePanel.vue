@@ -28,6 +28,10 @@
       </div>
     </div>
 
+    <p v-if="builtinAiRunPaused && taskItems.length > 0" class="ai-paused-line" role="status">
+      <BuiltinAiPausedText />
+    </p>
+
     <div class="task-queue" v-if="taskItems.length > 0">
       <div
         v-for="item in taskItems"
@@ -129,6 +133,8 @@ import { TaskQueue, taskQueueState } from '@shared/services/taskQueueService'
 import { PostProcessingService, type PostProcessJob } from '@shared/services/postProcessingService'
 import { fromJobProgress } from '@shared/postProcessing/displayAdapter'
 import PostProcessingProgressBar from '@renderer/components/video/PostProcessingProgressBar.vue'
+import BuiltinAiPausedText from '@renderer/components/video/BuiltinAiPausedText.vue'
+import { builtinAiRunPaused } from '@shared/services/builtinAiStatus'
 import { queueErrorText } from '@common/recordingProblems'
 
 defineProps<{
@@ -279,4 +285,11 @@ const removeTask = (taskId: string) => {
 /* .empty-queue / .empty-icon / .empty-queue p are shared (components.css). */
 
 
+
+.ai-paused-line {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
 </style>

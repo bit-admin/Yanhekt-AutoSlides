@@ -6,8 +6,7 @@ export const ai: ElectronAPI['ai'] = {
     invoke('ai:classifySingleImage', base64Image, token, modelOverride),
   classifyMultipleImages: (base64Images: string[], token?: string, modelOverride?: string) =>
     invoke('ai:classifyMultipleImages', base64Images, token, modelOverride),
-  getBuiltinModelName: (token: string) => invoke('ai:getBuiltinModelName', token),
-  getBuiltinModelInfo: (token: string) => invoke('ai:getBuiltinModelInfo', token),
+  getBuiltinModelInfo: () => invoke('ai:getBuiltinModelInfo'),
   isConfigured: (token?: string) => invoke('ai:isConfigured', token),
   getServiceType: () => invoke('ai:getServiceType'),
   getExhaustedModels: () => invoke('ai:getExhaustedModels'),

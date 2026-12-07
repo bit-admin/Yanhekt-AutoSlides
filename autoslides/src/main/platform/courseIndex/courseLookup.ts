@@ -12,8 +12,9 @@
  *
  * Signed-in users only in the app: every method takes the Yanhekt token, and
  * without one neither the local copy nor the online Index is read (the online
- * Index gets the token as a Bearer). The one exception is `yhdl search`, which
- * stays anonymous (owner ruling): it passes `anonymous` and sends no Bearer.
+ * Index needs the app's credential, which is issued for a token). The one
+ * exception is `yhdl search`, which stays anonymous (owner ruling): it passes
+ * `anonymous` and reads the local copy only.
  *
  * Index failures (offline, an error answer) count as "not found" here: the
  * callers already have an answer that stands without the index. Yanhekt's own
@@ -26,7 +27,7 @@ import { termKeyOf, type CurrentTermSearchSource, type EarlierTermSearchSource }
 import { createLogger } from '@main/infra/logger';
 import type { ApiClient, IndexedCourseHint, LocalCourseFacts } from '../apiClient';
 import type { ConfigService } from '../configService';
-import { IndexError, indexCourseById, indexCourseByNumber, indexSearch, indexSessionIds, type IndexSearchRow } from '../indexClient';
+import { IndexError, type IndexClient, type IndexSearchRow } from '../indexClient';
 import type { LocalCourseIndex } from './courseIndex';
 
 const log = createLogger('CourseLookup');
@@ -52,6 +53,8 @@ export class CourseLookup {
     private readonly local: LocalCourseIndex,
     private readonly apiClient: ApiClient,
     private readonly configService: ConfigService,
+    /** The online Index. */
+    private readonly index: IndexClient,
   ) {}
 
   private get currentSource(): CurrentTermSearchSource {
@@ -98,7 +101,7 @@ export class CourseLookup {
   /**
    * A word search in one term from the index (local or online, per the
    * settings). Needs a token; 'anonymous' may read the local copy but not
-   * the online Index, which wants a Bearer (`sign-in` then).
+   * the online Index, which needs a credential (`sign-in` then).
    */
   async search(term: string, keyword: string, page: number, pageSize: number, token: string | null | 'anonymous'): Promise<CourseIndexSearchResult> {
     const source = await this.searchSource(term);
@@ -111,7 +114,7 @@ export class CourseLookup {
       if (!found) return { ok: false, reason: 'local-missing' };
       rows = found.map(toRow);
     } else {
-      // The online Index wants a Bearer: an anonymous search reads the local copy only.
+      // The online Index needs a credential: an anonymous search reads the local copy only.
       if (token === 'anonymous') return { ok: false, reason: 'sign-in' };
       try {
         rows = await this.onlineSearch(term, keyword, token);
@@ -137,7 +140,7 @@ export class CourseLookup {
     const key = `${term}\n${keyword.trim()}`;
     const hit = this.onlinePages.get(key);
     if (hit && Date.now() - hit.at < ONLINE_PAGE_TTL_MS) return hit.rows;
-    const answer = await indexSearch(keyword.trim(), term, token);
+    const answer = await this.index.search(keyword.trim(), term, token);
     const rows = answer.results.map((r) => toRow(r));
     this.onlinePages.set(key, { at: Date.now(), rows });
     if (this.onlinePages.size > 50) this.onlinePages.delete(this.onlinePages.keys().next().value as string);
@@ -152,7 +155,7 @@ export class CourseLookup {
       if (course && course.sessionIds.length > 0) return [...course.sessionIds];
     }
     try {
-      return await indexSessionIds(courseId, token);
+      return await this.index.sessionIds(courseId, token);
     } catch (error) {
       log.debug('Index session ids unavailable for course', courseId, error instanceof Error ? error.message : error);
       return [];
@@ -202,7 +205,7 @@ export class CourseLookup {
         continue;
       }
       try {
-        const found: IndexSearchRow | null = 'id' in by ? await indexCourseById(by.id, token) : await indexCourseByNumber(by.number, token);
+        const found: IndexSearchRow | null = 'id' in by ? await this.index.courseById(by.id, token) : await this.index.courseByNumber(by.number, token);
         if (found) return { kind: 'index', row: toRow(found) };
       } catch (error) {
         log.debug('Online Index lookup failed:', error instanceof Error ? error.message : error);

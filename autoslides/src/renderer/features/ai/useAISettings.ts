@@ -1,6 +1,5 @@
 import { IT_CENTER_DOCS_URL } from '@common/serviceUrls'
 import { computed, reactive, ref, toRaw, toRef, watch } from 'vue'
-import type { TokenManager } from '@shared/services/authService'
 import { coalesce } from '@shared/services/requestCache'
 import { useCopilotOAuth, type CopilotOAuthStep } from './useCopilotOAuth'
 import { useMlClassifierSettings, type AIClassifierMode, type MlThresholdValues, type MlModelInfo } from './useMlClassifierSettings'
@@ -12,6 +11,7 @@ import {
   resolveRendererAIRequestSettings,
   setRemoteBuiltinModelInfo
 } from '@shared/services/builtinRequestSettings'
+import { builtinAiStatus, setBuiltinAiStatus } from '@shared/services/builtinAiStatus'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('AISettings');
 
@@ -30,10 +30,6 @@ export interface ImageResizePreset {
   label: string
   width: number
   height: number
-}
-
-export interface UseAISettingsOptions {
-  tokenManager: TokenManager
 }
 
 // Every committed/temp value pair, with its initial default. One record per
@@ -141,9 +137,7 @@ function uiToRequestBody(
   }
 }
 
-export function useAISettings(options: UseAISettingsOptions) {
-  const { tokenManager } = options
-
+export function useAISettings() {
   const committed = reactive<AiPairs>({ ...AI_PAIR_DEFAULTS })
   const temp = reactive<AiPairs>({ ...AI_PAIR_DEFAULTS })
   const resetTempPairs = () => Object.assign(temp, toRaw(committed))
@@ -270,9 +264,6 @@ export function useAISettings(options: UseAISettingsOptions) {
   const tempAiPromptRecordedDistinguish = toRef(temp, 'promptRecordedDistinguish')
 
   // Built-in model info
-  const builtinModelName = ref('')
-  const isLoadingBuiltinModel = ref(false)
-  const builtinModelError = ref('')
 
   // Presets. ModelScope is the only named provider; any other base URL is a
   // generic custom endpoint with a free-text model name.
@@ -493,31 +484,26 @@ export function useAISettings(options: UseAISettingsOptions) {
     }
   }
 
+  // GET /v1/model needs no sign-in: the status shows signed out too.
   const refreshBuiltinModel = async () => {
-    const token = tokenManager.getToken()
-    if (!token) {
-      log.debug('[AI] refreshBuiltinModel: No token available')
-      builtinModelError.value = 'notLoggedIn'
-      return
-    }
-
-    isLoadingBuiltinModel.value = true
-    builtinModelError.value = ''
+    const previous = builtinAiStatus.value
+    setBuiltinAiStatus({ ...previous, state: 'checking', blocked: false })
 
     try {
-      // Startup fires this twice (LeftPanel mount + App's identity watcher once
-      // the stored token verifies); join the in-flight request instead. Log
-      // inside the fetcher so a joined call does not repeat the request's lines.
+      // Startup fires this twice (LeftPanel mount + App setup); join the
+      // in-flight request instead. Log inside the fetcher so a joined call
+      // does not repeat the request's lines.
       let joined = true
-      const info = await coalesce(`builtinModelInfo:${token}`, async () => {
+      const info = await coalesce('builtinModelInfo', async () => {
         joined = false
         log.debug('[AI] refreshBuiltinModel: Fetching model info...')
-        const fetched = await window.electronAPI.ai.getBuiltinModelInfo(token)
+        const fetched = await window.electronAPI.ai.getBuiltinModelInfo()
         log.debug('[AI] refreshBuiltinModel: API response:', fetched)
         return fetched
       })
       if (joined) log.debug('[AI] refreshBuiltinModel: joined in-flight request')
-      builtinModelName.value = info.model
+      setBuiltinAiStatus({ state: info.status, model: info.model, notice: info.notice, blocked: false })
+      if (info.status === 'paused') return
       setRemoteBuiltinModelInfo(info)
       const lockedBody = resolveRendererAICompletionParams('builtin')
       if (tempAiServiceType.value === 'builtin') {
@@ -529,18 +515,9 @@ export function useAISettings(options: UseAISettingsOptions) {
         applyCompletionParamsToUi(lockedBody, committedRequestBodyValues, committedRequestBodySend)
       }
     } catch (error) {
-      log.error('[AI] refreshBuiltinModel: Failed to fetch built-in model name:', error)
+      log.error('[AI] refreshBuiltinModel: Failed to fetch built-in model info:', error)
       const errorMessage = error instanceof Error ? error.message : String(error)
-      if (errorMessage.includes('cloudflareBlocked')) {
-        builtinModelError.value = 'cloudflareBlocked'
-      } else if (errorMessage.includes('temporarilyUnavailable')) {
-        builtinModelError.value = 'temporarilyUnavailable'
-      } else {
-        builtinModelError.value = 'fetchFailed'
-      }
-      builtinModelName.value = ''
-    } finally {
-      isLoadingBuiltinModel.value = false
+      setBuiltinAiStatus({ state: 'unreachable', model: '', notice: null, blocked: errorMessage.includes('cloudflareBlocked') })
     }
   }
 
@@ -701,9 +678,7 @@ export function useAISettings(options: UseAISettingsOptions) {
     tempAiPromptRecordedDistinguish,
 
     // Built-in model info
-    builtinModelName,
-    isLoadingBuiltinModel,
-    builtinModelError,
+    builtinStatus: builtinAiStatus,
 
     // Presets
     apiUrlPresets,

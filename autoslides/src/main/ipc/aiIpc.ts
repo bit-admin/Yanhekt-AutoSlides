@@ -12,12 +12,8 @@ export function registerAiIpcHandlers(services: IpcServices): void {
     return aiFilteringService.classifyMultipleImages(base64Images, token, modelOverride);
   });
 
-  ipcMain.handle('ai:getBuiltinModelName', async (_event, token: string) => {
-    return aiFilteringService.getBuiltinModelName(token);
-  });
-
-  ipcMain.handle('ai:getBuiltinModelInfo', async (_event, token: string) => {
-    return aiFilteringService.getBuiltinModelInfo(token);
+  ipcMain.handle('ai:getBuiltinModelInfo', async () => {
+    return aiFilteringService.getBuiltinModelInfo();
   });
 
   ipcMain.handle('ai:isConfigured', async (_event, token?: string) => {

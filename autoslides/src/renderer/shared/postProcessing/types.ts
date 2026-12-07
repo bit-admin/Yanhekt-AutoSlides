@@ -16,6 +16,7 @@ export type AIErrorKind =
   | 'timeout'
   | 'network'
   | 'service_unavailable'
+  | 'ai_paused'
   | 'server_error'
   | 'bad_request'
   | 'parse_failed'

@@ -185,6 +185,7 @@ function barWidth(item: ShareExportItem): number {
 
 function errorForResolve(code: string | undefined): string {
   if (code === 'invalid-share-link') return t('lectures.cloneInvalid')
+  if (code === 'not-signed-in') return t('lectures.cloneSignIn')
   return t('lectures.cloneFailed')
 }
 

@@ -1,18 +1,21 @@
-import { AI_PROXY_ORIGIN } from '@common/serviceUrls';
-import { httpClient, isHttpError } from '@main/infra/http';
+import { API_PATHS } from '@common/serviceUrls';
+import { httpClient, httpFetch, isHttpError } from '@main/infra/http';
 import Bottleneck from 'bottleneck';
 import { ConfigService } from '@main/platform/configService';
-import { appUserAgent } from '@main/infra/appUserAgent';
+import { apiBaseHeaders, apiOrigin } from '@main/platform/apiHost';
 import { createLogger } from '@main/infra/logger';
 import {
+  BUILTIN_TEMP_UNAVAILABLE_MODEL,
   parseBuiltinModelResponse,
+  parseBuiltinStatus,
   resolveEffectiveAICompletionParams,
   resolveEffectiveAIRequestSettings,
   toAIRequestSettings,
   toBuiltinCompletionParams,
   type AIRequestSettings,
   type BuiltinCompletionParams,
-  type BuiltinModelInfo
+  type BuiltinModelInfo,
+  type BuiltinModelState
 } from '@common/aiRequestSettings';
 
 const log = createLogger('LLM');
@@ -72,7 +75,8 @@ export type LLMErrorKind =
   | 'cloudflare_blocked'     // 403 with Cloudflare challenge page
   | 'timeout'                // ETIMEDOUT / ECONNABORTED
   | 'network'                // ECONNRESET / ENOTFOUND / etc.
-  | 'service_unavailable'    // HTTP 503 — backend intentionally down (built-in MODEL unset, etc.)
+  | 'service_unavailable'    // HTTP 503 — backend intentionally down
+  | 'ai_paused'              // HTTP 503 `ai_paused` — the built-in AI is switched off; stop, do not retry
   | 'server_error'           // other 5xx
   | 'bad_request'            // other 4xx
   | 'parse_failed'           // response 2xx but body missing choices / has embedded error
@@ -81,6 +85,8 @@ export type LLMErrorKind =
 export interface LLMError {
   kind: LLMErrorKind;
   status?: number;
+  /** The answer's own error code (`error.code`, or `error` when it is a string). */
+  code?: string;
   message: string;
   modelAttempted?: string;
   rawProviderMessage?: string;
@@ -103,8 +109,7 @@ export interface ChatCompletionRequestInput {
 const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 
 const QUOTA_EXCEEDED_SIGNATURE = /exceeded today'?s quota for model/i;
-// Built-in worker sentinel when MODEL env var is unset (returned at HTTP 503).
-const BUILTIN_TEMP_UNAVAILABLE_MODEL = 'TEMP_UNAVAILABLE';
+const MODEL_INFO_TIMEOUT_MS = 10_000;
 
 // Transport-level retry config for transient rate-limit errors (429 generic, 502 upstream).
 // ModelScope per-model daily 429 (quota_exceeded) is NOT retried here — the chain handles it.
@@ -161,6 +166,18 @@ function hasEmbeddedError(data: unknown): string | null {
   return null;
 }
 
+/** `error.code` of a JSON error body, or `error` itself when it is a string. */
+function errorCodeOf(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const error = (data as { error?: unknown }).error;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object') {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === 'string') return code;
+  }
+  return undefined;
+}
+
 function isEmptyChoicesResponse(data: unknown): boolean {
   if (!data || typeof data !== 'object') return false;
   const response = data as {
@@ -188,7 +205,7 @@ function isEmptyChoicesError(error: LLMError): boolean {
   );
 }
 
-export type { BuiltinModelInfo };
+export type { BuiltinModelInfo, BuiltinModelState };
 
 export class LLMApiService {
   private configService: ConfigService;
@@ -306,66 +323,49 @@ export class LLMApiService {
   }
 
   /**
-   * Fetch GET /model for the built-in service (display name + request settings).
-   * Extra fields are optional — a legacy `{ model }` body still works.
-   * @throws Error with 'cloudflareBlocked', 'temporarilyUnavailable', or 'fetchFailed'.
+   * GET /v1/model on the API host: the built-in AI's display name, request
+   * settings and whether it is paused. Needs no sign-in, so no credential is
+   * sent. A legacy `{ model }` body still works; a 503 or the legacy
+   * `TEMP_UNAVAILABLE` model reads as paused (with the fallback settings).
+   * @throws Error with 'cloudflareBlocked' or 'fetchFailed'.
    */
-  async getBuiltinModelInfo(token?: string): Promise<BuiltinModelInfo> {
+  async getBuiltinModelInfo(): Promise<BuiltinModelState> {
+    let res: Response;
+    let text: string;
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'User-Agent': appUserAgent()
-      };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const response = await httpClient.get(`${AI_PROXY_ORIGIN}/model`, {
-        headers,
-        timeout: 10000
+      res = await httpFetch(`${apiOrigin()}${API_PATHS.builtinAi}/model`, {
+        headers: { ...apiBaseHeaders(), Accept: 'application/json' },
+        signal: AbortSignal.timeout(MODEL_INFO_TIMEOUT_MS),
       });
-
-      if (this.isCloudflareBlocked(response.data)) {
-        log.error('Received Cloudflare challenge page');
-        throw new Error('cloudflareBlocked');
-      }
-
-      const info = parseBuiltinModelResponse(response.data, BUILTIN_FALLBACK_MODEL);
-
-      // Worker sentinel: MODEL env var unset — returned at 200 in some edge cases
-      if (info.model === BUILTIN_TEMP_UNAVAILABLE_MODEL) {
-        throw new Error('temporarilyUnavailable');
-      }
-
-      this.applyRemoteBuiltinModelInfo(info);
-      return info;
+      text = await res.text();
     } catch (error) {
-      if (error instanceof Error && error.message === 'cloudflareBlocked') throw error;
-      if (error instanceof Error && error.message === 'temporarilyUnavailable') throw error;
-
-      if (isHttpError(error) && error.response) {
-        if (this.isCloudflareBlocked(error.response.data)) {
-          throw new Error('cloudflareBlocked');
-        }
-        const data = error.response.data as { model?: string; error?: string } | undefined;
-        // Worker returns 503 with body { model: 'TEMP_UNAVAILABLE' } when PROXY_ENABLED is off
-        if (error.response.status === 503 && data?.model === BUILTIN_TEMP_UNAVAILABLE_MODEL) {
-          throw new Error('temporarilyUnavailable');
-        }
-        // Also accept generic 503 Service Unavailable signature on /model
-        if (error.response.status === 503) {
-          throw new Error('temporarilyUnavailable');
-        }
-      }
       log.error('Failed to fetch built-in model info:', error);
       throw new Error('fetchFailed');
     }
-  }
-
-  /**
-   * Fetch the model name for the built-in service.
-   * @throws Error with 'cloudflareBlocked' or 'fetchFailed' for the renderer to branch on.
-   */
-  async getBuiltinModelName(token: string): Promise<string> {
-    return (await this.getBuiltinModelInfo(token)).model;
+    if (this.isCloudflareBlocked(text)) {
+      log.error('Received a Cloudflare block or challenge page');
+      throw new Error('cloudflareBlocked');
+    }
+    let data: unknown = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+    if (res.status === 503) {
+      return { ...parseBuiltinModelResponse({}, BUILTIN_FALLBACK_MODEL), status: 'paused', notice: parseBuiltinStatus(data).notice };
+    }
+    if (!res.ok || data === null) {
+      log.error(`Built-in model info answered ${res.status}`);
+      throw new Error('fetchFailed');
+    }
+    const { status, notice } = parseBuiltinStatus(data);
+    if (status === 'paused' && (data as { model?: unknown }).model === BUILTIN_TEMP_UNAVAILABLE_MODEL) {
+      return { ...parseBuiltinModelResponse({}, BUILTIN_FALLBACK_MODEL), status, notice };
+    }
+    const info = parseBuiltinModelResponse(data, BUILTIN_FALLBACK_MODEL);
+    this.applyRemoteBuiltinModelInfo(info);
+    return { ...info, status, notice };
   }
 
   /**
@@ -548,6 +548,7 @@ export class LLMApiService {
     if (isHttpError(error)) {
       const status = error.response?.status;
       const responseData = error.response?.data;
+      const code = errorCodeOf(responseData);
       const rawMessage =
         (responseData && typeof responseData === 'object' &&
           (responseData as { error?: { message?: string } }).error?.message) ||
@@ -582,7 +583,7 @@ export class LLMApiService {
         if (status === 403 && this.isCloudflareBlocked(responseData)) {
           return { kind: 'cloudflare_blocked', status, message: 'Cloudflare challenge', modelAttempted };
         }
-        return { kind: 'auth_failed', status, message: rawMessage || 'Auth failed', modelAttempted, rawProviderMessage: rawMessage };
+        return { kind: 'auth_failed', status, code, message: rawMessage || 'Auth failed', modelAttempted, rawProviderMessage: rawMessage };
       }
 
       if (status === 502) {
@@ -594,6 +595,10 @@ export class LLMApiService {
           modelAttempted,
           rawProviderMessage: rawMessage
         };
+      }
+
+      if (status === 503 && code === 'ai_paused') {
+        return { kind: 'ai_paused', status, code, message: rawMessage || 'The built-in AI is paused', modelAttempted, rawProviderMessage: rawMessage };
       }
 
       if (status === 503) {

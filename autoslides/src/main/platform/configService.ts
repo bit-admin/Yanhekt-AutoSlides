@@ -779,6 +779,14 @@ export class ConfigService {
     } else {
       this.store.delete('authToken');
     }
+    for (const listener of this.authTokenListeners) listener(token || null);
+  }
+
+  private readonly authTokenListeners: Array<(token: string | null) => void> = [];
+
+  /** Called with the new token (null when signed out) on every setAuthToken. */
+  onAuthTokenChange(listener: (token: string | null) => void): void {
+    this.authTokenListeners.push(listener);
   }
 
   getAuthToken(): string | null {

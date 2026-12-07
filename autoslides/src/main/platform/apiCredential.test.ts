@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { API_ORIGIN } from '@common/serviceUrls';
+
+vi.mock('electron', () => ({ app: { getName: () => 'AutoSlides', getVersion: () => '0.0.0', isPackaged: true } }));
+vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
+vi.mock('@main/infra/http', () => ({ httpFetch: vi.fn() }));
+
+import { ApiCredentialError, ApiCredentialService } from './apiCredential';
+import { CLIENT_HEADER } from './apiHost';
+
+const TOKEN = '0123456789abcdef0123456789abcdef';
+const OTHER = 'fedcba9876543210fedcba9876543210';
+const NOW = 1_800_000_000_000;
+const VERIFY = `${API_ORIGIN}/api/verify-token`;
+
+type Call = { url: string; init: RequestInit };
+
+/** A fake API: verify-token answers from `issue`, other paths from `answer`. */
+function fakeApi(opts: {
+  issue?: (token: string, n: number) => Response | Promise<Response>;
+  answer?: (url: string, auth: string, n: number) => Response;
+} = {}) {
+  const calls: Call[] = [];
+  let issued = 0;
+  let answered = 0;
+  const fetch = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
+    calls.push({ url: String(url), init });
+    const auth = (init.headers as Record<string, string>).Authorization ?? (init.headers as Record<string, string>).authorization;
+    if (String(url) === VERIFY) {
+      issued += 1;
+      if (opts.issue) return opts.issue(auth.slice('Bearer '.length), issued);
+      return Response.json({ valid: true, credential: `cred-${issued}`, expiresAt: NOW / 1000 + 21600 });
+    }
+    answered += 1;
+    return opts.answer ? opts.answer(String(url), auth, answered) : Response.json({ ok: true });
+  });
+  return { fetch, calls, verifyCalls: () => calls.filter((c) => c.url === VERIFY) };
+}
+
+let now = NOW;
+const service = (api: ReturnType<typeof fakeApi>) => new ApiCredentialService({ fetch: api.fetch as never, now: () => now });
+
+beforeEach(() => {
+  now = NOW;
+  vi.stubGlobal('__AUTOSLIDES_CK__', 'fake-client-key');
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('ApiCredentialService', () => {
+  it('exchanges the token as verify-token\'s Bearer, with no body, and holds the credential', async () => {
+    const api = fakeApi();
+    const creds = service(api);
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-1');
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-1');
+    const [verify] = api.verifyCalls();
+    expect(api.verifyCalls()).toHaveLength(1);
+    expect(verify.init.method).toBe('POST');
+    expect(verify.init.body).toBeUndefined();
+    expect(verify.init.headers).toMatchObject({
+      Authorization: `Bearer ${TOKEN}`,
+      [CLIENT_HEADER]: 'fake-client-key',
+      'User-Agent': expect.stringMatching(/^AutoSlides\/0\.0\.0 /),
+    });
+  });
+
+  it('asks again when less than 10 minutes are left', async () => {
+    const api = fakeApi();
+    const creds = service(api);
+    await creds.credentialFor(TOKEN);
+    now = NOW + (21600 - 11 * 60) * 1000;
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-1');
+    now = NOW + (21600 - 9 * 60) * 1000;
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-2');
+  });
+
+  it('refresh always asks', async () => {
+    const api = fakeApi();
+    const creds = service(api);
+    await creds.credentialFor(TOKEN);
+    expect(await creds.refresh(TOKEN)).toBe('cred-2');
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-2');
+  });
+
+  it('shares one flight per token', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const api = fakeApi({
+      issue: async (_t, n) => {
+        await gate;
+        return Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 });
+      },
+    });
+    const creds = service(api);
+    const all = Promise.all([creds.credentialFor(TOKEN), creds.refresh(TOKEN), creds.credentialFor(TOKEN), creds.credentialFor(OTHER)]);
+    release();
+    expect(await all).toEqual(['cred-1', 'cred-1', 'cred-1', 'cred-2']);
+    expect(api.verifyCalls()).toHaveLength(2);
+  });
+
+  it('a refused token gives null and keeps nothing', async () => {
+    let valid = true;
+    const api = fakeApi({
+      issue: (_t, n) => (valid
+        ? Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 })
+        : Response.json({ valid: false })),
+    });
+    const creds = service(api);
+    await creds.credentialFor(TOKEN);
+    valid = false;
+    expect(await creds.refresh(TOKEN)).toBeNull();
+    valid = true;
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-3');
+  });
+
+  it('a network failure or 5xx gives null and keeps nothing', async () => {
+    let mode: 'throw' | '502' | 'ok' = 'throw';
+    const api = fakeApi({
+      issue: (_t, n) => {
+        if (mode === 'throw') throw new TypeError('offline');
+        if (mode === '502') return Response.json({ error: 'upstream-unavailable' }, { status: 502 });
+        return Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 });
+      },
+    });
+    const creds = service(api);
+    expect(await creds.credentialFor(TOKEN)).toBeNull();
+    mode = '502';
+    expect(await creds.credentialFor(TOKEN)).toBeNull();
+    mode = 'ok';
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-3');
+  });
+
+  it('retainOnly drops every credential but the active token\'s', async () => {
+    const api = fakeApi();
+    const creds = service(api);
+    await creds.credentialFor(TOKEN);
+    await creds.credentialFor(OTHER);
+    creds.retainOnly(OTHER);
+    expect(await creds.credentialFor(OTHER)).toBe('cred-2');
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-3');
+    creds.retainOnly(null);
+    expect(await creds.credentialFor(OTHER)).toBe('cred-4');
+  });
+});
+
+describe('apiFetch', () => {
+  it('sends the credential, the User-Agent and the client header to the API host, never the token', async () => {
+    const api = fakeApi();
+    const creds = service(api);
+    await creds.apiFetch(TOKEN, '/api/index/terms', { headers: { Accept: 'application/json' } });
+    const call = api.calls.find((c) => c.url !== VERIFY)!;
+    expect(call.url).toBe(`${API_ORIGIN}/api/index/terms`);
+    expect(call.init.headers).toEqual({
+      accept: 'application/json',
+      authorization: 'Bearer cred-1',
+      'user-agent': expect.stringMatching(/^AutoSlides\/0\.0\.0 /),
+      'x-client-key': 'fake-client-key',
+    });
+    expect(JSON.stringify(call.init)).not.toContain(TOKEN);
+  });
+
+  it('leaves the client header out when the build has none', async () => {
+    vi.stubGlobal('__AUTOSLIDES_CK__', null);
+    const api = fakeApi();
+    await service(api).apiFetch(TOKEN, '/api/index/terms');
+    for (const call of api.calls) {
+      expect(Object.keys(call.init.headers as Record<string, string>).map((k) => k.toLowerCase())).not.toContain('x-client-key');
+    }
+  });
+
+  it('on 401 credential-required gets a new credential and retries once', async () => {
+    const api = fakeApi({
+      answer: (_u, auth) => (auth === 'Bearer cred-1'
+        ? Response.json({ error: 'credential-required' }, { status: 401 })
+        : Response.json({ ok: true })),
+    });
+    const res = await service(api).apiFetch(TOKEN, '/api/share/get?id=x');
+    expect(res.status).toBe(200);
+    expect(api.verifyCalls()).toHaveLength(2);
+  });
+
+  it('retries only once, and not for any other 401', async () => {
+    const always = fakeApi({ answer: () => Response.json({ error: 'credential-required' }, { status: 401 }) });
+    expect((await service(always).apiFetch(TOKEN, '/x')).status).toBe(401);
+    expect(always.calls.filter((c) => c.url !== VERIFY)).toHaveLength(2);
+
+    const other = fakeApi({ answer: () => Response.json({ error: 'nope' }, { status: 401 }) });
+    expect((await service(other).apiFetch(TOKEN, '/x')).status).toBe(401);
+    expect(other.verifyCalls()).toHaveLength(1);
+  });
+
+  it('throws a typed error when signed out, refused, or no credential can be had', async () => {
+    const api = fakeApi({ issue: () => Response.json({ valid: false }) });
+    await expect(service(api).apiFetch(null, '/x')).rejects.toMatchObject({ code: 'signed-out' });
+    await expect(service(api).apiFetch(TOKEN, '/x')).rejects.toMatchObject({ code: 'rejected' });
+    const down = fakeApi({ issue: () => { throw new TypeError('offline'); } });
+    await expect(service(down).apiFetch(TOKEN, '/x')).rejects.toBeInstanceOf(ApiCredentialError);
+    await expect(service(down).apiFetch(TOKEN, '/x')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});

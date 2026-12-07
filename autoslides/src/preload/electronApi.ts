@@ -999,8 +999,8 @@ export interface ElectronAPI {
       token?: string,
       modelOverride?: string
     ) => Promise<AIFilteringResult>;
-    getBuiltinModelName: (token: string) => Promise<string>;
-    getBuiltinModelInfo: (token: string) => Promise<{
+    /** GET /v1/model: needs no sign-in. Rejects with 'cloudflareBlocked' or 'fetchFailed'. */
+    getBuiltinModelInfo: () => Promise<{
       model: string;
       rateLimit: number;
       maxConcurrent: number;
@@ -1014,6 +1014,8 @@ export interface ElectronAPI {
         enableThinking: boolean | null;
         thinkingKey: 'enable_thinking' | 'thinking';
       };
+      status: 'available' | 'paused';
+      notice: { en?: string; zh?: string } | null;
     }>;
     isConfigured: (token?: string) => Promise<boolean>;
     getServiceType: () => Promise<'builtin' | 'custom' | 'copilot'>;

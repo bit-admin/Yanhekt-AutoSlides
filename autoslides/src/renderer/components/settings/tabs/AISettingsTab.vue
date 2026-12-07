@@ -142,60 +142,36 @@
       <div class="setting-item">
         <label class="setting-label">{{ $t('advanced.ai.builtinModel') }}</label>
         <div class="builtin-model-display">
-          <div v-if="isLoadingBuiltinModel" class="model-loading">
-            <div class="loading-spinner-small"></div>
-            <span>{{ $t('advanced.ai.loadingModel') }}</span>
+          <div :class="['builtin-status', `is-${builtinStatus.state}`]" role="status" aria-live="polite">
+            <div v-if="builtinStatus.state === 'checking'" class="loading-spinner-small" aria-hidden="true"></div>
+            <span v-else class="status-mark" aria-hidden="true"></span>
+            <div class="status-text selectable">
+              <span v-if="builtinStatus.state === 'checking'" class="status-line">{{ $t('advanced.ai.loadingModel') }}</span>
+              <span v-else-if="builtinStatus.state === 'available'" class="model-name">{{ builtinStatus.model || $t('advanced.ai.modelUnknown') }}</span>
+              <template v-else-if="builtinStatus.state === 'paused'">
+                <span class="status-line">{{ $t('advanced.ai.builtinStatusPaused') }}</span>
+                <span v-if="builtinPausedNotice" class="status-notice">{{ builtinPausedNotice }}</span>
+              </template>
+              <span v-else class="status-line">{{ $t('advanced.ai.builtinStatusUnreachable') }}</span>
+            </div>
           </div>
-          <div v-else-if="builtinModelError === 'notLoggedIn'" class="selectable model-error">
-            <span>{{ $t('advanced.ai.modelNotLoggedIn') }}</span>
-          </div>
-          <div v-else-if="builtinModelError === 'cloudflareBlocked'" class="selectable model-error cloudflare-error">
-            <span>{{ $t('advanced.ai.modelCloudflareBlocked') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
-          <div v-else-if="builtinModelError === 'temporarilyUnavailable'" class="selectable model-error model-error-warning">
-            <span>{{ $t('advanced.ai.modelTemporarilyUnavailable') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
-          <div v-else-if="builtinModelError === 'fetchFailed'" class="selectable model-error">
-            <span>{{ $t('advanced.ai.modelFetchFailed') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
-          <div v-else class="model-name-display">
-            <span class="model-name">{{ builtinModelName || $t('advanced.ai.modelUnknown') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
+          <button
+            @click="refreshBuiltinModel"
+            class="btn--icon"
+            :disabled="builtinStatus.state === 'checking'"
+            :title="$t('advanced.ai.refreshModel')"
+            :aria-label="$t('advanced.ai.refreshModel')"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+              <path d="M21 3v5h-5"/>
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
+              <path d="M3 21v-5h5"/>
+            </svg>
+          </button>
         </div>
-        <!-- Cloudflare warning hint -->
-        <div v-if="builtinModelError === 'cloudflareBlocked'" class="cloudflare-hint">
+        <!-- A block or challenge page answered: likely a proxy or VPN -->
+        <div v-if="builtinStatus.state === 'unreachable' && builtinStatus.blocked" class="cloudflare-hint">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <line x1="12" y1="8" x2="12" y2="12"/>
@@ -890,6 +866,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { builtinNoticeText } from '@common/aiRequestSettings'
 import { useSettingsContext } from '@features/settings/settingsContext'
 import MlThresholdSlider from '../MlThresholdSlider.vue'
 
@@ -926,9 +904,7 @@ const {
   tempAiPromptRecorded,
   tempAiPromptLiveDistinguish,
   tempAiPromptRecordedDistinguish,
-  builtinModelName,
-  isLoadingBuiltinModel,
-  builtinModelError,
+  builtinStatus,
   apiUrlPresets,
   modelscopeModelPresets,
   selectedApiUrlPreset,
@@ -978,6 +954,10 @@ const {
   downloadDefaultMlModel,
   deleteDownloadedMlModel,
 } = ai
+
+const { locale } = useI18n()
+// The service's notice in the UI language (Chinese for zh, English otherwise).
+const builtinPausedNotice = computed(() => builtinNoticeText(builtinStatus.value.notice, String(locale.value)))
 
 const showMlModel = computed(() => tempAiClassifierMode.value === 'ml' || (
   mlModelInfo.value && (mlModelInfo.value.customExists || mlModelInfo.value.downloadedSizeBytes !== null || mlModelInfo.value.downloadStatus !== 'idle')
@@ -1677,17 +1657,62 @@ const openCopilotVerificationUrl = () => {
   border: 1px solid var(--border-color);
   border-radius: 4px;
   min-height: 20px;
+  gap: 8px;
 }
 
-.model-loading {
+.builtin-status {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  color: var(--text-secondary);
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
+  color: var(--text-primary);
+}
+
+.status-mark {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background-color: var(--text-primary);
+}
+
+.builtin-status.is-paused .status-mark {
+  background-color: transparent;
+  border: 1.5px solid var(--text-secondary);
+}
+
+.builtin-status.is-unreachable {
+  color: var(--danger);
+}
+
+.builtin-status.is-unreachable .status-mark {
+  background-color: var(--danger);
+}
+
+.builtin-status.is-checking {
+  color: var(--text-secondary);
+  align-items: center;
+}
+
+.status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.status-notice {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 .loading-spinner-small {
+  flex-shrink: 0;
   width: 14px;
   height: 14px;
   border: 2px solid var(--border-color);
@@ -1696,35 +1721,11 @@ const openCopilotVerificationUrl = () => {
   animation: spin 1s linear infinite;
 }
 
-.model-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--danger);
-  font-size: 13px;
-}
-
-.model-error.model-error-warning {
-  color: var(--warning);
-}
-
-.model-name-display {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
 .model-name {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
   font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
-}
-
-
-.cloudflare-error {
-  flex-wrap: wrap;
 }
 
 .cloudflare-hint {

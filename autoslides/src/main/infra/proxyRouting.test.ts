@@ -30,7 +30,7 @@ describe('hostGroup', () => {
   });
 
   it('puts everything else in the other group', () => {
-    for (const host of ['openai.ruc.edu.kg', 'share.yanhekt.org', 'github.com', 'api.notion.com', 'notyanhekt.cn', 'yanhekt.cn.evil.com', '8.8.8.8']) {
+    for (const host of ['api.yanhekt.org', 'share.yanhekt.org', 'github.com', 'api.notion.com', 'notyanhekt.cn', 'yanhekt.cn.evil.com', '8.8.8.8']) {
       expect(hostGroup(host)).toBe('other');
     }
   });
@@ -71,13 +71,13 @@ describe('parseProxyUrl', () => {
 describe('proxyForUrl', () => {
   it('connects directly until main applies settings', async () => {
     process.env.HTTPS_PROXY = 'http://env-proxy:1';
-    expect(await proxyForUrl('https://openai.ruc.edu.kg/v1')).toBeNull();
+    expect(await proxyForUrl('https://api.yanhekt.org/v1')).toBeNull();
   });
 
   it('applies each group its own setting', async () => {
     configureProxy({ campus: 'direct', other: 'custom', customUrl: 'http://127.0.0.1:7890' });
     expect(await proxyForUrl('https://cbiz.yanhekt.cn/v1/user')).toBeNull();
-    expect(await proxyForUrl('https://openai.ruc.edu.kg/v1')).toBe('http://127.0.0.1:7890');
+    expect(await proxyForUrl('https://api.yanhekt.org/v1')).toBe('http://127.0.0.1:7890');
 
     configureProxy({ campus: 'custom', other: 'direct', customUrl: 'socks5://127.0.0.1:7891' });
     expect(await proxyForUrl('https://sso.bit.edu.cn/cas/login')).toBe('socks5://127.0.0.1:7891');
@@ -106,7 +106,7 @@ describe('proxyForUrl', () => {
     process.env.HTTPS_PROXY = 'http://env-proxy:3128';
     process.env.NO_PROXY = '.notion.com';
     expect(await proxyForUrl('https://github.com/a')).toBe('http://127.0.0.1:7890');
-    expect(await proxyForUrl('https://openai.ruc.edu.kg/v1')).toBe('http://env-proxy:3128');
+    expect(await proxyForUrl('https://api.yanhekt.org/v1')).toBe('http://env-proxy:3128');
     expect(await proxyForUrl('https://api.notion.com/v1')).toBeNull();
     // A second request to the same folder is answered from the short cache.
     await proxyForUrl('https://github.com/b');

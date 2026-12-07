@@ -35,7 +35,7 @@ export interface ErrorInfo {
 }
 
 export interface BannerError {
-  type: 'none' | '403' | '413' | '429' | 'http' | 'unknown'
+  type: 'none' | '403' | '413' | '429' | 'http' | 'paused' | 'unknown'
   httpCode?: number
   message?: string
 }
@@ -76,6 +76,7 @@ export function errorInfoFromKind(
     case 'cloudflare_blocked':
       return { type: '403', message, retryable: false, kind }
     case 'service_unavailable':
+    case 'ai_paused':
       return { type: 'service_unavailable', message, retryable: false, kind }
     case 'server_error':
     case 'bad_request':
@@ -153,6 +154,13 @@ export function parseError(error: unknown): ErrorInfo {
   return parseMessageError(String(error))
 }
 
+// Prefer an explicit code from "HTTP 502: …" style messages when present.
+function httpBanner(info: ErrorInfo): BannerError {
+  const match = info.message.match(/HTTP\s*(\d{3})/i)
+  const httpCode = match ? parseInt(match[1], 10) : undefined
+  return { type: 'http', httpCode, message: info.message }
+}
+
 // Map an ErrorInfo to the UI banner shape used by usePostProcessing's
 // `aiFilteringError` ref. The banner only renders a few discriminated states.
 export function errorInfoToBanner(info: ErrorInfo): BannerError {
@@ -164,13 +172,12 @@ export function errorInfoToBanner(info: ErrorInfo): BannerError {
     case '429':
     case 'quota_exceeded':
       return { type: '429', httpCode: 429, message: info.message }
+    case 'service_unavailable':
+      // The built-in AI switched off: its own banner line, not an HTTP error.
+      if (info.kind === 'ai_paused') return { type: 'paused', message: info.message }
+      return httpBanner(info)
     case 'http':
-    case 'service_unavailable': {
-      // Prefer an explicit code from "HTTP 502: …" style messages when present.
-      const match = info.message.match(/HTTP\s*(\d{3})/i)
-      const httpCode = match ? parseInt(match[1], 10) : undefined
-      return { type: 'http', httpCode, message: info.message }
-    }
+      return httpBanner(info)
     case 'parse_failed':
       // Not a transport failure — keep the detailed message under 'unknown'
       // so the UI does not render "HTTP error ." with an empty code.

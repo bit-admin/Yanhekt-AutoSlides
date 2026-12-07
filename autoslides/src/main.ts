@@ -10,6 +10,8 @@ import path from 'node:path';
 import { MainAuthService } from '@main/platform/authService';
 import { Yanhe2Service } from '@main/platform/yanhe2/yanhe2Service';
 import { MainApiClient } from '@main/platform/apiClient';
+import { ApiCredentialService } from '@main/platform/apiCredential';
+import { IndexClient } from '@main/platform/indexClient';
 import { ConfigService } from '@main/platform/configService';
 import { ShareService } from '@main/platform/shareService';
 import { ObsidianNotesService } from '@main/export/obsidianNotesService';
@@ -388,6 +390,12 @@ const mlClassifierModelService = new MlClassifierModelService(configService);
 const intranetMappingService = new IntranetMappingService(configService);
 const apiTransport = new IntranetApiTransport(intranetMappingService);
 const apiClient = new MainApiClient(configService, apiTransport);
+// The app's credential for api.yanhekt.org, one per Yanhekt token, in memory
+// only. Asked for whenever a token checks out; dropped when the active token
+// changes.
+const apiCredential = new ApiCredentialService();
+apiClient.setCredentialIssuer(apiCredential);
+configService.onAuthTokenChange((token) => apiCredential.retainOnly(token));
 // Developer → API console: same route as the client above.
 const devApiConsole = new DevApiConsole(
   apiTransport,
@@ -413,9 +421,9 @@ if (!cliRun) {
 routeYanhe2Through((config) => apiTransport.send(config));
 // The course index: on this computer (bundled + downloaded) and online, picked
 // per Settings → General → Search. Signed-in users only: every lookup takes the
-// Yanhekt token, which the online Index also receives as a Bearer.
+// Yanhekt token; the online Index gets the app's credential for it.
 const courseIndex = localCourseIndex();
-const courseLookup = new CourseLookup(courseIndex, apiClient, configService);
+const courseLookup = new CourseLookup(courseIndex, apiClient, configService, new IndexClient(apiCredential));
 apiClient.setSessionIdSource((courseId, token) => courseLookup.sessionIds(courseId, token));
 apiClient.setLocalCourseFacts(courseLookup.localFacts());
 // Only the app downloads index updates; a command-line run reads what is there.
@@ -476,13 +484,13 @@ const yanhe2SlideImportService = new Yanhe2SlideImportService({
 const powerManagementService = new PowerManagementService();
 const aiPromptsService = new AIPromptsService();
 const llmApiService = new LLMApiService(configService);
-const aiFilteringService = new AIFilteringService(configService, aiPromptsService, llmApiService);
+const aiFilteringService = new AIFilteringService(configService, aiPromptsService, llmApiService, apiCredential);
 const extractorHelperService = new ExtractorHelperService();
 // Nothing can be running from an old helper folder this early. A command line
 // run may start beside the app while it extracts, so it leaves them alone.
 if (!cliRun) extractorHelperService.prune();
 const qtExtractorService = new QtExtractorService(configService, extractorHelperService);
-const shareService = new ShareService(configService, apiTransport, async (courseId, sessionId) => {
+const shareService = new ShareService(configService, apiTransport, apiCredential, async (courseId, sessionId) => {
   const token = configService.getAuthToken();
   return token ? apiClient.getLectureTitles(courseId, sessionId, token) : null;
 });

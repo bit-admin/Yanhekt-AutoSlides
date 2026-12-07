@@ -1,5 +1,7 @@
-import { AI_PROXY_ORIGIN } from '@common/serviceUrls';
+import { API_PATHS } from '@common/serviceUrls';
 import { ConfigService, MODELSCOPE_API_BASE_URL } from '@main/platform/configService';
+import type { ApiCredentialService } from '@main/platform/apiCredential';
+import { apiBaseHeaders, apiOrigin } from '@main/platform/apiHost';
 import { AIPromptsService } from './aiPromptsService';
 import { CopilotService } from './copilotService';
 import {
@@ -10,9 +12,8 @@ import {
   ContentPart,
   ChatCompletionResponse,
   LLMResult,
-  type BuiltinModelInfo
+  type BuiltinModelState
 } from './llmApiService';
-import { appUserAgent } from '@main/infra/appUserAgent';
 import { createLogger } from '@main/infra/logger';
 
 const log = createLogger('AIFiltering');
@@ -45,25 +46,31 @@ export interface AIFilteringResult {
 // Built-in service configuration
 const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 
+/** No credential for the built-in AI: signed out, or the API could not issue one. */
+class BuiltinCredentialError extends Error {}
+
 export class AIFilteringService {
   private configService: ConfigService;
   private aiPromptsService: AIPromptsService;
   private copilotService: CopilotService;
   private llm: LLMApiService;
-  // Fetched once per token and held for the life of the process (see resolveBuiltinModel) —
-  // not re-fetched on a timer. The Settings-page "refresh" button and account switching are
-  // the only ways to pick up a server-side model change without an app restart.
-  private builtinModelCache: { token: string; info: BuiltinModelInfo } | null = null;
+  private credentials: Pick<ApiCredentialService, 'credentialFor' | 'refresh'>;
+  // Fetched once and held for the life of the process (see resolveBuiltinModel), not
+  // re-fetched on a timer. The Settings "refresh" button and an `ai_paused` answer are
+  // the ways to pick up a server-side change without an app restart.
+  private builtinModelCache: BuiltinModelState | null = null;
 
   constructor(
     configService: ConfigService,
     aiPromptsService: AIPromptsService,
-    llmApiService: LLMApiService
+    llmApiService: LLMApiService,
+    credentials: Pick<ApiCredentialService, 'credentialFor' | 'refresh'>
   ) {
     this.configService = configService;
     this.aiPromptsService = aiPromptsService;
     this.copilotService = new CopilotService();
     this.llm = llmApiService;
+    this.credentials = credentials;
   }
 
   updateRateLimitConfig(): void {
@@ -88,7 +95,7 @@ export class AIFilteringService {
     if (config.serviceType === 'builtin') {
       return {
         providerId: 'builtin',
-        baseUrl: AI_PROXY_ORIGIN,
+        baseUrl: `${apiOrigin()}${API_PATHS.builtinAi}`,
         // Placeholder — the live model name is resolved per-call in resolveBuiltinModel()
         // (classifySingleImage/classifyMultipleImages), since it requires an async fetch.
         models: [BUILTIN_FALLBACK_MODEL],
@@ -138,14 +145,17 @@ export class AIFilteringService {
     }
 
     if (providerId === 'builtin') {
-      const apiKey = token || '';
+      // The app's credential for this token, never the token itself.
+      if (!token) throw new BuiltinCredentialError('Not signed in');
+      const credential = await this.credentials.credentialFor(token);
+      if (!credential) throw new BuiltinCredentialError('The built-in AI could not be reached');
       return {
         headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'User-Agent': appUserAgent()
+          ...apiBaseHeaders(),
+          'Authorization': `Bearer ${credential}`,
+          'Content-Type': 'application/json'
         },
-        apiKey
+        apiKey: credential
       };
     }
 
@@ -161,43 +171,83 @@ export class AIFilteringService {
   }
 
   /**
-   * Fetch GET /model for the built-in service (display name + request settings).
+   * GET /v1/model for the built-in service: display name, request settings and
+   * whether it is paused. Needs no sign-in.
    */
-  async getBuiltinModelInfo(token: string): Promise<BuiltinModelInfo> {
-    const info = await this.llm.getBuiltinModelInfo(token);
-    this.builtinModelCache = { token, info };
+  async getBuiltinModelInfo(): Promise<BuiltinModelState> {
+    const info = await this.llm.getBuiltinModelInfo();
+    this.builtinModelCache = info;
     return info;
   }
 
   /**
-   * Fetch the model name for the built-in service
+   * The model name sent on builtin classification requests. Fetched once and held for
+   * the life of the process (not re-fetched on a timer); falls back to
+   * BUILTIN_FALLBACK_MODEL (without caching the failure) on a fetch error so a transient
+   * outage doesn't stick: the next call retries the real fetch.
    */
-  async getBuiltinModelName(token: string): Promise<string> {
-    return (await this.getBuiltinModelInfo(token)).model;
-  }
-
-  /**
-   * Resolve the model name actually sent on builtin classification requests. Fetched once
-   * per token and held for the life of the process (not re-fetched on a timer); falls back
-   * to BUILTIN_FALLBACK_MODEL (without caching the failure) on fetch error so a transient
-   * outage doesn't stick — the next call retries the real fetch.
-   */
-  private async resolveBuiltinModel(token?: string): Promise<string> {
-    if (!token) return BUILTIN_FALLBACK_MODEL;
-
-    const cached = this.builtinModelCache;
-    if (cached && cached.token === token) {
-      return cached.info.model;
-    }
-
+  private async resolveBuiltinModel(): Promise<string> {
+    if (this.builtinModelCache) return this.builtinModelCache.model;
     try {
-      const info = await this.llm.getBuiltinModelInfo(token);
-      this.builtinModelCache = { token, info };
-      return info.model;
+      return (await this.getBuiltinModelInfo()).model;
     } catch (error) {
       log.error('resolveBuiltinModel: falling back to default model', error);
       return BUILTIN_FALLBACK_MODEL;
     }
+  }
+
+  /**
+   * Run one completion for a classify call: headers, model chain, and for the
+   * built-in AI one new credential and one retry on 401 `credential-required`.
+   * An `ai_paused` answer drops the cached model info, so the next look sees
+   * the pause.
+   */
+  private async runCompletion(
+    ctx: ReturnType<AIFilteringService['resolveRequestContext']>,
+    token: string | undefined,
+    messages: ChatMessage[],
+    modelOverride: string | undefined
+  ): Promise<LLMResult<ChatCompletionResponse> | AIFilteringResult> {
+    let auth: { headers: Record<string, string>; apiKey: string };
+    try {
+      auth = await this.buildRequestHeaders(ctx.providerId, ctx.baseUrl, token, true);
+    } catch (error) {
+      if (error instanceof BuiltinCredentialError) {
+        return { success: false, error: error.message, errorKind: token ? 'network' : 'auth_failed' };
+      }
+      throw error;
+    }
+
+    // modelOverride forces a specific model and bypasses the chain; builtin resolves the
+    // live server-reported model (cached); otherwise use the resolved chain (single-element
+    // for non-ModelScope providers, so no chain logic runs).
+    const models = modelOverride
+      ? [modelOverride]
+      : ctx.serviceType === 'builtin'
+        ? [await this.resolveBuiltinModel()]
+        : ctx.models;
+    if (models.length === 0) {
+      return { success: false, error: 'No model configured', errorKind: 'unknown' };
+    }
+
+    const run = (headers: Record<string, string>, apiKey: string) =>
+      this.llm.runWithModelChain(ctx.providerId, { baseUrl: ctx.baseUrl, apiKey, messages, headers }, models);
+
+    let result = await run(auth.headers, auth.apiKey);
+    if (
+      ctx.providerId === 'builtin' && token && !result.ok &&
+      result.error.status === 401 && result.error.code === 'credential-required'
+    ) {
+      log.info('Built-in AI refused the credential; asking for a new one');
+      const credential = await this.credentials.refresh(token);
+      if (credential) {
+        result = await run({ ...auth.headers, Authorization: `Bearer ${credential}` }, credential);
+      }
+    }
+    if (!result.ok && result.error.kind === 'ai_paused') {
+      this.builtinModelCache = null;
+    }
+    return result;
   }
 
   private parseClassificationResult(content: string, allowEdit: boolean): ClassificationResult | null {
@@ -284,25 +334,8 @@ export class AIFilteringService {
         }
       ];
 
-      const { headers, apiKey } = await this.buildRequestHeaders(ctx.providerId, ctx.baseUrl, token, true);
-
-      // modelOverride forces a specific model and bypasses the chain; builtin resolves the
-      // live server-reported model (cached); otherwise use the resolved chain (single-element
-      // for non-ModelScope providers, so no chain logic runs).
-      const models = modelOverride
-        ? [modelOverride]
-        : ctx.serviceType === 'builtin'
-          ? [await this.resolveBuiltinModel(token)]
-          : ctx.models;
-      if (models.length === 0) {
-        return { success: false, error: 'No model configured', errorKind: 'unknown' };
-      }
-
-      const result: LLMResult<ChatCompletionResponse> = await this.llm.runWithModelChain(
-        ctx.providerId,
-        { baseUrl: ctx.baseUrl, apiKey, messages, headers },
-        models
-      );
+      const result = await this.runCompletion(ctx, token, messages, modelOverride);
+      if (!('ok' in result)) return result;
 
       if (!result.ok) {
         log.error('classifySingleImage LLM error', result.error);
@@ -359,22 +392,8 @@ export class AIFilteringService {
       }
       const messages: ChatMessage[] = [{ role: 'user', content: contentParts }];
 
-      const { headers, apiKey } = await this.buildRequestHeaders(ctx.providerId, ctx.baseUrl, token, true);
-
-      const models = modelOverride
-        ? [modelOverride]
-        : ctx.serviceType === 'builtin'
-          ? [await this.resolveBuiltinModel(token)]
-          : ctx.models;
-      if (models.length === 0) {
-        return { success: false, error: 'No model configured', errorKind: 'unknown' };
-      }
-
-      const result: LLMResult<ChatCompletionResponse> = await this.llm.runWithModelChain(
-        ctx.providerId,
-        { baseUrl: ctx.baseUrl, apiKey, messages, headers },
-        models
-      );
+      const result = await this.runCompletion(ctx, token, messages, modelOverride);
+      if (!('ok' in result)) return result;
 
       if (!result.ok) {
         log.error('classifyMultipleImages LLM error', result.error);
