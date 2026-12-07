@@ -1594,8 +1594,6 @@
     "cloneFailedUnchanged": "克隆失败，输出文件夹没有变化。",
     "cloneOldKept": "无法将旧文件夹移到系统废纸篓，旧文件夹保持不变，本次克隆已丢弃。",
     "cloneStageKept": "旧文件夹已移到系统废纸篓，但新文件夹未能就位。完整的克隆保存在：{path}",
-    "cloneMissingSlides": "此链接有 {count} 张幻灯片无法获取。",
-    "cloneMissingSlidesAndTimeline": "此链接有 {count} 张幻灯片无法获取。部分克隆不包含时间轴。",
     "libraryHydrating": "正在加载课程元数据…",
     "libraryEmpty": "暂无已识别的课程",
     "libraryEmptyHint": "资料库显示已识别的视频（包含 __c…s… 课程/课时 id 的文件夹，或 Emby [yhid=…] 标签），以及带课程/课时 id 且含 timeline.json 的幻灯片文件夹。\n未识别文件请用列表视图，或登录后使用重命名。",

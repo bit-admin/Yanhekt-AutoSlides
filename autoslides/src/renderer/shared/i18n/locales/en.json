@@ -1594,8 +1594,6 @@
     "cloneFailedUnchanged": "The clone failed. Nothing in your output folder changed.",
     "cloneOldKept": "The old folder could not be moved to the system bin, so it was left unchanged and the clone was discarded.",
     "cloneStageKept": "The old folder is in the system bin, but the new one could not be put in place. The complete clone is kept in: {path}",
-    "cloneMissingSlides": "This link is missing {count} slide. | This link is missing {count} slides.",
-    "cloneMissingSlidesAndTimeline": "This link is missing {count} slide. Partial clones don’t include the timeline. | This link is missing {count} slides. Partial clones don’t include the timeline.",
     "libraryHydrating": "Loading course metadata…",
     "libraryEmpty": "No Recognised Lectures Yet",
     "libraryEmptyHint": "Library shows recognised videos (folders that include __c…s… course/session ids or Emby [yhid=…] tags) and slides folders that include course/session ids plus timeline.json.\nUse List view for unrecognised files, or Rename after signing in.",

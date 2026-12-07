@@ -1,6 +1,5 @@
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
-import type { AxiosResponse } from 'axios';
 import path from 'path';
 import { createLogger } from '@main/infra/logger';
 import { ensureWritableOutputDir } from '@main/infra/outputDir';
@@ -16,8 +15,7 @@ import {
   type UploadedImage,
 } from '@common/notesTypes';
 import { API_PATHS } from '@common/serviceUrls';
-import { SHARE_ORIGIN, SHARE_PATH, decodeSharePayload, parseShareLink } from '@common/shareLink';
-import { buildCossListUrl, resolveShareImages } from '@common/shareResolve';
+import { SHARE_ORIGIN, SHARE_PATH, decodeSharePayload, parseShareLink, shareImages } from '@common/shareLink';
 import { timelineFromSharePayload } from '@common/shareTimeline';
 import { SLIDE_METADATA_FILENAME } from '@common/slideMetadataTypes';
 import { ApiCredentialError, type ApiRequester } from './apiCredential';
@@ -350,8 +348,8 @@ export class ShareService {
 
   /**
    * Resolve a long `#fragment` or short `/v1/s/<id>` into a title and ordered
-   * slide URLs for a local clone. Lists the public COSS `images` bucket to expand
-   * the short hashes. Needs the active account: a short link is looked up, and
+   * slide URLs for a local clone. The link names every image in full, so the
+   * URLs are built without asking the image host. Needs the active account: a short link is looked up, and
    * a long link's lecture details fetched, through the API
    * ({@link ShareAuthError} when signed out).
    */
@@ -376,18 +374,15 @@ export class ShareService {
     if (!this.configService.getAuthToken()) throw new ShareAuthError();
 
     const identity = { courseId: payload.c, sessionId: payload.s, liveId: payload.l };
-    const [resolved, workerMeta, ownTitles] = await Promise.all([
-      resolveShareImages(payload, (prefix, onlyHash) => this.listCossFolder(prefix, onlyHash)),
+    const [workerMeta, ownTitles] = await Promise.all([
       shortMeta ? Promise.resolve(shortMeta) : this.fetchShareMeta(identity.courseId, identity.sessionId),
       this.ownLectureTitles(identity.courseId, identity.sessionId),
     ]);
     const lectureMeta = mergeShareLectureMeta(workerMeta, ownTitles);
-    const urls = resolved.filter((r) => r.url !== null).map((r) => r.url as string);
     return {
       title: buildShareImportTitle(identity, lectureMeta),
       identity,
-      urls,
-      missing: resolved.length - urls.length,
+      urls: shareImages(payload).map((image) => image.url),
       lectureMeta,
       timeline: timelineFromSharePayload(payload),
       ...(parsed.shortId ? {
@@ -442,43 +437,5 @@ export class ShareService {
     } catch {
       return null;
     }
-  }
-
-  /**
-   * List one `YYYY/M` folder of the public `images` bucket → map of basename →
-   * bucket-relative key, paginating the S3 ListObjectsV2 response. With
-   * `onlyHash` (the folder's one distinct hash, chosen by the shared resolver)
-   * one page with the first match is enough. Node has no DOMParser, so the
-   * keys are pulled out with a small regex (this is the Node twin of the
-   * viewer's DOMParser lister; both feed the shared resolver).
-   */
-  private async listCossFolder(prefix: string, onlyHash?: string): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
-    let token: string | null = null;
-
-    do {
-      const res: AxiosResponse<string> = await this.transport.send<string>({
-        method: 'GET',
-        url: buildCossListUrl(prefix, token, onlyHash),
-        responseType: 'text',
-        timeout: COSS_TIMEOUT_MS,
-        validateStatus: () => true,
-      });
-      if (res.status < 200 || res.status >= 300) break;
-      const xml: string = typeof res.data === 'string' ? res.data : String(res.data ?? '');
-
-      for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) {
-        const key = m[1];
-        const base = key.split('/').pop() ?? '';
-        if (base) map.set(base, key);
-      }
-
-      if (onlyHash) break;
-      const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml);
-      const next: RegExpMatchArray | null = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
-      token = truncated ? (next?.[1] ?? null) : null;
-    } while (token);
-
-    return map;
   }
 }

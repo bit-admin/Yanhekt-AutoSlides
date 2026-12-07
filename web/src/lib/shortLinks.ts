@@ -4,8 +4,8 @@
  * `GET /api/share/get`.
  */
 
-/** The longest fragment accepted (a few hundred slides fit easily). */
-export const MAX_FRAGMENT_BYTES = 8192;
+/** The longest fragment accepted (about 1,000 slides with a timeline). */
+export const MAX_FRAGMENT_BYTES = 32_768;
 export const ID_LENGTH = 10;
 /** What `GET /api/share/get?id=` accepts; ids are base62. */
 export const SHORT_ID = /^[A-Za-z0-9]{1,64}$/;

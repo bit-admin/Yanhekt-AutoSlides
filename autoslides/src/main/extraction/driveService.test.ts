@@ -94,7 +94,7 @@ describe('DriveService', () => {
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({ imageCount: 2, canShorten: true, timeline: false });
     expect(first[0].longUrl).toMatch(/^https:\/\/share\.yanhekt\.org\/v1#/);
-    expect(decodeSharePayload(first[0].longUrl.slice(first[0].longUrl.indexOf('#')))).toMatchObject({ v: 2, c: '1', s: '2', n: 7 });
+    expect(decodeSharePayload(first[0].longUrl.slice(first[0].longUrl.indexOf('#')))).toMatchObject({ v: 4, c: '1', s: '2' });
     // Read again: the same link is not recorded twice.
     expect((await service.folderSummary(folder)).shares).toHaveLength(1);
 
@@ -131,7 +131,7 @@ describe('DriveService', () => {
     await service.uploadFolder(folder, () => {});
     const [share] = (await service.folderSummary(folder)).shares;
     expect(share.timeline).toBe(true);
-    expect(decodeSharePayload(share.longUrl.slice(share.longUrl.indexOf('#')))).toMatchObject({ v: 3, t: '0:0,1:90' });
+    expect(decodeSharePayload(share.longUrl.slice(share.longUrl.indexOf('#')))).toMatchObject({ v: 4, t: '0:0,1:90' });
     expect((await metadata.read(folder))?.shares?.[0].timeline).toBe(true);
   });
 

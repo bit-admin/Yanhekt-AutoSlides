@@ -27,8 +27,8 @@ async function toPng(url: string): Promise<{ dataUrl: string; w: number; h: numb
 }
 
 /**
- * Render the resolved images into a single PDF, one slide per page sized to the
- * image. Unresolved images are skipped.
+ * Render the images into a single PDF, one slide per page sized to the
+ * image. Images that fail to load are skipped.
  */
 export async function saveAsPdf(urls: (string | null)[], title: string): Promise<void> {
   const present = urls.filter((u): u is string => !!u);

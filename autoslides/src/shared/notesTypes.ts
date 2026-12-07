@@ -45,13 +45,11 @@ export interface ShareImportResult {
   title: string;
   /** Identity recorded in the share payload (may be empty for untitled captures). */
   identity?: LectureIdentity;
-  /** Resolved public image URLs, in slide order (unresolvable ones dropped). */
+  /** Public image URLs, in slide order. */
   urls: string[];
-  /** How many referenced images couldn't be resolved on the server. */
-  missing: number;
   /** Course/session titles + byline fields from Yanhekt. */
   lectureMeta?: ShareLectureMeta | null;
-  /** Reconstructed timeline.json from a v3 share payload, if present. */
+  /** Reconstructed timeline.json when the link carries a timeline. */
   timeline?: SlideTimeline | null;
   /** The short link this came from, with the long link it stands for. */
   sourceLink?: ShareSourceLink;

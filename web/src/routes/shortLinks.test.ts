@@ -20,7 +20,7 @@ const env = () =>
     },
   }) as unknown as Env;
 const call = (path: string, init?: RequestInit, e: Env = env()) => app.request(`https://share.test${path}`, init, e, ctx);
-const fragment = encodeSharePayload({ v: 2, c: "1", s: "2", p: "2026/6", n: 2, h: "aaaabbbb" });
+const fragment = encodeSharePayload({ v: 4, c: "1", s: "2", p: "2026/6", h: ["a".repeat(32), "b".repeat(32)] });
 const shorten = (body: unknown, e?: Env) =>
   call("/api/share/shorten", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }, e);
 
@@ -47,6 +47,9 @@ describe("short links", () => {
     expect((await shorten("{nope")).status).toBe(400);
     expect(await (await shorten({})).json()).toEqual({ error: "missing-fragment" });
     expect(await (await shorten({ fragment: "AAAA" })).json()).toEqual({ error: "invalid-payload" });
+    // The earlier shape (base64 JSON with short hashes) is not a payload any more.
+    const earlier = btoa(JSON.stringify({ v: 3, p: "2026/6", n: 7, h: "abcdef0", t: "0:0" })).replace(/=+$/, "");
+    expect(await (await shorten({ fragment: earlier })).json()).toEqual({ error: "invalid-payload" });
     expect((await shorten({ fragment: "a".repeat(MAX_FRAGMENT_BYTES + 1) })).status).toBe(413);
     expect((await call("/api/share/shorten")).status).toBe(405);
     expect(puts).toBe(0);

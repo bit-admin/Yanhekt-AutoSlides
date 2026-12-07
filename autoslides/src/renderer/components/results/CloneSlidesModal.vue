@@ -78,9 +78,6 @@
         <p v-if="shareExp.item.value.status === 'conflict'" class="clone-hint">
           {{ $t('cloudNotes.exportConflictHint') }}
         </p>
-        <p v-if="shareExp.item.value.missing > 0" class="clone-hint" role="status">
-          {{ $t(shareExp.item.value.timeline ? 'lectures.cloneMissingSlidesAndTimeline' : 'lectures.cloneMissingSlides', { count: shareExp.item.value.missing }) }}
-        </p>
         <p v-if="failureText" class="clone-error selectable" role="alert">{{ failureText }}</p>
         <div class="dialog-actions">
           <button
@@ -123,7 +120,7 @@ import { useShareLinkExport, type ShareExportItem } from '@features/cloudNotes/u
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'cloned', outcome: { missing: number; timelineOmitted: boolean }): void
+  (e: 'cloned'): void
 }>()
 
 const { t } = useI18n()
@@ -238,7 +235,7 @@ function finish(cloned: boolean): void {
   const row = shareExp.item.value
   shareExp.skipConflict()
   shareExp.reset()
-  if (cloned && row) emit('cloned', { missing: row.missing, timelineOmitted: row.missing > 0 && !!row.timeline })
+  if (cloned && row) emit('cloned')
   else emit('close')
 }
 </script>

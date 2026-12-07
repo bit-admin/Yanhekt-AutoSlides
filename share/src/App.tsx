@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { decodeSharePayload, type SharePayload } from './lib/shareLink';
-import { resolveImages, type ResolvedImage } from './resolver';
+import { decodeSharePayload, shareImages, type ShareImage, type SharePayload } from './lib/shareLink';
 import { ShareDocument, type ViewerMeta } from './components/ShareDocument';
 
 type State =
@@ -9,7 +8,7 @@ type State =
   | {
       kind: 'ready';
       payload: SharePayload;
-      images: ResolvedImage[];
+      images: ShareImage[];
       meta: ViewerMeta | null;
       fragment: string;
     };
@@ -69,20 +68,13 @@ export function App() {
         setState({ kind: 'error', message: 'This share link is invalid or corrupted.' });
         return;
       }
-      try {
-        const images = await resolveImages(payload);
-        if (!cancelled) {
-          setState({
-            kind: 'ready',
-            payload,
-            images,
-            meta: loaded.meta,
-            fragment: loaded.fragment,
-          });
-        }
-      } catch {
-        if (!cancelled) setState({ kind: 'error', message: 'Could not load the slides from the server.' });
-      }
+      setState({
+        kind: 'ready',
+        payload,
+        images: shareImages(payload),
+        meta: loaded.meta,
+        fragment: loaded.fragment,
+      });
     })();
     return () => {
       cancelled = true;

@@ -1,13 +1,11 @@
 {
   "hashes": {
-    "autoslides/src/shared/shareLink.ts": "e981fdf27311165ba503360452ac3accc051de480ff48f79c7bf46a6f8c113ba",
-    "web/frontend/src/lib/notes/shareLink.ts": "6bee1cdf23a4b26df218fa33eefdd61880b14de651ed315779e7041e35ed518e",
-    "share/src/lib/shareLink.ts": "7bc32a63c9213e9b918864ce287dbbeac43d800f24b2864f8f29f86f2aa1b20c",
-    "autoslides/src/shared/shareTimeline.ts": "4cb69bba991a9d01e21fb5cc67f1c97a0d49fd2f360a012ddf5b40174dc1229a",
+    "autoslides/src/shared/shareLink.ts": "3c995966ac349d845e74b41d837a599f538930149ec5e288ae4e66c4fc37250f",
+    "web/frontend/src/lib/notes/shareLink.ts": "c230a93a15151b95f94509d18b8233d3d5f4bdf918cea766b3a8ff8409fc7128",
+    "share/src/lib/shareLink.ts": "bccf24ea9709ceef91377371fb68f7b5d973e6bf297fe7f6706d9f354373f1cc",
+    "autoslides/src/shared/shareTimeline.ts": "515cebb22db054030a6dd6fb1d38791838e50f842f212449b35df03ca74313ca",
     "autoslides/src/shared/sidecars/timeline/types.ts": "261cb79612b01aeed72432bd693bca16f660417152fd93683b811123dc8bd465",
-    "share/src/lib/shareTimeline.ts": "136e9bd2c2ef7c27bafa819f38c1160be70ea899f94c38ff68ed483f9e566489",
-    "autoslides/src/shared/shareResolve.ts": "9c696c2359761d545ddaa02d8d42862fbde2bb2b6d6dcf73c9628c8b1a97f317",
-    "share/src/lib/shareResolve.ts": "c8d7388f3decf9a3afbfc93ae37dfb4fd476ad853a45d1df7e7f3e693202873c",
+    "share/src/lib/shareTimeline.ts": "49b5dedacc7953bf5c911f389a15e7ec7df9c58560327c991efd3cf7b196d173",
     "autoslides/src/shared/academicTerm.ts": "f080ff93888dfbf462c6a001bcfc5325f284fe9a71059c9cfff7dc431844effa",
     "share/src/lib/term.ts": "2fa20d4e649d13e25ca38350e4d4a2bf61942388050020a024d878a0a3df684d",
     "autoslides/src/shared/courseCloud.ts": "7b19122877d768be347956d40e271985d3dcd6cb1c44fcfce990d0debc2ed624",

@@ -54,13 +54,6 @@ const GROUPS = [
       ['share/src/lib/shareTimeline.ts'],
     ],
   },
-  {
-    name: 'shareResolve',
-    sides: [
-      ['autoslides/src/shared/shareResolve.ts'],
-      ['share/src/lib/shareResolve.ts'],
-    ],
-  },
   { name: 'academicTerm', sides: [['autoslides/src/shared/academicTerm.ts'], ['share/src/lib/term.ts']] },
   pair('courseCloud', 'autoslides/src/shared/courseCloud.ts', 'web/frontend/src/lib/courseCloud.ts'),
   pair('courseCloudPlan', 'autoslides/src/main/platform/courseCloud/courseCloudPlan.ts', 'web/frontend/src/lib/courseCloudPlan.ts'),

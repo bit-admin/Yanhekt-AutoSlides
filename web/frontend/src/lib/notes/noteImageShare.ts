@@ -17,6 +17,6 @@ export function createNoteImageShare(title: string, content: string): { imageCou
   const timeline = readLegacyNoteTimeline(content);
   const cuesFit = imageCount === urls.length && canonicalTimelineFiles(timeline).length === imageCount;
   const t = cuesFit ? timelineDeltaFromUnknown(timeline, imageCount) : undefined;
-  const payload = buildSharePayload(identity, urls, undefined, { t });
+  const payload = buildSharePayload(identity, urls, { t });
   return { imageCount, url: buildShareUrl(payload) };
 }

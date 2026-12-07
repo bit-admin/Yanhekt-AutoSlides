@@ -13,14 +13,13 @@ describe('exportSlideFilenames', () => {
 });
 
 describe('timelineFromSharePayload', () => {
-  it('rebuilds canonical + duplicate events from a v3 link', () => {
+  it('rebuilds canonical + duplicate events from a link with a timeline', () => {
     const fragment = encodeSharePayload({
-      v: 3,
+      v: 4,
       c: '1',
       s: '2',
       p: '2026/6',
-      n: 4,
-      h: 'aaaabbbb',
+      h: ['a'.repeat(32), 'b'.repeat(32)],
       t: encodeShareTimeline([[0, 10], [1, 20], [0, 30]]),
     });
     const payload = decodeSharePayload(fragment);

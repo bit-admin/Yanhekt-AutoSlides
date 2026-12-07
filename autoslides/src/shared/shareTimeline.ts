@@ -1,5 +1,5 @@
 /**
- * Compact share-link timeline: reduce a folder `timeline.json` to a v3 delta
+ * Compact share-link timeline: reduce a folder `timeline.json` to a delta
  * string, and rebuild a player-compatible SlideTimeline from that string.
  *
  * Lives next to (not inside) `shareLink.ts` so the URL codec stays
@@ -29,7 +29,7 @@ function basenameOf(filename: string): string {
 }
 
 /**
- * Coalesce `timeline` into a v3 delta-string keyed by `filenames` (share image
+ * Coalesce `timeline` into a delta-string keyed by `filenames` (share image
  * order). Returns undefined when there are no mappable slide cues.
  */
 export function shareTimelineDelta(
@@ -56,7 +56,7 @@ export function shareTimelineDelta(
 }
 
 /**
- * Rebuild a recorded `timeline.json` from a v3 delta-string.
+ * Rebuild a recorded `timeline.json` from a share timeline delta-string.
  * First appearance of each index is canonical; later ones are duplicates.
  */
 export function timelineFromShareDelta(
@@ -123,7 +123,7 @@ export function timelineFromSharePayload(
   filenames?: string[],
 ): SlideTimeline | null {
   if (!payloadHasTimeline(payload) || !payload.t) return null;
-  const count = payload.n > 0 ? Math.floor(payload.h.length / payload.n) : 0;
+  const count = payload.h.length;
   const names = filenames && filenames.length === count ? filenames : exportSlideFilenames(count);
   if (names.length === 0) return null;
   return timelineFromShareDelta(payload.t, names);

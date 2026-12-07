@@ -1594,8 +1594,6 @@
     "cloneFailedUnchanged": "복제에 실패했습니다. 출력 폴더는 변경되지 않았습니다.",
     "cloneOldKept": "이전 폴더를 시스템 휴지통으로 옮기지 못해 그대로 두고 복제본은 삭제했습니다.",
     "cloneStageKept": "이전 폴더는 시스템 휴지통으로 옮겼지만 새 폴더를 배치하지 못했습니다. 완전한 복제본 위치: {path}",
-    "cloneMissingSlides": "이 링크에서 슬라이드 {count}장을 가져올 수 없습니다.",
-    "cloneMissingSlidesAndTimeline": "이 링크에서 슬라이드 {count}장을 가져올 수 없습니다. 일부만 복제할 때는 타임라인을 포함하지 않습니다.",
     "libraryHydrating": "강의 메타데이터 불러오는 중…",
     "libraryEmpty": "인식된 강의가 없습니다",
     "libraryEmptyHint": "라이브러리는 인식된 영상(__c…s… 강의/세션 ID가 포함된 폴더 또는 Emby [yhid=…] 태그)과 강의/세션 ID 및 timeline.json이 있는 슬라이드 폴더를 표시합니다.\n미인식 파일은 목록 보기를 사용하거나 로그인 후 이름 변경을 하세요.",

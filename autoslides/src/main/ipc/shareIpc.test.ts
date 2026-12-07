@@ -31,11 +31,15 @@ vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), in
 vi.mock('@main/infra/sharpService', () => ({ sharpService: { isAvailable: () => false } }));
 
 const shareOrigin = SHARE_ORIGIN;
-const coss = 'https://coss.yanhekt.cn/images';
 const uploaded = { host: 'https://coss.yanhekt.cn', path: '/images/2026/1/abcdef0123456789abcdef0123456789.png' };
 const imageUrl = `${uploaded.host}${uploaded.path}`;
 const courseMeta = { courseTitle: '合成课程', sessionTitle: '合成课时' };
-const payload: SharePayload = { v: 3, c: '1', s: '2', p: '2026/1', n: 7, h: 'abcdef01234567', t: '0:4,1:6,0:7' };
+const otherHash = '0123456789abcdef0123456789abcdef';
+const otherUrl = `https://coss.yanhekt.cn/images/2025/12/${otherHash}.jpg`;
+const payload: SharePayload = {
+  v: 4, c: '1', s: '2', p: '2026/1', h: ['abcdef0123456789abcdef0123456789', otherHash],
+  o: { 1: '2025/12' }, e: { 1: 'jpg' }, t: '0:4,1:6,0:7',
+};
 const fetchMock = vi.mocked(httpFetch);
 const answer = <T>(data: T, status = 200) => ({
   status, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() }, data,
@@ -169,19 +173,16 @@ describe('Share through the cloudNotes bridge', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('reuses short-link metadata, paginates COSS over the shared transport and restores the timeline', async () => {
+  it('reuses short-link metadata, builds every image URL without asking COSS and restores the timeline', async () => {
     const send = setup();
     answerApi({ '/api/share/get': () => Response.json({ fragment: encodeSharePayload(payload), meta: courseMeta }) });
-    send
-      .mockResolvedValueOnce(answer('<IsTruncated>true</IsTruncated><NextContinuationToken>page+2</NextContinuationToken>'))
-      .mockResolvedValueOnce(answer('<Key>2026/1/abcdef0123456789abcdef0123456789.png</Key>'));
 
     const result = await cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`);
     expect(result).toMatchObject({
       ok: true,
       data: {
         title: 'c1s2 · 合成课程 · 合成课时', identity: { courseId: '1', sessionId: '2' },
-        urls: [imageUrl], missing: 1, lectureMeta: courseMeta,
+        urls: [imageUrl, otherUrl], lectureMeta: courseMeta,
         timeline: {
           kind: 'recorded',
           events: [
@@ -195,15 +196,12 @@ describe('Share through the cloudNotes bridge', () => {
     expect(sent().map(([url]) => url)).toEqual([`${API_ORIGIN}/api/verify-token`, `${API_ORIGIN}/api/share/get?id=Test123`]);
     expect(sent()[1][1]).toMatchObject({ authorization: `Bearer ${CREDENTIAL}` });
     expect(result).toMatchObject({ ok: true, data: { sourceLink: { shortUrl: `${shareOrigin}/v1/s/Test123` } } });
-    expect(send.mock.calls.map(([request]) => [request.method, request.url, request.responseType])).toEqual([
-      ['GET', `${coss}?list-type=2&prefix=2026%2F1%2F&max-keys=1000`, 'text'],
-      ['GET', `${coss}?list-type=2&prefix=2026%2F1%2F&max-keys=1000&continuation-token=page%2B2`, 'text'],
-    ]);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('declines a link that names no session or live lecture, before reading COSS', async () => {
+  it('declines a link that names no session or live lecture, without a request', async () => {
     const send = setup(null);
-    const images = { v: 2 as const, p: payload.p, n: payload.n, h: payload.h };
+    const images: SharePayload = { v: 4, p: payload.p, h: payload.h };
     for (const link of [buildShareUrl(images), buildShareUrl({ ...images, c: '1' })]) {
       await expect(cloudNotes.resolveShareLink(link))
         .resolves.toEqual({ ok: false, error: 'share-link-no-lecture' });
@@ -212,25 +210,11 @@ describe('Share through the cloudNotes bridge', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('asks COSS for a folder\'s one distinct hash alone', async () => {
-    const send = setup();
-    const single = buildShareUrl({ ...payload, v: 2, t: undefined, h: 'abcdef0abcdef0' });
-    answerApi({ '/api/share/meta': () => Response.json({ meta: courseMeta }) });
-    send.mockResolvedValueOnce(answer('<Key>2026/1/abcdef0123456789abcdef0123456789.png</Key><IsTruncated>true</IsTruncated>'));
-
-    await expect(cloudNotes.resolveShareLink(single)).resolves.toMatchObject({
-      ok: true, data: { urls: [imageUrl, imageUrl], missing: 0 },
-    });
-    expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0][0].url).toBe(`${coss}?list-type=2&prefix=2026%2F1%2Fabcdef0&max-keys=1`);
-  });
-
   it('looks up long-link metadata for a link without a timeline', async () => {
-    const send = setup();
-    const v2 = buildShareUrl({ ...payload, v: 2, t: undefined });
-    send.mockResolvedValueOnce(answer(''));
+    setup();
+    const imagesOnly = buildShareUrl({ ...payload, t: undefined });
     answerApi({ '/api/share/meta': () => Response.json({ meta: courseMeta }) });
-    await expect(cloudNotes.resolveShareLink(v2)).resolves.toMatchObject({
+    await expect(cloudNotes.resolveShareLink(imagesOnly)).resolves.toMatchObject({
       ok: true, data: { title: 'c1s2 · 合成课程 · 合成课时', lectureMeta: courseMeta, timeline: null },
     });
     expect(sent()[1][0]).toBe(`${API_ORIGIN}/api/share/meta?courseId=1&sessionId=2`);

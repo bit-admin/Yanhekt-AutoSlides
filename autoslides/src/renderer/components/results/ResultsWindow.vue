@@ -680,13 +680,10 @@ async function handleRefresh() {
 
 const showCloneModal = ref(false)
 
-async function onCloneDone({ missing, timelineOmitted }: { missing: number; timelineOmitted: boolean }) {
+async function onCloneDone() {
   showCloneModal.value = false
   await refresh()
-  slideActionNotice.value = missing > 0 ? {
-    key: timelineOmitted ? 'lectures.cloneMissingSlidesAndTimeline' : 'lectures.cloneMissingSlides',
-    params: { count: missing },
-  } : null
+  slideActionNotice.value = null
 }
 
 async function handleClearSelectedFolders() {
