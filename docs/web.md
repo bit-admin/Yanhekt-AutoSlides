@@ -71,7 +71,7 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms/send` | `routes/login.ts` | Sealed `sms_deferred` flow → texts the first code; sealed `sms_required` flow → Resend Code. **202** `sms_required` with a fresh token (`sms.stillValid` when CAS kept the earlier code) |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
-| `/api/ai/*` | `routes/aiProxy.ts` | Proxies to `AI_ORIGIN` (builtin AI); `User-Agent: AutoSlides/web`. Unset → 503 |
+| `POST /api/ai/chat/completions` | `routes/aiProxy.ts` | Builtin AI: the `AI_SERVICE` Worker's `/v1/chat/completions` (service binding); only the body and `Content-Type`/`Accept` cross, never cookies or the Authorization header; its answer comes back as it is. Other `/api/ai` paths 404, other methods 405. Unbound → 503 |
 | `GET /api/index/*` | `routes/courseIndex.ts` | The Index API over D1 `YANHEKT_DB` ([below](#index-api), contract [index-api.md](index-api.md)). Unbound → 503 |
 | `/api/share/shorten`, `/api/share/get`, `/api/share/meta` | `routes/shortLinks.ts` | Slide-share short links in KV `SHARE_KV` and lecture details ([below](#slide-share-short-links)). Unbound KV → 503 |
 | `GET /hls/playlist.m3u8`, `GET /hls/segment` | `routes/recordedMedia.ts` | Recorded HLS signed and streamed by this Worker ([below](#recorded-media)). Any other path under `/hls/` is a plain-text 404 |

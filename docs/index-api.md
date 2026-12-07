@@ -4,7 +4,7 @@ The Index API answers questions about Yanhekt courses from our own copy of the c
 
 It is deliberately small: it returns course ids and the few fields needed to show a match, plus each course's session ids. Everything else about a course or a session (times, titles, recordings) comes from Yanhekt, which serves it by id without login. A client can read it there itself, or, for a course the index holds, through [`/api/index/courses/{id}/yanhekt`](#get-apiindexcoursesidyanhekt), which reads Yanhekt live. Only the list of a course's sessions needs our crawl.
 
-- **Read-only, no auth.** Same-origin only (no CORS headers): it is meant for the web app and the Index site. Access may also be limited at the edge, so a script can get a challenge page instead of JSON.
+- **Read-only, no auth.** Same-origin only (no CORS headers): it is meant for the web app and the Index site. The desktop app reads the same paths through `api.yanhekt.org`. Access may also be limited at the edge, so a script can get a challenge page instead of JSON.
 - **Our model, not Yanhekt's.** Terms are named by academic year and semester (`2026-2027-1`), never by Yanhekt's semester tag ids.
 - **As fresh as the last upload.** The index is updated when a crawl is uploaded (at most a few times a day). Courses and sessions Yanhekt has not shown the crawler yet are missing.
 

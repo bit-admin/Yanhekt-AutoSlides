@@ -56,8 +56,8 @@ Worker config is split on purpose:
                     │  Electron: UI + local HLS proxy +    │
                     │  slides_* folders on disk            │
                     └──────────┬─────────────┬─────────────┘
-                               │             │ share links,
-                               │ local       │ course index files
+                               │             │ opens share links
+                               │ local       │ and the Index site
                                │ 127.0.0.1   ▼
                                │        ┌────────────┐
                                │        │  share/    │  share.yanhekt.org  /v1 viewer
@@ -77,7 +77,7 @@ Worker config is split on purpose:
                       /api/index/*  Index API;  /api/share/*  share links
 ```
 
-The desktop app also talks to Yanhe 2.0 (`aita.yanhekt.cn`) directly from its main process. `indexer/` is not drawn: it runs on GitHub Actions (or your own machines), reads Yanhekt by id without a sign-in, and writes the D1 database that the web Worker's Index API reads plus the encrypted per-term files the desktop app downloads.
+For our own services the desktop app calls one host, `api.yanhekt.org` (not drawn): the built-in AI, short links and the Index API. Share links and the Index site still open on their own hostnames. The desktop app also talks to Yanhe 2.0 (`aita.yanhekt.cn`) directly from its main process. `indexer/` is not drawn: it runs on GitHub Actions (or your own machines), reads Yanhekt by id without a sign-in, and writes the D1 database that the web Worker's Index API reads plus the encrypted per-term files the desktop app downloads.
 
 Two upstream services, two API references:
 
@@ -130,7 +130,7 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 
 | Package | `name` in wrangler | `main` | Bindings and vars |
 |---|---|---|---|
-| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional `YANHEKT_DB` (D1 `yanhekt-index`, read-only) and `SHARE_KV` (short links); vars `SSO_RESUME_KEY`, `AI_ORIGIN`, `INDEX_TERMS`; path routes `search.<zone>/api/index/*` and `share.<zone>/api/share/*` |
+| `web/` | `autoslides-web` | `src/index.ts` | `ASSETS`; optional `YANHEKT_DB` (D1 `yanhekt-index`, read-only) and `SHARE_KV` (short links); optional service binding `AI_SERVICE` (builtin AI Worker); vars `SSO_RESUME_KEY`, `INDEX_TERMS`; path routes `search.<zone>/api/index/*` and `share.<zone>/api/share/*` |
 | `share/` | `autoslides-share` | none (assets only) | none; custom domains `share.<zone>` and `search.<zone>` |
 
 `web/` pins `placement.region` to `aws:ap-east-1` (Hong Kong, closest to the Yanhekt origin and to the D1 primary). `web/` needs `compatibility_flags: ["nodejs_compat", "enable_request_signal"]`: campus SSO's phone lookup uses RSA **PKCS#1 v1.5** through `node:crypto` (Web Crypto only does OAEP), and upstream fetches are tied to the request's abort signal.
@@ -229,7 +229,7 @@ Web CI generates types with `npx wrangler types -c wrangler.example.jsonc --stri
 
 ```bash
 cp wrangler.example.jsonc wrangler.jsonc
-# web:   set the domain, SSO_RESUME_KEY (openssl rand -base64 32), optional AI_ORIGIN
+# web:   set the domain, SSO_RESUME_KEY (openssl rand -base64 32), optional AI_SERVICE binding
 #        wrangler kv namespace create SHARE_KV
 #        wrangler d1 create yanhekt-index --location apac   (filled by indexer/)
 #        set INDEX_TERMS and the two path routes onto share's hostnames
@@ -237,4 +237,4 @@ cp wrangler.example.jsonc wrangler.jsonc
 npm run build && npm run deploy
 ```
 
-Leaving `SSO_RESUME_KEY` unset is valid (second-factor accounts degrade to token paste). Leaving `AI_ORIGIN` unset 503s `/api/ai/*`. Leaving `YANHEKT_DB` or `SHARE_KV` unbound 503s the routes that use it.
+Leaving `SSO_RESUME_KEY` unset is valid (second-factor accounts degrade to token paste). Leaving `AI_SERVICE`, `YANHEKT_DB` or `SHARE_KV` unbound 503s the routes that use it.
