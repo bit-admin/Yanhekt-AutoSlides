@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp, finalizeApp } from "../app";
 import type { Env } from "../env";
-import { serviceUrl } from "./aiProxy";
+import { SERVICE_COMPLETIONS_URL } from "./aiProxy";
 
 const app = finalizeApp(createApp());
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
@@ -31,9 +31,23 @@ function boundEnv(answer: Response = Response.json({ choices: [] })): { env: Env
 const call = (path: string, init: RequestInit | undefined, env: Env) => app.request(`https://web.test${path}`, init, env, ctx);
 
 describe("/api/ai", () => {
-  it("maps /api/ai onto the service's /v1", () => {
-    expect(serviceUrl(new URL("https://web.test/api/ai/chat/completions"))).toBe("https://ai-service/v1/chat/completions");
-    expect(serviceUrl(new URL("https://web.test/api/ai/model?x=1"))).toBe("https://ai-service/v1/model?x=1");
+  it("sends completions to the service's /v1/chat/completions", () => {
+    expect(SERVICE_COMPLETIONS_URL).toBe("https://ai-service/v1/chat/completions");
+  });
+
+  it("offers nothing but POST /api/ai/chat/completions", async () => {
+    const { env, seen } = boundEnv();
+    for (const path of ["/api/ai/model", "/api/ai", "/api/ai/", "/api/ai/v1/chat/completions", "/api/ai/chat"]) {
+      const res = await call(path, { method: "GET" }, env);
+      expect(res.status).toBe(404);
+      expect(res.headers.get("Content-Type")).toContain("application/json");
+    }
+    const post = await call("/api/ai/model", { method: "POST", body: "{}" }, env);
+    expect(post.status).toBe(404);
+    const get = await call("/api/ai/chat/completions", { method: "GET" }, env);
+    expect(get.status).toBe(405);
+    expect(get.headers.get("Allow")).toBe("POST");
+    expect(seen).toHaveLength(0);
   });
 
   it("sends the body and its type to the service, and nothing that identifies the caller", async () => {
