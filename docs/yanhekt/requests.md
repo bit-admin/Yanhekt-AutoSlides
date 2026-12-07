@@ -285,7 +285,7 @@ The desktop sends the `PUT` from `renderer/shared/services/watchProgressService.
 | Video token | `getVideoToken` (anonymous-ok) | — | anonymous mint `id=0` for `/hls/*` (web Worker mints it; not allowlisted for the SPA) | — |
 | Sign VOD | main-process proxy | — | `/hls/<cvideo path>` | — |
 | Live HLS | optional intranet map | **direct CDN** | — | — |
-| COSS list/get | `shareService` / `shareResolve` | `shareResolve` | — | `resolver.ts` |
+| COSS image get (no listing) | `shareService` | browser, direct | — | viewer, direct |
 | CAS | `campusSso/` | `/api/login` | `campusSso.ts` | — |
 
 The web Worker also reads course and session details anonymously for the Index site's course page (`/api/index/courses/{id}/yanhekt…`, [web.md](../web.md#index-api)).

@@ -7,10 +7,9 @@ Their API is the web Worker's ([web.md](web.md#slide-share-short-links)): the we
 ```
 share/
 ├── src/                    v1 viewer (React)
-│   ├── lib/                shareLink / shareTimeline / shareResolve / term (drift copies), files, pdf, zip
+│   ├── lib/                shareLink / shareTimeline / term (drift copies), files, pdf, zip
 │   ├── lib/courseIndex/    searchParams.ts, an identical copy of the web Worker's (the site's query helpers)
 │   ├── indexer/            grams.ts, an identical copy of indexer/src (never edit here)
-│   └── resolver.ts         COSS ListObjectsV2 → full image URLs
 ├── site/                   Index site (React + Vite, zh/en): Home, Results, Course
 ├── public/                 root favicons and _redirects
 ├── wrangler.example.jsonc  assets only, two custom domains
@@ -50,4 +49,4 @@ React + Vite, zh/en. It reads only the Index API (`/api/index/*`); the browser n
 
 ## Tests
 
-`src/resolver.test.ts`, `src/lib/copies.test.ts`. The Index API's tests live with it in `web/`.
+`src/lib/copies.test.ts`. The Index API's tests live with it in `web/`.

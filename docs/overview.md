@@ -112,7 +112,7 @@ Both clients can also hold a Yanhe 2.0 JWT, minted by a second CAS leg in the sa
 
 ### Share and Index
 
-- **`/v1` viewer** (`share/`, API in `web/`) opens compact v2/v3 share fragments. Titles are read from Yanhekt at view time, slide images from the public COSS bucket `images` on `coss.yanhekt.cn`. The desktop makes links from the Slides page and clones any link; web Notes has its own client.
+- **`/v1` viewer** (`share/`, API in `web/`) opens share fragments that name every slide image by its full md5. Titles are read from Yanhekt at view time, slide images from the public COSS bucket `images` on `coss.yanhekt.cn`. The desktop makes links from the Slides page and clones any link; web Notes has its own client.
 - **Index API** (`/api/index/*`, in `web/`) and **Index site** (`share/site/`, on the search hostname) search the course catalogue that `indexer/` crawls into D1 `yanhekt-index`. Yanhekt's own search covers only the current term; the Index covers earlier terms too. The desktop also ships the index as encrypted per-term files and can search a local copy.
 
 ---
@@ -185,7 +185,7 @@ node scripts/check-drift.mjs --update   # re-stamp AFTER porting (or a conscious
 
 **Groups** (adapted copies): each group lists its sides, one per package, and a side lists only the files that hold the copied logic. A group is in sync when **no** side changed or **every** side changed since the manifest was stamped. Hashes live in `scripts/drift-manifest.json`; the list of groups is `GROUPS` in [`scripts/check-drift.mjs`](../scripts/check-drift.mjs), the source of truth. They cover:
 
-- **Share links:** `shareLink`, `shareTimeline`, `shareResolve` (desktop ↔ web ↔ share), `academicTerm` (desktop ↔ share).
+- **Share links:** `shareLink`, `shareTimeline` (desktop ↔ web ↔ share), `academicTerm` (desktop ↔ share).
 - **Slide pipeline:** SSIM change detection, the interval table, post-processing phases 1–3b and the post-processor worker (desktop renderer ↔ web), `slideMetadataTypes`, `sanitizeFileName`.
 - **Playback and requests:** `videoErrorRecovery`, `requestCache`, `watchProgress`, `watchedPositions`, `displayNames`.
 - **Account sync:** Course Sync (`courseCloud`, `courseCloudPlan`, `courseCloudStore`), enrolled list, pins ↔ web Subscribed (`pinSync`, `pinSyncPlan`, `pinSnapshots`).

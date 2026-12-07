@@ -166,7 +166,7 @@ Pure TS in `src/shared/`, no Node or Electron IO:
 - `sanitizeFileName.ts`: **not** interchangeable with `downloadNaming.sanitizeDownloadName` ([slides.md](slides.md#sanitizers-and-the-__-delimiter)).
 - `lectureNaming.ts` / `lectureVideoNaming.ts`: the `__c<courseId>s<sessionId>` suffix, appended **after** sanitizing.
 - `sidecars/metadata/` + `sidecars/timeline/`: `metadata.json` / `timeline.json` types and pure reducers (`deriveCues`, relink, gaps). Main services own the disk.
-- `shareLink.ts` / `shareTimeline.ts` / `shareResolve.ts` / `shareCreation.ts`: share fragments, image resolution, and building a link from uploaded images. Canonical for the copies in `web/` and `share/`.
+- `shareLink.ts` / `shareTimeline.ts` / `shareCreation.ts`: share fragments, image URLs, and building a link from uploaded images. Canonical for the copies in `web/` and `share/`.
 - `watchProgress.ts` (+ `watchProgress.cases.json`), `courseCloud.ts`, `slideVideo.ts`, `srt.ts`, `yanhe2*.ts` (Yanhe 2.0 rows, caption sync, subtitles), `cliControl.ts`, `onboarding.ts`, `watchNotesProviders.ts`, `recordingProblems.ts` (empty playlist detection), `sessionInput.ts` (session id or link).
 
 ---

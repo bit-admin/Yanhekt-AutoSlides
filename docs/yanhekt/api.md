@@ -28,7 +28,7 @@ Unless noted otherwise, write request bodies come from our clients and were not 
 | `cbiz.yanhekt.cn` | Business REST (`/v1`, `/v2`) |
 | `cvideo.yanhekt.cn` | Recorded HLS (`.m3u8` / `.ts`) |
 | `clive8.yanhekt.cn` … `clive15.yanhekt.cn` | Live HLS (unsigned, CORS-open) |
-| `coss.yanhekt.cn` | Public MinIO/COS (`/images/…`). On campus it resolves to the cbiz addresses; the desktop routes its listing and image downloads over the intranet like the API |
+| `coss.yanhekt.cn` | Public MinIO/COS (`/images/…`). On campus it resolves to the cbiz addresses; the desktop routes its image downloads over the intranet like the API |
 | `www.yanhekt.cn` | Official SPA. **Spoof this Origin** on server-side cbiz calls |
 | `sso.bit.edu.cn` | Campus CAS (login only; not Yanhekt) |
 | `aita.yanhekt.cn` | Yanhe 2.0: a separate API, sign-in and `/play/` signing scheme. See [Yanhe 2.0 API](../yanhe2/api.md) |
@@ -142,7 +142,7 @@ Live identity is a separate namespace. A finished session’s nested `live.id` i
 
 `GET /v1/video?id=` returns `course_id: 0` and `session_id: 0` — you cannot go video → session.
 
-Share payload v2/v3 stores `c` / `s` / `l` (course / session / live). `c` is denormalised convenience for recorded links; Index D1 is ids-only and hydrates titles from Yanhekt at read time.
+Share payload v4 stores `c` / `s` / `l` (course / session / live). `c` is denormalised convenience for recorded links; Index D1 is ids-only and hydrates titles from Yanhekt at read time.
 
 ## 5. Catalog, course, session, live
 
@@ -705,8 +705,8 @@ Auth. `multipart/form-data`: `file` (image blob), `bucket=notes`. Response `{ ho
 
 Public reads need no auth:
 
-- `GET https://coss.yanhekt.cn/images/{YYYY}/{M}/{md5}.png`
-- S3 `GET https://coss.yanhekt.cn/images?list-type=2&prefix=…` (`credentials: omit`) — resolve share-link short hashes to full keys. The prefix always starts with `YYYY/M/` and may include the short hash.
+- `GET https://coss.yanhekt.cn/images/{YYYY}/{M}/{md5}.png`: 200 with CORS for the calling origin; a key that does not exist is 404 `NoSuchKey`.
+- Listing the bucket (S3 ListObjectsV2, `GET /images?list-type=2…`) is refused: 403 `AccessDenied`. So a key is read only when its folder and full md5 are known.
 - Default cover `https://coss.yanhekt.cn/images/front_cover.png`
 
 ## 8. Campus CAS

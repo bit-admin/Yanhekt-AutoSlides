@@ -121,7 +121,7 @@ Query strings are forwarded **verbatim** (PHP-style `semesters[]=`). Non-GET bod
 
 | Method | Path | Behaviour |
 |---|---|---|
-| `POST` | `/api/share/shorten` | `{ fragment }` → `{ id, url }`. At most 8192 bytes; must pass `decodeSharePayload` (`lib/shareLink.ts`, an identical copy of the viewer's). The id is the first 10 base62 characters of the fragment's SHA-256, so the KV write happens once per fragment; `url` is under the calling host |
+| `POST` | `/api/share/shorten` | `{ fragment }` → `{ id, url }`. At most 32 KiB; must pass `decodeSharePayload` (`lib/shareLink.ts`, an identical copy of the viewer's). The id is the first 10 base62 characters of the fragment's SHA-256, so the KV write happens once per fragment; `url` is under the calling host |
 | `GET` | `/api/share/get?id=` | `{ fragment, meta }` |
 | `GET` | `/api/share/meta?courseId=&sessionId=` | `{ ok, meta }`, edge-cached 3600 s |
 
