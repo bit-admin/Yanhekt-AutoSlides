@@ -236,8 +236,8 @@ export function chatCompletionWithImage(req: ChatImageRequest): Promise<LLMResul
 }
 
 // Built-in service: no client-side model discovery (desktop still calls
-// GET /model). Same-origin `/api/ai` is forwarded by this host to the
-// configured AI origin; the chat-completions body always sends
+// GET /model). Same-origin `/api/ai` is passed by this host to its AI
+// service; the chat-completions body always sends
 // BUILTIN_MODEL — same string as the Electron app's discovery fallback —
 // and the backend may rewrite it.
 export const BUILTIN_API_BASE_URL = '/api/ai';

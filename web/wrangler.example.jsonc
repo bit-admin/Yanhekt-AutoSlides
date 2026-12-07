@@ -77,15 +77,19 @@
   // token-paste flow. See README.md.
   "vars": {
     "SSO_RESUME_KEY": "replace-me-with-a-long-random-string",
-    // Optional. Origin this Worker fetches for `/api/ai/*` (the browser stays
-    // on this host). Unset → those routes 503. The Worker sends User-Agent
-    // `AutoSlides/web` on that fetch.
-    // "AI_ORIGIN": "https://ai.example.com",
     // Terms the Index can search, newest first. A search naming any other
     // term is refused (term-not-indexed), so add a term once its data is in
     // D1, then redeploy.
     "INDEX_TERMS": "2026-2027-1,2025-2026-2,2025-2026-1,2024-2025-2,2024-2025-1,2023-2024-2,2023-2024-1"
   },
+
+  // Optional. The builtin AI behind `/api/ai/*`: a Worker of yours serving the
+  // OpenAI-compatible `POST /v1/chat/completions` (`/api/ai` becomes `/v1`).
+  // Only the request body reaches it, never the caller's cookies or token.
+  // Unbound → those routes 503.
+  // "services": [
+  //   { "binding": "AI_SERVICE", "service": "your-ai-worker" }
+  // ],
 
   // Off: recorded-media URLs carry the login token in their query string.
   "observability": {

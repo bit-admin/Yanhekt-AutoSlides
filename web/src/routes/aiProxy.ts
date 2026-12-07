@@ -1,14 +1,14 @@
 /**
- * Same-origin `/api/ai/*` pass-through onto `AI_ORIGIN` (wrangler vars).
- * The browser talks only to this host. `/api/ai` is stripped so the callee
- * sees `/model` and `/chat/completions`. Auth is the caller's Bearer — this
- * router does not re-check it.
+ * Same-origin `/api/ai/*` onto the builtin AI service, a Worker bound as
+ * `AI_SERVICE` (wrangler `services`). The browser talks only to this host.
+ * `/api/ai` becomes `/v1`, so the service sees `/v1/chat/completions` and
+ * `/v1/model`.
  *
- * Outbound `User-Agent` is `AutoSlides/web` — same prefix the desktop app
- * sends to first-party hosts; not a product semver, so the builtin origin
- * keeps the legacy completion rewrite (correct for the web SPA).
+ * Only the body and its type cross over: no cookie, no Authorization (the
+ * caller's Yanhekt token stays here), no client IP headers. Who may use the
+ * AI is this Worker's decision; the service has no auth of its own.
  *
- * Unset / empty / unparseable → 503.
+ * Unbound → 503.
  */
 import { Hono } from "hono";
 import type { Env } from "../env";
@@ -19,54 +19,36 @@ export const aiProxyRouter = new Hono<{ Bindings: Env }>();
 
 const PREFIX = "/api/ai";
 
-/** Same `AutoSlides/` prefix as Electron `appUserAgent()`; not a 5.x version. */
-const OUTBOUND_UA = "AutoSlides/web";
+/** Placeholder host for service-binding requests; the binding ignores it. */
+const SERVICE_ORIGIN = "https://ai-service";
+
+/** Request headers the service gets; everything else stays here. */
+const FORWARDED_HEADERS = ["Content-Type", "Accept"] as const;
 
 function unbound(): Response {
-  return new Response(JSON.stringify({ success: false, error: "AI origin not configured" }), {
+  return new Response(JSON.stringify({ success: false, error: "AI service not configured" }), {
     status: 503,
     headers: { "Content-Type": "application/json" },
   });
 }
 
-function resolveOrigin(raw: string | undefined): string | null {
-  const trimmed = (raw ?? "").trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return parsed.origin;
-  } catch {
-    return null;
-  }
-}
-
-function targetUrl(origin: string, incoming: URL): string {
-  let path = incoming.pathname;
-  if (path === PREFIX || path === `${PREFIX}/`) path = "/";
-  else if (path.startsWith(`${PREFIX}/`)) path = path.slice(PREFIX.length);
-  return `${origin}${path}${incoming.search}`;
+/** `/api/ai/<rest>` → `${SERVICE_ORIGIN}/v1/<rest>` (query kept). */
+export function serviceUrl(incoming: URL): string {
+  let rest = incoming.pathname;
+  if (rest === PREFIX || rest === `${PREFIX}/`) rest = "/";
+  else if (rest.startsWith(`${PREFIX}/`)) rest = rest.slice(PREFIX.length);
+  return `${SERVICE_ORIGIN}/v1${rest === "/" ? "" : rest}${incoming.search}`;
 }
 
 aiProxyRouter.all("/*", async (c) => {
-  const origin = resolveOrigin(c.env.AI_ORIGIN);
-  if (!origin) return unbound();
+  const service = c.env.AI_SERVICE;
+  if (!service) return unbound();
 
-  const headers = new Headers(c.req.raw.headers);
-  for (const name of [
-    "host",
-    "cookie",
-    "cf-connecting-ip",
-    "cf-ipcountry",
-    "cf-ray",
-    "cf-visitor",
-    "cdn-loop",
-    "x-forwarded-for",
-    "x-real-ip",
-  ]) {
-    headers.delete(name);
+  const headers = new Headers();
+  for (const name of FORWARDED_HEADERS) {
+    const value = c.req.header(name);
+    if (value) headers.set(name, value);
   }
-  headers.set("User-Agent", OUTBOUND_UA);
 
   const method = c.req.method;
   let body: Uint8Array | undefined;
@@ -76,7 +58,7 @@ aiProxyRouter.all("/*", async (c) => {
     body = read;
   }
   return fetchUpstream(
-    (signal) => fetch(targetUrl(origin, new URL(c.req.url)), { method, headers, body, signal }),
+    (signal) => service.fetch(serviceUrl(new URL(c.req.url)), { method, headers, body, signal }),
     { caller: c.req.raw.signal, timeoutMs: UPSTREAM_TIMEOUTS_MS.ai },
   );
 });

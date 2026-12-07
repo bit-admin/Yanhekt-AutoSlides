@@ -25,7 +25,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-12-05",
+  updated: "2026-12-07",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at www.yanhekt.org (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
@@ -181,8 +181,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**AI 篩選。** 當 AI 篩選已啟用（可在設定中開關）時，候選幻燈片圖像會以 base64 PNG 形式由閣下的瀏覽器直接傳送至閣下所選的 AI 服務，僅供其回傳分類結果（例如：幻燈片／非幻燈片／可能為編輯畫面）。本服務不會用該等圖像代閣下訓練任何模型。閣下可選擇第 5.3 至 5.4 節所述其中一項。",
         },
         {
-          en: "**5.3 Built-in AI.** Requests go through the Service to the Developer's AI backend, authenticated with your Platform token. The image is used to produce the classification response for that request and is not retained by the Service as a slide library.",
-          zh: "**內建 AI。** 請求經由本服務送往開發者的 AI 後端，並以閣下的平台權杖認證。圖像僅用於產生該次請求的分類回應，本服務不會將其作為幻燈片庫保留。",
+          en: "**5.3 Built-in AI.** Requests go through the Service to the Developer's AI backend and are accepted only while you are signed in. The image is used to produce the classification response for that request and is not retained by the Service as a slide library.",
+          zh: "**內建 AI。** 請求經由本服務送往開發者的 AI 後端，僅在閣下已登入時受理。圖像僅用於產生該次請求的分類回應，本服務不會將其作為幻燈片庫保留。",
         },
         {
           en: "**5.4 Custom endpoint.** If you configure an OpenAI-compatible base URL, API key, and model, images and that key are sent from your browser directly to the endpoint you named. That provider's own policies then apply; the Service never sees the key or the image on a server of its own.",

@@ -1,7 +1,7 @@
 // AI-filtering provider resolution + response parsing.
 // Web analogue of autoslides/src/main/ai/aiFilteringService.ts, LLM-only:
 // one image per request, or a batch in one request. Two service types:
-//  - builtin: same-origin `/api/ai` (this host forwards to the AI origin),
+//  - builtin: same-origin `/api/ai` (this host passes it to its AI service),
 //    keyed by the user's own login token (same gate as desktop: configured
 //    iff signed in);
 //  - custom: any OpenAI-compatible endpoint (must allow browser CORS).

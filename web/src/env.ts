@@ -12,7 +12,8 @@
  *   the Index API. Unset → `/api/index/*` 503.
  * - INDEX_TERMS: terms the Index offers, newest first, comma-separated.
  * - SHARE_KV: slide-share short links. Unset → `/api/share/*` 503.
- * - AI_ORIGIN: origin this Worker fetches for `/api/ai/*`. Unset → 503.
+ * - AI_SERVICE: the builtin AI Worker (service binding) behind `/api/ai/*`.
+ *   Unbound → 503.
  */
 import type { IndexDb } from "./lib/courseIndex/d1";
 
@@ -25,6 +26,6 @@ export interface Env {
   INDEX_TERMS?: string;
   /** Slide-share short links (id → share fragment). Unset → `/api/share/*` 503. */
   SHARE_KV?: KVNamespace;
-  /** Builtin AI origin (`https://…`, no trailing path). Unset → `/api/ai/*` 503. */
-  AI_ORIGIN?: string;
+  /** Builtin AI Worker, serving `/v1/chat/completions`. Unbound → `/api/ai/*` 503. */
+  AI_SERVICE?: Fetcher;
 }
