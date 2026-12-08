@@ -145,6 +145,29 @@ export async function fetchLatestRelease({ owner, repo }: RepoRef): Promise<Rele
 }
 
 /**
+ * Any Markdown file of a repository as GitHub-rendered HTML (sanitised
+ * server-side), with its links left exactly as written: the caller resolves
+ * them against the file's own folder (see lib/readmeDoc.ts). `path` is a
+ * repo path such as `docs/yanhekt/api.md`.
+ */
+export async function fetchRepoFileHtml({ owner, repo }: RepoRef, path: string): Promise<string> {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  const res = await fetchWithProxyFallback(
+    `${DIRECT.api}/repos/${owner}/${repo}/contents/${encoded}`,
+    "application/vnd.github.html",
+  );
+  return res.text();
+}
+
+/** github.com and raw addresses for a repo path, for links out of a rendered file. */
+export function repoFileUrls({ owner, repo }: RepoRef, path: string, branch = "main"): { blob: string; raw: string } {
+  return {
+    blob: `${DIRECT.web}/${owner}/${repo}/blob/${branch}/${path}`,
+    raw: `${DIRECT.raw}/${owner}/${repo}/${branch}/${path}`,
+  };
+}
+
+/**
  * README as GitHub-rendered HTML (already sanitized server-side, and styled by
  * the vendored github-markdown.css). Relative image/link targets in the source
  * markdown resolve against the repo, so they're rewritten to absolute URLs.

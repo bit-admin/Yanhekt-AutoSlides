@@ -214,6 +214,27 @@ function externalRoutes(url: URL): Response | null {
       ],
     });
   }
+  if (url.hostname === "api.github.com" && url.pathname.endsWith("/contents/docs/README.md")) {
+    // Developer Docs' catalogue: one table row, in docs/README.md's shape.
+    return new Response(
+      '<article class="markdown-body"><div class="markdown-heading"><h2 class="heading-element">Start here</h2>' +
+        '<a id="user-content-start-here" class="anchor" href="#start-here"></a></div>' +
+        '<table><thead><tr><th>Page</th><th>What it covers</th></tr></thead><tbody>' +
+        '<tr><td><a href="overview.md">overview.md</a></td><td>The packages and how they fit together</td></tr>' +
+        "</tbody></table></article>",
+      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  }
+  if (url.hostname === "api.github.com" && (url.pathname.endsWith("/readme") || url.pathname.includes("/contents/"))) {
+    // A Documentation page (and the Apps page's docs tab) asks for Markdown
+    // rendered as HTML, in the markup shape GitHub sends.
+    return new Response(
+      '<article class="markdown-body"><h1>Demo</h1><div class="markdown-heading"><h2 class="heading-element">Demo</h2>' +
+        '<a id="user-content-demo" class="anchor" href="#demo"></a></div>' +
+        "<p>This is the no-login tour, so the manual from GitHub is not loaded here.</p></article>",
+      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  }
   if (url.hostname === "api.github.com") {
     // The Apps page asks for the desktop app's latest release; asset names are
     // what classifyAsset() reads to sort them into macOS/Windows/Linux.

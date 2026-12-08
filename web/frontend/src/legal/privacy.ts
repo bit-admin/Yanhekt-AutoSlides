@@ -13,7 +13,7 @@ import type { LegalDoc } from "./types";
 //   - Notes and image sharing    -> lib/notes/notesClient.ts, lib/notes/noteImageShare.ts
 //   - AI filtering                -> lib/ai/aiFilteringClient.ts, lib/ai/llmClient.ts
 //                                    (/api/ai / custom; src/routes/aiProxy.ts)
-//   - GitHub fetch on /apps       -> lib/github.ts
+//   - GitHub fetch on /apps, /docs -> lib/github.ts
 //   - registry lookup on /connection -> lib/connection/rdap.ts (APNIC, rdap.org)
 // If any of those change, this document has to change with them.
 //
@@ -210,8 +210,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**AI 服務供應商。** 啟用 AI 篩選時，閣下所選的服務（內建或自訂）會收到閣下提交以供分類的幻燈片圖像，詳見第 5 節。其對該等請求的處理受其自身條款及政策管轄。",
         },
         {
-          en: "**6.3 GitHub.** The Desktop Apps page fetches release information and documentation from GitHub (and, if GitHub is unreachable, from a mirror such as gh-proxy.org). Opening that page reveals your IP address to those services in the ordinary course of making a request. No other page of the Service contacts them for unrelated purposes.",
-          zh: "**GitHub。** 「桌面應用」頁面會從 GitHub 獲取發佈資訊及文檔（如無法連接 GitHub，則改用例如 gh-proxy.org 的鏡像）。開啟該頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。本服務的其他頁面不會為無關目的與其聯絡。",
+          en: "**6.3 GitHub.** The Desktop Apps page fetches release information and documentation from GitHub, and the Documentation pages fetch the app guides and developer documentation from GitHub (in either case, if GitHub is unreachable, from a mirror such as gh-proxy.org). Opening those pages reveals your IP address to those services in the ordinary course of making a request. No other page of the Service contacts them for unrelated purposes.",
+          zh: "**GitHub。** 「桌面應用」頁面會從 GitHub 獲取發佈資訊及文檔，「文檔」頁面亦會從 GitHub 獲取各應用的使用指南及開發者文檔（兩者如無法連接 GitHub，均改用例如 gh-proxy.org 的鏡像）。開啟該等頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。本服務的其他頁面不會為無關目的與其聯絡。",
         },
         {
           en: "**6.4 Video relay.** Recorded video is signed and proxied by the Service through this site. Live streams do not use that path by default.",
