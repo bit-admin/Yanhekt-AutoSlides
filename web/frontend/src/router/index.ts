@@ -180,13 +180,8 @@ export const router = createRouter({
       props: { docId: "privacy" },
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "legal.privacy" },
     },
-    {
-      name: "disclosure",
-      path: "/disclosure",
-      component: LegalPage,
-      props: { docId: "disclosure" },
-      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "legal.disclosure" },
-    },
+    // Older links to the storage disclosure land on Privacy.
+    { path: "/disclosure", redirect: { name: "privacy" } },
     {
       name: "copyright",
       path: "/copyright",

@@ -125,7 +125,6 @@
           <RouterLink class="mms-link" :to="{ name: 'terms' }" @click="$emit('close')">{{ $t('legal.terms') }}</RouterLink>
           <RouterLink class="mms-link" :to="{ name: 'privacy' }" @click="$emit('close')">{{ $t('legal.privacy') }}</RouterLink>
           <RouterLink class="mms-link" :to="{ name: 'copyright' }" @click="$emit('close')">{{ $t('legal.copyright') }}</RouterLink>
-          <RouterLink class="mms-link" :to="{ name: 'disclosure' }" @click="$emit('close')">{{ $t('legal.disclosure') }}</RouterLink>
         </nav>
 
         <p class="mms-notice">{{ $t('legal.notice') }}</p>
@@ -169,7 +168,6 @@ const FOOTER_LINKS = computed(() => [
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },
   { href: 'https://copilot.ruc.edu.kg', labelKey: 'footerLinks.copilot' },
-  { href: 'https://coss.ruc.edu.kg', labelKey: 'footerLinks.coss' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
   { href: 'https://s.ruc.edu.kg', labelKey: 'footerLinks.shortLink' },
   // The no-login tour of this app. Nothing else on the page points at it.

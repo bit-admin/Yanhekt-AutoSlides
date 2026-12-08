@@ -1431,8 +1431,7 @@
       "accept": "동의하고 계속",
       "skipSetup": "설정 건너뛰기",
       "terms": "이용약관",
-      "copyright": "저작권",
-      "disclosure": "공개 고지"
+      "copyright": "저작권"
     },
     "stepLabel": "{total}단계 중 {current}단계",
     "back": "이전",

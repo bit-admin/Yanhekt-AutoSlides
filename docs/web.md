@@ -142,7 +142,7 @@ The Worker logs nothing about sign-in (`observability` off).
 
 ## 3. Frontend
 
-Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue Router **history** mode in production (`frontend/src/router/`): `/`, `/live`, `/recorded`, `/recorded/:courseId`, `/subscriptions`, `/search`, `/slides/:folderName?`, `/notes/:noteId?`, `/settings`, `/login`, `/apps`, `/player/live/:courseId`, `/player/recorded/:courseId/:sessionId`, plus `/connection`, `/test`, `/terms`, `/privacy`, `/disclosure`, `/copyright`. The SPA fallback is on the Worker's asset side (`not_found_handling: "single-page-application"`).
+Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue Router **history** mode in production (`frontend/src/router/`): `/`, `/live`, `/recorded`, `/recorded/:courseId`, `/subscriptions`, `/search`, `/slides/:folderName?`, `/notes/:noteId?`, `/settings`, `/login`, `/apps`, `/player/live/:courseId`, `/player/recorded/:courseId/:sessionId`, plus `/connection`, `/test`, `/terms`, `/privacy`, `/copyright` (`/disclosure` redirects to `/privacy`). The SPA fallback is on the Worker's asset side (`not_found_handling: "single-page-application"`).
 
 **Startup is lazy:** no request at boot; session verification runs from `router.beforeEach` for routes without `meta.skipSession`.
 
@@ -158,7 +158,7 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 **Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Slides stay in the browser that made them; **Settings → Data Control** (also in the user menu) exports them all to one Slides DB file and imports such a file (`lib/slideArchive.ts`: a stored ZIP named `.asbak` with `autoslides-slides.json` plus the PNGs; an import adds slides and never overwrites one already there), and **Clear All Data** signs out and deletes the site's localStorage, sessionStorage and IndexedDB (`lib/localData.ts`). Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/chat/completions`; a custom provider is called from the browser.
 
-**Notes** keeps ordinary Yanhekt note and folder CRUD, search, PDF/Markdown export and image sharing. Saves serialise through `noteSaveChain`; a failed save stays dirty with Retry Save. Manual image inserts use MinIO; the public-storage notice is dismissible for one Notes visit, not stored. Image share links are built from existing note images, with legacy timeline support ([slides.md §4](slides.md#4-share-links)). **Course Sync** is a drift-checked port of the desktop's.
+**Notes** keeps ordinary Yanhekt note and folder CRUD, search, PDF/Markdown export and image sharing. Saves serialise through `noteSaveChain`; a failed save stays dirty with Retry Save. Manual image inserts use MinIO; the notice that anyone with a note image's link can open it is dismissible for one Notes visit, not stored. Image share links are built from existing note images, with legacy timeline support ([slides.md §4](slides.md#4-share-links)). **Course Sync** is a drift-checked port of the desktop's.
 
 **PDF.** Bookmarks use UTF-16 hex outlines, so CJK folder names need no embedded font; body CJK still needs a standalone TTF (not `.ttc` / CFF). See `frontend/public/fonts/README.md`.
 

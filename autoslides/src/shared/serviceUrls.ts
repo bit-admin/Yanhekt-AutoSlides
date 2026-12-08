@@ -47,7 +47,6 @@ export const EXTRACTOR_RELEASES_URL = `${EXTRACTOR_REPO_URL}/releases`;
 /** Canonical legal documents on the web service. */
 export const TERMS_URL = `${WEB_ORIGIN}/terms`;
 export const COPYRIGHT_URL = `${WEB_ORIGIN}/copyright`;
-export const DISCLOSURE_URL = `${WEB_ORIGIN}/disclosure`;
 
 /** API paths, under {@link API_ORIGIN}. */
 export const API_PATHS = {

@@ -117,7 +117,6 @@
   "footerLinks": {
     "connection": "检查连接",
     "copilot": "Copilot",
-    "coss": "COSS",
     "cvForge": "CV Forge",
     "demo": "演示",
     "itCentre": "IT 中心",
@@ -130,7 +129,6 @@
   "legal": {
     "bilingualNote": "本文件以英文及繁體中文發佈，並以英文版本為準。",
     "copyright": "版权",
-    "disclosure": "披露",
     "indexLead": "各章節的簡要導讀，不能取代閱讀文件全文。",
     "indexTitle": "本文件包含什麼？",
     "notice": "第三方工具，仅供个人学习使用。与北京理工大学无关联，亦未获其认可。",
@@ -627,9 +625,8 @@
     "smallText": "小字号",
     "fullWidth": "全宽",
     "publicStorageBanner": {
-      "textLead": "注意：延河课堂将笔记图片存放在任何人均可访问的公开存储空间。",
+      "textLead": "注意：任何拿到笔记图片链接的人都能打开它，无需登录延河课堂。",
       "textWarn": "不要在笔记中包含隐私或敏感图片。",
-      "learnWhy": "了解原因 ↗",
       "dismiss": "知道了"
     }
   },

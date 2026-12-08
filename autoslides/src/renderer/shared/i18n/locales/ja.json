@@ -1431,8 +1431,7 @@
       "accept": "同意して続ける",
       "skipSetup": "設定をスキップ",
       "terms": "利用規約",
-      "copyright": "著作権",
-      "disclosure": "開示"
+      "copyright": "著作権"
     },
     "stepLabel": "ステップ {current} / {total}",
     "back": "戻る",

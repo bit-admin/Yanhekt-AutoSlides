@@ -1431,8 +1431,7 @@
       "accept": "同意并继续",
       "skipSetup": "跳过设置",
       "terms": "条款",
-      "copyright": "版权",
-      "disclosure": "披露"
+      "copyright": "版权"
     },
     "stepLabel": "第 {current} 步，共 {total} 步",
     "back": "上一步",

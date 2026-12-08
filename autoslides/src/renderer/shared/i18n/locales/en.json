@@ -1431,8 +1431,7 @@
       "accept": "Agree and Continue",
       "skipSetup": "Skip Setup",
       "terms": "Terms",
-      "copyright": "Copyright",
-      "disclosure": "Disclosure"
+      "copyright": "Copyright"
     },
     "stepLabel": "Step {current} of {total}",
     "back": "Back",

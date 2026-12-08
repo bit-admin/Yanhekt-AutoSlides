@@ -268,7 +268,7 @@
 </template>
 
 <script setup lang="ts">
-import { COPYRIGHT_URL, DISCLOSURE_URL, TERMS_URL } from '@common/serviceUrls'
+import { COPYRIGHT_URL, TERMS_URL } from '@common/serviceUrls'
 import { vDialog } from '@shared/ui/dialog'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('OnboardingModal');
@@ -314,7 +314,6 @@ const LEGAL_SECTIONS = [
 const LEGAL_LINKS = [
   { key: 'terms', url: TERMS_URL },
   { key: 'copyright', url: COPYRIGHT_URL },
-  { key: 'disclosure', url: DISCLOSURE_URL },
 ] as const
 const openLegal = (url: string) => {
   void window.electronAPI.shell.openExternal(url)

@@ -17,19 +17,18 @@ import type { LegalDoc } from "./types";
 //   - registry lookup on /connection -> lib/connection/rdap.ts (APNIC, rdap.org)
 // If any of those change, this document has to change with them.
 //
-// Cross-reads with terms.ts and disclosure.ts (Notes / public Platform
-// storage). Claims about no server-side user archive describe the Service's
+// Cross-reads with terms.ts (Notes / Platform storage). Claims about no server-side user archive describe the Service's
 // design: credentials and extracted slides are not retained in a Developer
 // database after the request that needs them completes.
 
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-12-07",
+  updated: "2026-12-08",
   intro: [
     {
-      en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at www.yanhekt.org (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure.',
-      zh: "本《私隱政策》（下稱「本政策」）說明閣下使用位於 www.yanhekt.org 的 AutoSlides 網頁服務（下稱「本服務」，由 AutoSlides 開發者提供）時，資料的處理方式。本政策構成《條款及細則》、《版權及知識產權聲明》及《公共儲存空間披露》的一部分，並應與其一併閱讀。",
+      en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at www.yanhekt.org (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions and the Copyright & Intellectual Property Notice.',
+      zh: "本《私隱政策》（下稱「本政策」）說明閣下使用位於 www.yanhekt.org 的 AutoSlides 網頁服務（下稱「本服務」，由 AutoSlides 開發者提供）時，資料的處理方式。本政策構成《條款及細則》及《版權及知識產權聲明》的一部分，並應與其一併閱讀。",
     },
     {
       en: 'In this Policy, "Developer" means the creator and operator of the Service (contact: info@ruc.edu.kg); "Platform" means the Yanhe Classroom (Yanhekt) systems of the Beijing Institute of Technology; and "User" means you. Capitalised terms not defined here have the meaning given in the Terms where applicable.',
@@ -58,8 +57,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**桌面應用程式。** AutoSlides 桌面應用程式為獨立的客戶端，或會按其本機配置將資料儲存在閣下的電腦上。當該應用程式在瀏覽器中開啟本政策或《條款及細則》時，該等文件描述的是網頁服務及共同的產品原則；桌面本機檔案儲存仍由閣下在其裝置上控制。",
         },
         {
-          en: "**1.3 Not the Platform operator.** The Developer is not BIT and does not operate the Platform. Course Content, Platform notes, and Platform object storage are controlled by the Platform under its own terms and policies. The Public Storage Disclosure describes a material property of Platform note-image storage that Users should understand before uploading images to notes.",
-          zh: "**並非平台營運者。** 開發者並非 BIT，亦不營運平台。課程內容、平台筆記及平台物件儲存均由平台按其自身條款及政策控制。在用戶將圖像上傳至筆記前，應理解《公共儲存空間披露》所說明的平台筆記圖像儲存的一項重要特性。",
+          en: "**1.3 Not the Platform operator.** The Developer is not BIT and does not operate the Platform. Course Content, Platform notes, and Platform object storage are controlled by the Platform under its own terms and policies.",
+          zh: "**並非平台營運者。** 開發者並非 BIT，亦不營運平台。課程內容、平台筆記及平台物件儲存均由平台按其自身條款及政策控制。",
         },
         {
           en: "**1.4 Design principle.** The Service is designed as a **stateless technical intermediary**: it forwards requests you initiate, returns responses, and does not build a Developer-side profile database of Users. The detailed flows below describe where information is held (your browser, the Platform, or a third party you choose) and for what purpose.",
@@ -189,8 +188,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**自訂端點。** 如閣下設定 OpenAI 相容的基底網址、API 金鑰及模型，圖像及該金鑰會由閣下的瀏覽器直接送往閣下指定的端點。其後適用該服務供應商自身的政策；本服務的伺服器不會看到該金鑰或圖像。",
         },
         {
-          en: "**5.5 Notes and image sharing.** When you read or edit notes in the Service, it uses the notes under your Platform account. Images you add from your device are uploaded to the Platform’s own storage (Yanhekt MinIO at coss.yanhekt.cn). That storage has been observed to allow **anonymous listing and download** of note images, not merely access by people who have a direct link. Creating an image share link does not upload anything or include your note text. Do not upload private or sensitive images. See the Public Storage Disclosure for details.",
-          zh: "**筆記及圖像分享。** 閣下透過本服務閱讀或編輯筆記時，使用的是閣下平台帳戶下的筆記。閣下從裝置加入的圖像會上傳至平台自身的儲存（延河課堂位於 coss.yanhekt.cn 的 MinIO）。經觀察，該儲存允許**匿名列出及下載**筆記圖像，而並非僅限於已持有直接連結的人存取。建立圖像分享連結不會上傳任何資料，亦不包含筆記文字。請勿上傳私人或敏感圖像。詳見《公共儲存空間披露》。",
+          en: "**5.5 Notes and image sharing.** When you read or edit notes in the Service, it uses the notes under your Platform account. Images you add from your device are uploaded to the Platform’s own storage (Yanhekt MinIO at coss.yanhekt.cn). Anyone who has an image’s address can open it there without signing in. Creating an image share link does not upload anything or include your note text, but the link names each image, so anyone you give it to can open those images. Do not upload private or sensitive images.",
+          zh: "**筆記及圖像分享。** 閣下透過本服務閱讀或編輯筆記時，使用的是閣下平台帳戶下的筆記。閣下從裝置加入的圖像會上傳至平台自身的儲存（延河課堂位於 coss.yanhekt.cn 的 MinIO）。任何持有圖像網址的人均可在未登入的情況下開啟該圖像。建立圖像分享連結不會上傳任何資料，亦不包含筆記文字，但連結會指明每一張圖像，因此任何獲閣下提供連結的人均可開啟該等圖像。請勿上傳私人或敏感圖像。",
         },
       ],
     },
@@ -263,8 +262,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**措施。** 本服務經 HTTPS 提供。學校密碼僅用於第 3 節所述的認證請求，其後本服務不予保留；「保持登錄」副本經密封後保存在閣下的瀏覽器中。短訊登入中途狀態經密封並短暫保存在閣下的瀏覽器中。閣下儲存的平台權杖及 AI 金鑰留在閣下控制下的瀏覽器本機儲存空間。",
         },
         {
-          en: "**8.2 No perfect security.** No method of transmission or storage is completely secure. The User remains responsible for the physical and account security of their own device, for not sharing tokens or passwords, and for what they choose to upload to the Platform (including note images subject to the Public Storage Disclosure).",
-          zh: "**並無完美保安。** 任何傳輸或儲存方法均非完全安全。用戶仍須對其自身裝置的實體及帳戶保安負責，不得分享權杖或密碼，並須對其選擇上傳至平台的內容負責（包括受《公共儲存空間披露》約束的筆記圖像）。",
+          en: "**8.2 No perfect security.** No method of transmission or storage is completely secure. The User remains responsible for the physical and account security of their own device, for not sharing tokens or passwords, and for what they choose to upload to the Platform (including note images, which anyone who has their address can open).",
+          zh: "**並無完美保安。** 任何傳輸或儲存方法均非完全安全。用戶仍須對其自身裝置的實體及帳戶保安負責，不得分享權杖或密碼，並須對其選擇上傳至平台的內容負責（包括任何持有其網址的人均可開啟的筆記圖像）。",
         },
       ],
     },

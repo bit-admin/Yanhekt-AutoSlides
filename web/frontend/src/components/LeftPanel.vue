@@ -167,7 +167,6 @@
             <RouterLink class="legal-link" :to="{ name: 'terms' }">{{ $t('legal.terms') }}</RouterLink>
             <RouterLink class="legal-link" :to="{ name: 'privacy' }">{{ $t('legal.privacy') }}</RouterLink>
             <RouterLink class="legal-link" :to="{ name: 'copyright' }">{{ $t('legal.copyright') }}</RouterLink>
-            <RouterLink class="legal-link" :to="{ name: 'disclosure' }">{{ $t('legal.disclosure') }}</RouterLink>
           </nav>
           <p class="legal-notice">{{ $t('legal.notice') }}</p>
           <p class="legal-copyright">© {{ COPYRIGHT_YEAR }} {{ COPYRIGHT_HOLDER }}</p>
@@ -263,7 +262,6 @@ const FOOTER_LINKS = computed(() => [
   // Lab is an in-app route opened as its own tab (same idea as Apps).
   { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },
   { href: 'https://copilot.ruc.edu.kg', labelKey: 'footerLinks.copilot' },
-  { href: 'https://coss.ruc.edu.kg', labelKey: 'footerLinks.coss' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
   { href: 'https://s.ruc.edu.kg', labelKey: 'footerLinks.shortLink' },
   // The no-login tour of this app. Nothing else on the page points at it.
