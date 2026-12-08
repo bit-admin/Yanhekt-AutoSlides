@@ -49,6 +49,8 @@
       :class="{ 'mobile-search-open': showMobileSearch }"
       v-show="!isMobile || showMobileSearch"
     >
+      <!-- Home only: the site's name, handwritten, leading into the search. -->
+      <span v-if="route.name === 'home' && !isMobile" class="site-mark">yanhekt<span class="site-mark-tld">.org</span></span>
       <form class="search-form" @submit.prevent="handleSearchSubmit">
         <div class="search-input-wrap">
           <input
@@ -355,6 +357,23 @@ onUnmounted(() => {
   transition: padding 0.2s ease;
 }
 
+/* Desktop: three columns with equal sides, so the search sits at the true
+   centre whatever the brand and the account controls measure. */
+@media (min-width: 769px) {
+  .masthead {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 37.5rem) 1fr;
+  }
+
+  .masthead-left {
+    justify-self: start;
+  }
+
+  .masthead-right {
+    justify-self: end;
+  }
+}
+
 .masthead.mobile-search-active {
   padding: 0 0.5rem;
 }
@@ -386,7 +405,7 @@ onUnmounted(() => {
 .logo-wrap {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
   cursor: pointer;
   user-select: none;
 }
@@ -401,19 +420,60 @@ onUnmounted(() => {
   display: block;
 }
 
+/* A tight, condensed bold wordmark from fonts the system already has:
+   Avenir Next Condensed on macOS/iOS, Roboto Condensed on Android, Arial
+   Narrow on Windows with Office; plain bold Roboto/Helvetica elsewhere. */
 .logo-text {
-  font-family: Roboto, Inter, sans-serif;
-  font-size: 1.25rem;
+  font-family: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1.625rem;
   font-weight: 700;
-  letter-spacing: -0.05rem;
+  font-stretch: condensed;
+  letter-spacing: -0.07rem;
+  line-height: 1;
+  /* The font's box sits high: drop it so the ink centres on the icon. */
+  margin-top: 0.25rem;
   color: var(--text-primary);
 }
 
 /* Centered Pill Search Bar */
 .masthead-middle {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 0 1 37.5rem;
   margin: 0 1rem;
   transition: all 0.2s ease;
+}
+
+/* A marker hand from what the system has: Noteworthy on macOS/iOS, Segoe
+   Print on Windows, Comic Neue or Comic Sans elsewhere, then the platform's
+   cursive. It hangs off the search box's left edge, out of the flow, so the
+   search stays centred; hidden below the width where it would reach the
+   brand. */
+.site-mark {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  margin-right: 1.25rem;
+  transform: translateY(-50%);
+  font-family: Noteworthy, 'Segoe Print', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.06rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.site-mark-tld {
+  color: var(--accent);
+}
+
+@media (max-width: 1399px) {
+  .site-mark {
+    display: none;
+  }
 }
 
 .masthead-middle.mobile-search-open {
@@ -423,6 +483,8 @@ onUnmounted(() => {
 
 .search-form {
   display: flex;
+  flex: 1;
+  min-width: 0;
   width: 100%;
 }
 
