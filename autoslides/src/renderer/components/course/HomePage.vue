@@ -27,7 +27,7 @@
         <li>{{ $t('home.intro.credit') }}</li>
       </ul>
       <div class="home-welcome-copy">
-      <h1 class="home-greeting">{{ greetingText }}</h1>
+      <h1 class="home-greeting" :lang="greetingLang || undefined">{{ greetingText }}</h1>
       <p class="home-tagline">{{ $t('courses.welcome.subtitle') }}</p>
       <button
         type="button"
@@ -69,7 +69,7 @@
 
     <template v-else>
     <div class="home-hero">
-      <h1 class="home-greeting">{{ greetingText }}</h1>
+      <h1 class="home-greeting" :lang="greetingLang || undefined">{{ greetingText }}</h1>
       <p class="home-tagline">{{ $t('courses.welcome.subtitle') }}</p>
     </div>
 
@@ -303,7 +303,7 @@ import HomeWelcomeDemo from './HomeWelcomeDemo.vue'
 import defaultCoverUrl from '@renderer/assets/course-cover.webp'
 
 const { t } = useI18n()
-const { greetingText, loadGreeting, resetGreeting } = useGreeting()
+const { greetingText, greetingLang, loadGreeting, resetGreeting } = useGreeting()
 const { isLoggedIn, userId, openSsoModal, userNickname } = useAuth()
 const { openSavedSearch } = useSearchPage()
 const {

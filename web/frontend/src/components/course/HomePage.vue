@@ -1,11 +1,6 @@
 <template>
   <div ref="pageEl" class="home-page custom-scrollbar">
     <template v-if="isLoggedIn">
-      <!-- Greeting & Header -->
-      <div class="home-hero">
-        <h1 class="home-greeting">{{ greetingText }}</h1>
-      </div>
-
       <!-- YouTube-style scrollable horizontal chips -->
       <div class="chips-container custom-scrollbar-x">
         <button
@@ -215,7 +210,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPersonalLiveList, getPersonalCourseList } from '../../lib/api'
 import {
@@ -246,8 +241,8 @@ const ROW_FETCH_SIZE = 16
 const pageEl = ref<HTMLElement | null>(null)
 useKeepScroll(pageEl)
 
-const { t, locale } = useI18n()
-const { isLoggedIn, userNickname, userId } = authStore
+const { t } = useI18n()
+const { isLoggedIn, userId } = authStore
 const { activeNav, navigate } = navigationStore
 const { openSavedSearch } = useSearchPage()
 
@@ -345,18 +340,6 @@ onUnmounted(() => {
   window.removeEventListener('resize', syncSearchErrorPos)
 })
 
-const greetingText = computed(() => {
-  const hour = new Date().getHours()
-  const zh = locale.value.startsWith('zh')
-  const name = userNickname.value
-  let base: string
-  if (hour >= 5 && hour < 12) base = zh ? '早上好' : 'Good morning'
-  else if (hour >= 12 && hour < 18) base = zh ? '下午好' : 'Good afternoon'
-  else if (hour >= 18 && hour < 21) base = zh ? '晚上好' : 'Good evening'
-  else base = zh ? '夜深了' : 'Good night'
-  return name ? (zh ? `${base}，${name}` : `${base}, ${name}`) : base
-})
-
 const liveStreams = ref<Course[]>([])
 const recordings = ref<Course[]>([])
 const isLoadingLive = ref(false)
@@ -433,25 +416,6 @@ watch(activeNav, (nav) => {
   color: var(--text-primary);
 }
 
-.home-hero {
-  margin-bottom: 1.5rem;
-}
-
-.home-greeting {
-  margin: 0;
-  font-family: Roboto, Inter, sans-serif;
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.03rem;
-  color: var(--text-primary);
-}
-
-.home-tagline {
-  margin: 0.25rem 0 0;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
-}
-
 /* Horizontal scrolling chips */
 .chips-container {
   display: flex;
@@ -459,7 +423,6 @@ watch(activeNav, (nav) => {
   overflow-x: auto;
   padding: 0.5rem 0 1.25rem;
   margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--border-color);
   -webkit-overflow-scrolling: touch;
 }
 

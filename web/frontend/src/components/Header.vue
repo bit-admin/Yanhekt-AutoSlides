@@ -50,7 +50,7 @@
       v-show="!isMobile || showMobileSearch"
     >
       <!-- Home only: the site's name, handwritten, leading into the search. -->
-      <span v-if="route.name === 'home' && !isMobile" class="site-mark">yanhekt<span class="site-mark-tld">.org</span></span>
+      <span v-if="route.name === 'home' && !isMobile" class="hand-mark site-mark">yanhekt<span class="site-mark-tld">.org</span></span>
       <form class="search-form" @submit.prevent="handleSearchSubmit">
         <div class="search-input-wrap">
           <input
@@ -80,6 +80,13 @@
           </svg>
         </button>
       </form>
+      <!-- Home only, signed in: a short serif greeting on the other side. `lang`
+           gives the Japanese line Japanese glyphs. -->
+      <span
+        v-if="route.name === 'home' && !isMobile && isLoggedIn"
+        class="hand-mark header-greeting"
+        :lang="greeting.lang"
+      >{{ greeting.text }}</span>
     </div>
 
     <!-- Right Controls / Profile (hidden when mobile search is active) -->
@@ -219,9 +226,13 @@ import { useSearchPage } from '../composables/useSearchPage'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
+import { pickHeaderGreeting } from '../composables/headerGreeting'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const { navigate, toggleSidebar } = navigationStore
+
+// Picked once per page load, so it does not change while the user is here.
+const greeting = pickHeaderGreeting(new Date())
 
 // Desktop-only (hidden on mobile, where the bottom nav takes over): the
 // hamburger collapses/expands the sidebar rail.
@@ -447,14 +458,13 @@ onUnmounted(() => {
 
 /* A marker hand from what the system has: Noteworthy on macOS/iOS, Segoe
    Print on Windows, Comic Neue or Comic Sans elsewhere, then the platform's
-   cursive. It hangs off the search box's left edge, out of the flow, so the
-   search stays centred; hidden below the width where it would reach the
-   brand. */
-.site-mark {
+   cursive. The site name hangs off the search box's left edge and the
+   greeting off its right, both out of the flow so the search stays centred;
+   hidden below the width where they would reach the brand or the account
+   controls. */
+.hand-mark {
   position: absolute;
   top: 50%;
-  right: 100%;
-  margin-right: 1.25rem;
   transform: translateY(-50%);
   font-family: Noteworthy, 'Segoe Print', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
   font-size: 1.375rem;
@@ -466,12 +476,37 @@ onUnmounted(() => {
   user-select: none;
 }
 
+.site-mark {
+  right: 100%;
+  margin-right: 1.25rem;
+}
+
+/* The greeting in the docs titles' serif italic, quieter than the mark. */
+.header-greeting {
+  left: 100%;
+  margin-left: 1.25rem;
+  font-family: ui-serif, 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  font-size: 1.125rem;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01rem;
+}
+
+/* The Japanese line: the Latin serifs have no kana, and the browser would
+   fall back to a gothic face, so name the Mincho faces; upright, since a
+   slanted Mincho is a synthetic oblique. */
+.header-greeting:lang(ja) {
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho, 'Noto Serif CJK JP', 'Noto Serif JP', serif;
+  font-style: normal;
+  letter-spacing: 0;
+}
+
 .site-mark-tld {
   color: var(--accent);
 }
 
 @media (max-width: 1399px) {
-  .site-mark {
+  .hand-mark {
     display: none;
   }
 }

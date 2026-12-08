@@ -19,6 +19,9 @@ export interface Greeting {
   requiresName: boolean
   category: GreetingCategory
   weight: number
+  /** The text's own language when it is not the pool's (`language`): the
+   *  greeting line carries it as `lang` so the right glyphs are used. */
+  textLanguage?: GreetingLanguage
 }
 
 export const GREETING_CATALOG: Greeting[] = [
@@ -148,7 +151,8 @@ export const GREETING_CATALOG: Greeting[] = [
 
   // ── Night 21–3 / ZH ──────────────────────────────────────────────
   { id: 'zh_night_owl',           text: '哎，夜猫子',                    language: 'zh', requiresName: false, category: 'night',     weight: 2 },
-  { id: 'zh_moonlit',             text: '今夜月色真美',                   language: 'zh', requiresName: false, category: 'night',     weight: 5 },
+  // Easter egg: Chinese readers get the Japanese line, not 今夜月色真美.
+  { id: 'zh_moonlit',             text: '今夜は月が綺麗ですね',            language: 'zh', requiresName: false, category: 'night',     weight: 5, textLanguage: 'ja' },
   { id: 'zh_late_night',          text: '夜深啦，还在学习？',              language: 'zh', requiresName: false, category: 'night',     weight: 1 },
 
   // ── Night 21–3 / JA ──────────────────────────────────────────────
