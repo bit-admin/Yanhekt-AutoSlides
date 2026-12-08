@@ -265,18 +265,16 @@ const showFeedback = ref(false)
 
 const router = useRouter()
 
-/** Quiet footer row: sister sites + Image Lab (all open in a new tab). */
+/** Quiet footer row: in-app tools and sister sites (all open in a new tab). */
 const FOOTER_LINKS = computed(() => [
+  // The no-login tour of this app. Nothing else on the page points at it.
+  { href: '/demo/', labelKey: 'footerLinks.demo' },
+  // Lab is an in-app route opened as its own tab (same idea as Apps).
+  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' },
   // The Connection page: an in-app route opened as its own tab, like Lab.
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
-  // Lab is an in-app route opened as its own tab (same idea as Apps).
-  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },
-  { href: 'https://copilot.ruc.edu.kg', labelKey: 'footerLinks.copilot' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
-  { href: 'https://s.ruc.edu.kg', labelKey: 'footerLinks.shortLink' },
-  // The no-login tour of this app. Nothing else on the page points at it.
-  { href: '/demo/', labelKey: 'footerLinks.demo' },
 ])
 
 /** In-app route, but opened as its own tab so playback here keeps running. */

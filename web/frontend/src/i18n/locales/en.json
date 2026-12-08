@@ -148,12 +148,11 @@
     "signInTitle": "Get started with AutoSlides"
   },
   "footerLinks": {
-    "connection": "Check Connection",
-    "copilot": "Copilot",
-    "cvForge": "CV Forge",
+    "connection": "Check the Connection",
+    "cvForge": "Build Your CV",
     "demo": "Demo",
-    "publicIndex": "Public Index",
-    "shortLink": "Short Link"
+    "imageLab": "Test",
+    "publicIndex": "Search a Course"
   },
   "lab": {
     "imageComparison": "Image Lab"

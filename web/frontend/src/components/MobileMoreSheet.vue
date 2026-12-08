@@ -171,15 +171,13 @@ const WORKSPACE_ITEMS: { nav: NavTarget; labelKey: string }[] = [
 ]
 
 const FOOTER_LINKS = computed(() => [
+  // The no-login tour of this app. Nothing else on the page points at it.
+  { href: '/demo/', labelKey: 'footerLinks.demo' },
+  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' },
   // The Connection page: an in-app route opened as its own tab, like Lab.
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
-  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },
-  { href: 'https://copilot.ruc.edu.kg', labelKey: 'footerLinks.copilot' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
-  { href: 'https://s.ruc.edu.kg', labelKey: 'footerLinks.shortLink' },
-  // The no-login tour of this app. Nothing else on the page points at it.
-  { href: '/demo/', labelKey: 'footerLinks.demo' },
 ])
 
 const go = (nav: NavTarget) => {

@@ -149,11 +149,10 @@
   },
   "footerLinks": {
     "connection": "检查连接",
-    "copilot": "Copilot",
-    "cvForge": "CV Forge",
+    "cvForge": "制作简历",
     "demo": "演示",
-    "publicIndex": "公共索引",
-    "shortLink": "短链接"
+    "imageLab": "测试",
+    "publicIndex": "搜索课程"
   },
   "lab": {
     "imageComparison": "图像算法"
