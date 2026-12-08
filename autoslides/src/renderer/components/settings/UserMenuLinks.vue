@@ -98,7 +98,19 @@
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
           </svg>
         </button>
-        <button type="button" class="signin-option" @click="openITCenter">
+        <button type="button" class="signin-option" @click="openDocumentation">
+          <svg class="signin-option-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/>
+            <path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>
+          </svg>
+          <span>{{ $t('titlebar.documentation') }}</span>
+          <svg class="menu-link-external" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6"/>
+            <path d="M10 14L21 3"/>
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          </svg>
+        </button>
+        <button type="button" class="signin-option" @click="openOfficialWebsite">
           <svg class="signin-option-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2" y="3" width="20" height="14" rx="2"/>
             <path d="M8 21h8"/>
@@ -175,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { GITHUB_REPO_URL, INDEX_ORIGIN, IT_CENTER_SOFTWARE_URL, SUPPORT_EMAIL } from '@common/serviceUrls'
+import { GITHUB_REPO_URL, INDEX_ORIGIN, APPS_URL, DOCS_URL, SUPPORT_EMAIL } from '@common/serviceUrls'
 import { vFlyout } from '@shared/ui/flyout'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('UserMenuLinks');
@@ -193,9 +205,17 @@ const openGitHub = async () => {
   }
 }
 
-const openITCenter = async () => {
+const openDocumentation = async () => {
   try {
-    await window.electronAPI.shell.openExternal(IT_CENTER_SOFTWARE_URL)
+    await window.electronAPI.shell.openExternal(DOCS_URL)
+  } catch (error) {
+    log.error('Failed to open Documentation:', error)
+  }
+}
+
+const openOfficialWebsite = async () => {
+  try {
+    await window.electronAPI.shell.openExternal(APPS_URL)
   } catch (error) {
     log.error('Failed to open Official Website:', error)
   }

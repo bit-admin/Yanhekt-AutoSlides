@@ -30,9 +30,6 @@ export const SHARE_ORIGIN = 'https://share.yanhekt.org';
 /** AutoSlides Index: the Index site, opened from the menus. */
 export const INDEX_ORIGIN = 'https://search.yanhekt.org';
 
-/** IT Center site: software page and the custom AI service docs. */
-export const IT_CENTER_ORIGIN = 'https://it.ruc.edu.kg';
-
 /** Support address, shown in About and used for feedback mail. */
 export const SUPPORT_EMAIL = 'info@ruc.edu.kg';
 
@@ -43,6 +40,11 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 export const EXTRACTOR_REPO = 'bit-admin/AutoSlides-Extractor';
 export const EXTRACTOR_REPO_URL = `https://github.com/${EXTRACTOR_REPO}`;
 export const EXTRACTOR_RELEASES_URL = `${EXTRACTOR_REPO_URL}/releases`;
+
+/** Desktop Apps page on the web service: the app's official website (menus). */
+export const APPS_URL = `${WEB_ORIGIN}/apps`;
+/** Documentation on the web service: the menus and Settings → AI (custom service guides). */
+export const DOCS_URL = `${WEB_ORIGIN}/docs`;
 
 /** Canonical legal documents on the web service. */
 export const TERMS_URL = `${WEB_ORIGIN}/terms`;
@@ -59,9 +61,6 @@ export const API_PATHS = {
   /** The online Index. */
   index: '/api/index',
 } as const;
-
-export const IT_CENTER_SOFTWARE_URL = `${IT_CENTER_ORIGIN}/zh/software`;
-export const IT_CENTER_DOCS_URL = `${IT_CENTER_ORIGIN}/zh/docs`;
 
 /** Host name only, for copy such as "the AutoSlides Index at search.…". */
 export const INDEX_HOST = new URL(INDEX_ORIGIN).host;

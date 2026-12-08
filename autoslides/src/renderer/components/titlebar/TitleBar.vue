@@ -62,7 +62,8 @@
             </svg>
             <div class="dropdown-menu dropdown-submenu">
               <div class="menu-option" role="menuitem" tabindex="0" @click="openGitHub">{{ $t('titlebar.visitGitHub') }}</div>
-              <div class="menu-option" role="menuitem" tabindex="0" @click="openITCenter">{{ $t('titlebar.itCenterSoftware') }}</div>
+              <div class="menu-option" role="menuitem" tabindex="0" @click="openDocumentation">{{ $t('titlebar.documentation') }}</div>
+              <div class="menu-option" role="menuitem" tabindex="0" @click="openOfficialWebsite">{{ $t('titlebar.itCenterSoftware') }}</div>
               <div class="menu-option" role="menuitem" tabindex="0" @click="openAutoSlidesWeb">{{ $t('titlebar.openAutoSlidesWeb') }}</div>
               <div class="menu-option" role="menuitem" tabindex="0" @click="openPublicIndex">{{ $t('titlebar.publicIndex') }}</div>
             </div>
@@ -345,7 +346,7 @@
 </template>
 
 <script setup lang="ts">
-import { GITHUB_REPO_URL, INDEX_ORIGIN, IT_CENTER_SOFTWARE_URL, SUPPORT_EMAIL } from '@common/serviceUrls';
+import { GITHUB_REPO_URL, INDEX_ORIGIN, APPS_URL, DOCS_URL, SUPPORT_EMAIL } from '@common/serviceUrls';
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('TitleBar');
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
@@ -774,9 +775,17 @@ const openGitHub = async () => {
   }
 };
 
-const openITCenter = async () => {
+const openDocumentation = async () => {
   try {
-    await window.electronAPI.shell.openExternal(IT_CENTER_SOFTWARE_URL);
+    await window.electronAPI.shell.openExternal(DOCS_URL);
+  } catch (error) {
+    log.error('Failed to open Documentation:', error);
+  }
+};
+
+const openOfficialWebsite = async () => {
+  try {
+    await window.electronAPI.shell.openExternal(APPS_URL);
   } catch (error) {
     log.error('Failed to open Official Website:', error);
   }

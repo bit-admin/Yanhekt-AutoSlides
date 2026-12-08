@@ -1,4 +1,4 @@
-import { IT_CENTER_DOCS_URL } from '@common/serviceUrls'
+import { DOCS_URL } from '@common/serviceUrls'
 import { computed, reactive, ref, toRaw, toRef, watch } from 'vue'
 import { coalesce } from '@shared/services/requestCache'
 import { useCopilotOAuth, type CopilotOAuthStep } from './useCopilotOAuth'
@@ -571,7 +571,7 @@ export function useAISettings() {
 
   const openCustomServiceDocs = async () => {
     try {
-      await window.electronAPI.shell.openExternal(IT_CENTER_DOCS_URL)
+      await window.electronAPI.shell.openExternal(DOCS_URL)
     } catch (error) {
       log.error('Failed to open custom service docs:', error)
     }
