@@ -43,8 +43,6 @@ export interface DemoHooks {
   playback?: PlaybackDemo;
   /** The image to show for a Yanhe 2.0 slide address. */
   serverSlideImage?(url: string): Promise<string>;
-  /** Stands in for Yanhekt's default course cover. */
-  defaultCover?: string;
 }
 
 export const demoHooks: DemoHooks = {};

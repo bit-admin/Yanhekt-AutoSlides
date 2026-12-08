@@ -300,6 +300,7 @@ import EmptySetState from '../shell/EmptySetState.vue'
 import { settingsLauncher } from '@features/settings/settingsLauncher'
 import { configStore } from '@shared/services/configStore'
 import HomeWelcomeDemo from './HomeWelcomeDemo.vue'
+import defaultCoverUrl from '@renderer/assets/course-cover.webp'
 
 const { t } = useI18n()
 const { greetingText, loadGreeting, resetGreeting } = useGreeting()
@@ -351,8 +352,8 @@ const openIntranetSettings = () => {
 }
 
 // Before the monitor-icon fallback, show the API course cover (image_url / img),
-// falling back only to Yanhekt's default front_cover.png.
-const DEFAULT_COURSE_COVER = 'https://coss.yanhekt.cn/images/front_cover.png'
+// falling back to our bundled cover (the crest in faint greys).
+const DEFAULT_COURSE_COVER: string = defaultCoverUrl
 const coverFailed = reactive(new Set<string>())
 const resolveCourseCover = (imageUrl?: string | null): string => {
   const trimmed = imageUrl?.trim()

@@ -125,11 +125,6 @@
                 <span class="pulse-dot"></span>
                 {{ getCourseStatusText(course.status, t) }}
               </span>
-              <div class="video-hover-overlay">
-                <svg class="play-arrow" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              </div>
             </div>
 
             <!-- Avatar + Meta Row -->
@@ -186,11 +181,6 @@
               </div>
               <!-- Course ID Badge -->
               <span class="video-badge badge-id">#{{ course.id }}</span>
-              <div class="video-hover-overlay">
-                <svg class="play-arrow" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              </div>
             </div>
 
             <!-- Avatar + Meta Row -->
@@ -704,31 +694,6 @@ watch(activeNav, (nav) => {
   color: var(--text-muted);
 }
 
-.video-hover-overlay {
-  position: absolute;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-
-.video-card:hover .video-hover-overlay {
-  opacity: 1;
-}
-
-.play-arrow {
-  color: #ffffff;
-  transform: scale(0.9);
-  transition: transform 0.2s;
-}
-
-.video-card:hover .play-arrow {
-  transform: scale(1.1);
-}
 
 /* YouTube Badges */
 .video-badge {
@@ -856,13 +821,40 @@ watch(activeNav, (nav) => {
   font-size: 0.8125rem;
 }
 
-/* One card-sized slot in the grid, so an empty row keeps a row's shape. */
+/* One card-sized slot in the grid, so an empty row keeps a row's shape. It
+   wears the fallback cover, dimmed like a card's thumbnail, so it reads as a
+   course card with nothing in it. */
 .row-empty-card {
+  position: relative;
   display: flex;
   min-width: 0;
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--border-color);
   border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+}
+
+.row-empty-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../../assets/course-cover.webp') center / cover no-repeat;
+  filter: brightness(0.88) contrast(1.02);
+}
+
+.row-empty-card > * {
+  position: relative;
+}
+
+/* White with a shadow, like a card's title, in either theme. */
+.row-empty-card :deep(.no-courses-empty) {
+  color: #ffffff;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.row-empty-card :deep(.no-courses-empty svg) {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
 
 @media (max-width: 1024px) {

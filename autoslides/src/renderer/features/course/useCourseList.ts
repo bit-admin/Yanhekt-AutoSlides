@@ -70,7 +70,7 @@ export interface Course {
   school_year?: string
   semester?: string
   college_name?: string
-  /** Course cover URL from Yanhekt; resolve with DEFAULT front_cover fallback. */
+  /** Course cover URL from Yanhekt; resolve with the bundled default cover as fallback. */
   imageUrl?: string
 }
 

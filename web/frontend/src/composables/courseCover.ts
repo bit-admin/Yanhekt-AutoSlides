@@ -1,17 +1,18 @@
-import { demoHooks } from "../lib/demoRegistry";
-
 import { ref } from 'vue'
-
-/** Sole fallback when the API omits / empties image_url (or live img). */
-export const DEFAULT_COURSE_COVER = 'https://coss.yanhekt.cn/images/front_cover.png'
+import defaultCoverUrl from '../assets/course-cover.webp'
 
 /**
- * Resolve a course cover URL. Prefer the API-provided image; empty/whitespace
- * falls back to the Yanhekt default front cover (not a hashed college banner).
+ * Sole fallback when the API omits / empties image_url (or live img): our own
+ * bundled cover (the crest, rays and peaks in faint greys on near-white, toned
+ * to match Yanhekt's own covers under the card filter), so a card without one
+ * makes no outside request.
  */
+export const DEFAULT_COURSE_COVER: string = defaultCoverUrl
+
+/** Resolve a course cover URL. Prefer the API-provided image; empty/whitespace falls back to the bundled cover. */
 export const resolveCourseCover = (imageUrl?: string | null): string => {
   const trimmed = imageUrl?.trim()
-  return trimmed || (__DEMO__ && demoHooks.defaultCover) || DEFAULT_COURSE_COVER
+  return trimmed || DEFAULT_COURSE_COVER
 }
 
 // djb2-style string hash for avatar-colour selection (stable per title).

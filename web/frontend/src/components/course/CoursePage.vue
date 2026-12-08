@@ -58,11 +58,6 @@
                 {{ getStatusText(course.status) }}
               </span>
               <span v-else class="video-badge badge-id">#{{ course.id }}</span>
-              <div class="video-hover-overlay">
-                <svg class="play-arrow" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              </div>
             </div>
 
             <!-- Description Meta -->
@@ -300,31 +295,6 @@ const getLiveBadgeClass = (status?: number) => {
   color: var(--text-muted);
 }
 
-.video-hover-overlay {
-  position: absolute;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-
-.video-card:hover .video-hover-overlay {
-  opacity: 1;
-}
-
-.play-arrow {
-  color: #ffffff;
-  transform: scale(0.9);
-  transition: transform 0.2s;
-}
-
-.video-card:hover .play-arrow {
-  transform: scale(1.1);
-}
 
 /* Badges */
 .video-badge {
