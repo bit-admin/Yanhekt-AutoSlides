@@ -1,0 +1,4 @@
+# Both hostnames are kept out of search results; the two HTML shells
+# (index.html, site/index.html) carry the same as a meta tag.
+/*
+  X-Robots-Tag: noindex, nofollow
