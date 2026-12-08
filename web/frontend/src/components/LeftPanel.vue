@@ -174,6 +174,9 @@
             >{{ $t(link.labelKey) }}</a>
           </nav>
 
+          <!-- The site's name, handwritten, between the tools and the legal links. -->
+          <p class="site-mark" aria-hidden="true">yanhekt<span class="site-mark-tld">.org</span></p>
+
           <!-- Legal: quiet links plus the standing disclaimer, YouTube-footer style. -->
           <nav class="legal-links" :aria-label="$t('navigation.legal')">
             <RouterLink class="legal-link" :to="{ name: 'terms' }">{{ $t('legal.terms') }}</RouterLink>
@@ -493,6 +496,26 @@ const openGitHub = () => {
 
 .footer-links {
   margin-bottom: 1rem;
+}
+
+/* A marker hand from what the system has: Noteworthy on macOS/iOS, Segoe
+   Print on Windows, Comic Neue or Comic Sans elsewhere, then the platform's
+   cursive. */
+.site-mark {
+  margin: 0 0.375rem 0.875rem;
+  padding: 0 0.75rem;
+  font-family: Noteworthy, 'Segoe Print', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.06rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.site-mark-tld {
+  color: var(--accent);
 }
 
 .legal-link {

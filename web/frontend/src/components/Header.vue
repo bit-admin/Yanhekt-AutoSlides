@@ -49,8 +49,6 @@
       :class="{ 'mobile-search-open': showMobileSearch }"
       v-show="!isMobile || showMobileSearch"
     >
-      <!-- Home only: the site's name, handwritten, leading into the search. -->
-      <span v-if="route.name === 'home' && !isMobile" class="hand-mark site-mark">yanhekt<span class="site-mark-tld">.org</span></span>
       <form class="search-form" @submit.prevent="handleSearchSubmit">
         <div class="search-input-wrap">
           <input
@@ -80,17 +78,21 @@
           </svg>
         </button>
       </form>
-      <!-- Home only, signed in: a short serif greeting on the other side. `lang`
-           gives the Japanese line Japanese glyphs. -->
-      <span
-        v-if="route.name === 'home' && !isMobile && isLoggedIn"
-        class="hand-mark header-greeting"
-        :lang="greeting.lang"
-      >{{ greeting.text }}</span>
     </div>
 
-    <!-- Right Controls / Profile (hidden when mobile search is active) -->
-    <div class="masthead-right" v-show="!showMobileSearch">
+    <!-- Right column: the greeting centred in the room between the search and
+         the controls, then the controls (hidden when mobile search is active). -->
+    <div class="masthead-end" v-show="!showMobileSearch">
+      <!-- Home only, signed in: a short serif greeting. `lang` gives the
+           Japanese line Japanese glyphs. -->
+      <span
+        v-if="route.name === 'home' && !isMobile && isLoggedIn"
+        class="header-greeting"
+        :lang="greeting.lang"
+      ><span class="header-greeting-text">{{ greeting.text }}</span></span>
+
+    <!-- Right Controls / Profile -->
+    <div class="masthead-right">
       <!-- Mobile Search Trigger Button -->
       <button
         v-if="isMobile"
@@ -213,6 +215,7 @@
       </template>
     </div>
   </div>
+    </div>
   </header>
 </template>
 
@@ -380,8 +383,8 @@ onUnmounted(() => {
     justify-self: start;
   }
 
-  .masthead-right {
-    justify-self: end;
+  .masthead-end {
+    justify-self: stretch;
   }
 }
 
@@ -456,40 +459,50 @@ onUnmounted(() => {
   transition: all 0.2s ease;
 }
 
-/* A marker hand from what the system has: Noteworthy on macOS/iOS, Segoe
-   Print on Windows, Comic Neue or Comic Sans elsewhere, then the platform's
-   cursive. The site name hangs off the search box's left edge and the
-   greeting off its right, both out of the flow so the search stays centred;
-   hidden below the width where they would reach the brand or the account
-   controls. */
-.hand-mark {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-family: Noteworthy, 'Segoe Print', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.06rem;
-  line-height: 1;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  user-select: none;
+/* The right column: the greeting takes the room left of the controls and
+   centres in it; the controls stay at the end. Its automatic minimum width
+   (the controls) keeps the grid from squeezing the column under them. */
+.masthead-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
-.site-mark {
-  right: 100%;
-  margin-right: 1.25rem;
-}
-
-/* The greeting in the docs titles' serif italic, quieter than the mark. */
+/* The greeting in the docs titles' serif italic. All or nothing: the box is
+   one line tall and wraps, and a zero-width ::before holds the first line,
+   so text that does not fit whole wraps to the second line and is clipped
+   rather than cut short. Also hidden below 1400px. */
 .header-greeting {
-  left: 100%;
-  margin-left: 1.25rem;
+  flex: 1;
+  /* No intrinsic width: the column's minimum stays the controls' width, so
+     a long greeting never widens it (it hides instead). */
+  width: 0;
+  min-width: 0;
+  height: 1.5rem;
+  margin-right: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow: hidden;
   font-family: ui-serif, 'Iowan Old Style', Georgia, 'Times New Roman', serif;
   font-size: 1.125rem;
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.01rem;
+  line-height: 1.5rem;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.header-greeting::before {
+  content: '';
+  width: 0;
+  height: 1.5rem;
+}
+
+.header-greeting-text {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* The Japanese line: the Latin serifs have no kana, and the browser would
@@ -501,12 +514,8 @@ onUnmounted(() => {
   letter-spacing: 0;
 }
 
-.site-mark-tld {
-  color: var(--accent);
-}
-
 @media (max-width: 1399px) {
-  .hand-mark {
+  .header-greeting {
     display: none;
   }
 }
