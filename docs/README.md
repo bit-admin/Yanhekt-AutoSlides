@@ -2,6 +2,8 @@
 
 The root [`README.md`](../README.md) is the desktop user guide; each package also has its own README for users and deployers. This folder is for changing the code. Every page describes the code as it is now; history lives in git.
 
+The tables below are also the list for Developer Docs at [www.yanhekt.org/docs](https://www.yanhekt.org/docs): a row whose first cell links to a Markdown file appears there under its section heading, so a new page needs a row here.
+
 ## Start here
 
 | Page | What it covers |

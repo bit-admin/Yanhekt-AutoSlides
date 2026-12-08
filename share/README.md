@@ -67,6 +67,6 @@ KV 短链接与 D1 课程索引都绑定在 `../web` 上，部署说明见 [`../
 <p>
 <a href="https://github.com/bit-admin/Yanhekt-AutoSlides">GitHub</a> •
 <a href="mailto:info@ruc.edu.kg">Email</a> •
-<a href="https://it.ruc.edu.kg/docs">Docs</a>
+<a href="https://www.yanhekt.org/docs">Docs</a>
 </p>
 </div>

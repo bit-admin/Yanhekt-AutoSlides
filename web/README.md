@@ -262,6 +262,6 @@ npm run deploy                             # 构建并发布
 <p>
 <a href="https://github.com/bit-admin/Yanhekt-AutoSlides">GitHub</a> •
 <a href="mailto:info@ruc.edu.kg">Email</a> •
-<a href="https://it.ruc.edu.kg/docs">Docs</a>
+<a href="https://www.yanhekt.org/docs">Docs</a>
 </p>
 </div>

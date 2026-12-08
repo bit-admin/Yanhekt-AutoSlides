@@ -11,7 +11,7 @@ share/
 │   ├── lib/courseIndex/    searchParams.ts, an identical copy of the web Worker's (the site's query helpers)
 │   ├── indexer/            grams.ts, an identical copy of indexer/src (never edit here)
 ├── site/                   Index site (React + Vite, zh/en): Home, Results, Course
-├── public/                 root favicons and _redirects
+├── public/                 root favicons, _redirects, _headers, robots.txt
 ├── wrangler.example.jsonc  assets only, two custom domains
 └── README.md
 ```
@@ -21,7 +21,9 @@ share/
 | v1 viewer | `vite.config.ts` (`base: '/v1/'`) | `dist/v1/` | Decode `#fragment` or `/v1/s/<id>`, render slides, ZIP/PDF/timeline download |
 | Index site | `vite.site.config.ts` | `dist/` root | `/`, `/search`, `/course/{id}` |
 
-The build copies `public/` to `dist/` once, so `/favicon.*` and `/_redirects` sit at the root.
+The build copies `public/` to `dist/` once, so `/favicon.*`, `/_redirects`, `/_headers` and `/robots.txt` sit at the root.
+
+**Not indexed.** Both hostnames ask search engines to stay out: the two HTML shells carry `<meta name="robots" content="noindex, nofollow">` and `public/_headers` sends `X-Robots-Tag: noindex, nofollow` on everything. `public/robots.txt` allows crawling on purpose (a crawler barred by robots.txt never reads the noindex), and its presence keeps the fallback from answering `/robots.txt` with the Index site's HTML.
 
 **Routing without code.** `not_found_handling: "single-page-application"` serves `dist/index.html` (the Index site shell) for any path that is not a file, which covers `/search` and `/course/{id}`. `public/_redirects` rewrites `/v1/s/*` to `/v1/` (status 200, the URL stays), so a short link gets the viewer shell, which reads the id from the path. Both sites answer on both hostnames: the share hostname's `/` shows the Index site's home.
 
