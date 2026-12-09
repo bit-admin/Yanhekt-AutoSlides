@@ -185,11 +185,11 @@
                     <p class="login-note login-note--center">{{ $t('webAuth.savedSignInNote') }}</p>
                     <p class="login-note login-note--faint">{{ $t('webAuth.savedSignInSmsNote') }}</p>
                   </div>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="backToChoose">{{ $t('webAuth.tryAnotherWay') }}</button>
-                  <button type="submit" class="login-next" :disabled="isSubmitting" data-step-focus>
+                  <button type="submit" class="login-next" :disabled="isSubmitting || stepWait > 0" data-step-focus>
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.savedSignInContinue') }}
                   </button>
                 </div>
@@ -214,14 +214,14 @@
                     <input v-model="keepSignedIn" type="checkbox" />
                     <span>{{ $t('webAuth.keepSignedIn') }}</span>
                   </label>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="backToChoose">{{ $t('webAuth.tryAnotherWay') }}</button>
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || !password"
+                    :disabled="isSubmitting || !password || stepWait > 0"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.signIn') }}
                   </button>
@@ -256,7 +256,7 @@
                       @keydown="onSmsKeydown(index, $event)"
                     />
                   </div>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
                   <!-- Resend Code, like the school's own page: after a short wait,
                        and the school may answer that the last code still holds. -->
                   <p class="login-note sms-resend" aria-live="polite">
@@ -281,7 +281,7 @@
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || smsCode.length < SMS_CODE_LENGTH"
+                    :disabled="isSubmitting || smsCode.length < SMS_CODE_LENGTH || stepWait > 0"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.smsVerify') }}
                   </button>
@@ -391,7 +391,7 @@
                     <p v-else-if="yanhe2ReturnNote" class="login-note">{{ yanhe2ReturnNote }}</p>
                     <p v-else-if="yanhe2Only && legacyReturn" class="login-note">{{ $t('webAuth.returnOutdated') }}</p>
                   </div>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" @click="goStep('token-get')">{{ $t('webAuth.back') }}</button>
@@ -503,7 +503,45 @@ const showProgress = computed(() => isSubmitting.value || !modeDecided.value)
 const SMS_CODE_LENGTH = 6
 const smsCode = ref('')
 const smsInputs = ref<HTMLInputElement[]>([])
-const { smsChallenge } = authStore
+const { smsChallenge, signInPausedUntil } = authStore
+
+// ---- Clock: the code step's Resend wait and the sign-in pace countdown ----
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | null = null
+const secondsUntil = (at: number) => Math.max(0, Math.ceil((at - now.value) / 1000))
+/** Seconds until a sign-in (`/api/login`, the code check) may be sent again. */
+const loginWait = computed(() => secondsUntil(signInPausedUntil.value.login))
+/** Seconds until a code may be texted again. */
+const sendWait = computed(() => secondsUntil(signInPausedUntil.value.send))
+const pauseWait = computed(() => Math.max(loginWait.value, sendWait.value))
+/**
+ * The wait that holds this step's main button. The code step's Resend line
+ * counts its own wait down, so only checking the code counts there.
+ */
+const stepWait = computed(() => (step.value === 'sms' ? loginWait.value : pauseWait.value))
+/**
+ * The error line: the last failure, or while sign-ins are paced (HTTP 429)
+ * and nothing else is to say, a countdown that clears itself.
+ */
+const shownError = computed(() => {
+  if (errorMessage.value) return errorMessage.value
+  return stepWait.value > 0 ? t('webAuth.tooManyAttempts', { seconds: stepWait.value }) : ''
+})
+/** Tick while the code step shows or a pace is running; stop otherwise. */
+const updateClock = () => {
+  now.value = Date.now()
+  const paceEnds = Math.max(signInPausedUntil.value.login, signInPausedUntil.value.send)
+  const needed = step.value === 'sms' || paceEnds > now.value
+  if (needed && !clock) clock = setInterval(updateClock, 1000)
+  else if (!needed && clock) {
+    clearInterval(clock)
+    clock = null
+  }
+}
+watch([step, signInPausedUntil], updateClock, { immediate: true })
+onUnmounted(() => {
+  if (clock) clearInterval(clock)
+})
 
 const smsDigits = computed(() => {
   const characters = smsCode.value.split('')
@@ -687,6 +725,8 @@ const handleCampusResult = (result: SignInAttempt) => {
     password.value = ''
     smsCode.value = ''
     goStep('sms')
+  } else if (result.reason === 'rate_limited') {
+    errorMessage.value = '' // shownError counts the wait down
   } else {
     errorMessage.value = result.error || t('webAuth.invalidToken')
   }
@@ -824,6 +864,10 @@ const submitSms = async () => {
       return
     }
 
+    // Paced: the code was never checked, so keep it for when the wait is
+    // over (shownError counts it down).
+    if (result.reason === 'rate_limited') return
+
     smsCode.value = ''
     errorMessage.value =
       result.reason === 'code_rejected' ? t('webAuth.smsRejected') : result.error || t('webAuth.smsFailed')
@@ -838,29 +882,14 @@ const RESEND_WAIT_MS = 60_000
 const isResending = ref(false)
 /** What the last Resend Code did, shown beside the button. */
 const resendStatus = ref('')
-const now = ref(Date.now())
-let clock: ReturnType<typeof setInterval> | null = null
+// Resend Code's wait counts from when the code was sent; the sign-in pace
+// (paced sign-in requests, see authStore.signInPausedUntil) may hold it longer.
 const resendWait = computed(() => {
   const sentAt = smsChallenge.value?.sentAt ?? 0
-  return Math.max(0, Math.ceil((sentAt + RESEND_WAIT_MS - now.value) / 1000))
+  return Math.max(0, Math.ceil((sentAt + RESEND_WAIT_MS - now.value) / 1000), sendWait.value)
 })
-// Tick only while the code step shows.
-watch(
-  step,
-  (current) => {
-    if (current === 'sms' && !clock) {
-      now.value = Date.now()
-      clock = setInterval(() => (now.value = Date.now()), 1000)
-    } else if (current !== 'sms' && clock) {
-      clearInterval(clock)
-      clock = null
-      resendStatus.value = ''
-    }
-  },
-  { immediate: true },
-)
-onUnmounted(() => {
-  if (clock) clearInterval(clock)
+watch(step, (current) => {
+  if (current !== 'sms') resendStatus.value = ''
 })
 
 const resendSms = async () => {
@@ -878,7 +907,8 @@ const resendSms = async () => {
     } else if (result.reason === 'challenge_expired' || !smsChallenge.value) {
       leaveSmsStep()
       errorMessage.value = t('webAuth.smsExpired')
-    } else {
+    } else if (result.reason !== 'rate_limited') {
+      // (Paced: the Resend line counts down instead.)
       errorMessage.value = result.error || t('webAuth.smsResendFailed')
     }
   } finally {

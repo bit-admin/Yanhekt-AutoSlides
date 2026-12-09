@@ -546,6 +546,7 @@
     "smsResendIn": "Resend code in {seconds} s",
     "smsResent": "A new code is on its way.",
     "smsResendStillValid": "Your last code is still valid. Check your messages.",
+    "tooManyAttempts": "Too many sign-in attempts. Try again in {seconds} s.",
     "smsResendFailed": "The code couldn’t be sent. Please try again in a moment.",
     "smsPrivacyNote": "This code is only used for this sign-in. Never share it with anyone.",
     "smsRejected": "That code is incorrect or has expired. Please try again.",

@@ -108,7 +108,7 @@ watch(smsChallenge, challenge => storeChallenge(challenge), { flush: "sync" });
 /**
  * The stored Yanhekt token died and Keep Me Signed In could renew it only
  * with a texted code, so the renewal stopped before one was sent (see
- * `runSignIn`'s `unattended`). The dead session is cleared, and with it the
+ * `runSignIn`'s `unattended`), or the sign-in pace held the renewal back. The dead session is cleared, and with it the
  * stored copy, so the copy is held here, in memory, for the login page to
  * offer: the code is sent only when the user asks for it there. Mirrored to
  * this tab's sessionStorage so a reload still offers it; gone on any identity
@@ -132,9 +132,10 @@ watch(deferredFlow, flow => storeDeferredFlow(flow), { flush: "sync" });
 
 /**
  * Set when a renewal the page started by itself stopped at a texted code
- * (nothing sent): the app takes the user to the login page's saved sign-in
- * panel, which sends the code when they continue, and then back to where they
- * were. The login page takes it, so it leads there once. Gone on any identity
+ * (nothing sent), or was held back by the sign-in pace (HTTP 429): the app
+ * takes the user to the login page's saved sign-in panel, which sends the
+ * code (or waits out the pace) when they continue, and then back to where
+ * they were. The login page takes it, so it leads there once. Gone on any identity
  * change.
  */
 const renewalNeedsCode = ref<{ account: string } | null>(null);
@@ -636,7 +637,7 @@ async function loginWithPassword(
   purpose: "full" | "yanhe2" = "full",
 ): Promise<SignInAttempt> {
   const account = purpose === "yanhe2" ? currentSessionAccount() : username;
-  return runSignIn(() => apiLogin(username, password, keepSignedIn), { kind: purpose }, account);
+  return runSignIn(() => paced("login", () => apiLogin(username, password, keepSignedIn)), { kind: purpose }, account);
 }
 
 /**
@@ -666,7 +667,7 @@ async function signInFromRemembered(
   unattended = false,
 ): Promise<SignInAttempt> {
   const outcome = await runSignIn(
-    () => apiLoginRemembered(sealed, !unattended),
+    () => paced("login", () => apiLoginRemembered(sealed, !unattended)),
     purpose,
     account,
     unattended,
@@ -681,8 +682,10 @@ async function signInFromRemembered(
 /**
  * Page load, the stored Yanhekt token refused: sign the same account in again
  * from its Keep Me Signed In copy, if there is one, without texting a code.
- * `signed_in` once signed in; the copy when only a texted code stands in the
- * way (the caller keeps it in `deferredRenewal` for the login page); else null.
+ * `signed_in` once signed in; the copy when only a texted code, or the
+ * sign-in pace (HTTP 429), stands in the way (the caller keeps it in
+ * `deferredRenewal` for the login page, whose saved sign-in panel waits out
+ * the pace); else null.
  */
 async function renewDeadToken(): Promise<
   "signed_in" | { account: string; sealed: string; flow?: StoredDeferredFlow } | null
@@ -695,6 +698,7 @@ async function renewDeadToken(): Promise<
     clearLapsedYanhe2Session(account);
     return "signed_in";
   }
+  if (outcome.reason === "rate_limited") return { account, sealed };
   if (outcome.reason !== "sms_deferred") return null;
   return { account, sealed, flow: outcome.deferred && { account, kind: "renew", ...outcome.deferred } };
 }
@@ -707,7 +711,8 @@ async function renewDeadToken(): Promise<
  * `renewalNeedsCode` takes the user to the saved sign-in panel, which sends
  * the code when they continue.
  * Only a session that was there is renewed. Whatever happens, the run-out
- * record is forgotten, so one that cannot be renewed is not retried.
+ * record is forgotten, so one that cannot be renewed is not retried; only a
+ * renewal the sign-in pace held back (`rate_limited`) keeps it.
  */
 async function keepYanhe2Current(lapsed: boolean): Promise<void> {
   const refused = !lapsed && (await recheckYanhe2Session());
@@ -721,6 +726,8 @@ async function keepYanhe2Current(lapsed: boolean): Promise<void> {
       if (outcome.deferred) deferredFlow.value = { account, kind: "yanhe2", ...outcome.deferred };
       renewalNeedsCode.value = { account };
     }
+    // Paced, so not tried: keep the run-out record for the next page load or show.
+    if (outcome.reason === "rate_limited") return;
   }
   clearLapsedYanhe2Session(account);
 }
@@ -834,7 +841,13 @@ async function continueSavedSignIn(): Promise<SignInAttempt> {
   const flow = deferredFlow.value;
   deferredFlow.value = null;
   if (flow && flow.account === saved.account && flow.kind === saved.purpose.kind && flow.expiresAt > Date.now()) {
-    const sent = await runSignIn(() => apiSendSmsCode(flow.resumeToken, flow.resumeNonce), saved.purpose, saved.account);
+    const sent = await runSignIn(
+      () => paced("send", () => apiSendSmsCode(flow.resumeToken, flow.resumeNonce)),
+      saved.purpose,
+      saved.account,
+    );
+    // Paced: nothing was sent, so the flow stays for the next Continue.
+    if (sent.reason === "rate_limited") deferredFlow.value = flow;
     if (sent.reason !== "challenge_expired") return sent;
   }
   return signInFromRemembered(saved.sealed, saved.purpose, saved.account);
@@ -842,6 +855,41 @@ async function continueSavedSignIn(): Promise<SignInAttempt> {
 
 /** Sign-in requests on the wire: /api/login and /api/login/sms rounds. */
 let signInsInFlight = 0;
+
+/**
+ * Sign-in routes the Worker paces apart: signing in (`/api/login`, the code
+ * check `/api/login/sms`) and texting a code (`/api/login/sms/send`).
+ */
+export type SignInPace = "login" | "send";
+
+/**
+ * When each kind of sign-in request may go out again (ms since epoch; 0 =
+ * now), after a 429. Memory only: a reload forgets it and the Worker refuses
+ * again if it must. The login page counts down from it.
+ */
+const signInPausedUntil = ref<Record<SignInPace, number>>({ login: 0, send: 0 });
+
+/**
+ * Send one sign-in request unless its kind is paused; a paused kind answers
+ * `rate_limited` at once without a request, and a 429 starts the pause.
+ */
+async function paced(kind: SignInPace, request: () => Promise<LoginResponse>): Promise<LoginResponse> {
+  const waitMs = signInPausedUntil.value[kind] - Date.now();
+  if (waitMs > 0) {
+    return {
+      status: "failed",
+      reason: "rate_limited",
+      error: "Too many sign-in attempts",
+      retryAfterSeconds: Math.ceil(waitMs / 1000),
+    };
+  }
+  const result = await request();
+  if (result.status === "failed" && result.reason === "rate_limited") {
+    const until = Date.now() + (result.retryAfterSeconds ?? 60) * 1000;
+    signInPausedUntil.value = { ...signInPausedUntil.value, [kind]: until };
+  }
+  return result;
+}
 
 /**
  * One /api/login round, typed or remembered. The newest attempt owns the
@@ -918,7 +966,7 @@ async function submitSmsCode(code: string): Promise<SignInAttempt> {
   signInsInFlight += 1;
   let result: LoginResponse;
   try {
-    result = await apiSubmitSmsCode(challenge.resumeToken, challenge.resumeNonce, code);
+    result = await paced("login", () => apiSubmitSmsCode(challenge.resumeToken, challenge.resumeNonce, code));
   } finally {
     signInsInFlight -= 1;
   }
@@ -963,7 +1011,7 @@ async function resendSmsCode(): Promise<ResendResult> {
   signInsInFlight += 1;
   let result: LoginResponse;
   try {
-    result = await apiSendSmsCode(challenge.resumeToken, challenge.resumeNonce);
+    result = await paced("send", () => apiSendSmsCode(challenge.resumeToken, challenge.resumeNonce));
   } finally {
     signInsInFlight -= 1;
   }
@@ -1010,6 +1058,7 @@ export const authStore = {
   isVerifyingToken,
   pendingSignIn,
   smsChallenge,
+  signInPausedUntil,
   userNickname,
   userId,
   yanhe2Session,

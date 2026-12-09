@@ -709,6 +709,18 @@ describe("Signing in again from Keep me signed in", () => {
       expect(authStore.savedSignInAccount()).toBe("");
     });
 
+    it("keeps the copy when the renewal is paced (HTTP 429)", async () => {
+      const { authStore, api, hydrate } = await load(refused);
+      vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce({
+        status: "failed", reason: "rate_limited", error: "Too many", retryAfterSeconds: 60,
+      });
+      await hydrate();
+      expect(authStore.token.value).toBeNull();
+      // Kept for the saved sign-in panel, like a renewal stopped at a code.
+      expect(authStore.savedSignInAccount()).toBe("A");
+      expect(authStore.renewalNeedsCode.value).toEqual({ account: "A" });
+    });
+
     it("still leaves the code step when a Worker without sendSms texted one", async () => {
       const { authStore, api, hydrate } = await load(refused);
       vi.mocked(api.loginWithRememberedSignIn).mockResolvedValueOnce(sms);
@@ -1001,5 +1013,57 @@ describe("following another tab's sign-in", () => {
     expect(authStore.isLoggedIn.value).toBe(true);
     expect(pending).toHaveLength(0);
     expect(ready).toEqual([]);
+  });
+});
+
+describe("the sign-in pace (HTTP 429)", () => {
+  const paced = { status: "failed" as const, reason: "rate_limited" as const, error: "Too many", retryAfterSeconds: 30 };
+  const sms = { status: "sms_required" as const, sms: {
+    phoneHint: "", resumeToken: "fixture-resume", resumeNonce: "fixture-nonce", expiresIn: 300,
+  } };
+
+  it("holds further sign-ins without a request until the wait is over", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { authStore } = await freshStore(null);
+      const api = await import("../lib/api");
+      vi.mocked(api.loginWithPassword).mockClear();
+      vi.mocked(api.loginWithPassword).mockResolvedValueOnce(paced);
+      expect(await authStore.loginWithPassword("A", "fixture")).toMatchObject({ success: false, reason: "rate_limited" });
+      expect(authStore.signInPausedUntil.value.login).toBe(Date.now() + 30_000);
+      expect(authStore.signInPausedUntil.value.send).toBe(0);
+
+      expect(await authStore.loginWithPassword("A", "fixture")).toMatchObject({ reason: "rate_limited" });
+      expect(api.loginWithPassword).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(Date.now() + 30_000);
+      vi.mocked(api.loginWithPassword).mockResolvedValueOnce(sms);
+      expect(await authStore.loginWithPassword("A", "fixture")).toEqual({ success: false, smsRequired: true });
+      expect(api.loginWithPassword).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("paces texting a code apart from checking one, and keeps the code step", async () => {
+    const { authStore } = await freshStore(null);
+    const api = await import("../lib/api");
+    vi.mocked(api.sendSmsCode).mockClear();
+    vi.mocked(api.submitSmsCode).mockClear();
+    vi.mocked(api.loginWithPassword).mockResolvedValueOnce(sms);
+    await authStore.loginWithPassword("A", "fixture");
+
+    vi.mocked(api.sendSmsCode).mockResolvedValueOnce(paced);
+    expect(await authStore.resendSmsCode()).toMatchObject({ success: false, reason: "rate_limited" });
+    expect(authStore.smsChallenge.value?.resumeToken).toBe("fixture-resume");
+    expect(authStore.signInPausedUntil.value.send).toBeGreaterThan(Date.now());
+    expect(await authStore.resendSmsCode()).toMatchObject({ reason: "rate_limited" });
+    expect(api.sendSmsCode).toHaveBeenCalledTimes(1);
+
+    // Checking the code is another pace: it still goes out.
+    vi.mocked(api.submitSmsCode).mockResolvedValueOnce(paced);
+    expect(await authStore.submitSmsCode("123456")).toMatchObject({ success: false, reason: "rate_limited" });
+    expect(api.submitSmsCode).toHaveBeenCalledTimes(1);
+    expect(authStore.smsChallenge.value?.resumeToken).toBe("fixture-resume");
   });
 });

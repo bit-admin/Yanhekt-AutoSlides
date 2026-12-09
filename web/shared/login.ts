@@ -21,6 +21,11 @@ export type SignInReason =
   | "sms_send_failed"
   | "unsupported_page"
   | "network"
+  /**
+   * HTTP 429: too many sign-in requests from here for now. The SPA reads it
+   * off the status (with `retryAfterSeconds`), whatever the body says.
+   */
+  | "rate_limited"
   | "unknown";
 
 /** The fields of Yanhekt `/v1/user` the SPA uses. */
@@ -62,7 +67,8 @@ export interface SmsChallenge {
 }
 
 /**
- * 200 `signed_in`, 202 `sms_required` or `sms_deferred`, 400/401 `failed`.
+ * 200 `signed_in`, 202 `sms_required` or `sms_deferred`, 400/401 `failed`
+ * (and 429, read by the SPA as `failed` `rate_limited`).
  * `yanhekt.user` is the Worker's own `/v1/user` read of the new token; it is
  * missing when that read failed, and the SPA then verifies the token itself.
  */
@@ -77,4 +83,10 @@ export type LoginResponse =
   | { status: "sms_required"; sms: SmsChallenge }
   /** `sendSms: false` and the school wants a code: none sent; the flow, sealed for `/login/sms/send`. */
   | { status: "sms_deferred"; deferred: DeferredSignIn }
-  | { status: "failed"; reason: SignInReason; error: string };
+  | {
+      status: "failed";
+      reason: SignInReason;
+      error: string;
+      /** `rate_limited` only: seconds to wait before the next sign-in request. */
+      retryAfterSeconds?: number;
+    };

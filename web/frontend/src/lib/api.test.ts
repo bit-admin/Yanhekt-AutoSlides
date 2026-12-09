@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetEarlierTermCourses, getAvailableSemesters, getCourseDetail, getCourseInfo, getMicAudioUrl, getResumePosition, getSessionById, termsThrough, ttlFor } from './api';
+import { forgetEarlierTermCourses, getAvailableSemesters, getCourseDetail, getCourseInfo, getMicAudioUrl, getResumePosition, getSessionById, readLoginResponse, retryAfterSeconds, termsThrough, ttlFor } from './api';
 import { invalidateAll } from './requestCache';
 
 afterEach(() => {
@@ -485,5 +485,31 @@ describe('getAvailableSemesters', () => {
   it('throws when the request fails and nothing is stored', async () => {
     vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
     await expect(getAvailableSemesters(token)).rejects.toThrow('offline');
+  });
+});
+
+describe('sign-in responses', () => {
+  it('reads a 429 as rate_limited, whatever the body, with its Retry-After', async () => {
+    const res = new Response('<html>blocked</html>', { status: 429, headers: { 'Retry-After': '42' } });
+    expect(await readLoginResponse(res)).toEqual({
+      status: 'failed', reason: 'rate_limited', error: 'Too many sign-in attempts', retryAfterSeconds: 42,
+    });
+  });
+
+  it('takes Retry-After as seconds or a date, and falls back to a minute', () => {
+    const now = Date.parse('2026-12-10T00:00:00Z');
+    const after = (value?: string) =>
+      retryAfterSeconds(new Response(null, { status: 429, headers: value ? { 'Retry-After': value } : {} }), now);
+    expect(after('5')).toBe(5);
+    expect(after('Thu, 10 Dec 2026 00:01:30 GMT')).toBe(90);
+    expect(after()).toBe(60);
+    expect(after('soon')).toBe(60);
+    expect(after('0')).toBe(60);
+    expect(after('86400')).toBe(600);
+  });
+
+  it('still reads a known status from other answers', async () => {
+    const res = new Response(JSON.stringify({ status: 'failed', reason: 'bad_credentials', error: 'no' }), { status: 401 });
+    expect(await readLoginResponse(res)).toMatchObject({ reason: 'bad_credentials' });
   });
 });

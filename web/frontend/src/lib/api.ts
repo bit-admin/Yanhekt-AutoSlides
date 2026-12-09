@@ -1165,8 +1165,36 @@ export type { LoginResponse, SignInReason, Yanhe2SignIn } from "../../../shared/
 
 const LOGIN_STATUSES = new Set(["signed_in", "sms_required", "sms_deferred", "failed"]);
 
-/** Take the Worker's answer at its word only when it has a known `status`. */
-async function readLoginResponse(response: Response): Promise<LoginResponse> {
+/** Wait assumed when a 429 names none. */
+const DEFAULT_RETRY_AFTER_SECONDS = 60;
+/** Longest wait taken from a Retry-After, so a bad header cannot lock the page for long. */
+const MAX_RETRY_AFTER_SECONDS = 600;
+
+/** A response's Retry-After in whole seconds (delta or HTTP date), clamped; the default when absent or unreadable. */
+export function retryAfterSeconds(response: Response, now = Date.now()): number {
+  const raw = response.headers.get("Retry-After")?.trim();
+  let seconds = Number.NaN;
+  if (raw) {
+    seconds = /^\d+$/.test(raw) ? Number(raw) : Math.ceil((Date.parse(raw) - now) / 1000);
+  }
+  if (!Number.isFinite(seconds) || seconds < 1) seconds = DEFAULT_RETRY_AFTER_SECONDS;
+  return Math.min(seconds, MAX_RETRY_AFTER_SECONDS);
+}
+
+/**
+ * Take the Worker's answer at its word only when it has a known `status`.
+ * A 429 is `rate_limited` whatever its body (it may come from in front of the
+ * Worker), with the wait from its Retry-After.
+ */
+export async function readLoginResponse(response: Response): Promise<LoginResponse> {
+  if (response.status === 429) {
+    return {
+      status: "failed",
+      reason: "rate_limited",
+      error: "Too many sign-in attempts",
+      retryAfterSeconds: retryAfterSeconds(response),
+    };
+  }
   const body: unknown = await response.json();
   if (body && typeof body === "object" && LOGIN_STATUSES.has((body as { status?: string }).status ?? "")) {
     return body as LoginResponse;
