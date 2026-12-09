@@ -88,10 +88,10 @@
         :aria-label="shortenHint"
         @click="shorten"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="6" cy="6" r="3"/>
-          <circle cx="6" cy="18" r="3"/>
-          <path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9.5 6.5h-2.5a5.5 5.5 0 0 0 0 11h2.5"/>
+          <path d="M14.5 6.5h2.5a5.5 5.5 0 0 1 0 11h-2.5"/>
+          <path d="M8 12h8"/>
         </svg>
       </button>
       <button

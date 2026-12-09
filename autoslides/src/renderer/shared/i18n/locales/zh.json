@@ -2172,7 +2172,7 @@
     "openShareLink": "在浏览器中打开分享链接",
     "copyLink": "复制链接",
     "linkCopied": "已复制",
-    "shortenLink": "缩短链接",
+    "shortenLink": "生成短链接",
     "alreadyShort": "此链接已是短链接",
     "tooLongToShorten": "此链接过长，无法缩短",
     "olderLink": "较早的链接",
