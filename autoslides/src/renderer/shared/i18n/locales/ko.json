@@ -898,6 +898,7 @@
     "taskInProgress": "작업 진행 중. 컨트롤이 비활성화되었습니다. 종료하면 작업 대기열이 일시정지되고 현재 작업 진행 상황이 손실됩니다. 설정을 조정하려면 수동으로 작업 목록을 일시정지하세요.",
     "highSpeedWarning": "고속 재생 시 버퍼링이 발생할 수 있습니다. 원활한 배속 재생을 위해 내부 네트워크 모드로 전환해 보세요.",
     "aiError403": "AI 필터링 실패: 접근 거부됨 (403). 내장 서비스를 사용하는 경우 VPN 또는 프록시를 비활성화하세요.",
+    "aiErrorSignIn": "AI 필터링 실패: 내장 AI를 사용하려면 Yanhekt에 로그인해야 합니다. 다시 로그인한 후 다시 실행하세요.",
     "aiError413": "AI 필터링 실패: 요청이 너무 큽니다 (413). 고급 설정 > AI 탭에서 배치 크기를 줄여주세요.",
     "aiError429": "AI 필터링 실패: 요청 빈도 초과 (429). 속도 제한 설정을 조정하거나 나중에 다시 시도해주세요.",
     "aiErrorHttp": "AI 필터링 실패: HTTP 오류 {code}. API 설정을 확인해주세요.",
@@ -1528,7 +1529,11 @@
     "indexOnlineFailedTitle": "AutoSlides 색인이 응답하지 않았습니다",
     "indexOnlineFailedHint": "연결을 확인하고 다시 시도하거나, 이 컴퓨터의 코스 색인을 검색하세요(설정 → 일반 → 검색).",
     "indexOnlineBusyTitle": "검색이 너무 많습니다",
-    "indexOnlineBusyHint": "AutoSlides 색인이 이 계정의 검색을 제한하고 있습니다. 1분 정도 기다린 후 다시 검색하세요."
+    "indexOnlineBusyHint": "AutoSlides 색인이 이 계정의 검색을 제한하고 있습니다. 1분 정도 기다린 후 다시 검색하세요.",
+    "indexOnlineBlockedTitle": "AutoSlides 색인 연결이 차단되었습니다",
+    "indexOnlineBlockedHint": "응답 대신 차단 또는 확인 페이지가 돌아왔습니다. 주로 프록시나 VPN 때문입니다. 끈 후 다시 검색하거나, 이 컴퓨터의 코스 색인을 검색하세요(설정 → 일반 → 검색).",
+    "indexOnlineSignInTitle": "AutoSlides 색인이 로그인을 받아들이지 않았습니다",
+    "indexOnlineSignInHint": "로그아웃한 후 다시 로그인하고 다시 검색하세요."
   },
   "tabs": {
     "info": "정보",
@@ -2185,6 +2190,8 @@
     "linkVersion": "링크 {index}/{count} ({date}에 생성)",
     "shortenFailed": "링크를 줄이지 못했습니다. 연결을 확인하고 다시 시도하세요.",
     "shortenRateLimited": "짧은 시간에 너무 많은 링크를 줄였습니다. 1분 정도 기다린 후 다시 시도하세요.",
+    "shortenSignIn": "링크를 줄이려면 로그인하세요",
+    "shortenBlocked": "링크를 줄이지 못했습니다. 연결이 차단되었습니다. 주로 프록시나 VPN 때문입니다. 끈 후 다시 시도하세요.",
     "linkTimeline": "타임라인",
     "linkNoTimeline": "타임라인 없음",
     "linkTimelineHint": "이 링크에는 슬라이드 타임라인이 담겨 있어 슬라이드 시간과 함께 강의를 복제할 수 있습니다.",

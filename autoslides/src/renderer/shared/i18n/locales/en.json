@@ -898,6 +898,7 @@
     "taskInProgress": "Task in progress. Controls are disabled. If you exit, the task queue will be paused and current task progress will be lost. To adjust settings, please manually pause the task list.",
     "highSpeedWarning": "High-speed playback may cause buffering issues. Consider switching to internal network mode for optimal performance at higher speeds.",
     "aiError403": "AI filtering failed: Access denied (403). If using the built-in service, please disable VPN or proxy.",
+    "aiErrorSignIn": "AI filtering failed: the built-in AI needs a Yanhekt sign-in. Sign in again, then run it again.",
     "aiError413": "AI filtering failed: Request too large (413). Please reduce the Batch Size in Advanced Settings > AI tab.",
     "aiError429": "AI filtering failed: Rate limit exceeded (429). Please adjust rate limit settings or try again later.",
     "aiErrorHttp": "AI filtering failed: HTTP error {code}. Please check your API configuration.",
@@ -1528,7 +1529,11 @@
     "indexOnlineFailedTitle": "The AutoSlides Index did not answer",
     "indexOnlineFailedHint": "Check your connection and try again, or search the course index on this computer (Settings → General → Search).",
     "indexOnlineBusyTitle": "Too many searches for now",
-    "indexOnlineBusyHint": "The AutoSlides Index is limiting searches from your account. Wait a minute, then search again."
+    "indexOnlineBusyHint": "The AutoSlides Index is limiting searches from your account. Wait a minute, then search again.",
+    "indexOnlineBlockedTitle": "The AutoSlides Index was blocked",
+    "indexOnlineBlockedHint": "A block or challenge page came back instead of an answer, often because of a proxy or VPN. Turn it off and search again, or search the course index on this computer (Settings → General → Search).",
+    "indexOnlineSignInTitle": "The AutoSlides Index did not accept your sign-in",
+    "indexOnlineSignInHint": "Sign out and sign in again, then search again."
   },
   "tabs": {
     "info": "Info",
@@ -2185,6 +2190,8 @@
     "linkVersion": "Link {index} of {count}, made {date}",
     "shortenFailed": "Could not shorten the link. Check your connection and try again.",
     "shortenRateLimited": "Too many links shortened in a short time. Wait a minute and try again.",
+    "shortenSignIn": "Sign in to shorten links",
+    "shortenBlocked": "Could not shorten the link: the connection was blocked, often by a proxy or VPN. Turn it off and try again.",
     "linkTimeline": "Timeline",
     "linkNoTimeline": "No timeline",
     "linkTimelineHint": "This link carries the slide timeline, so the lecture can be cloned from it with slide times.",

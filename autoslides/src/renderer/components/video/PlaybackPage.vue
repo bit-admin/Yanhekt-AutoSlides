@@ -164,6 +164,10 @@
               {{ $t('playback.aiError403') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
+            <div v-if="aiFilteringError.type === 'sign-in'" class="warning-message ai-error selectable">
+              {{ $t('playback.aiErrorSignIn') }}
+              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
+            </div>
             <div v-if="aiFilteringError.type === '413'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError413') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>

@@ -123,10 +123,80 @@ describe('ApiCredentialService', () => {
     });
     const creds = service(api);
     expect(await creds.credentialFor(TOKEN)).toBeNull();
+    now += 30_001;
     mode = '502';
     expect(await creds.credentialFor(TOKEN)).toBeNull();
+    now += 30_001;
     mode = 'ok';
     expect(await creds.credentialFor(TOKEN)).toBe('cred-3');
+  });
+
+  it('believes a failed answer for 30 s: every caller meanwhile gets it without a new verify-token', async () => {
+    let up = false;
+    const api = fakeApi({
+      issue: (_t, n) => {
+        if (!up) throw new TypeError('offline');
+        return Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 });
+      },
+    });
+    const creds = service(api);
+    await expect(creds.apiFetch(TOKEN, '/api/index/terms')).rejects.toMatchObject({ code: 'unavailable' });
+    up = true;
+    now += 29_000;
+    await expect(creds.apiFetch(TOKEN, '/api/index/courses/1/sessions')).rejects.toMatchObject({ code: 'unavailable' });
+    expect(await creds.credentialFor(TOKEN)).toBeNull();
+    expect(await creds.refresh(TOKEN)).toBeNull();
+    expect(api.verifyCalls()).toHaveLength(1);
+    // Another account is not held back, and the hold ends after 30 s.
+    expect(await creds.credentialFor(OTHER)).toBe('cred-2');
+    now += 1_001;
+    expect((await creds.apiFetch(TOKEN, '/api/index/terms')).status).toBe(200);
+    expect(api.verifyCalls()).toHaveLength(3);
+  });
+
+  it('does not hold a refused token, and retainOnly drops other tokens\' holds', async () => {
+    let answer: 'refuse' | 'down' | 'ok' = 'refuse';
+    const api = fakeApi({
+      issue: (_t, n) => {
+        if (answer === 'refuse') return Response.json({ valid: false });
+        if (answer === 'down') return Response.json({ error: 'upstream-unavailable' }, { status: 502 });
+        return Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 });
+      },
+    });
+    const creds = service(api);
+    await expect(creds.requireCredential(TOKEN)).rejects.toMatchObject({ code: 'rejected' });
+    answer = 'down';
+    await expect(creds.requireCredential(TOKEN)).rejects.toMatchObject({ code: 'unavailable' });
+    expect(api.verifyCalls()).toHaveLength(2);
+    creds.retainOnly(OTHER);
+    answer = 'ok';
+    expect(await creds.requireCredential(TOKEN)).toBe('cred-3');
+  });
+
+  it('reads 400 bad-token as refused, and other 400s as unavailable', async () => {
+    const bad = fakeApi({ issue: () => Response.json({ error: 'bad-token' }, { status: 400 }) });
+    await expect(service(bad).requireCredential(TOKEN)).rejects.toMatchObject({ code: 'rejected' });
+    const other = fakeApi({ issue: () => Response.json({ error: 'something' }, { status: 400 }) });
+    await expect(service(other).requireCredential(TOKEN)).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('reads a block or challenge page as blocked', async () => {
+    const pages = [
+      () => new Response('<!DOCTYPE html><title>Just a moment...</title>', { status: 403, headers: { 'Content-Type': 'text/html' } }),
+      () => new Response('', { status: 403, headers: { 'cf-mitigated': 'challenge' } }),
+      () => new Response('<html><body>Access denied</body></html>', { status: 403 }),
+    ];
+    for (const page of pages) {
+      await expect(service(fakeApi({ issue: page })).requireCredential(TOKEN)).rejects.toMatchObject({ code: 'blocked' });
+    }
+    const plain = fakeApi({ issue: () => new Response('error code: 1015', { status: 429, headers: { 'Content-Type': 'text/plain' } }) });
+    await expect(service(plain).requireCredential(TOKEN)).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('requireCredential says signed-out without a token, and sends nothing', async () => {
+    const api = fakeApi();
+    await expect(service(api).requireCredential(null)).rejects.toMatchObject({ code: 'signed-out' });
+    expect(api.calls).toHaveLength(0);
   });
 
   it('retainOnly drops every credential but the active token\'s', async () => {

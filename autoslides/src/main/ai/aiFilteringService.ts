@@ -1,6 +1,6 @@
 import { API_PATHS } from '@common/serviceUrls';
 import { ConfigService, MODELSCOPE_API_BASE_URL } from '@main/platform/configService';
-import type { ApiCredentialService } from '@main/platform/apiCredential';
+import { ApiCredentialError, type ApiCredentialErrorCode, type ApiCredentialService } from '@main/platform/apiCredential';
 import { apiBaseHeaders, apiOrigin } from '@main/platform/apiHost';
 import { AIPromptsService } from './aiPromptsService';
 import { CopilotService } from './copilotService';
@@ -39,22 +39,34 @@ export interface AIFilteringResult {
   // currently treats error results by leaving images classified as 'slide'. Route
   // `errorKind` through a session notification channel + surface in Results View
   // when we add the proper error-display system.
-  errorKind?: LLMError['kind'];
+  /** The transport's kind, or `sign_in_required` when the built-in AI has no sign-in to use (none, or Yanhekt refused it). */
+  errorKind?: LLMError['kind'] | 'sign_in_required';
   modelUsed?: string;
 }
 
 // Built-in service configuration
 const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 
-/** No credential for the built-in AI: signed out, or the API could not issue one. */
-class BuiltinCredentialError extends Error {}
+/** No credential for the built-in AI: signed out or refused, blocked, or the API could not issue one. */
+class BuiltinCredentialError extends Error {
+  constructor(message: string, readonly kind: 'sign_in_required' | 'cloudflare_blocked' | 'network') {
+    super(message);
+  }
+}
+
+const BUILTIN_CREDENTIAL_ERRORS: Record<ApiCredentialErrorCode, { kind: BuiltinCredentialError['kind']; message: string }> = {
+  'signed-out': { kind: 'sign_in_required', message: 'Not signed in' },
+  rejected: { kind: 'sign_in_required', message: 'Yanhekt did not accept this sign-in; sign in again' },
+  blocked: { kind: 'cloudflare_blocked', message: 'The built-in AI was blocked, often by a proxy or VPN' },
+  unavailable: { kind: 'network', message: 'The built-in AI could not be reached' },
+};
 
 export class AIFilteringService {
   private configService: ConfigService;
   private aiPromptsService: AIPromptsService;
   private copilotService: CopilotService;
   private llm: LLMApiService;
-  private credentials: Pick<ApiCredentialService, 'credentialFor' | 'refresh'>;
+  private credentials: Pick<ApiCredentialService, 'requireCredential' | 'refresh'>;
   // Fetched once and held for the life of the process (see resolveBuiltinModel), not
   // re-fetched on a timer. The Settings "refresh" button and an `ai_paused` answer are
   // the ways to pick up a server-side change without an app restart.
@@ -64,7 +76,7 @@ export class AIFilteringService {
     configService: ConfigService,
     aiPromptsService: AIPromptsService,
     llmApiService: LLMApiService,
-    credentials: Pick<ApiCredentialService, 'credentialFor' | 'refresh'>
+    credentials: Pick<ApiCredentialService, 'requireCredential' | 'refresh'>
   ) {
     this.configService = configService;
     this.aiPromptsService = aiPromptsService;
@@ -146,9 +158,14 @@ export class AIFilteringService {
 
     if (providerId === 'builtin') {
       // The app's credential for this token, never the token itself.
-      if (!token) throw new BuiltinCredentialError('Not signed in');
-      const credential = await this.credentials.credentialFor(token);
-      if (!credential) throw new BuiltinCredentialError('The built-in AI could not be reached');
+      let credential: string;
+      try {
+        credential = await this.credentials.requireCredential(token);
+      } catch (error) {
+        if (!(error instanceof ApiCredentialError)) throw error;
+        const { kind, message } = BUILTIN_CREDENTIAL_ERRORS[error.code];
+        throw new BuiltinCredentialError(message, kind);
+      }
       return {
         headers: {
           ...apiBaseHeaders(),
@@ -213,7 +230,7 @@ export class AIFilteringService {
       auth = await this.buildRequestHeaders(ctx.providerId, ctx.baseUrl, token, true);
     } catch (error) {
       if (error instanceof BuiltinCredentialError) {
-        return { success: false, error: error.message, errorKind: token ? 'network' : 'auth_failed' };
+        return { success: false, error: error.message, errorKind: error.kind };
       }
       throw error;
     }

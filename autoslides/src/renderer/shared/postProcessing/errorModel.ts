@@ -19,6 +19,7 @@ export type ErrorType =
   | 'network'
   | 'timeout'
   | '403'
+  | 'sign_in'
   | '413'
   | '429'
   | 'quota_exceeded'
@@ -35,7 +36,7 @@ export interface ErrorInfo {
 }
 
 export interface BannerError {
-  type: 'none' | '403' | '413' | '429' | 'http' | 'paused' | 'unknown'
+  type: 'none' | '403' | 'sign-in' | '413' | '429' | 'http' | 'paused' | 'unknown'
   httpCode?: number
   message?: string
 }
@@ -72,6 +73,8 @@ export function errorInfoFromKind(
       return { type: '429', message, retryable: false, kind }
     case 'quota_exceeded':
       return { type: 'quota_exceeded', message, retryable: false, kind }
+    case 'sign_in_required':
+      return { type: 'sign_in', message, retryable: false, kind }
     case 'auth_failed':
     case 'cloudflare_blocked':
       return { type: '403', message, retryable: false, kind }
@@ -167,6 +170,8 @@ export function errorInfoToBanner(info: ErrorInfo): BannerError {
   switch (info.type) {
     case '403':
       return { type: '403', httpCode: 403, message: info.message }
+    case 'sign_in':
+      return { type: 'sign-in', message: info.message }
     case '413':
       return { type: '413', httpCode: 413, message: info.message }
     case '429':

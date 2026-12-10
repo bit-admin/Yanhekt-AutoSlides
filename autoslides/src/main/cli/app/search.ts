@@ -1,6 +1,7 @@
 // `autoslides search <keyword>`: the catalog search, run by the app as its
 // signed-in user and under its network settings.
 import { SEARCH_DATA, SEARCH_OPTIONS, searchCourses } from '../commands/search';
+import { CliError } from '../errors';
 import { requireSignIn } from './signIn';
 import type { AppCommand } from './types';
 import { SEARCH_SCHEMA } from '../dataSchemas';
@@ -26,6 +27,11 @@ export const appSearchCommand: AppCommand = {
       courseLookup: ctx.courseLookup,
       token,
       indexToken: () => token,
+      signInRefused: () => new CliError(
+        'sign_in_required',
+        'the AutoSlides Index did not accept the app\'s Yanhekt sign-in',
+        'Sign in again in the AutoSlides window, then run the command again.',
+      ),
       notice: ctx.term.info,
       nextStep: `Run '${input.program} course <id>' to list a course's sessions.`,
     });

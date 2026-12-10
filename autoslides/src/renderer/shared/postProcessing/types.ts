@@ -12,6 +12,8 @@ export type AIErrorKind =
   | 'upstream_rate_limited'
   | 'quota_exceeded'
   | 'auth_failed'
+  /** The built-in AI has no sign-in to use: signed out, or Yanhekt refused the token. */
+  | 'sign_in_required'
   | 'cloudflare_blocked'
   | 'timeout'
   | 'network'

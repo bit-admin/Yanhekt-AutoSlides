@@ -9,7 +9,7 @@ vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), in
 import { decodeSharePayload } from '@common/shareLink';
 import { recordCaptureConfirmed, type SlideTimeline } from '@common/sidecars/timeline';
 import { DriveService, md5Of } from './driveService';
-import { ApiRateLimitError } from '@main/platform/apiCredential';
+import { ApiCredentialError, ApiRateLimitError } from '@main/platform/apiCredential';
 import { SlideMetadataService } from './slideMetadataService';
 
 const dirs: string[] = [];
@@ -113,9 +113,19 @@ describe('DriveService', () => {
     expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'rate-limited' });
     expect((await service.folderSummary(folder)).shares[0].shortUrl).toBeFalsy();
 
+    // Signed out (or a refused sign-in) and a blocked API say so; neither records anything.
+    const signedOut = Object.assign(new Error('Not signed in'), { name: 'ShareAuthError' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(signedOut);
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'sign-in' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('blocked'));
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'blocked' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('unavailable'));
+    await expect(service.shortenShare(folder, first[0].id)).rejects.toMatchObject({ code: 'unavailable' });
+    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBeFalsy();
+
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.yanhekt.org/v1/s/abc' } });
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true });
-    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(2);
+    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(5);
     expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.yanhekt.org/v1/s/abc');
     expect(await service.shortenShare(folder, 'missing')).toMatchObject({ ok: false, error: 'not-found' });
 

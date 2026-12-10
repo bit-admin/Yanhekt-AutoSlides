@@ -19,7 +19,7 @@ import { CourseLookup } from './courseLookup';
 import { searchCourses, type IndexCourse } from './localSearch';
 import { newIdentity, sealAgeGz } from './testAge';
 import { IndexClient } from '../indexClient';
-import { ApiRateLimitError } from '../apiCredential';
+import { ApiCredentialError, ApiRateLimitError, type ApiCredentialErrorCode } from '../apiCredential';
 
 // Fabricated courses only: real index data never goes into tests.
 let ME: { identity: string; recipient: string };
@@ -190,6 +190,16 @@ describe('CourseLookup', () => {
     expect(await l.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({
       ok: false, reason: 'online-failed', code: 'rate-limited', retryAfterSeconds: 42,
     });
+  });
+
+  it('tells a refused sign-in, a blocked API and an unreachable one apart', async () => {
+    const codes: Array<[ApiCredentialErrorCode, string]> = [
+      ['signed-out', 'sign-in'], ['rejected', 'sign-in'], ['blocked', 'blocked'], ['unavailable', 'network'],
+    ];
+    for (const [credential, code] of codes) {
+      const { lookup: l } = lookup({ earlierSource: 'online', apiError: new ApiCredentialError(credential) });
+      expect(await l.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({ ok: false, reason: 'online-failed', code });
+    }
   });
 
   it('says so when the chosen local copy lacks the current term', async () => {

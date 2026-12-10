@@ -898,6 +898,7 @@
     "taskInProgress": "任务进行中。控件已禁用。如果退出，任务队列将暂停，当前任务进度将丢失。要调整设置，请手动暂停任务列表。",
     "highSpeedWarning": "高速播放可能导致缓冲问题。建议切换到内网模式以获得更高速度下的最佳性能。",
     "aiError403": "AI 过滤失败：访问被拒绝 (403)。如果使用内置服务，请关闭 VPN 或代理。",
+    "aiErrorSignIn": "AI 过滤失败：内置 AI 需要登录延河课堂。请重新登录后再运行。",
     "aiError413": "AI 过滤失败：请求过大 (413)。请在高级设置 > AI 选项卡中减小批处理大小。",
     "aiError429": "AI 过滤失败：请求频率超限 (429)。请调整速率限制设置或稍后再试。",
     "aiErrorHttp": "AI 过滤失败：HTTP 错误 {code}。请检查你的 API 配置。",
@@ -1528,7 +1529,11 @@
     "indexOnlineFailedTitle": "AutoSlides 索引没有响应",
     "indexOnlineFailedHint": "请检查网络后重试，或改为搜索本机课程索引（设置 → 一般 → 搜索）。",
     "indexOnlineBusyTitle": "搜索过于频繁",
-    "indexOnlineBusyHint": "AutoSlides 索引正在限制此账号的搜索。请等待一分钟后再搜索。"
+    "indexOnlineBusyHint": "AutoSlides 索引正在限制此账号的搜索。请等待一分钟后再搜索。",
+    "indexOnlineBlockedTitle": "AutoSlides 索引被拦截",
+    "indexOnlineBlockedHint": "返回的是拦截或验证页面而不是结果，通常是代理或 VPN 导致。请关闭后再搜索，或改为搜索本机课程索引（设置 → 一般 → 搜索）。",
+    "indexOnlineSignInTitle": "AutoSlides 索引未接受你的登录",
+    "indexOnlineSignInHint": "请退出登录后重新登录，然后再搜索。"
   },
   "tabs": {
     "info": "课程信息",
@@ -2185,6 +2190,8 @@
     "linkVersion": "第 {index} 个链接（共 {count} 个），生成于 {date}",
     "shortenFailed": "无法缩短链接。请检查网络连接后重试。",
     "shortenRateLimited": "短时间内生成的短链接过多。请等待一分钟后重试。",
+    "shortenSignIn": "登录后才能生成短链接",
+    "shortenBlocked": "无法生成短链接：连接被拦截，通常是代理或 VPN 导致。请关闭后重试。",
     "linkTimeline": "时间轴",
     "linkNoTimeline": "无时间轴",
     "linkTimelineHint": "此链接包含幻灯片时间轴，从它克隆的讲次带有幻灯片时间。",

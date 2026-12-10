@@ -8,9 +8,19 @@ const log = createLogger('ApiCredential');
 /** A new credential is asked for when less than this is left. */
 const REFRESH_MARGIN_MS = 10 * 60 * 1000;
 const VERIFY_TIMEOUT_MS = 15_000;
+/**
+ * How long a failed credential request is believed: until then every caller
+ * for that token gets the same answer without a new verify-token call.
+ */
+const FAILURE_HOLD_MS = 30_000;
 
-/** Why no request could be sent: no token, the token was refused, or no credential could be had. */
-export type ApiCredentialErrorCode = 'signed-out' | 'rejected' | 'unavailable';
+/**
+ * Why no request could be sent: no token; the token was refused (Yanhekt said
+ * it is not valid, or the API found it malformed); the API answered with a
+ * block or challenge page instead of JSON; or no credential could be had
+ * (no answer, or one that was not a credential).
+ */
+export type ApiCredentialErrorCode = 'signed-out' | 'rejected' | 'blocked' | 'unavailable';
 
 export class ApiCredentialError extends Error {
   constructor(readonly code: ApiCredentialErrorCode) {
@@ -67,7 +77,8 @@ export interface ApiRequester {
    * `path` (from `/`) on the API host, with the credential for `token`, the app
    * User-Agent and the client header. A 401 `credential-required` gets one new
    * credential and one retry. Resolves for any other status; rejects with
-   * {@link ApiCredentialError} when no credential can be had,
+   * {@link ApiCredentialError} when no credential can be had (a blocked or
+   * unavailable answer is believed for 30 s, so nothing is asked meanwhile),
    * {@link ApiRateLimitError} on a 429 (and, without sending, for the same
    * kind of request until its `Retry-After` has passed), or as `httpFetch`
    * does when no answer came.
@@ -78,7 +89,10 @@ export interface ApiRequester {
 type Outcome =
   | { kind: 'ok'; credential: string; expiresAt: number }
   | { kind: 'rejected' }
+  | { kind: 'blocked' }
   | { kind: 'unavailable' };
+
+type Failure = Exclude<Outcome, { kind: 'ok' }>;
 
 export interface ApiCredentialDeps {
   fetch?: typeof httpFetch;
@@ -94,11 +108,15 @@ export interface ApiCredentialDeps {
  * Made sure of on every successful token check and before each API call
  * ({@link credentialFor}: a held one with 10 minutes left is reused); asked
  * for anew only when an API refuses it ({@link refresh}). Requests for one
- * token share a single flight.
+ * token share a single flight. A blocked or unavailable answer is held for
+ * 30 s per token, so a down API or a challenge page costs one verify-token
+ * call, not one per request.
  */
 export class ApiCredentialService implements ApiRequester {
   private readonly entries = new Map<string, { credential: string; expiresAt: number }>();
   private readonly inflight = new Map<string, Promise<Outcome>>();
+  /** token → the last blocked/unavailable answer and when it stops being believed (ms). */
+  private readonly failedUntil = new Map<string, { outcome: Failure; until: number }>();
   /** `token \n kind` → when its 429 wait ends (ms). */
   private readonly heldUntil = new Map<string, number>();
   private readonly fetchImpl: typeof httpFetch;
@@ -115,7 +133,18 @@ export class ApiCredentialService implements ApiRequester {
     return outcome.kind === 'ok' ? outcome.credential : null;
   }
 
-  /** Always asks for a new credential for `token`. Null when none can be had. */
+  /**
+   * A credential for `token`, as {@link credentialFor}, or the reason there is
+   * none as an {@link ApiCredentialError} (`signed-out` without a token).
+   */
+  async requireCredential(token: string | null | undefined): Promise<string> {
+    if (!token) throw new ApiCredentialError('signed-out');
+    const outcome = await this.ensure(token);
+    if (outcome.kind !== 'ok') throw new ApiCredentialError(outcome.kind);
+    return outcome.credential;
+  }
+
+  /** Asks for a new credential for `token` (unless a failure is still held). Null when none can be had. */
   async refresh(token: string): Promise<string | null> {
     const outcome = await this.request(token);
     return outcome.kind === 'ok' ? outcome.credential : null;
@@ -131,6 +160,9 @@ export class ApiCredentialService implements ApiRequester {
     }
     for (const key of [...this.heldUntil.keys()]) {
       if (key.slice(0, key.indexOf('\n')) !== token) this.heldUntil.delete(key);
+    }
+    for (const key of [...this.failedUntil.keys()]) {
+      if (key !== token) this.failedUntil.delete(key);
     }
   }
 
@@ -176,11 +208,24 @@ export class ApiCredentialService implements ApiRequester {
     return this.request(token);
   }
 
-  /** One verify-token call per token at a time; later callers join it. */
+  /**
+   * One verify-token call per token at a time; later callers join it. A
+   * blocked or unavailable answer is given again, unasked, for 30 s.
+   */
   private request(token: string): Promise<Outcome> {
+    const failed = this.failedUntil.get(token);
+    if (failed && failed.until > this.now()) return Promise.resolve(failed.outcome);
+    this.failedUntil.delete(token);
     const running = this.inflight.get(token);
     if (running) return running;
-    const flight = this.exchange(token).finally(() => this.inflight.delete(token));
+    const flight = this.exchange(token)
+      .then((outcome) => {
+        if (outcome.kind === 'blocked' || outcome.kind === 'unavailable') {
+          this.failedUntil.set(token, { outcome, until: this.now() + FAILURE_HOLD_MS });
+        }
+        return outcome;
+      })
+      .finally(() => this.inflight.delete(token));
     this.inflight.set(token, flight);
     return flight;
   }
@@ -197,16 +242,22 @@ export class ApiCredentialService implements ApiRequester {
       log.warn('Credential request failed:', error instanceof Error ? error.message : String(error));
       return { kind: 'unavailable' };
     }
-    type Answer = { valid?: unknown; credential?: unknown; expiresAt?: unknown };
+    type Answer = { valid?: unknown; credential?: unknown; expiresAt?: unknown; error?: unknown };
     let body: Answer | null;
+    const text = await res.text().catch(() => '');
     try {
-      body = (await res.json()) as Answer | null;
+      body = JSON.parse(text) as Answer | null;
     } catch {
       body = null;
     }
-    if (res.ok && body?.valid === false) {
+    // Yanhekt said the token is not valid, or the API found it malformed.
+    if ((res.ok && body?.valid === false) || (res.status === 400 && body?.error === 'bad-token')) {
       this.entries.delete(token);
       return { kind: 'rejected' };
+    }
+    if (body === null && isBlockPage(res, text)) {
+      log.warn(`Credential request answered ${res.status} with a block or challenge page`);
+      return { kind: 'blocked' };
     }
     if (
       !res.ok || body?.valid !== true ||
@@ -220,6 +271,14 @@ export class ApiCredentialService implements ApiRequester {
     this.entries.set(token, entry);
     return { kind: 'ok', ...entry };
   }
+}
+
+/** An HTML page, or one Cloudflare marks as a challenge, where the API answers JSON. */
+function isBlockPage(res: Response, text: string): boolean {
+  if (res.headers.get('cf-mitigated')) return true;
+  if ((res.headers.get('content-type') ?? '').includes('text/html')) return true;
+  const head = text.trimStart().slice(0, 512).toLowerCase();
+  return head.startsWith('<!doctype') || head.startsWith('<html') || head.includes('just a moment');
 }
 
 /** The API's one 401: `{ error: "credential-required" }`. */

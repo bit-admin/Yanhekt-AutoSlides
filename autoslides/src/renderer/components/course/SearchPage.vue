@@ -265,6 +265,8 @@ const INDEX_NOTICE_TEXT: Record<IndexNotice, { title: string; hint: string }> = 
   'online-term': { title: 'searchPage.indexOnlineTermTitle', hint: 'searchPage.indexOnlineTermHint' },
   'online-failed': { title: 'searchPage.indexOnlineFailedTitle', hint: 'searchPage.indexOnlineFailedHint' },
   'online-busy': { title: 'searchPage.indexOnlineBusyTitle', hint: 'searchPage.indexOnlineBusyHint' },
+  'online-blocked': { title: 'searchPage.indexOnlineBlockedTitle', hint: 'searchPage.indexOnlineBlockedHint' },
+  'online-sign-in': { title: 'searchPage.indexOnlineSignInTitle', hint: 'searchPage.indexOnlineSignInHint' },
 }
 
 const { t } = useI18n()

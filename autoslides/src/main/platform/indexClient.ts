@@ -1,5 +1,5 @@
 import { API_PATHS } from '@common/serviceUrls';
-import { ApiCredentialError, ApiRateLimitError, type ApiRequester } from './apiCredential';
+import { ApiCredentialError, ApiRateLimitError, type ApiCredentialErrorCode, type ApiRequester } from './apiCredential';
 
 /**
  * The online Index API (`/api/index` on the API host), through
@@ -11,10 +11,19 @@ const INDEX_TIMEOUT_MS = 10_000;
 const INDEX_TTL_MS = 5 * 60 * 1000;
 
 /**
- * An Index error code; `network` when no JSON came back, `unavailable` when no
- * credential could be had, `rate-limited` when the API asked the app to wait
+ * An Index error code: the API's own `error`, or `network` when no JSON came
+ * back or no credential could be had, `blocked` when a block or challenge page
+ * came instead of a credential, `sign-in` when there is no token or Yanhekt
+ * refused it, `rate-limited` when the API asked the app to wait
  * (`retryAfterSeconds`).
  */
+const CREDENTIAL_CODES: Record<ApiCredentialErrorCode, string> = {
+  'signed-out': 'sign-in',
+  rejected: 'sign-in',
+  blocked: 'blocked',
+  unavailable: 'network',
+};
+
 export class IndexError extends Error {
   constructor(readonly code: string, message: string, readonly retryAfterSeconds?: number) {
     super(message);
@@ -53,7 +62,7 @@ export class IndexClient {
         signal: AbortSignal.timeout(INDEX_TIMEOUT_MS),
       });
     } catch (error) {
-      if (error instanceof ApiCredentialError) throw new IndexError('unavailable', error.message);
+      if (error instanceof ApiCredentialError) throw new IndexError(CREDENTIAL_CODES[error.code], error.message);
       if (error instanceof ApiRateLimitError) throw new IndexError('rate-limited', error.message, error.retryAfterSeconds);
       throw new IndexError('network', error instanceof Error ? error.message : String(error));
     }

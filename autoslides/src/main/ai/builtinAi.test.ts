@@ -12,6 +12,7 @@ vi.mock('@main/infra/http', async (importOriginal) => ({
 import { httpFetch } from '@main/infra/http';
 import { LLMApiService, type LLMResult, type ChatCompletionResponse } from './llmApiService';
 import { AIFilteringService } from './aiFilteringService';
+import { ApiCredentialError, type ApiCredentialErrorCode } from '@main/platform/apiCredential';
 
 const fetchMock = vi.mocked(httpFetch);
 const config = {
@@ -115,7 +116,10 @@ describe('AIFilteringService, built-in', () => {
     };
     let n = 0;
     const credentials = {
-      credentialFor: vi.fn(async () => 'cred-1'),
+      requireCredential: vi.fn(async (token?: string | null): Promise<string> => {
+        if (!token) throw new ApiCredentialError('signed-out');
+        return 'cred-1';
+      }),
       refresh: vi.fn(async () => `cred-${(n += 1) + 1}`),
     };
     const prompts = { getPrompt: () => 'prompt' };
@@ -153,10 +157,15 @@ describe('AIFilteringService, built-in', () => {
     expect(llm.getBuiltinModelInfo).toHaveBeenCalledTimes(2);
   });
 
-  it('refuses without a token, and without a credential, before any request', async () => {
+  it('refuses without a token, and without a credential, before any request, saying why', async () => {
     const { service, runs, credentials } = setup([]);
-    expect(await service.classifySingleImage('AAAA')).toMatchObject({ success: false, errorKind: 'auth_failed' });
-    credentials.credentialFor.mockResolvedValueOnce(null as never);
+    expect(await service.classifySingleImage('AAAA')).toMatchObject({ success: false, errorKind: 'sign_in_required' });
+    const refused = (code: ApiCredentialErrorCode) => credentials.requireCredential.mockRejectedValueOnce(new ApiCredentialError(code));
+    refused('rejected');
+    expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'sign_in_required' });
+    refused('blocked');
+    expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'cloudflare_blocked' });
+    refused('unavailable');
     expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'network' });
     expect(runs).toHaveLength(0);
   });
