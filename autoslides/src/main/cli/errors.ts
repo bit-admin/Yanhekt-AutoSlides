@@ -24,6 +24,7 @@ export const CLI_ERROR_CODES = {
   sign_in_required: { exit: EXIT.auth, meaning: 'AutoSlides is not signed in to Yanhekt; every app command that talks to Yanhekt needs it' },
   yanhe2_sign_in_required: { exit: EXIT.auth, meaning: 'The account signed in to AutoSlides has no live Yanhe 2.0 session; sign in to Yanhe 2.0 in the AutoSlides window' },
   network: { exit: EXIT.network, meaning: 'Yanhekt, Yanhe 2.0 or the AutoSlides Index could not be reached' },
+  rate_limited: { exit: EXIT.network, meaning: 'The AutoSlides Index asked this account to slow down; wait the time the hint gives (usually a minute), then run the command again' },
   cli_control_disabled: { exit: EXIT.appUnavailable, meaning: 'Command-line control is turned off in AutoSlides (Settings > Add-ons > Command Line)' },
   app_not_running: { exit: EXIT.appUnavailable, meaning: 'AutoSlides is not running and could not be started, or did not answer' },
   app_version_mismatch: { exit: EXIT.appUnavailable, meaning: 'The running AutoSlides is another version than the command (usually an update waiting for a restart); quit and reopen it' },

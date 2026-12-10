@@ -31,7 +31,7 @@
           autocomplete="off"
           @keydown.enter.prevent="onClone"
         />
-        <p v-if="error" class="clone-error">{{ error }}</p>
+        <p v-if="error" class="clone-error selectable">{{ error }}</p>
         <div class="dialog-actions">
           <button type="button" class="btn dialog-btn" :disabled="resolving" @click="emit('close')">
             {{ $t('trash.cancel') }}
@@ -78,10 +78,7 @@
         <p v-if="shareExp.item.value.status === 'conflict'" class="clone-hint">
           {{ $t('cloudNotes.exportConflictHint') }}
         </p>
-        <p v-if="shareExp.item.value.missing > 0" class="clone-hint" role="status">
-          {{ $t(shareExp.item.value.timeline ? 'lectures.cloneMissingSlidesAndTimeline' : 'lectures.cloneMissingSlides', { count: shareExp.item.value.missing }) }}
-        </p>
-        <p v-if="failureText" class="clone-error" role="alert">{{ failureText }}</p>
+        <p v-if="failureText" class="clone-error selectable" role="alert">{{ failureText }}</p>
         <div class="dialog-actions">
           <button
             v-if="canRetry"
@@ -123,7 +120,7 @@ import { useShareLinkExport, type ShareExportItem } from '@features/cloudNotes/u
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'cloned', outcome: { missing: number; timelineOmitted: boolean }): void
+  (e: 'cloned'): void
 }>()
 
 const { t } = useI18n()
@@ -185,6 +182,8 @@ function barWidth(item: ShareExportItem): number {
 
 function errorForResolve(code: string | undefined): string {
   if (code === 'invalid-share-link') return t('lectures.cloneInvalid')
+  if (code === 'not-signed-in') return t('lectures.cloneSignIn')
+  if (code === 'rate-limited') return t('lectures.cloneRateLimited')
   return t('lectures.cloneFailed')
 }
 
@@ -237,7 +236,7 @@ function finish(cloned: boolean): void {
   const row = shareExp.item.value
   shareExp.skipConflict()
   shareExp.reset()
-  if (cloned && row) emit('cloned', { missing: row.missing, timelineOmitted: row.missing > 0 && !!row.timeline })
+  if (cloned && row) emit('cloned')
   else emit('close')
 }
 </script>

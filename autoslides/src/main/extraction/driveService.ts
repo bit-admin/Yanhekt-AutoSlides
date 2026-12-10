@@ -19,6 +19,7 @@ import { createLogger } from '@main/infra/logger';
 import { readOutputDir } from '@main/infra/outputDir';
 import { expandTilde } from '@main/infra/pathUtils';
 import type { ShareService } from '@main/platform/shareService';
+import { ApiCredentialError, ApiRateLimitError } from '@main/platform/apiCredential';
 import { SHARE_ORIGIN, SHARE_PATH, decodeSharePayload, parseCossImageUrl, parseShareLink, payloadHasTimeline } from '@common/shareLink';
 import type { ShareSourceLink } from '@common/notesTypes';
 import { buildSlideShareLink, MAX_SHORTENABLE_FRAGMENT_BYTES } from '@common/shareCreation';
@@ -205,7 +206,16 @@ export class DriveService {
     if (!share) return { ok: false, error: 'not-found' };
     if (share.shortUrl) return { ok: true, data: shareLinkOf(share) };
     if (!shareLinkOf(share).canShorten) return { ok: false, error: 'too-long' };
-    const next = { ...share, shortUrl: (await this.uploader.shortenShareUrl(fragmentOf(share.longUrl))).url };
+    let shortUrl: string;
+    try {
+      shortUrl = (await this.uploader.shortenShareUrl(fragmentOf(share.longUrl))).url;
+    } catch (error) {
+      if (error instanceof ApiRateLimitError) return { ok: false, error: 'rate-limited' };
+      if (error instanceof Error && error.name === 'ShareAuthError') return { ok: false, error: 'sign-in' };
+      if (error instanceof ApiCredentialError && error.code === 'blocked') return { ok: false, error: 'blocked' };
+      throw error;
+    }
+    const next = { ...share, shortUrl };
     const written = await this.metadata.saveShare(resolved, next);
     if (written === 'failed' || written === 'blocked') return { ok: false, error: 'failed' };
     return { ok: true, data: shareLinkOf(next) };

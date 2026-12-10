@@ -20,6 +20,7 @@ import { parseYanhe2Slides, type Yanhe2Slide } from "./yanhe2Slides";
 import { parseYanhe2Transcript, type Yanhe2TranscriptLine } from "./yanhe2Transcript";
 import { parseBookmarkPage, parseBookmarkWrite, type Yanhe2Bookmark } from "./yanhe2Bookmarks";
 import { identityKey } from "./identityKey";
+import { workerFetch } from "./workerFetch";
 import {
   findCourseByCode,
   parseCourseSearch,
@@ -44,7 +45,7 @@ async function getYanhe2(jwt: string, path: string, params: Record<string, strin
   const query = new URLSearchParams(params).toString();
   let response: Response;
   try {
-    response = await fetch(`${PROXY_BASE}${path}${query ? `?${query}` : ""}`, {
+    response = await workerFetch(`${PROXY_BASE}${path}${query ? `?${query}` : ""}`, {
       headers: { Authorization: `Bearer ${jwt}`, Accept: "application/json" },
       cache: "no-store",
     });
@@ -90,7 +91,10 @@ export async function verifyYanhe2(jwt: string, badge: Promise<string>, now = Da
   const claims = decodeYanhe2Claims(jwt);
   if (!claims) return { status: "unreadable" };
   if (claims.expiresAt <= now) return { status: "expired" };
-  const [profile, account] = await Promise.all([getYanhe2Profile(jwt), badge]);
+  // The Yanhekt check first: until it has answered, this visit has not
+  // confirmed a sign-in, and the Yanhe 2.0 request should not go before it.
+  const account = await badge;
+  const profile = await getYanhe2Profile(jwt);
   if (profile.kind === "network" || profile.kind === "failed") return { status: "unavailable" };
   if (profile.kind === "rejected") return { status: "rejected" };
   if (!account || claims.account !== account) return { status: "account_mismatch" };

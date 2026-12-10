@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordedMediaRouter } from './recordedMedia';
-import { LOGIN_TOKEN_RE } from '../lib/yanhekt';
+import { createApp, finalizeApp } from '../app';
 import { BODY_LIMITS } from '../lib/body';
 import {
   MAX_REDIRECTS,
@@ -9,7 +8,9 @@ import {
   fetchSignedMedia,
   getVideoToken,
   invalidateVideoToken,
+  ForeignPlaylistEntry,
   isAllowedUpstream,
+  mediaPath,
   parseSeconds,
   parseSessionId,
   readPlaylist,
@@ -18,15 +19,21 @@ import {
 import type { Env } from '../env';
 
 const MAX_PLAYLIST_BYTES = BODY_LIMITS.playlist;
-const ENV = {} as Env;
+const ENV = { ASSETS: { fetch: async () => new Response('spa shell') } } as unknown as Env;
+const app = finalizeApp(createApp());
 
-/** One request through the routes, with the given execution context. */
-function send(url: string, ctx: ExecutionContext): Promise<Response> {
-  return Promise.resolve(recordedMediaRouter.request(url, undefined, ENV, ctx));
+/** One request through the whole app, with the given execution context. */
+function send(url: string, ctx: ExecutionContext, init?: RequestInit): Promise<Response> {
+  return Promise.resolve(app.request(url, init, ENV, ctx));
 }
 
 const TOKEN = '0123456789abcdef0123456789abcdef';
-const MEDIA = 'https://cvideo.yanhekt.cn/a/b/video.m3u8';
+const BEARER = { headers: { Authorization: `Bearer ${TOKEN}` } };
+const MEDIA_PATH = '/vod/2025/09/16/46531323/0/Video1/Video1.m3u8';
+const MEDIA = `https://cvideo.yanhekt.cn${MEDIA_PATH}`;
+const DIR = '/vod/2025/09/16/46531323/0/Video1';
+/** The `/hls/` URL of a file in the test recording's folder. */
+const hls = (file: string, query = '') => `https://web.test/hls${DIR}/${file}${query}`;
 
 /** Map-backed stand-in for `caches.default` (workerd Cache API). */
 function fakeCache() {
@@ -77,65 +84,106 @@ afterEach(() => {
 
 describe('methods', () => {
   it('is same-origin only and refuses anything but GET', async () => {
-    const missing = await send(`https://web.test/segment?t=${TOKEN}`, fakeCtx());
-    expect(missing.status).toBe(400);
-    expect(missing.headers.get('Access-Control-Allow-Origin')).toBeNull();
-    const options = await recordedMediaRouter.request('https://web.test/playlist', { method: 'OPTIONS' }, ENV, fakeCtx());
+    const options = await send(hls('Video1.m3u8'), fakeCtx(), { method: 'OPTIONS' });
     expect(options.status).toBe(405);
     expect(options.headers.get('Access-Control-Allow-Origin')).toBeNull();
-    const post = await recordedMediaRouter.request('https://web.test/playlist', { method: 'POST' }, ENV, fakeCtx());
+    const post = await send(hls('Video1.m3u8'), fakeCtx(), { method: 'POST' });
     expect(post.status).toBe(405);
+    const head = await send(hls('0001.ts'), fakeCtx(), { method: 'HEAD' });
+    expect(head.status).toBe(405);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('path gate', () => {
+  it('accepts plain recording paths only', () => {
+    expect(mediaPath(MEDIA_PATH)).toBe(MEDIA_PATH);
+    expect(mediaPath('/vod/2025/09/16/46531323/0/SubAudio/09_53_19_21.aac')).not.toBeNull();
+    expect(mediaPath('/vod/a//b.ts')).toBeNull();
+    expect(mediaPath('/vod/a/../b.ts')).toBeNull();
+    expect(mediaPath('/vod/a/./b.ts')).toBeNull();
+    expect(mediaPath('/vod/a%2Fb.ts')).toBeNull();
+    expect(mediaPath('/vod/a%5Cb.ts')).toBeNull();
+    expect(mediaPath('/vod/a\\b.ts')).toBeNull();
+    expect(mediaPath('/vod/')).toBeNull();
+    expect(mediaPath('/live/a.m3u8')).toBeNull();
+    expect(mediaPath('/vodx/a.m3u8')).toBeNull();
+    expect(mediaPath('')).toBeNull();
+  });
+
+  it('answers a plain 404 before touching the cache or upstream', async () => {
+    for (const url of [
+      'https://web.test/hls/other/a.m3u8',
+      'https://web.test/hls/vod/a%2F..%2F..%2Fb.ts',
+      'https://web.test/hls/vod/a//b.ts',
+      'https://web.test/hls/playlist.m3u8?u=' + encodeURIComponent(MEDIA),
+      'https://web.test/hls/segment?u=' + encodeURIComponent('https://cvideo.yanhekt.cn/vod/a.ts'),
+      'https://web.test/hls',
+    ]) {
+      const res = await send(url, fakeCtx());
+      expect(res.status, url).toBe(404);
+      expect(res.headers.get('Content-Type')).toContain('text/plain');
+    }
+    expect(cache.match).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('leaves paths outside /hls/ to the SPA', async () => {
+    const old = await send(`https://web.test/playlist?u=${encodeURIComponent(MEDIA)}`, fakeCtx());
+    expect(await old.text()).toBe('spa shell');
+  });
+
+  it('fetches the same path on the CDN and ignores unknown query keys', async () => {
+    fetchSpy.mockResolvedValueOnce(tokenResponse('tok')).mockResolvedValueOnce(new Response('bytes', { status: 200 }));
+    const res = await send(hls('0001.ts', '?u=https%3A%2F%2Fevil.example%2Fx&nocache=1&x=1'), fakeCtx());
+    expect(res.status).toBe(200);
+    const media = String(fetchSpy.mock.calls[1][0]);
+    // Signed: a path hash folder goes in before the file name.
+    expect(media).toMatch(new RegExp(`^https://cvideo\\.yanhekt\\.cn${DIR}/[0-9a-f]{32}/0001\\.ts\\?`));
+    expect(media).not.toContain('evil');
+    expect(media).not.toContain('x=1');
   });
 });
 
 describe('playlist route', () => {
-  it('returns the rewritten playlist with root-relative child URLs', async () => {
+  it('returns the playlist with relative child lines left as they are', async () => {
     fetchSpy
       .mockResolvedValueOnce(tokenResponse('tok'))
       .mockResolvedValueOnce(new Response('#EXTM3U\n#EXTINF:4,\n0001.ts\n', { status: 200 }));
-    const res = await send(`https://web.test/playlist?u=${encodeURIComponent(MEDIA)}&t=${TOKEN}&sid=100001`, fakeCtx());
+    const res = await send(hls('Video1.m3u8'), fakeCtx());
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toContain('mpegurl');
-    const body = await res.text();
-    expect(body).toContain(`/segment?u=${encodeURIComponent('https://cvideo.yanhekt.cn/a/b/0001.ts')}&t=${TOKEN}&sid=100001`);
-    expect(body).not.toContain('https://web.test');
+    expect(await res.text()).toBe('#EXTM3U\n#EXTINF:4,\n0001.ts\n');
+    expect(String(fetchSpy.mock.calls[1][0])).toMatch(new RegExp(`^https://cvideo\\.yanhekt\\.cn${DIR}/[0-9a-f]{32}/Video1\\.m3u8\\?`));
   });
 
   it('passes an upstream 403 on and answers other failures with 502', async () => {
     fetchSpy.mockImplementation(async (url: string) =>
       url.startsWith('https://cbiz.yanhekt.cn/') ? tokenResponse('tok') : new Response('denied', { status: 403 })
     );
-    const denied = await send(`https://web.test/playlist?u=${encodeURIComponent(MEDIA)}&t=${TOKEN}&nocache=1`, fakeCtx());
+    const denied = await send(hls('Video1.m3u8', '?nocache=1'), fakeCtx());
     expect(denied.status).toBe(403);
     fetchSpy.mockImplementation(async (url: string) =>
       url.startsWith('https://cbiz.yanhekt.cn/') ? tokenResponse('tok') : new Response('gone', { status: 404 })
     );
-    const missing = await send(`https://web.test/playlist?u=${encodeURIComponent(MEDIA)}&t=${TOKEN}&nocache=1`, fakeCtx());
+    const missing = await send(hls('Video1.m3u8', '?nocache=1'), fakeCtx());
     expect(missing.status).toBe(502);
+  });
+
+  it('refuses a playlist that points at another host', async () => {
+    fetchSpy
+      .mockResolvedValueOnce(tokenResponse('tok'))
+      .mockResolvedValueOnce(new Response('#EXTM3U\n#EXTINF:4,\nhttps://evil.example/0001.ts\n', { status: 200 }));
+    const res = await send(hls('Video1.m3u8', '?nocache=1'), fakeCtx());
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain('evil.example');
   });
 });
 
-describe('t= gate', () => {
-  it('matches only 32-hex login tokens', () => {
-    expect(LOGIN_TOKEN_RE.test(TOKEN)).toBe(true);
-    expect(LOGIN_TOKEN_RE.test(TOKEN.toUpperCase())).toBe(true);
-    expect(LOGIN_TOKEN_RE.test('zz')).toBe(false);
-    expect(LOGIN_TOKEN_RE.test(TOKEN + 'a')).toBe(false);
-  });
-
-  it('403s a malformed token before touching the cache or upstream', async () => {
-    const res = await send(`https://web.test/playlist?u=${encodeURIComponent(MEDIA)}&t=not-hex`, fakeCtx());
-    expect(res.status).toBe(403);
-    expect(cache.match).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('403s non-Yanhekt upstream hosts', async () => {
+describe('upstream hosts', () => {
+  it('allows Yanhekt hosts only', () => {
     expect(isAllowedUpstream('https://cvideo.yanhekt.cn/x.ts')).toBe(true);
     expect(isAllowedUpstream('https://evil.example/x.ts')).toBe(false);
-    const res = await send(`https://web.test/segment?u=${encodeURIComponent('https://evil.example/x.ts')}&t=${TOKEN}`, fakeCtx());
-    expect(res.status).toBe(403);
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -211,8 +259,7 @@ describe('fetchSignedMedia', () => {
 describe('VOD cache', () => {
   it('&nocache=1 bypasses the segment cache on both read and write', async () => {
     fetchSpy.mockResolvedValueOnce(tokenResponse('tok')).mockResolvedValueOnce(new Response('bytes', { status: 200 }));
-    const seg = 'https://cvideo.yanhekt.cn/a/b/0001.ts';
-    const res = await send(`https://web.test/segment?u=${encodeURIComponent(seg)}&t=${TOKEN}&nocache=1`, fakeCtx());
+    const res = await send(hls('0001.ts', '?nocache=1'), fakeCtx());
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('bytes');
     // The token cache is still consulted; the segment cache is not.
@@ -222,14 +269,13 @@ describe('VOD cache', () => {
   });
 
   it('serves a cached segment without any upstream fetch', async () => {
-    const seg = 'https://cvideo.yanhekt.cn/a/b/0002.ts';
     fetchSpy.mockResolvedValueOnce(tokenResponse('tok')).mockResolvedValueOnce(new Response('bytes', { status: 200 }));
     const ctx = fakeCtx();
-    const first = await send(`https://web.test/segment?u=${encodeURIComponent(seg)}&t=${TOKEN}`, ctx);
+    const first = await send(hls('0002.ts'), ctx);
     expect(await first.text()).toBe('bytes');
     await Promise.all(ctx.pending);
     fetchSpy.mockClear();
-    const second = await send(`https://web.test/segment?u=${encodeURIComponent(seg)}&t=${TOKEN}`, fakeCtx());
+    const second = await send(hls('0002.ts'), fakeCtx());
     expect(second.status).toBe(200);
     expect(await second.text()).toBe('bytes');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -237,17 +283,48 @@ describe('VOD cache', () => {
 });
 
 describe('rewriteM3u8', () => {
-  it('routes segment and playlist lines back through this origin, root-relative, and propagates nocache', () => {
+  const base = `https://cvideo.yanhekt.cn${DIR}/Video1.m3u8`;
+
+  it('leaves path-relative lines alone and points CDN addresses at /hls/, root-relative', () => {
     const out = rewriteM3u8(
-      '#EXTM3U\n#EXTINF:4,\n0001.ts\nsub/child.m3u8\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n',
-      'https://cvideo.yanhekt.cn/a/b/video.m3u8',
-      TOKEN,
-      true
+      [
+        '#EXTM3U',
+        '#EXTINF:4,',
+        '0001.ts',
+        'sub/child.m3u8',
+        `/vod/2025/09/16/46531323/0/VGA/VGA.m3u8`,
+        `https://cvideo.yanhekt.cn${DIR}/0002.ts`,
+        '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"',
+        `#EXT-X-KEY:METHOD=AES-128,URI="https://cvideo.yanhekt.cn${DIR}/key.bin"`,
+        '',
+      ].join('\n'),
+      base,
+      false,
     );
     const lines = out.split('\n');
-    expect(lines[2]).toBe(`/segment?u=${encodeURIComponent('https://cvideo.yanhekt.cn/a/b/0001.ts')}&t=${TOKEN}&nocache=1`);
-    expect(lines[3]).toBe(`/playlist?u=${encodeURIComponent('https://cvideo.yanhekt.cn/a/b/sub/child.m3u8')}&t=${TOKEN}&nocache=1`);
-    expect(lines[4]).toContain(`URI="/segment?u=${encodeURIComponent('https://cvideo.yanhekt.cn/a/b/key.bin')}`);
+    expect(lines[2]).toBe('0001.ts');
+    expect(lines[3]).toBe('sub/child.m3u8');
+    expect(lines[4]).toBe('/hls/vod/2025/09/16/46531323/0/VGA/VGA.m3u8');
+    expect(lines[5]).toBe(`/hls${DIR}/0002.ts`);
+    expect(lines[6]).toBe('#EXT-X-KEY:METHOD=AES-128,URI="key.bin"');
+    expect(lines[7]).toBe(`#EXT-X-KEY:METHOD=AES-128,URI="/hls${DIR}/key.bin"`);
+    expect(out).not.toContain('https://');
+  });
+
+  it('propagates nocache into every child', () => {
+    const out = rewriteM3u8(`#EXTM3U\n0001.ts\nhttps://cvideo.yanhekt.cn${DIR}/0002.ts\n0003.ts?v=1\n`, base, true);
+    expect(out.split('\n').slice(1, 4)).toEqual([
+      '0001.ts?nocache=1',
+      `/hls${DIR}/0002.ts?nocache=1`,
+      '0003.ts?v=1&nocache=1',
+    ]);
+  });
+
+  it('refuses another host, a key on another host, and a path outside the recordings', () => {
+    expect(() => rewriteM3u8('#EXTM3U\nhttps://evil.example/a.ts\n', base, false)).toThrow(ForeignPlaylistEntry);
+    expect(() => rewriteM3u8('#EXT-X-KEY:METHOD=AES-128,URI="https://evil.example/k"\n', base, false)).toThrow(ForeignPlaylistEntry);
+    expect(() => rewriteM3u8('#EXTM3U\n/other/a.ts\n', base, false)).toThrow(ForeignPlaylistEntry);
+    expect(() => rewriteM3u8('#EXTM3U\n../../../../../../../../x.ts\n', base, false)).toThrow(ForeignPlaylistEntry);
   });
 });
 
@@ -276,24 +353,10 @@ describe('watch progress', () => {
     expect(parseSeconds('1e9')).toBeNull();
   });
 
-  it('carries sid into every rewritten child url', () => {
-    const out = rewriteM3u8(
-      '#EXTM3U\n#EXTINF:4,\n0001.ts\nsub/child.m3u8\n',
-      'https://cvideo.yanhekt.cn/a/b/video.m3u8',
-      TOKEN,
-      false,
-      '850201'
-    );
-    const lines = out.split('\n');
-    expect(lines[2]).toContain('&sid=850201');
-    expect(lines[3]).toContain('&sid=850201'); // nested playlists keep reporting
-    expect(rewriteM3u8('0001.ts\n', 'https://cvideo.yanhekt.cn/a/b/v.m3u8', TOKEN, false)).not.toContain('sid=');
-  });
-
   it('reports the playhead in the background, with the caller token as Bearer', async () => {
     primeSegmentFetch();
     const ctx = fakeCtx();
-    const res = await send(`https://web.test/segment?u=${encodeURIComponent('https://cvideo.yanhekt.cn/a/b/1.ts')}&t=${TOKEN}&sid=100001&p=3105`, ctx);
+    const res = await send(hls('1.ts', '?sid=100001&p=3105'), ctx, BEARER);
     // The segment streams back without waiting on the heartbeat's response.
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('bytes');
@@ -308,15 +371,22 @@ describe('watch progress', () => {
     expect(JSON.parse(init.body as string)).toEqual({ session_id: '100001', seconds: 3105 });
   });
 
-  it('reports nothing without sid, or with junk params', async () => {
-    for (const query of ['', '&sid=100002', '&p=3105', '&sid=abc&p=3105', '&sid=100002&p=-1']) {
+  it('reports nothing without sid, p and a login token, or with junk params', async () => {
+    const cases: [string, RequestInit | undefined][] = [
+      ['', BEARER],
+      ['&sid=100002', BEARER],
+      ['&p=3105', BEARER],
+      ['&sid=abc&p=3105', BEARER],
+      ['&sid=100002&p=-1', BEARER],
+      ['&sid=100002&p=3105', undefined],
+      ['&sid=100002&p=3105', { headers: { Authorization: 'Bearer not-a-token' } }],
+      [`&sid=100002&p=3105&t=${TOKEN}`, undefined],
+    ];
+    for (const [query, init] of cases) {
       fetchSpy.mockReset();
       primeSegmentFetch();
       const ctx = fakeCtx();
-      const res = await send(
-        `https://web.test/segment?u=${encodeURIComponent(`https://cvideo.yanhekt.cn/a/b/${query.length}.ts`)}&t=${TOKEN}&nocache=1${query}`,
-        ctx
-      );
+      const res = await send(hls(`${query.length}.ts`, `?nocache=1${query}`), ctx, init);
       expect(res.status).toBe(200); // never fatal — a bad param just means no report
       await Promise.all(ctx.pending);
       expect(progressCalls()).toHaveLength(0);
@@ -332,34 +402,32 @@ describe('watch progress', () => {
         : new Response('denied', { status: 403 })
     );
     const ctx = fakeCtx();
-    const res = await send(`https://web.test/segment?u=${encodeURIComponent('https://cvideo.yanhekt.cn/a/b/gone.ts')}&t=${TOKEN}&sid=100006&p=60&nocache=1`, ctx);
+    const res = await send(hls('gone.ts', '?sid=100006&p=60&nocache=1'), ctx, BEARER);
     expect(res.status).toBe(403);
     await Promise.all(ctx.pending);
     expect(progressCalls()).toHaveLength(0);
   });
 
   it('collapses the burst of fragment fetches hls.js issues at one playhead', async () => {
-    const seg = 'https://cvideo.yanhekt.cn/a/b/burst.ts';
     for (let i = 0; i < 3; i++) {
       primeSegmentFetch();
       const ctx = fakeCtx();
-      await send(`https://web.test/segment?u=${encodeURIComponent(seg)}&t=${TOKEN}&sid=100003&p=40&nocache=1`, ctx);
+      await send(hls('burst.ts', '?sid=100003&p=40&nocache=1'), ctx, BEARER);
       await Promise.all(ctx.pending);
     }
     expect(progressCalls()).toHaveLength(1);
   });
 
   it('keeps the shared segment cache key free of sid and p', async () => {
-    const seg = 'https://cvideo.yanhekt.cn/a/b/shared.ts';
     primeSegmentFetch();
     const first = fakeCtx();
-    await send(`https://web.test/segment?u=${encodeURIComponent(seg)}&t=${TOKEN}&sid=100004&p=20`, first);
+    await send(hls('shared.ts', '?sid=100004&p=20'), first, BEARER);
     await Promise.all(first.pending);
     fetchSpy.mockClear();
 
     // A different viewer at a different playhead must still hit the same entry.
     const second = fakeCtx();
-    const res = await send(`https://web.test/segment?u=${encodeURIComponent(seg)}&t=${TOKEN}&sid=100005&p=980`, second);
+    const res = await send(hls('shared.ts', '?sid=100005&p=980'), second, BEARER);
     expect(await res.text()).toBe('bytes');
     await Promise.all(second.pending);
     // Only the progress PUT went upstream — no token mint, no media fetch.

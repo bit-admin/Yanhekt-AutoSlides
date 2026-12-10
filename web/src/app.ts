@@ -12,10 +12,11 @@ import type { Env } from "./env";
 import { createLoginRouter } from "./routes/login";
 import { yanhektProxyRouter } from "./routes/yanhektProxy";
 import { yanhe2ProxyRouter } from "./routes/yanhe2Proxy";
+import { HLS_PREFIX } from "./lib/recordedMedia";
 import { recordedMediaRouter } from "./routes/recordedMedia";
-import { shareProxyRouter } from "./routes/shareProxy";
 import { aiProxyRouter } from "./routes/aiProxy";
-import { indexProxyRouter } from "./routes/indexProxy";
+import { courseIndexRouter } from "./routes/courseIndex";
+import { shortLinksRouter } from "./routes/shortLinks";
 
 /**
  * `combinedSso` lets a password sign-in also mint a Yanhe 2.0 session from the
@@ -28,12 +29,12 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
   app.route("/api/yanhekt", yanhektProxyRouter);
   app.route("/api/yanhe2", yanhe2ProxyRouter);
   app.route("/api/ai", aiProxyRouter);
-  app.route("/api/share", shareProxyRouter);
-  app.route("/api/index", indexProxyRouter);
+  app.route("/api/index", courseIndexRouter);
+  // Slide-share short links for the /v1 viewer (on the share hostname) and the desktop app.
+  app.route("/api/share", shortLinksRouter);
   app.route("/api", createLoginRouter(combinedSso));
-  // Root `/playlist` + `/segment`: recorded HLS, signed here. Registered
-  // before finalizeApp's SPA catch-all.
-  app.route("/", recordedMediaRouter);
+  // Recorded HLS, signed here.
+  app.route(HLS_PREFIX, recordedMediaRouter);
 
   return app;
 }

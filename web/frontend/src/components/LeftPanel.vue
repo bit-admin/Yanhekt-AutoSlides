@@ -123,6 +123,18 @@
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
               </svg>
             </button>
+            <button class="nav-item" @click="openDocs">
+              <svg class="nav-item-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/>
+                <path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>
+              </svg>
+              <span>{{ $t('navigation.documentation') }}</span>
+              <svg class="nav-item-external" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6"/>
+                <path d="M10 14L21 3"/>
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+              </svg>
+            </button>
             <button class="nav-item" @click="openGitHub">
               <svg class="nav-item-icon" width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
@@ -162,12 +174,14 @@
             >{{ $t(link.labelKey) }}</a>
           </nav>
 
+          <!-- The site's name, handwritten, between the tools and the legal links. -->
+          <p class="site-mark" aria-hidden="true">yanhekt<span class="site-mark-tld">.org</span></p>
+
           <!-- Legal: quiet links plus the standing disclaimer, YouTube-footer style. -->
           <nav class="legal-links" :aria-label="$t('navigation.legal')">
             <RouterLink class="legal-link" :to="{ name: 'terms' }">{{ $t('legal.terms') }}</RouterLink>
             <RouterLink class="legal-link" :to="{ name: 'privacy' }">{{ $t('legal.privacy') }}</RouterLink>
             <RouterLink class="legal-link" :to="{ name: 'copyright' }">{{ $t('legal.copyright') }}</RouterLink>
-            <RouterLink class="legal-link" :to="{ name: 'disclosure' }">{{ $t('legal.disclosure') }}</RouterLink>
           </nav>
           <p class="legal-notice">{{ $t('legal.notice') }}</p>
           <p class="legal-copyright">© {{ COPYRIGHT_YEAR }} {{ COPYRIGHT_HOLDER }}</p>
@@ -254,25 +268,26 @@ const showFeedback = ref(false)
 
 const router = useRouter()
 
-/** Quiet footer row: sister sites + Image Lab (all open in a new tab). */
+/** Quiet footer row: in-app tools and sister sites (all open in a new tab). */
 const FOOTER_LINKS = computed(() => [
-  { href: 'https://it.ruc.edu.kg', labelKey: 'footerLinks.itCentre' },
-  // The Connection page: an in-app route opened as its own tab, like Lab.
-  { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
-  { href: 'https://share.ruc.edu.kg', labelKey: 'footerLinks.publicIndex' },
-  // Lab is an in-app route opened as its own tab (same idea as Apps).
-  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'lab.imageComparison' },
-  { href: 'https://copilot.ruc.edu.kg', labelKey: 'footerLinks.copilot' },
-  { href: 'https://coss.ruc.edu.kg', labelKey: 'footerLinks.coss' },
-  { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
-  { href: 'https://s.ruc.edu.kg', labelKey: 'footerLinks.shortLink' },
   // The no-login tour of this app. Nothing else on the page points at it.
   { href: '/demo/', labelKey: 'footerLinks.demo' },
+  // Lab is an in-app route opened as its own tab (same idea as Apps).
+  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' },
+  // The Connection page: an in-app route opened as its own tab, like Lab.
+  { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
+  { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
+  { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
 ])
 
 /** In-app route, but opened as its own tab so playback here keeps running. */
 const openApps = () => {
   window.open(router.resolve({ name: 'apps' }).href, '_blank', 'noopener,noreferrer')
+}
+
+/** Documentation, in its own tab like Apps. */
+const openDocs = () => {
+  window.open(router.resolve({ name: 'docs' }).href, '_blank', 'noopener,noreferrer')
 }
 
 /** Hand our token to yanhekt.cn's own login page so the site opens signed in. */
@@ -481,6 +496,26 @@ const openGitHub = () => {
 
 .footer-links {
   margin-bottom: 1rem;
+}
+
+/* A marker hand from what the system has: Noteworthy on macOS/iOS, Segoe
+   Print on Windows, Comic Neue or Comic Sans elsewhere, then the platform's
+   cursive. */
+.site-mark {
+  margin: 0 0.375rem 0.875rem;
+  padding: 0 0.75rem;
+  font-family: Noteworthy, 'Segoe Print', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.06rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.site-mark-tld {
+  color: var(--accent);
 }
 
 .legal-link {

@@ -71,7 +71,7 @@
                 <span v-else-if="item.status === 'downloading'">{{ $t('downloads.downloading') }} {{ item.progress }}%</span>
                 <span v-else-if="item.status === 'processing'">{{ $t('downloads.processing') }} {{ item.progress }}%</span>
                 <span v-else-if="item.status === 'completed'">{{ $t('downloads.completed') }}</span>
-                <span v-else-if="item.status === 'error'">{{ queueErrorText(item.error) || $t('downloads.error') }}</span>
+                <span v-else-if="item.status === 'error'" class="selectable">{{ queueErrorText(item.error) || $t('downloads.error') }}</span>
               </div>
             </div>
           </div>
@@ -115,7 +115,7 @@
               <span v-else-if="item.extractionStatus === 'normalizing'">{{ $t('downloads.extraction.normalizing') }}</span>
               <span v-else-if="item.extractionStatus === 'post_processing'">{{ $t('downloads.extraction.completed') }}</span>
               <span v-else-if="item.extractionStatus === 'completed'">{{ $t('downloads.extraction.completed') }}</span>
-              <span v-else-if="item.extractionStatus === 'error'" :title="item.extractionError">{{ item.extractionError || $t('downloads.extraction.error') }}</span>
+              <span v-else-if="item.extractionStatus === 'error'" class="selectable" :title="item.extractionError">{{ item.extractionError || $t('downloads.extraction.error') }}</span>
               <span v-else-if="item.extractionStatus === 'cancelled'">{{ $t('downloads.extraction.cancelled') }}</span>
             </span>
             <button

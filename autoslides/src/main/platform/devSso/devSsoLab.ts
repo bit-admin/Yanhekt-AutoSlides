@@ -22,11 +22,10 @@ import type {
   DevSsoStep,
   DevSsoTarget,
 } from '@common/devSso';
-import type { ConfigService } from '@main/platform/configService';
 import { CasSignInError, finishSecondFactor, startPasswordSignIn, type SecondFactorHandle, type SignInTokens } from '@main/platform/campusSso/casFlow';
 import type { CasExchange, CasProbe, CasStep } from '@main/platform/campusSso/casProbe';
 import { describeErrorSafely } from '@main/platform/campusSso/casDiagnostics';
-import type { DurableCookie } from '@main/platform/campusSso/casTransport';
+import { keepableDurableCookies, type DurableCookie } from '@main/platform/campusSso/casTransport';
 import { formatExchange } from './devSsoRedact';
 
 /** Thrown into the flow when the developer stops the run. */
@@ -72,11 +71,14 @@ export class DevSsoLab {
   private readonly rawExchanges = new Map<number, CasExchange>();
   private rawResult: { tokens: SignInTokens; durableCookies: DurableCookie[] } | null = null;
   private readonly listeners = new Set<(snapshot: DevSsoSnapshot) => void>();
+  /**
+   * The trusted-device cookies of this lab's last successful run, for the next
+   * run's Trusted Device option. Memory only: sign-in proper keeps none (BIT's
+   * trusted-device manager is off), and the lab stores nothing.
+   */
+  private labCookies: DurableCookie[] = [];
 
-  constructor(
-    private readonly configService: ConfigService,
-    private readonly isEnabled: () => boolean,
-  ) {
+  constructor(private readonly isEnabled: () => boolean) {
     this.snap = emptySnapshot(0);
   }
 
@@ -139,9 +141,13 @@ export class DevSsoLab {
       seededCookies: seed.length,
     };
 
+    // The lab still asks CAS to trust the device and posts the risk
+    // fingerprint, which sign-in proper no longer does, to see whether BIT
+    // has turned either on.
+    const lab = { trustDevice: true, riskFingerprint: true };
     const options = target === 'yanhe2'
-      ? { target: 'yanhe2' as const }
-      : { target: 'yanhekt' as const, alsoYanhe2: target === 'both' };
+      ? { target: 'yanhe2' as const, ...lab }
+      : { target: 'yanhekt' as const, alsoYanhe2: target === 'both', ...lab };
     void this.drive(runId, async () => {
       const outcome = await startPasswordSignIn(username, password, seed, options, this.probe(runId));
       if (outcome.kind === 'signed_in') return { tokens: outcome.tokens, durableCookies: outcome.durableCookies };
@@ -210,6 +216,7 @@ export class DevSsoLab {
       const done = await leg();
       if (runId !== this.snap.runId || this.stopped || !done) return;
       this.rawResult = done;
+      this.labCookies = keepableDurableCookies(done.durableCookies);
       this.markCurrent('done');
       this.update({
         status: 'succeeded',
@@ -326,11 +333,7 @@ export class DevSsoLab {
   }
 
   private storedCookies(): DurableCookie[] {
-    try {
-      return this.configService.getSsoDeviceCookies();
-    } catch {
-      return [];
-    }
+    return keepableDurableCookies(this.labCookies);
   }
 
   private assertEnabled(): void {

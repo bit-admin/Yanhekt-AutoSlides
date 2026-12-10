@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
+import CryptoJS from "crypto-js";
 import worker from "../index";
 import { createApp } from "../app";
-import { openRememberedSignIn } from "../lib/rememberedSignIn";
+import { openRememberedSignIn, sealRememberedSignIn } from "../lib/rememberedSignIn";
 import type { LoginResponse } from "../../shared/login";
 
 const cas = "https://sso.bit.edu.cn/cas/login";
@@ -107,7 +108,6 @@ it.each(["password", "sms"] as const)("one %s sign-in obtains both sessions and 
   const body = await response.json<LoginResponse>();
   if (body.status !== "signed_in" || body.yanhe2.status !== "signed_in") throw new Error(JSON.stringify(body));
   expect(body.yanhekt).toEqual({ token, user });
-  expect(body.deviceKeepsake).toBeUndefined(); // no durable aita cookie included
   expect(body.yanhe2.session).toEqual({
     account, name: "Fixture Name", expiresAt: expect.any(Number), jwt, userId: 1, tenantId: 21, playSigningPhone: "fixture-phone",
   });
@@ -187,6 +187,111 @@ it("signs in again from the sealed copy alone, handing back a fresh one", async 
   expect(again.rememberedSignIn).not.toBe(first.rememberedSignIn);
   expect(await openRememberedSignIn(secret, again.rememberedSignIn)).toEqual(credentials);
   expect(calls.passwords).toBe(2);
+});
+
+it("texts no code for a sign-in that asks not to, and texts it in the same flow when asked", async () => {
+  const { calls } = fixtures("sms");
+  const sealed = await sealRememberedSignIn(secret, credentials.username, credentials.password);
+  const deferredTokens: Array<{ resumeToken: string; resumeNonce: string }> = [];
+  for (const body of [{ ...credentials, sendSms: false }, { rememberedSignIn: sealed, sendSms: false }]) {
+    const response = await post("", body);
+    expect(response.status).toBe(202);
+    const answer = await response.json<LoginResponse>();
+    if (answer.status !== "sms_deferred") throw new Error(JSON.stringify(answer));
+    expect(answer.deferred).toEqual({ resumeToken: expect.any(String), resumeNonce: expect.any(String), expiresIn: 300 });
+    expect(JSON.stringify(answer)).not.toContain(credentials.password);
+    deferredTokens.push(answer.deferred);
+  }
+  expect(calls).toMatchObject({ passwords: 2, sends: 0, unexpected: [] });
+
+  // A deferred token is not a code step, and a code step is not a deferred token.
+  const [, remembered] = deferredTokens;
+  const misuse = await post("/sms", { ...remembered, code: "123456" });
+  expect(await misuse.json()).toMatchObject({ status: "failed", reason: "challenge_expired" });
+  expect(await (await post("/sms/send", { resumeToken: remembered.resumeToken })).json())
+    .toMatchObject({ status: "failed", reason: "challenge_expired" });
+
+  // Continue: the code is texted without the password half again.
+  const sent = await post("/sms/send", remembered);
+  expect(sent.status).toBe(202);
+  const challenge = await sent.json<LoginResponse>();
+  if (challenge.status !== "sms_required") throw new Error(JSON.stringify(challenge));
+  expect(calls).toMatchObject({ passwords: 2, sends: 1 });
+
+  const done = await (await post("/sms", { ...challenge.sms, code: "123456" })).json<LoginResponse>();
+  if (done.status !== "signed_in" || !done.rememberedSignIn) throw new Error(JSON.stringify(done));
+  expect(await openRememberedSignIn(secret, done.rememberedSignIn)).toEqual(credentials);
+
+  // Default: texted at once, as before.
+  expect((await post("", { rememberedSignIn: sealed })).status).toBe(202);
+  expect(calls.sends).toBe(2);
+});
+
+it("Resend Code texts again in the same flow, and says when CAS kept the earlier code", async () => {
+  const { calls } = fixtures("sms");
+  const first = await (await post("", credentials)).json<LoginResponse>();
+  if (first.status !== "sms_required") throw new Error(JSON.stringify(first));
+  expect(calls.sends).toBe(1);
+
+  const resent = await post("/sms/send", first.sms);
+  expect(resent.status).toBe(202);
+  const again = await resent.json<LoginResponse>();
+  if (again.status !== "sms_required") throw new Error(JSON.stringify(again));
+  expect(again.sms).toEqual({ phoneHint: first.sms.phoneHint, resumeToken: expect.any(String), resumeNonce: expect.any(String), expiresIn: 300 });
+  expect(calls).toMatchObject({ passwords: 1, sends: 2, unexpected: [] });
+
+  // Inside the code's validity CAS sends nothing and says so.
+  const upstream = globalThis.fetch;
+  vi.stubGlobal("fetch", async (raw: string, init: RequestInit) =>
+    raw.endsWith("/sendSmsCode") ? Response.json({ code: 500, message: "验证码在有效期内，请勿重复发送" }) : upstream(raw, init));
+  const kept = await (await post("/sms/send", again.sms)).json<LoginResponse>();
+  if (kept.status !== "sms_required") throw new Error(JSON.stringify(kept));
+  expect(kept.sms.stillValid).toBe(true);
+
+  const done = await (await post("/sms", { ...kept.sms, code: "123456" })).json<LoginResponse>();
+  expect(done.status).toBe("signed_in");
+});
+
+it.each(["password", "sms"] as const)("sends the page's no-engine risk fields, trusts no device and keeps no cookie (%s)", async mode => {
+  fixtures(mode);
+  const upstream = globalThis.fetch;
+  const seen = { forms: [] as URLSearchParams[], checks: [] as unknown[], paths: [] as string[] };
+  vi.stubGlobal("fetch", async (raw: string, init: RequestInit) => {
+    const url = new URL(raw);
+    seen.paths.push(url.pathname);
+    if (url.pathname === "/cas/login" && (init.method ?? "GET") === "GET" && url.searchParams.get("service") !== service) {
+      return new Response(fields + '<p id="riskSystemSwitch">USTC</p><p id="targetSystem">sso</p><p id="siteId">sourceId</p>');
+    }
+    if (url.pathname === "/cas/login" && init.method === "POST") seen.forms.push(new URLSearchParams(String(init.body)));
+    if (url.pathname.endsWith("/checkToken")) seen.checks.push(JSON.parse(String(init.body)));
+    return upstream(raw, init);
+  });
+
+  let body = await (await post("", credentials)).json<LoginResponse>();
+  if (body.status === "sms_required") body = await (await post("/sms", { ...body.sms, code: "123456" })).json<LoginResponse>();
+  if (body.status !== "signed_in") throw new Error(JSON.stringify(body));
+
+  const open = (value: string | null) =>
+    CryptoJS.AES.decrypt(value ?? "", CryptoJS.enc.Base64.parse("AAAAAAAAAAAAAAAAAAAAAA=="), { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 })
+      .toString(CryptoJS.enc.Utf8);
+  const password = seen.forms[0];
+  expect(open(password.get("risk_payload"))).toBe('{"error":true}');
+  expect(open(password.get("captcha_payload"))).toBe("{}");
+  expect([password.get("targetSystem"), password.get("siteId"), password.get("riskEngine")]).toEqual(["sso", "sourceId", "true"]);
+  expect(seen.paths.some(path => path.startsWith("/ustc-rba-front"))).toBe(false);
+  expect(body).not.toHaveProperty("deviceKeepsake");
+  if (mode === "sms") {
+    expect(seen.checks).toEqual([expect.objectContaining({ trustDevice: false })]);
+    expect(seen.forms.at(-1)?.get("trustDevice")).toBe("false");
+  }
+});
+
+it("answers sms_deferred as a failure without a seal key", async () => {
+  const { calls } = fixtures("sms");
+  const response = await post("", { ...credentials, sendSms: false }, "");
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ status: "failed", reason: "sms_deferred", error: expect.any(String) });
+  expect(calls.sends).toBe(0);
 });
 
 it("refuses a sealed copy it cannot open, without contacting CAS", async () => {

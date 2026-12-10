@@ -1,54 +1,30 @@
 {
-  // Copy this file to `wrangler.jsonc` and fill in your own KV namespace id and
-  // custom domain before deploying. The real `wrangler.jsonc` is gitignored so
-  // deploy-specific ids stay out of the public repo. See README.md.
+  // Copy this file to `wrangler.jsonc` and fill in your own custom domains
+  // before deploying. The real `wrangler.jsonc` is gitignored so
+  // deploy-specific hostnames stay out of the public repo. See README.md.
+  //
+  // A static Worker with no code: every request is an asset request (free and
+  // not counted as a Worker request). It serves the slide viewer (dist/v1, at
+  // /v1/) and the Index site (dist/index.html, at /). Their API lives in the
+  // web Worker (../web), whose wrangler config routes `/api/share/*` on the share
+  // hostname and `/api/index/*` on the Index hostname to itself; on the same
+  // hostname a route takes precedence over this Worker's custom domain.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "autoslides-share",
-  "main": "src/worker.ts",
   "compatibility_date": "2025-06-01",
 
-  // Static viewer (Vite build output: dist/v1 app + root favicons). The Worker
-  // handles the v1 KV shorten/resolve API, the short-link route and /api.
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS"
+    // Unknown paths (/search, /course/{id}) serve dist/index.html, the Index
+    // site shell. public/_redirects rewrites /v1/s/* to the viewer shell first.
+    "not_found_handling": "single-page-application"
   },
 
-  // KV for v1 short links.
-  // Create with:  wrangler kv namespace create SHARE_KV
-  "kv_namespaces": [
-    { "binding": "SHARE_KV", "id": "<YOUR_KV_NAMESPACE_ID>" }
-  ],
-
-  // Terms the Index can search, newest first. A search naming any other term
-  // is refused (term-not-indexed), so add a term once its data is in D1, then
-  // redeploy.
-  "vars": {
-    "INDEX_TERMS": "2026-2027-1,2025-2026-2,2025-2026-1,2024-2025-2,2024-2025-1,2023-2024-2,2023-2024-1"
-  },
-
-  // D1 `yanhekt-index`, filled by indexer/ (see indexer/README.md). The Worker
-  // only reads it. Create with:  wrangler d1 create yanhekt-index --location apac
-  "d1_databases": [
-    { "binding": "YANHEKT_DB", "database_name": "yanhekt-index", "database_id": "<YOUR_D1_DATABASE_ID>" }
-  ],
-
-
-  // The web Worker (../web), whose /api/yanhekt proxy reads Yanhekt for the
-  // course page (/api/courses/{id}/yanhekt…). Unbound → those endpoints 503.
-  "services": [
-    { "binding": "WEB", "service": "autoslides-web" }
-  ],
-
-  // Region placement (dashboard: Region → AWS → ap-east-1): the isolate runs
-  // in the Cloudflare data center closest to AWS Hong Kong.
-  "placement": {
-    "region": "aws:ap-east-1"
-  },
-
-  // Custom domain — Cloudflare creates/manages the DNS record and attaches this
-  // Worker to the whole hostname. Adjust to your own zone.
+  // Custom domains — Cloudflare creates/manages the DNS records and attaches
+  // this Worker to both hostnames. Both serve the same files: the slide
+  // viewer on one, the Index site on the other. Adjust to your own zone.
   "routes": [
-    { "pattern": "example.com", "custom_domain": true }
+    { "pattern": "share.example.com", "custom_domain": true },
+    { "pattern": "search.example.com", "custom_domain": true }
   ]
 }

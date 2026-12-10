@@ -21,7 +21,6 @@ export function registerConfigIpcHandlers(services: IpcServices): void {
     llmApiService,
     aiPromptsService,
     windowManager,
-    localRelayService,
     yanhektCatalogStore,
     courseIndexUpdater,
     mlClassifierModelService,
@@ -216,15 +215,9 @@ export function registerConfigIpcHandlers(services: IpcServices): void {
     configService.setDeveloperMode(enabled);
     // Developer mode also turns on debug/info in the log file, no restart.
     setLogVerbose(enabled);
-    // Local Relay is developer-only: turning Developer mode off persist-disables
-    // the flag and tears down the LAN server so it cannot keep listening.
-    if (!enabled) {
-      configService.setLocalRelayConfig({ enabled: false });
-      // The catalog is developer-only. Forget the flag too.
-      configService.setLogYanhektCatalog(false);
-    }
+    // The catalog is developer-only: turning Developer mode off forgets the flag too.
+    if (!enabled) configService.setLogYanhektCatalog(false);
     yanhektCatalogStore.setEnabled(configService.getLogYanhektCatalog());
-    await localRelayService.applyConfig();
     broadcastConfig();
     return configService.getConfig();
   });
@@ -427,42 +420,6 @@ export function registerConfigIpcHandlers(services: IpcServices): void {
     if (next && typeof next === 'object') settings.setProxySettings(next);
     return configService.getConfig();
   });
-
-  // Local LAN relay (Worker-compatible /playlist + /segment). One setter so
-  // enable/port/whitelist land together, then applyConfig starts/stops/restarts.
-  ipcMain.handle(
-    'config:setLocalRelayConfig',
-    async (
-      _,
-      patch: {
-        enabled?: boolean;
-        port?: number;
-        whitelistEnabled?: boolean;
-        includeCurrentToken?: boolean;
-        tokenWhitelist?: string[];
-      }
-    ) => {
-      // Deep-clone so a Vue reactive proxy never reaches electron-store / IPC.
-      const plain = JSON.parse(JSON.stringify(patch ?? {})) as {
-        enabled?: boolean;
-        port?: number;
-        whitelistEnabled?: boolean;
-        includeCurrentToken?: boolean;
-        tokenWhitelist?: string[];
-      };
-      // Cannot enable (or leave enabled) without Developer mode.
-      if (!configService.getDeveloperMode()) {
-        plain.enabled = false;
-      }
-      configService.setLocalRelayConfig(plain);
-      await localRelayService.applyConfig();
-      broadcastConfig();
-      return {
-        config: configService.getConfig(),
-        status: localRelayService.getStatus()
-      };
-    }
-  );
 
   ipcMain.handle('config:upsertAccount', async (_, account: StoredAccount) => {
     configService.upsertAccount(account);

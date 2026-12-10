@@ -164,44 +164,37 @@
           </div>
         </div>
 
-        <!-- Hidden debug section: reveal with Ctrl/Cmd+Shift+D while Settings is open.
-             If a custom endpoint is already stored, show it so the user can reset. -->
-        <div v-if="relaySectionVisible" class="advanced-setting-section">
-          <h4>{{ $t('settings.relay') }}</h4>
+        <div id="data-control" ref="dataSectionRef" class="advanced-setting-section">
+          <h4>{{ $t('settings.dataControlSection') }}</h4>
+
           <div class="setting-item">
-            <div class="setting-description">{{ $t('settings.relayDescription') }}</div>
-            <label class="setting-label" for="settings-relay-endpoint">
-              {{ $t('settings.relayEndpoint') }}
-            </label>
-            <div class="relay-row">
-              <input
-                id="settings-relay-endpoint"
-                v-model="relayDraft"
-                type="url"
-                class="text-input relay-endpoint-input"
-                spellcheck="false"
-                autocomplete="off"
-                placeholder=""
-                @change="commitRelay"
-                @keyup.enter="commitRelay"
-              />
-              <button
-                type="button"
-                class="btn btn--sm"
-                :disabled="isBuiltInRelay"
-                @click="onResetRelay"
-              >
-                {{ $t('settings.relayUseBuiltIn') }}
+            <div class="setting-description">{{ $t('settings.slidesDbDescription') }}</div>
+            <div class="data-actions">
+              <button class="btn" type="button" :disabled="dataBusy !== null" @click="exportSlidesDb">
+                {{ $t('settings.exportSlidesDb') }}
               </button>
+              <button class="btn" type="button" :disabled="dataBusy !== null" @click="importInputRef?.click()">
+                {{ $t('settings.importSlidesDb') }}
+              </button>
+              <button class="btn btn-danger-outline" type="button" :disabled="dataBusy !== null" @click="clearAllData">
+                {{ $t('settings.clearAllData') }}
+              </button>
+              <input
+                ref="importInputRef"
+                type="file"
+                class="data-file-input"
+                :accept="importAccept"
+                @change="onImportFile"
+              />
             </div>
-            <div v-if="relayError" class="setting-hint setting-hint--error">
-              {{ relayError }}
-            </div>
-            <div v-else-if="mixedContent" class="setting-hint setting-hint--warning">
-              {{ $t('settings.relayMixedContent') }}
-            </div>
-            <div v-else-if="isHttpRelay" class="setting-hint">
-              {{ $t('settings.relayHttpNote') }}
+            <div class="setting-description data-actions-note">{{ $t('settings.clearAllDataDescription') }}</div>
+            <div
+              v-if="dataStatus"
+              class="setting-hint"
+              :class="{ 'setting-hint--error': dataStatus.kind === 'error' }"
+              role="status"
+            >
+              {{ dataStatus.text }}
             </div>
           </div>
         </div>
@@ -211,8 +204,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import {
   configStore,
   persistConfig,
@@ -220,92 +214,29 @@ import {
   type LanguageMode,
   type ThemeMode,
 } from '../stores/configStore'
-import {
-  setThemeMode,
-  setLanguageMode,
-  setRelayEndpoint,
-  resetRelayEndpoint,
-  isMixedContentRelay,
-} from '../stores/settingsStore'
+import { setThemeMode, setLanguageMode } from '../stores/settingsStore'
 import { authStore } from '../stores/authStore'
+import { dialogStore } from '../stores/dialogStore'
+import {
+  SLIDE_ARCHIVE_EXTENSION,
+  SlideArchiveError,
+  buildSlideArchive,
+  parseSlideArchive,
+  slideArchiveFileName,
+} from '../lib/slideArchive'
+import { importSlideData, readAllSlideData } from '../lib/slideStore'
+import { clearAllLocalData } from '../lib/localData'
+import { downloadBlob } from '../lib/pdfExport'
+import { createLogger } from '../lib/logger'
 
 defineOptions({ name: 'SettingsPage' })
 
 const { t } = useI18n()
+const route = useRoute()
+const log = createLogger('SettingsPage')
 
 const themeMode = computed(() => configStore.themeMode)
 const languageMode = computed(() => configStore.languageMode)
-const RELAY_UNLOCK_KEY = 'autoslides.relaySettingsUnlocked'
-
-function isCustomRelay(endpoint: string): boolean {
-  return Boolean((endpoint || '').trim())
-}
-
-// Hidden by default. Unlocked via Ctrl/Cmd+Shift+D (session), or auto-shown
-// when a custom relay is already configured so it can still be cleared.
-const relayUnlocked = ref(
-  typeof sessionStorage !== 'undefined' && sessionStorage.getItem(RELAY_UNLOCK_KEY) === '1'
-)
-const relaySectionVisible = computed(
-  () => relayUnlocked.value || isCustomRelay(configStore.relayEndpoint)
-)
-
-function unlockRelaySection(): void {
-  relayUnlocked.value = true
-  try {
-    sessionStorage.setItem(RELAY_UNLOCK_KEY, '1')
-  } catch {
-    // private mode / blocked storage — in-memory unlock still works this visit
-  }
-}
-
-function onDebugKeydown(e: KeyboardEvent): void {
-  // Ctrl+Shift+D (Windows/Linux) or Cmd+Shift+D (macOS) — common "debug panel" chord.
-  // Ignore when typing in an input so we don't fight form shortcuts.
-  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return
-  if (e.key !== 'd' && e.key !== 'D') return
-  const target = e.target as HTMLElement | null
-  const tag = target?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-    return
-  }
-  e.preventDefault()
-  unlockRelaySection()
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onDebugKeydown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', onDebugKeydown)
-})
-
-// Draft text so typing doesn't thrash localStorage / playback mid-keystroke;
-// commit on blur (change) or Enter.
-const relayDraft = ref(configStore.relayEndpoint)
-const relayError = ref<string | null>(null)
-
-watch(
-  () => configStore.relayEndpoint,
-  (v) => {
-    // External reset / heal — keep the input in sync when we didn't just type.
-    if (v !== relayDraft.value) relayDraft.value = v
-  }
-)
-
-const isBuiltInRelay = computed(() => !configStore.relayEndpoint.trim())
-
-const isHttpRelay = computed(() => {
-  try {
-    return new URL(configStore.relayEndpoint).protocol === 'http:'
-  } catch {
-    return false
-  }
-})
-
-const mixedContent = computed(() => isMixedContentRelay(configStore.relayEndpoint))
-
 const onThemeChange = (e: Event) => {
   setThemeMode((e.target as HTMLSelectElement).value as ThemeMode)
 }
@@ -350,26 +281,91 @@ const onCustomFieldChange = (
   persistConfig()
 }
 
-const commitRelay = () => {
-  relayError.value = null
-  const raw = relayDraft.value.trim()
-  if (!raw) {
-    relayDraft.value = resetRelayEndpoint()
-    return
+// --- Data Control ---
+
+const dataSectionRef = ref<HTMLElement | null>(null)
+const importInputRef = ref<HTMLInputElement | null>(null)
+const dataBusy = ref<null | 'export' | 'import' | 'clear'>(null)
+const dataStatus = ref<{ kind: 'info' | 'error'; text: string } | null>(null)
+// A renamed or re-zipped export still imports.
+const importAccept = `${SLIDE_ARCHIVE_EXTENSION},.zip`
+
+// The user menu's Data Control opens /settings#data-control. The page scrolls
+// inside .settings-body, so the router's own hash scrolling cannot reach it.
+const scrollToDataControl = () => {
+  if (route.hash !== '#data-control') return
+  void nextTick(() => dataSectionRef.value?.scrollIntoView({ block: 'start' }))
+}
+watch(() => route.hash, scrollToDataControl)
+onActivated(scrollToDataControl)
+
+const exportSlidesDb = async () => {
+  dataBusy.value = 'export'
+  dataStatus.value = { kind: 'info', text: t('settings.exportingSlidesDb') }
+  try {
+    const data = await readAllSlideData()
+    const bytes = buildSlideArchive(data)
+    downloadBlob(bytes, slideArchiveFileName(), 'application/octet-stream')
+    dataStatus.value = { kind: 'info', text: t('settings.exportSlidesDbDone', { count: data.slides.length }) }
+  } catch (error) {
+    if (error instanceof SlideArchiveError && error.code === 'empty') {
+      dataStatus.value = { kind: 'info', text: t('settings.exportSlidesDbEmpty') }
+    } else {
+      log.error('Slides DB export failed:', error)
+      dataStatus.value = { kind: 'error', text: t('settings.exportSlidesDbFailed') }
+    }
+  } finally {
+    dataBusy.value = null
   }
-  const stored = setRelayEndpoint(raw)
-  if (!stored) {
-    relayError.value = t('settings.relayInvalid')
-    // Revert the draft to the last good value so the user sees what's active.
-    relayDraft.value = configStore.relayEndpoint
-    return
-  }
-  relayDraft.value = stored
 }
 
-const onResetRelay = () => {
-  relayError.value = null
-  relayDraft.value = resetRelayEndpoint()
+const importErrorText = (error: unknown): string => {
+  if (error instanceof SlideArchiveError) {
+    if (error.code === 'invalid') return t('settings.importSlidesDbInvalid')
+    if (error.code === 'unsupportedVersion') return t('settings.importSlidesDbNewer')
+    if (error.code === 'empty') return t('settings.importSlidesDbEmpty')
+  }
+  return t('settings.importSlidesDbFailed')
+}
+
+const onImportFile = async (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // the same file can be picked again
+  if (!file) return
+  dataBusy.value = 'import'
+  dataStatus.value = { kind: 'info', text: t('settings.importingSlidesDb') }
+  try {
+    const parsed = parseSlideArchive(new Uint8Array(await file.arrayBuffer()))
+    const { imported, skipped } = await importSlideData(parsed, (done, total) => {
+      dataStatus.value = { kind: 'info', text: t('settings.importingSlidesDbProgress', { done, total }) }
+    })
+    let text = t('settings.importSlidesDbDone', { count: imported })
+    if (skipped > 0) text += ' ' + t('settings.importSlidesDbSkipped', { count: skipped })
+    if (parsed.unreadable > 0) text += ' ' + t('settings.importSlidesDbUnreadable', { count: parsed.unreadable })
+    dataStatus.value = { kind: 'info', text }
+  } catch (error) {
+    if (!(error instanceof SlideArchiveError)) log.error('Slides DB import failed:', error)
+    dataStatus.value = { kind: 'error', text: importErrorText(error) }
+  } finally {
+    dataBusy.value = null
+  }
+}
+
+const clearAllData = async () => {
+  const ok = await dialogStore.confirm({
+    title: t('settings.clearAllDataConfirmTitle'),
+    message: t('settings.clearAllDataConfirm'),
+    confirmText: t('settings.clearAllData'),
+    danger: true,
+  })
+  if (!ok) return
+  dataBusy.value = 'clear'
+  // Sign out first: it revokes the token before storage forgets it.
+  if (authStore.token.value) authStore.signOut()
+  await clearAllLocalData()
+  // Start over from a fresh page: every store read storage at import time.
+  window.location.replace(import.meta.env.BASE_URL)
 }
 </script>
 
@@ -585,24 +581,6 @@ const onResetRelay = () => {
 
 
 
-.relay-row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.relay-endpoint-input {
-  flex: 1;
-  min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-}
-
-.relay-row .btn {
-  flex-shrink: 0;
-  align-self: stretch;
-}
-
 .setting-hint {
   margin-top: 6px;
   font-size: 11px;
@@ -618,13 +596,35 @@ const onResetRelay = () => {
   color: var(--danger);
 }
 
+.data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.data-actions-note {
+  margin: 10px 0 0;
+}
+
+.data-file-input {
+  display: none;
+}
+
+.btn-danger-outline {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--danger-hover);
+  color: var(--danger-hover);
+}
+
 @media (max-width: 600px) {
   .settings-body {
     padding: 16px 24px 28px;
-  }
-
-  .relay-row {
-    flex-direction: column;
   }
 }
 </style>

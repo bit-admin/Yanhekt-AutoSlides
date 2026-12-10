@@ -118,6 +118,10 @@ export interface DriveUploadProgress {
 
 export type DriveError =
   | 'sign-in'
+  /** The API asked this account to wait before shortening again. */
+  | 'rate-limited'
+  /** A block or challenge page came back instead of a credential. */
+  | 'blocked'
   | 'not-recognised'
   | 'not-found'
   | 'too-long'

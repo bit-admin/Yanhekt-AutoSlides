@@ -62,10 +62,14 @@
   "overrides": {
     "image-size": "^2.0.4",
     "app-builder-lib": {
-      "minimatch@^10": "^11.0.4"
+      "minimatch@^10": "^11.0.4",
+      "tar@^7": "^8.1.7"
     },
     "@electron/universal": {
       "minimatch@^9": "^11.0.4"
+    },
+    "@electron/rebuild": {
+      "node-gyp@^12": "^13.2.0"
     }
   },
   "dependencies": {

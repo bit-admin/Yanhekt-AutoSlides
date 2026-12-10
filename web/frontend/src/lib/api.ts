@@ -9,6 +9,7 @@ import { parseUserProgress, progressBucket, resumePositionFor } from "./watchPro
 import { cached, invalidate } from "./requestCache";
 import { indexSessionIds } from "./indexApi";
 import { identityKey } from "./identityKey";
+import { workerFetch } from "./workerFetch";
 
 
 export type UserData = YanhektUser;
@@ -229,7 +230,8 @@ interface CourseInfoApiResponse extends BaseApiResponse {
     // Often empty ("") even when the nested college object is populated —
     // verified against the live API. NO classrooms / participant_count here;
     // those exist only in the course list/search responses (recover via
-    // `lookupCourseById` — keyword = course id, all semesters).
+    // `lookupCourseById` — keyword = course id; current term only, the lists
+    // never hold an earlier term's course).
     college_name?: string;
     college?: { name?: string; image_url?: string };
     image_url?: string;
@@ -311,7 +313,7 @@ async function currentTermKey(token: string): Promise<string | null> {
 const earlierTermCourses = new Set<string>();
 
 /** Whether a course is from an earlier term. `term` is the caller's term key when it knows it. */
-async function isEarlierTermCourse(courseId: string, token: string, term?: string | null): Promise<boolean> {
+export async function isEarlierTermCourse(courseId: string, token: string, term?: string | null): Promise<boolean> {
   const id = String(courseId);
   if (earlierTermCourses.has(id)) return true;
   if (!term) return false;
@@ -423,7 +425,7 @@ async function requestMethod<T>(
     init.body = JSON.stringify(body);
   }
 
-  const response = await fetch(`${PROXY_BASE}${path}`, init);
+  const response = await workerFetch(`${PROXY_BASE}${path}`, init);
   if (response.status === 403) {
     throw new Error("Authentication failed, please check if token is valid");
   }
@@ -472,6 +474,8 @@ export async function revokeToken(token: string): Promise<void> {
   try {
     await fetch(`${PROXY_BASE}/v1/cas/logout`, {
       headers: { Authorization: `Bearer ${token}` },
+      // Survives the page going away (Clear All Data reloads right after).
+      keepalive: true,
     });
   } catch {
     // best-effort — ignore network failures
@@ -1063,7 +1067,7 @@ export async function reportWatchProgress(sessionId: string, seconds: number, to
   if (!id || !token || !(seconds > 0)) return;
 
   try {
-    await fetch(`${PROXY_BASE}/v1/course/session/user/progress`, {
+    await workerFetch(`${PROXY_BASE}/v1/course/session/user/progress`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: id, seconds: progressBucket(seconds) }),
@@ -1159,10 +1163,38 @@ export async function getAvailableSemesters(token: string): Promise<SemesterOpti
 
 export type { LoginResponse, SignInReason, Yanhe2SignIn } from "../../../shared/login";
 
-const LOGIN_STATUSES = new Set(["signed_in", "sms_required", "failed"]);
+const LOGIN_STATUSES = new Set(["signed_in", "sms_required", "sms_deferred", "failed"]);
 
-/** Take the Worker's answer at its word only when it has a known `status`. */
-async function readLoginResponse(response: Response): Promise<LoginResponse> {
+/** Wait assumed when a 429 names none. */
+const DEFAULT_RETRY_AFTER_SECONDS = 60;
+/** Longest wait taken from a Retry-After, so a bad header cannot lock the page for long. */
+const MAX_RETRY_AFTER_SECONDS = 600;
+
+/** A response's Retry-After in whole seconds (delta or HTTP date), clamped; the default when absent or unreadable. */
+export function retryAfterSeconds(response: Response, now = Date.now()): number {
+  const raw = response.headers.get("Retry-After")?.trim();
+  let seconds = Number.NaN;
+  if (raw) {
+    seconds = /^\d+$/.test(raw) ? Number(raw) : Math.ceil((Date.parse(raw) - now) / 1000);
+  }
+  if (!Number.isFinite(seconds) || seconds < 1) seconds = DEFAULT_RETRY_AFTER_SECONDS;
+  return Math.min(seconds, MAX_RETRY_AFTER_SECONDS);
+}
+
+/**
+ * Take the Worker's answer at its word only when it has a known `status`.
+ * A 429 is `rate_limited` whatever its body (it may come from in front of the
+ * Worker), with the wait from its Retry-After.
+ */
+export async function readLoginResponse(response: Response): Promise<LoginResponse> {
+  if (response.status === 429) {
+    return {
+      status: "failed",
+      reason: "rate_limited",
+      error: "Too many sign-in attempts",
+      retryAfterSeconds: retryAfterSeconds(response),
+    };
+  }
   const body: unknown = await response.json();
   if (body && typeof body === "object" && LOGIN_STATUSES.has((body as { status?: string }).status ?? "")) {
     return body as LoginResponse;
@@ -1175,22 +1207,19 @@ const NETWORK_FAILURE: LoginResponse = { status: "failed", reason: "network", er
 /**
  * Password login through the Worker's CAS route. `sms_required` means the
  * password was accepted but a texted code is still needed: finish with
- * submitSmsCode(). Its resume token is a short-lived session secret, so keep
- * it in memory only. `deviceKeepsake` on success is opaque here; handing it
- * back next time is what lets campus SSO skip the SMS second factor.
+ * submitSmsCode(). Its resume token is a short-lived session secret.
  * `rememberMe` asks for `rememberedSignIn` on success ("Keep me signed in").
  */
 export async function loginWithPassword(
   username: string,
   password: string,
-  deviceKeepsake?: string | null,
   rememberMe = false,
 ): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password, deviceKeepsake: deviceKeepsake ?? undefined, rememberMe }),
+      body: JSON.stringify({ username, password, rememberMe }),
     });
     return await readLoginResponse(response);
   } catch {
@@ -1198,16 +1227,41 @@ export async function loginWithPassword(
   }
 }
 
-/** The same sign-in, from a Keep Me Signed In copy the Worker sealed earlier. */
+/**
+ * The same sign-in, from a Keep Me Signed In copy the Worker sealed earlier.
+ * `sendSms: false` for a renewal nobody is watching: a second factor then
+ * answers `sms_deferred` (the flow sealed for `sendSmsCode`) and no code is
+ * texted.
+ */
 export async function loginWithRememberedSignIn(
   rememberedSignIn: string,
-  deviceKeepsake?: string | null,
+  sendSms = true,
 ): Promise<LoginResponse> {
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rememberedSignIn, deviceKeepsake: deviceKeepsake ?? undefined }),
+      body: JSON.stringify({ rememberedSignIn, sendSms }),
+    });
+    return await readLoginResponse(response);
+  } catch {
+    return NETWORK_FAILURE;
+  }
+}
+
+/**
+ * Text the code in a sealed school flow: the first code of a sign-in that
+ * stopped before it (`sms_deferred` token), or again for Resend Code
+ * (`sms_required` token). `sms_required` with a fresh token, `sms.stillValid`
+ * when the school kept the earlier code; `challenge_expired` once the flow is
+ * gone (sign in again).
+ */
+export async function sendSmsCode(resumeToken: string, resumeNonce: string): Promise<LoginResponse> {
+  try {
+    const response = await fetch("/api/login/sms/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resumeToken, resumeNonce }),
     });
     return await readLoginResponse(response);
   } catch {

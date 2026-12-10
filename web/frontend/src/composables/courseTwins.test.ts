@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   searchIndex: vi.fn(),
   getCourseList: vi.fn(),
+  isEarlierTermCourse: vi.fn(),
   findYanhe2CourseByCode: vi.fn(),
 }));
 
@@ -14,6 +15,7 @@ vi.mock("../lib/indexApi", async (importOriginal) => ({
 vi.mock("../lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/api")>()),
   getCourseList: mocks.getCourseList,
+  isEarlierTermCourse: mocks.isEarlierTermCourse,
 }));
 vi.mock("../lib/yanhe2Api", () => ({ findYanhe2CourseByCode: mocks.findYanhe2CourseByCode }));
 
@@ -29,6 +31,7 @@ beforeEach(() => {
   mocks.findYanhe2CourseByCode.mockResolvedValue({ kind: "ok", data: AITA });
   mocks.searchIndex.mockResolvedValue({ total: 0, results: [] });
   mocks.getCourseList.mockResolvedValue({ data: [] });
+  mocks.isEarlierTermCourse.mockResolvedValue(false);
 });
 
 describe("findYanhe2Twin", () => {
@@ -75,5 +78,17 @@ describe("findYanhe2Twin", () => {
     expect(await findYanhe2Twin(row, "tok", "jwt")).toEqual({ kind: "missing" });
     mocks.findYanhe2CourseByCode.mockResolvedValue({ kind: "rejected" });
     expect(await findYanhe2Twin(row, "tok", "jwt")).toEqual({ kind: "unknown" });
+  });
+
+  it("never asks Yanhekt's list for an earlier term's course", async () => {
+    mocks.isEarlierTermCourse.mockResolvedValue(true);
+    expect(await findYanhe2Twin({ id: "101", school_year: "2025-2026", semester: "2" }, "tok", "jwt")).toEqual({ kind: "missing" });
+    expect(mocks.isEarlierTermCourse).toHaveBeenCalledWith("101", "tok", "2025-2026-2");
+    expect(mocks.getCourseList).not.toHaveBeenCalled();
+
+    // No Index answer either: ask again later.
+    mocks.searchIndex.mockRejectedValue(new IndexError("network", "offline"));
+    expect(await findYanhe2Twin({ id: "101", school_year: "2025-2026", semester: "2" }, "tok", "jwt")).toEqual({ kind: "unknown" });
+    expect(mocks.getCourseList).not.toHaveBeenCalled();
   });
 });

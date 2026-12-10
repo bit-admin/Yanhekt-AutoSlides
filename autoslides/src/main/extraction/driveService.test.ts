@@ -9,6 +9,7 @@ vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), in
 import { decodeSharePayload } from '@common/shareLink';
 import { recordCaptureConfirmed, type SlideTimeline } from '@common/sidecars/timeline';
 import { DriveService, md5Of } from './driveService';
+import { ApiCredentialError, ApiRateLimitError } from '@main/platform/apiCredential';
 import { SlideMetadataService } from './slideMetadataService';
 
 const dirs: string[] = [];
@@ -33,7 +34,7 @@ async function setup(withMetadata = true, timeline: SlideTimeline | null = null)
       uploads.push(filename);
       return { url: `https://coss.yanhekt.cn/images/2026/11/${md5Of(new Uint8Array(bytes as ArrayBuffer))}.png` };
     }),
-    shortenShareUrl: vi.fn(async () => ({ url: 'https://share.ruc.edu.kg/v1/s/abc' })),
+    shortenShareUrl: vi.fn(async () => ({ url: 'https://share.yanhekt.org/v1/s/abc' })),
   };
   const timelines = { read: vi.fn(async () => timeline) };
   const service = new DriveService(uploader as never, metadata, timelines as never, () => true);
@@ -93,8 +94,8 @@ describe('DriveService', () => {
     const first = (await service.folderSummary(folder)).shares;
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({ imageCount: 2, canShorten: true, timeline: false });
-    expect(first[0].longUrl).toMatch(/^https:\/\/share\.ruc\.edu\.kg\/v1#/);
-    expect(decodeSharePayload(first[0].longUrl.slice(first[0].longUrl.indexOf('#')))).toMatchObject({ v: 2, c: '1', s: '2', n: 7 });
+    expect(first[0].longUrl).toMatch(/^https:\/\/share\.yanhekt\.org\/v1#/);
+    expect(decodeSharePayload(first[0].longUrl.slice(first[0].longUrl.indexOf('#')))).toMatchObject({ v: 4, c: '1', s: '2' });
     // Read again: the same link is not recorded twice.
     expect((await service.folderSummary(folder)).shares).toHaveLength(1);
 
@@ -107,10 +108,25 @@ describe('DriveService', () => {
     expect(second[0].id).toBe(first[0].id);
     expect(second[1].longUrl).not.toBe(first[0].longUrl);
 
-    expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.ruc.edu.kg/v1/s/abc' } });
+    // The API asking to wait records nothing and says so.
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiRateLimitError(60));
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'rate-limited' });
+    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBeFalsy();
+
+    // Signed out (or a refused sign-in) and a blocked API say so; neither records anything.
+    const signedOut = Object.assign(new Error('Not signed in'), { name: 'ShareAuthError' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(signedOut);
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'sign-in' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('blocked'));
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'blocked' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('unavailable'));
+    await expect(service.shortenShare(folder, first[0].id)).rejects.toMatchObject({ code: 'unavailable' });
+    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBeFalsy();
+
+    expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.yanhekt.org/v1/s/abc' } });
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true });
-    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(1);
-    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.ruc.edu.kg/v1/s/abc');
+    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(5);
+    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.yanhekt.org/v1/s/abc');
     expect(await service.shortenShare(folder, 'missing')).toMatchObject({ ok: false, error: 'not-found' });
 
     // Removing: the current link stays, an older one can go, the last one stays.
@@ -131,7 +147,7 @@ describe('DriveService', () => {
     await service.uploadFolder(folder, () => {});
     const [share] = (await service.folderSummary(folder)).shares;
     expect(share.timeline).toBe(true);
-    expect(decodeSharePayload(share.longUrl.slice(share.longUrl.indexOf('#')))).toMatchObject({ v: 3, t: '0:0,1:90' });
+    expect(decodeSharePayload(share.longUrl.slice(share.longUrl.indexOf('#')))).toMatchObject({ v: 4, t: '0:0,1:90' });
     expect((await metadata.read(folder))?.shares?.[0].timeline).toBe(true);
   });
 
@@ -198,9 +214,9 @@ describe('DriveService', () => {
     const one = md5Of(Buffer.from('one'));
     const slides = [{ filename: 'Slide_001.png', url: `https://coss.yanhekt.cn/images/2026/10/${one}.png` }];
     const longUrl = buildSlideShareLink({ courseId: '1', sessionId: '2' }, slides)?.longUrl ?? '';
-    const shortUrl = 'https://share.ruc.edu.kg/v1/s/Test123';
+    const shortUrl = 'https://share.yanhekt.org/v1/s/Test123';
 
-    await service.recordClone(folder, { source: { courseId: '1', sessionId: '2' }, slides, sourceLink: { longUrl: longUrl.replace('share.ruc.edu.kg', 'example.test'), shortUrl } });
+    await service.recordClone(folder, { source: { courseId: '1', sessionId: '2' }, slides, sourceLink: { longUrl: longUrl.replace('share.yanhekt.org', 'example.test'), shortUrl } });
     expect((await metadata.read(folder))?.shares).toBeUndefined();
 
     await service.recordClone(folder, { source: { courseId: '1', sessionId: '2' }, slides, sourceLink: { longUrl, shortUrl } });

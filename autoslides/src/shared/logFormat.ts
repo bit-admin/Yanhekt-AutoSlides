@@ -65,7 +65,7 @@ export function formatLogArgs(args: readonly unknown[]): string {
 // Login tokens, `t=` params, Bearer values and path hashes are all 32 hex.
 // Keep the last four so two tokens in one log can still be told apart.
 const HEX32 = /\b[0-9a-f]{32}\b/gi;
-const HEADER_SECRET = /\b(authorization|xvideo[_-]token|cookie|set-cookie)(["']?\s*[:=]\s*["']?)(?!Bearer\s)([^"',;\s}]+)/gi;
+const HEADER_SECRET = /\b(authorization|xvideo[_-]token|x-client-key|cookie|set-cookie)(["']?\s*[:=]\s*["']?)(?!Bearer\s)([^"',;\s}]+)/gi;
 const BEARER = /\b(Bearer\s+)([^\s"',;}]+)/gi;
 const PASSWORD = /\b(password|passwd|pwd)(["']?\s*[:=]\s*["']?)([^"'&,;\s}]+)/gi;
 // Yanhe 2.0 (aita) session JWTs are bearer credentials carrying a real name, and are

@@ -82,7 +82,7 @@
           </button>
         </div>
       </div>
-      <div v-if="mlModelActionFailed || mlModelInfo?.downloadStatus === 'failed'" class="setting-description ml-model-error" role="status">
+      <div v-if="mlModelActionFailed || mlModelInfo?.downloadStatus === 'failed'" class="setting-description ml-model-error selectable" role="status">
         {{ $t(mlModelActionFailed ? 'advanced.ai.ml.modelActionFailed' : 'advanced.ai.ml.modelDownloadFailed') }}
       </div>
     </div>
@@ -142,60 +142,36 @@
       <div class="setting-item">
         <label class="setting-label">{{ $t('advanced.ai.builtinModel') }}</label>
         <div class="builtin-model-display">
-          <div v-if="isLoadingBuiltinModel" class="model-loading">
-            <div class="loading-spinner-small"></div>
-            <span>{{ $t('advanced.ai.loadingModel') }}</span>
+          <div :class="['builtin-status', `is-${builtinStatus.state}`]" role="status" aria-live="polite">
+            <div v-if="builtinStatus.state === 'checking'" class="loading-spinner-small" aria-hidden="true"></div>
+            <span v-else class="status-mark" aria-hidden="true"></span>
+            <div class="status-text selectable">
+              <span v-if="builtinStatus.state === 'checking'" class="status-line">{{ $t('advanced.ai.loadingModel') }}</span>
+              <span v-else-if="builtinStatus.state === 'available'" class="model-name">{{ builtinStatus.model || $t('advanced.ai.modelUnknown') }}</span>
+              <template v-else-if="builtinStatus.state === 'paused'">
+                <span class="status-line">{{ $t('advanced.ai.builtinStatusPaused') }}</span>
+                <span v-if="builtinPausedNotice" class="status-notice">{{ builtinPausedNotice }}</span>
+              </template>
+              <span v-else class="status-line">{{ $t('advanced.ai.builtinStatusUnreachable') }}</span>
+            </div>
           </div>
-          <div v-else-if="builtinModelError === 'notLoggedIn'" class="model-error">
-            <span>{{ $t('advanced.ai.modelNotLoggedIn') }}</span>
-          </div>
-          <div v-else-if="builtinModelError === 'cloudflareBlocked'" class="model-error cloudflare-error">
-            <span>{{ $t('advanced.ai.modelCloudflareBlocked') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
-          <div v-else-if="builtinModelError === 'temporarilyUnavailable'" class="model-error model-error-warning">
-            <span>{{ $t('advanced.ai.modelTemporarilyUnavailable') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
-          <div v-else-if="builtinModelError === 'fetchFailed'" class="model-error">
-            <span>{{ $t('advanced.ai.modelFetchFailed') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
-          <div v-else class="model-name-display">
-            <span class="model-name">{{ builtinModelName || $t('advanced.ai.modelUnknown') }}</span>
-            <button @click="refreshBuiltinModel" class="btn--icon" :title="$t('advanced.ai.refreshModel')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-                <path d="M3 21v-5h5"/>
-              </svg>
-            </button>
-          </div>
+          <button
+            @click="refreshBuiltinModel"
+            class="btn--icon"
+            :disabled="builtinStatus.state === 'checking'"
+            :title="$t('advanced.ai.refreshModel')"
+            :aria-label="$t('advanced.ai.refreshModel')"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+              <path d="M21 3v5h-5"/>
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
+              <path d="M3 21v-5h5"/>
+            </svg>
+          </button>
         </div>
-        <!-- Cloudflare warning hint -->
-        <div v-if="builtinModelError === 'cloudflareBlocked'" class="cloudflare-hint">
+        <!-- A block or challenge page answered: likely a proxy or VPN -->
+        <div v-if="builtinStatus.state === 'unreachable' && builtinStatus.blocked" class="cloudflare-hint">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <line x1="12" y1="8" x2="12" y2="12"/>
@@ -266,7 +242,7 @@
         </div>
 
         <!-- Error messages -->
-        <div v-if="copilotOAuthError" class="copilot-error">
+        <div v-if="copilotOAuthError" class="copilot-error selectable">
           <span v-if="copilotOAuthError === 'expired_token'">{{ $t('advanced.ai.copilotDeviceCodeExpired') }}</span>
           <span v-else-if="copilotOAuthError === 'access_denied'">{{ $t('advanced.ai.copilotAccessDenied') }}</span>
           <span v-else-if="copilotOAuthError === 'invalid_token'">{{ $t('advanced.ai.copilotInvalidToken') }}</span>
@@ -803,9 +779,15 @@
         <textarea id="settings-ai-prompt-live-simple"
           v-model="tempAiPromptLive"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['live.simple'].length > 0"
+          :aria-describedby="promptMissingFormats['live.simple'].length > 0 ? 'settings-ai-prompt-live-simple-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['live.simple'].length > 0" id="settings-ai-prompt-live-simple-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['live.simple']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
 
       <div class="setting-item">
@@ -827,9 +809,15 @@
         <textarea id="settings-ai-prompt-recorded-simple"
           v-model="tempAiPromptRecorded"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['recorded.simple'].length > 0"
+          :aria-describedby="promptMissingFormats['recorded.simple'].length > 0 ? 'settings-ai-prompt-recorded-simple-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['recorded.simple'].length > 0" id="settings-ai-prompt-recorded-simple-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['recorded.simple']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
     </template>
 
@@ -856,9 +844,15 @@
         <textarea id="settings-ai-prompt-live-distinguish"
           v-model="tempAiPromptLiveDistinguish"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['live.distinguish'].length > 0"
+          :aria-describedby="promptMissingFormats['live.distinguish'].length > 0 ? 'settings-ai-prompt-live-distinguish-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['live.distinguish'].length > 0" id="settings-ai-prompt-live-distinguish-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['live.distinguish']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
 
       <div class="setting-item">
@@ -880,9 +874,15 @@
         <textarea id="settings-ai-prompt-recorded-distinguish"
           v-model="tempAiPromptRecordedDistinguish"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['recorded.distinguish'].length > 0"
+          :aria-describedby="promptMissingFormats['recorded.distinguish'].length > 0 ? 'settings-ai-prompt-recorded-distinguish-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['recorded.distinguish'].length > 0" id="settings-ai-prompt-recorded-distinguish-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['recorded.distinguish']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
     </template>
   </div>
@@ -890,6 +890,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { builtinNoticeText } from '@common/aiRequestSettings'
 import { useSettingsContext } from '@features/settings/settingsContext'
 import MlThresholdSlider from '../MlThresholdSlider.vue'
 
@@ -926,9 +928,8 @@ const {
   tempAiPromptRecorded,
   tempAiPromptLiveDistinguish,
   tempAiPromptRecordedDistinguish,
-  builtinModelName,
-  isLoadingBuiltinModel,
-  builtinModelError,
+  promptMissingFormats,
+  builtinStatus,
   apiUrlPresets,
   modelscopeModelPresets,
   selectedApiUrlPreset,
@@ -978,6 +979,10 @@ const {
   downloadDefaultMlModel,
   deleteDownloadedMlModel,
 } = ai
+
+const { locale } = useI18n()
+// The service's notice in the UI language (Chinese for zh, English otherwise).
+const builtinPausedNotice = computed(() => builtinNoticeText(builtinStatus.value.notice, String(locale.value)))
 
 const showMlModel = computed(() => tempAiClassifierMode.value === 'ml' || (
   mlModelInfo.value && (mlModelInfo.value.customExists || mlModelInfo.value.downloadedSizeBytes !== null || mlModelInfo.value.downloadStatus !== 'idle')
@@ -1651,7 +1656,22 @@ const openCopilotVerificationUrl = () => {
   color: var(--text-muted);
 }
 
-.setting-description .json-example {
+.ai-prompt-textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ai-prompt-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.setting-description .json-example,
+.ai-prompt-error .json-example {
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
   font-size: 10px;
   background-color: var(--hover-tint);
@@ -1677,17 +1697,62 @@ const openCopilotVerificationUrl = () => {
   border: 1px solid var(--border-color);
   border-radius: 4px;
   min-height: 20px;
+  gap: 8px;
 }
 
-.model-loading {
+.builtin-status {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  color: var(--text-secondary);
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
+  color: var(--text-primary);
+}
+
+.status-mark {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background-color: var(--text-primary);
+}
+
+.builtin-status.is-paused .status-mark {
+  background-color: transparent;
+  border: 1.5px solid var(--text-secondary);
+}
+
+.builtin-status.is-unreachable {
+  color: var(--danger);
+}
+
+.builtin-status.is-unreachable .status-mark {
+  background-color: var(--danger);
+}
+
+.builtin-status.is-checking {
+  color: var(--text-secondary);
+  align-items: center;
+}
+
+.status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.status-notice {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 .loading-spinner-small {
+  flex-shrink: 0;
   width: 14px;
   height: 14px;
   border: 2px solid var(--border-color);
@@ -1696,35 +1761,11 @@ const openCopilotVerificationUrl = () => {
   animation: spin 1s linear infinite;
 }
 
-.model-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--danger);
-  font-size: 13px;
-}
-
-.model-error.model-error-warning {
-  color: var(--warning);
-}
-
-.model-name-display {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
 .model-name {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
   font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
-}
-
-
-.cloudflare-error {
-  flex-wrap: wrap;
 }
 
 .cloudflare-hint {

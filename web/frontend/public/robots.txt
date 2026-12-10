@@ -1,0 +1,9 @@
+# The site asks search engines not to index it: every page carries
+# "noindex" (a meta tag and an X-Robots-Tag header). Crawling stays allowed,
+# because a crawler that may not fetch a page never sees its noindex.
+#
+# A real file here also keeps the SPA fallback from answering /robots.txt
+# with index.html. Rules a CDN adds in front of this file are its own.
+
+User-agent: *
+Allow: /

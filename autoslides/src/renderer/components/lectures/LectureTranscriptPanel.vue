@@ -314,5 +314,10 @@ watch(() => props.cues, () => void nextTick(() => follow(false)))
 
 .transcript-text {
   min-width: 0;
+  user-select: text;
+}
+
+.transcript-side.is-resizing .transcript-text {
+  user-select: none;
 }
 </style>

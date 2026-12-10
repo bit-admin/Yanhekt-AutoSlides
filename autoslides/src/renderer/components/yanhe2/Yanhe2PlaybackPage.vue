@@ -93,7 +93,7 @@
           <line x1="15" y1="9" x2="9" y2="15"/>
           <line x1="9" y1="9" x2="15" y2="15"/>
         </svg>
-        <div class="error-details">
+        <div class="error-details selectable">
           <p class="error-message">{{ problemMessage }}</p>
         </div>
         <button @click="load" class="btn btn--primary btn--lg">{{ $t('playback.retry') }}</button>

@@ -23,7 +23,6 @@ const storedConfig = {
   qtExtractor: { binaryPath: '/opt/extractor', autoRunAfterDownload: true, autoPostProcessAfter: false },
   // Never shown.
   accounts: [{ token: TOKEN, badge: '0000000000', nickname: 'someone' }],
-  localRelayTokenWhitelist: [TOKEN],
   obsidianVaultPath: '/Users/someone/Vault',
   yanhe2CaptionMode: 'auto',
   yanhe2CaptionOffsetSeconds: 24,

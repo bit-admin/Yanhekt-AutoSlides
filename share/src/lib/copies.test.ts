@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeSharePayload, encodeSharePayload, encodeShareTimeline } from './shareLink';
 import { exportSlideFilenames, timelineFromSharePayload } from './shareTimeline';
-import { XCLIENT_SIGNATURE } from './yanhekt';
 
 // Values these copies must keep in step with the desktop app.
-
-describe('yanhekt client signature', () => {
-  it('is the golden md5 vector shared with crypto.test.ts / web / indexer', () => {
-    expect(XCLIENT_SIGNATURE).toBe('72b77856f6df3f563ab6e658631cac3d');
-  });
-});
 
 describe('exportSlideFilenames', () => {
   it('numbers slides like the desktop export and zip.ts', () => {
@@ -20,14 +13,13 @@ describe('exportSlideFilenames', () => {
 });
 
 describe('timelineFromSharePayload', () => {
-  it('rebuilds canonical + duplicate events from a v3 link', () => {
+  it('rebuilds canonical + duplicate events from a link with a timeline', () => {
     const fragment = encodeSharePayload({
-      v: 3,
+      v: 4,
       c: '1',
       s: '2',
       p: '2026/6',
-      n: 4,
-      h: 'aaaabbbb',
+      h: ['a'.repeat(32), 'b'.repeat(32)],
       t: encodeShareTimeline([[0, 10], [1, 20], [0, 30]]),
     });
     const payload = decodeSharePayload(fragment);

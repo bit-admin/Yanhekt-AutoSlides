@@ -25,6 +25,8 @@ const NotesPage = () => import("../components/notes/NotesPage.vue");
 const PlayerRoute = () => import("../components/video/PlayerRoute.vue");
 const LoginPage = () => import("../components/LoginPage.vue");
 const AppsPage = () => import("../components/AppsPage.vue");
+const DocsHome = () => import("../components/docs/DocsHome.vue");
+const DocsArticlePage = () => import("../components/docs/DocsArticlePage.vue");
 const LegalPage = () => import("../components/legal/LegalPage.vue");
 const ImageComparisonPage = () => import("../components/lab/ImageComparisonPage.vue");
 const ConnectionPage = () => import("../components/ConnectionPage.vue");
@@ -151,6 +153,32 @@ export const router = createRouter({
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "apps.pageTitle" },
     },
     {
+      // Documentation: the catalogue, then one page per guide or app manual.
+      // Opened in its own tab from the sidebar and from the desktop app.
+      name: "docs",
+      path: "/docs",
+      component: DocsHome,
+      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "docs.pageTitle" },
+    },
+    // Developer Docs: a page per file under the repository's docs/, listed by
+    // docs/README.md. The bare prefix has nothing of its own.
+    { path: "/docs/dev", redirect: { name: "docs" } },
+    {
+      name: "docs-dev",
+      path: "/docs/dev/:page(.*)",
+      component: DocsArticlePage,
+      props: true,
+      meta: { fullPage: true, keepAlive: false, skipSession: true },
+    },
+    {
+      // No titleKey: the page titles the tab after the article.
+      name: "docs-article",
+      path: "/docs/:slug",
+      component: DocsArticlePage,
+      props: true,
+      meta: { fullPage: true, keepAlive: false, skipSession: true },
+    },
+    {
       // Lab tool: SSIM/pHash calibration (was root test-image-comparison.html).
       name: "image-comparison",
       path: "/test",
@@ -180,13 +208,8 @@ export const router = createRouter({
       props: { docId: "privacy" },
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "legal.privacy" },
     },
-    {
-      name: "disclosure",
-      path: "/disclosure",
-      component: LegalPage,
-      props: { docId: "disclosure" },
-      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "legal.disclosure" },
-    },
+    // Older links to the storage disclosure land on Privacy.
+    { path: "/disclosure", redirect: { name: "privacy" } },
     {
       name: "copyright",
       path: "/copyright",

@@ -49,7 +49,7 @@ function selectGreeting(opts: {
   userOriginalNickname: string
   userDisplayName: string
   preferredLanguage: GreetingLanguage
-}): { id: string; text: string } {
+}): { id: string; text: string; lang: GreetingLanguage } {
   const { lastGreetingId, userOriginalNickname, userDisplayName, preferredLanguage } = opts
 
   const now = new Date()
@@ -99,15 +99,18 @@ function selectGreeting(opts: {
   }
   const text = selected.text.replace('{name}', name)
 
-  return { id: selected.id, text }
+  return { id: selected.id, text, lang: selected.textLanguage ?? selected.language }
 }
 
-// Module-level session singleton — computed once per app session
-let sessionPromise: Promise<string> | null = null
+// Module-level session singleton — computed once per app session.
+// `lang` is the catalogue line's language; empty for the welcome title and the
+// demo line, which follow the UI language.
+let sessionPromise: Promise<{ text: string; lang: string }> | null = null
 
 export function useGreeting() {
   const { t, locale } = useI18n()
   const greetingText = ref('')
+  const greetingLang = ref('')
 
   // `nickname` is the identity just verified: the stored names arrive later by
   // broadcast, and could still be the previous account's.
@@ -121,12 +124,12 @@ export function useGreeting() {
         // A registered override (demo mode) returns one fixed, deterministic
         // greeting instead of rolling a random one — so screenshots are stable.
         if (overrides.greeting) {
-          return overrides.greeting()
+          return { text: overrides.greeting(), lang: '' }
         }
 
         if (!config.lastGreetingId) {
           window.electronAPI.config.setLastGreetingId('welcome_auto')
-          return t('courses.welcome.title')
+          return { text: t('courses.welcome.title'), lang: '' }
         }
 
         const result = selectGreeting({
@@ -136,11 +139,13 @@ export function useGreeting() {
           preferredLanguage
         })
         window.electronAPI.config.setLastGreetingId(result.id)
-        return result.text
+        return { text: result.text, lang: result.lang }
       })()
     }
 
-    greetingText.value = await sessionPromise
+    const greeting = await sessionPromise
+    greetingText.value = greeting.text
+    greetingLang.value = greeting.lang
   }
 
   // Drop the memoized greeting so the next loadGreeting() re-rolls one. Called on
@@ -149,5 +154,5 @@ export function useGreeting() {
     sessionPromise = null
   }
 
-  return { greetingText, loadGreeting, resetGreeting }
+  return { greetingText, greetingLang, loadGreeting, resetGreeting }
 }

@@ -2,25 +2,25 @@ import type { LegalDoc } from "./types";
 
 // The desktop terms, adapted and expanded for the web service: acceptance, licence, credentials, third-party
 // relays/AI/Platform storage, termination, and changes. Cross-reads with
-// privacy.ts and disclosure.ts — if those documents change on Notes,
-// public storage, or AI paths, re-check the corresponding clauses here.
+// privacy.ts — if it changes on Notes, Platform storage, or AI paths,
+// re-check the corresponding clauses here.
 
 export const termsDoc: LegalDoc = {
   id: "terms",
   title: { en: "Terms and Conditions", zh: "條款及細則" },
-  updated: "2026-12-02",
+  updated: "2026-12-08",
   intro: [
     {
-      en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at learn.ruc.edu.kg (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
-      zh: "存取、下載、安裝或使用 AutoSlides 軟件應用程式或位於 learn.ruc.edu.kg 的 AutoSlides 網頁服務（合稱「軟件」或「本服務」），即表示閣下（下稱「用戶」）同意受本條款及細則（下稱「條款」）的法律約束。如閣下不同意本條款，則不得存取或使用本軟件。",
+      en: 'By accessing, downloading, installing, or using the AutoSlides software application or the AutoSlides web service at www.yanhekt.org (together, the "Software" or "Service"), you ("User") signify your agreement to be legally bound by these Terms and Conditions ("Terms"). If you do not agree to these Terms, you are not permitted to access or use the Software.',
+      zh: "存取、下載、安裝或使用 AutoSlides 軟件應用程式或位於 www.yanhekt.org 的 AutoSlides 網頁服務（合稱「軟件」或「本服務」），即表示閣下（下稱「用戶」）同意受本條款及細則（下稱「條款」）的法律約束。如閣下不同意本條款，則不得存取或使用本軟件。",
     },
     {
-      en: "These Terms should be read together with the Privacy Policy, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure published with the Service. Those documents form part of the contractual framework between the User and the Developer. In the event of any conflict on a matter of privacy handling, the Privacy Policy prevails for that matter; on intellectual-property ownership and rights-holder notices, the Copyright & Intellectual Property Notice states the Developer's detailed position; on the public character of Platform note-image storage, the Public Storage Disclosure states the Developer's detailed notice. These Terms govern use of the Software generally.",
-      zh: "本條款應與本服務一併刊出的《私隱政策》、《版權及知識產權聲明》及《公共儲存空間披露》一併閱讀。該等文件構成用戶與開發者之間合約框架的一部分。就私隱處理事宜如有衝突，概以《私隱政策》為準；就知識產權歸屬及權利持有人通知，以《版權及知識產權聲明》作為開發者的詳細立場；就平台筆記圖像儲存的公開性質，以《公共儲存空間披露》作為開發者的詳細告知。本條款管轄軟件的一般使用。",
+      en: "These Terms should be read together with the Privacy Policy and the Copyright & Intellectual Property Notice published with the Service. Those documents form part of the contractual framework between the User and the Developer. In the event of any conflict on a matter of privacy handling, the Privacy Policy prevails for that matter; on intellectual-property ownership and rights-holder notices, the Copyright & Intellectual Property Notice states the Developer's detailed position. These Terms govern use of the Software generally.",
+      zh: "本條款應與本服務一併刊出的《私隱政策》及《版權及知識產權聲明》一併閱讀。該等文件構成用戶與開發者之間合約框架的一部分。就私隱處理事宜如有衝突，概以《私隱政策》為準；就知識產權歸屬及權利持有人通知，以《版權及知識產權聲明》作為開發者的詳細立場。本條款管轄軟件的一般使用。",
     },
     {
-      en: '**In short:** AutoSlides is an independent third-party tool for retrieving and working with course materials from Yanhe Classroom at the User\'s direction. It is not affiliated with BIT. Content remains the rights holders\'. The Software is provided "as is"; the User is responsible for lawful use, for what they upload to the Platform (including note images that may be publicly listable), and for any AI or relay endpoints they enable.',
-      zh: "**簡而言之：** AutoSlides 為獨立的第三方工具，按用戶指示從延河課堂獲取及處理課程資料。其與 BIT 無關聯。內容仍屬權利持有人所有。軟件按「原樣」提供；用戶須對合法使用、上傳至平台的內容（包括可能可被公開列出的筆記圖像），以及所啟用的任何 AI 或中轉端點負責。",
+      en: '**In short:** AutoSlides is an independent third-party tool for retrieving and working with course materials from Yanhe Classroom at the User\'s direction. It is not affiliated with BIT. Content remains the rights holders\'. The Software is provided "as is"; the User is responsible for lawful use, for what they upload to the Platform (including note images, which anyone who has their address can open), and for any custom AI endpoints they enable.',
+      zh: "**簡而言之：** AutoSlides 為獨立的第三方工具，按用戶指示從延河課堂獲取及處理課程資料。其與 BIT 無關聯。內容仍屬權利持有人所有。軟件按「原樣」提供；用戶須對合法使用、上傳至平台的內容（包括任何取得其網址的人均可開啟的筆記圖像），以及所啟用的任何自訂 AI 端點負責。",
     },
   ],
   sections: [
@@ -156,8 +156,8 @@ export const termsDoc: LegalDoc = {
           zh: "**並無 AutoSlides 帳戶。** 本服務並不建立自設的用戶帳戶資料庫。登入乃透過學校統一身份認證系統及／或用戶提供的平台權杖完成，詳見《私隱政策》。",
         },
         {
-          en: "**5.2 User control of credentials.** The User is solely responsible for safeguarding passwords, SMS codes, device keepsakes, Platform tokens, and any API keys or third-party tokens the User enters into the Software (for example a custom AI key). The User must not share credentials in a manner that violates Platform or institutional rules.",
-          zh: "**用戶對憑證的控制。** 用戶須自行全權負責保管密碼、短訊驗證碼、裝置憑證、平台權杖，以及用戶輸入本軟件的任何 API 金鑰或第三方權杖（例如自訂 AI 金鑰）。用戶不得以違反平台或機構規則的方式分享憑證。",
+          en: "**5.2 User control of credentials.** The User is solely responsible for safeguarding passwords, SMS codes, Platform tokens, and any API keys or third-party tokens the User enters into the Software (for example a custom AI key). The User must not share credentials in a manner that violates Platform or institutional rules.",
+          zh: "**用戶對憑證的控制。** 用戶須自行全權負責保管密碼、短訊驗證碼、平台權杖，以及用戶輸入本軟件的任何 API 金鑰或第三方權杖（例如自訂 AI 金鑰）。用戶不得以違反平台或機構規則的方式分享憑證。",
         },
         {
           en: "**5.3 Acts under the User's credentials.** Any action the Software performs using the User's token or session — including listing courses, streaming, creating or editing Platform notes, and uploading images — is performed as the User vis-à-vis the Platform. The Developer does not assume the User's Platform obligations.",
@@ -227,8 +227,8 @@ export const termsDoc: LegalDoc = {
           zh: "d. 使用本軟件侵犯任何第三方（包括 BIT、內容創作者或其他權利持有人）的知識產權、私隱權或其他合法權利；",
         },
         {
-          en: "e. Uploading any private, sensitive, or confidential material to Platform notes, including through AutoSlides Notes, if the User is not prepared to treat it as public in light of the Public Storage Disclosure;",
-          zh: "e. 向平台筆記上傳（包括透過本服務的筆記功能）用戶不願視為公開的任何私人、敏感或機密資料，包括顧及《公共儲存空間披露》所述情況；",
+          en: "e. Uploading any private, sensitive, or confidential material to Platform notes, including through AutoSlides Notes, if the User is not prepared for anyone who obtains the image's address to see it;",
+          zh: "e. 向平台筆記上傳（包括透過本服務的筆記功能）用戶不願讓任何取得圖像網址的人看到的任何私人、敏感或機密資料；",
         },
         {
           en: "f. Abusing Developer-operated infrastructure (login proxy, API proxy, video relay, AI endpoints, or related services), including excessive automated requests, attempts to bypass rate limits or authentication, malware distribution, or interference with other users;",
@@ -260,20 +260,20 @@ export const termsDoc: LegalDoc = {
           zh: "**平台及學校系統。** 課程資料、播放網址、筆記及上傳由平台處理；登入則由學校統一身份認證系統處理。其可用性、準確性及政策均非開發者所能控制。用戶對平台的使用仍受平台及機構自身條款約束。",
         },
         {
-          en: "**8.2 Relays and infrastructure.** Recorded playback is proxied by the Service through this site, or by another relay endpoint the User configures. Access to the Service may be restricted to particular networks, and edge security may challenge or refuse requests from others. Hosting and edge security for the web Service may be provided by infrastructure providers such as Cloudflare. Those parties process technical traffic as needed to deliver the feature; their own terms may apply to their networks.",
-          zh: "**中轉及基礎設施。** 錄播播放由本服務經由本網站代理，亦可由用戶設定的其他中轉端點代理。本服務的存取或僅限於特定網絡，邊緣安全措施或會對其他網絡的請求作出驗證或拒絕。網頁服務的託管及邊緣安全或由 Cloudflare 等基礎設施供應商提供。該等各方按提供功能所需處理技術流量；其自身條款或適用於其網絡。",
+          en: "**8.2 Relays and infrastructure.** Recorded playback is proxied by the Service through this site. Access to the Service may be restricted to particular networks, and edge security may challenge or refuse requests from others. Hosting and edge security for the web Service may be provided by infrastructure providers such as Cloudflare. Those parties process technical traffic as needed to deliver the feature; their own terms may apply to their networks.",
+          zh: "**中轉及基礎設施。** 錄播播放由本服務經由本網站代理。本服務的存取或僅限於特定網絡，邊緣安全措施或會對其他網絡的請求作出驗證或拒絕。網頁服務的託管及邊緣安全或由 Cloudflare 等基礎設施供應商提供。該等各方按提供功能所需處理技術流量；其自身條款或適用於其網絡。",
         },
         {
           en: "**8.3 AI filtering.** When AI filtering is enabled, slide images may be sent to the AI provider the User has selected (built-in endpoint or a custom OpenAI-compatible endpoint), solely for classification. The Developer does not warrant the accuracy of any classification. Custom endpoints and keys are chosen and controlled by the User; the Developer is not responsible for those providers.",
           zh: "**AI 篩選。** 當 AI 篩選已啟用時，幻燈片圖像或會傳送至用戶所選的 AI 服務（內建端點或自訂 OpenAI 相容端點），僅供分類之用。開發者不保證任何分類的準確性。自訂端點及金鑰由用戶選擇及控制；開發者對該等服務供應商概不負責。",
         },
         {
-          en: "**8.4 Notes and public object storage.** When the User adds images to notes, the images may be uploaded to the Platform's own object storage. That storage has been observed to allow anonymous listing and download of note images. **The User must read the Public Storage Disclosure before using those features** and must not place private or sensitive material in note images. The Developer does not operate the Platform's buckets and cannot make Platform-hosted objects private.",
-          zh: "**筆記及公開物件儲存。** 當用戶在筆記中加入圖像時，圖像或會上傳至平台自身的物件儲存。經觀察，該儲存允許對筆記圖像進行匿名列出及下載。**用戶在使用該等功能前必須閱讀《公共儲存空間披露》**，且不得將私人或敏感資料放入筆記圖像。開發者並不營運平台的儲存桶，亦無法使平台託管的物件變為私密。",
+          en: "**8.4 Notes and Platform object storage.** When the User adds images to notes, the images may be uploaded to the Platform's own object storage. Each image is then served to anyone who has its address, without signing in, and the address may be passed on (for example in an image share link). The User must not place private or sensitive material in note images. The Developer does not operate the Platform's buckets and cannot make Platform-hosted objects private.",
+          zh: "**筆記及平台物件儲存。** 當用戶在筆記中加入圖像時，圖像或會上傳至平台自身的物件儲存。其後任何持有圖像網址的人均可在未登入的情況下開啟該圖像，而網址亦可能被轉傳（例如經由圖像分享連結）。用戶不得將私人或敏感資料放入筆記圖像。開發者並不營運平台的儲存桶，亦無法使平台託管的物件變為私密。",
         },
         {
-          en: "**8.5 Third-party links and tools.** The Software may link to third-party sites or tools (for example release pages on GitHub, or the read-only public-storage browser published for transparency). Those resources are not part of the Software's core licence grant; their operators are solely responsible for them.",
-          zh: "**第三方連結及工具。** 本軟件或會連結至第三方網站或工具（例如 GitHub 上的發佈頁，或為透明度而刊出的唯讀公開儲存瀏覽器）。該等資源並非本軟件核心特許的一部分；其營運者須自行對其負責。",
+          en: "**8.5 Third-party links and tools.** The Software may link to third-party sites or tools (for example release pages on GitHub). Those resources are not part of the Software's core licence grant; their operators are solely responsible for them.",
+          zh: "**第三方連結及工具。** 本軟件或會連結至第三方網站或工具（例如 GitHub 上的發佈頁）。該等資源並非本軟件核心特許的一部分；其營運者須自行對其負責。",
         },
       ],
     },
@@ -396,8 +396,8 @@ export const termsDoc: LegalDoc = {
           zh: "**可分割性。** 如本條款的任何規定被裁定為不可執行或無效，則該規定將在適用法律允許的最大範圍內予以修改及解釋，以實現其目標，而其餘規定將繼續完全有效。",
         },
         {
-          en: "**14.4 Entire agreement.** These Terms, together with the Privacy Policy, the Copyright & Intellectual Property Notice, and the Public Storage Disclosure (and any other legal notices the Developer expressly designates as part of the agreement), constitute the entire agreement between the User and the Developer regarding the use of the Software and supersede all prior or contemporaneous agreements and understandings on that subject. No purchase order or other User document modifies these Terms unless the Developer agrees in a signed writing.",
-          zh: "**完整協議。** 本條款連同《私隱政策》、《版權及知識產權聲明》及《公共儲存空間披露》（以及開發者明確指定為協議一部分的任何其他法律通知），構成用戶與開發者之間關於使用本軟件的完整協議，並取代關於該事宜的所有先前或同時的協議及諒解。除非開發者以簽署書面文件同意，否則任何採購單或其他用戶文件均不得修改本條款。",
+          en: "**14.4 Entire agreement.** These Terms, together with the Privacy Policy and the Copyright & Intellectual Property Notice (and any other legal notices the Developer expressly designates as part of the agreement), constitute the entire agreement between the User and the Developer regarding the use of the Software and supersede all prior or contemporaneous agreements and understandings on that subject. No purchase order or other User document modifies these Terms unless the Developer agrees in a signed writing.",
+          zh: "**完整協議。** 本條款連同《私隱政策》及《版權及知識產權聲明》（以及開發者明確指定為協議一部分的任何其他法律通知），構成用戶與開發者之間關於使用本軟件的完整協議，並取代關於該事宜的所有先前或同時的協議及諒解。除非開發者以簽署書面文件同意，否則任何採購單或其他用戶文件均不得修改本條款。",
         },
         {
           en: "**14.5 No waiver.** Failure by the Developer to enforce any provision of these Terms is not a waiver of that provision or of the right to enforce it later. Any waiver must be in writing to be effective.",

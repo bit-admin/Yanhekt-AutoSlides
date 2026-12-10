@@ -1,9 +1,6 @@
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
-import type { AxiosResponse } from 'axios';
 import path from 'path';
-import { appUserAgent } from '@main/infra/appUserAgent';
-import { httpFetch } from '@main/infra/http';
 import { createLogger } from '@main/infra/logger';
 import { ensureWritableOutputDir } from '@main/infra/outputDir';
 import { expandTilde } from '@main/infra/pathUtils';
@@ -17,10 +14,11 @@ import {
   type ShareLectureMeta,
   type UploadedImage,
 } from '@common/notesTypes';
-import { SHARE_ORIGIN, SHARE_PATH, decodeSharePayload, parseShareLink } from '@common/shareLink';
-import { buildCossListUrl, resolveShareImages } from '@common/shareResolve';
+import { API_PATHS } from '@common/serviceUrls';
+import { SHARE_ORIGIN, SHARE_PATH, decodeSharePayload, parseShareLink, shareImages } from '@common/shareLink';
 import { timelineFromSharePayload } from '@common/shareTimeline';
 import { SLIDE_METADATA_FILENAME } from '@common/slideMetadataTypes';
+import { ApiCredentialError, type ApiRequester } from './apiCredential';
 import type { ConfigService } from './configService';
 import type { IntranetApiTransport } from './intranetApiTransport';
 import { CbizClient } from './yanhekt/cbizClient';
@@ -46,7 +44,7 @@ export function cloneStageInside(outputDir: string, stageDir: unknown): string |
   return path.basename(resolved).startsWith(CLONE_STAGE_PREFIX) ? resolved : null;
 }
 
-/** Share uploads require the active Yanhekt account; public share links do not. */
+/** Share uploads, short links and cloning from a link need the active Yanhekt account. */
 export class ShareAuthError extends Error {
   constructor() {
     super('Not signed in');
@@ -98,6 +96,8 @@ export class ShareService {
      * upload (through `cbiz`) and COSS reads (public files, sent as they are).
      */
     private readonly transport: Pick<IntranetApiTransport, 'send'>,
+    /** Short links: `/api/share/*` on the API host, with the app's credential. */
+    private readonly api: ApiRequester,
     private readonly lectureTitles: LectureTitleLookup = async () => null,
   ) {
     this.cbiz = new CbizEndpoints(new CbizClient(transport));
@@ -310,42 +310,48 @@ export class ShareService {
   // ── Share short links ──────────────────────────────────────────────────
 
   /**
-   * Exchange a share-link fragment for a KV-backed short URL via the public
-   * share Worker. Runs in the main process so it doesn't hit renderer CORS.
+   * Exchange a share-link fragment for a short link. The link is built here
+   * from the id the API answers, on the share host, so what is shown and
+   * stored never depends on the host that answered.
    */
   async shortenShareUrl(fragment: string): Promise<{ url: string }> {
-    const res = await httpFetch(`${SHARE_ORIGIN}${SHARE_PATH}/api/shorten`, {
+    const res = await this.shareFetch('/shorten', {
       method: 'POST',
-      headers: this.shareHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fragment }),
     });
     if (!res.ok) {
       throw new Error(`Short-link request failed (${res.status})`);
     }
-    const data = (await res.json()) as { url?: string };
-    if (!data.url) {
-      throw new Error('Short-link response missing url');
+    const data = (await res.json()) as { id?: unknown };
+    if (typeof data.id !== 'string' || !data.id) {
+      throw new Error('Short-link response missing id');
     }
-    return { url: data.url };
+    return { url: `${SHARE_ORIGIN}${SHARE_PATH}/s/${data.id}` };
   }
 
   /**
-   * Headers for the share Worker: {@link appUserAgent}, and the signed-in
-   * Yanhekt token as a Bearer when there is one (like the Index calls).
+   * `/api/share<path>` on the API host for the active account. No account,
+   * or one whose token Yanhekt refused: {@link ShareAuthError}; no credential
+   * to be had: the {@link ApiCredentialError} (`blocked` or `unavailable`).
    */
-  private shareHeaders(extra: Record<string, string> = {}): Record<string, string> {
-    const headers: Record<string, string> = { ...extra, 'User-Agent': appUserAgent() };
-    const token = this.configService.getAuthToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return headers;
+  private async shareFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    try {
+      return await this.api.apiFetch(this.configService.getAuthToken(), `${API_PATHS.share}${path}`, init);
+    } catch (error) {
+      if (error instanceof ApiCredentialError && (error.code === 'signed-out' || error.code === 'rejected')) throw new ShareAuthError();
+      throw error;
+    }
   }
 
   // ── Share-link resolve ──────────────────────────────────────────────────
 
   /**
    * Resolve a long `#fragment` or short `/v1/s/<id>` into a title and ordered
-   * slide URLs for a local clone. Lists the public COSS `images` bucket to expand
-   * the short hashes. Runs in main to avoid renderer CORS and works without auth.
+   * slide URLs for a local clone. The link names every image in full, so the
+   * URLs are built without asking the image host. Needs the active account: a short link is looked up, and
+   * a long link's lecture details fetched, through the API
+   * ({@link ShareAuthError} when signed out).
    */
   async resolveShareLink(link: string): Promise<ShareImportResult> {
     const parsed = parseShareLink(link);
@@ -365,20 +371,18 @@ export class ShareService {
     // A clone is filed by its lecture. Without one, every clone would land in
     // the same `slides` folder; the renderer offers the browser viewer instead.
     if (!payload.s && !payload.l) throw new Error('share-link-no-lecture');
+    if (!this.configService.getAuthToken()) throw new ShareAuthError();
 
     const identity = { courseId: payload.c, sessionId: payload.s, liveId: payload.l };
-    const [resolved, workerMeta, ownTitles] = await Promise.all([
-      resolveShareImages(payload, (prefix, onlyHash) => this.listCossFolder(prefix, onlyHash)),
+    const [workerMeta, ownTitles] = await Promise.all([
       shortMeta ? Promise.resolve(shortMeta) : this.fetchShareMeta(identity.courseId, identity.sessionId),
       this.ownLectureTitles(identity.courseId, identity.sessionId),
     ]);
     const lectureMeta = mergeShareLectureMeta(workerMeta, ownTitles);
-    const urls = resolved.filter((r) => r.url !== null).map((r) => r.url as string);
     return {
       title: buildShareImportTitle(identity, lectureMeta),
       identity,
-      urls,
-      missing: resolved.length - urls.length,
+      urls: shareImages(payload).map((image) => image.url),
       lectureMeta,
       timeline: timelineFromSharePayload(payload),
       ...(parsed.shortId ? {
@@ -391,13 +395,11 @@ export class ShareService {
   }
 
   /**
-   * Look up a short-link id via the public share Worker. `/v1/api/get` returns
-   * `{ fragment, meta }` so the folder title can be rebuilt without a second hop.
+   * Look up a short-link id. `/api/share/get` returns `{ fragment, meta }` so
+   * the folder title can be rebuilt without a second hop.
    */
   private async fetchShortLink(id: string): Promise<{ fragment: string; meta: ShareLectureMeta | null }> {
-    const res = await httpFetch(`${SHARE_ORIGIN}${SHARE_PATH}/api/get?id=${encodeURIComponent(id)}`, {
-      headers: this.shareHeaders(),
-    });
+    const res = await this.shareFetch(`/get?id=${encodeURIComponent(id)}`);
     if (!res.ok) throw new Error(`Short-link lookup failed (${res.status})`);
     const data = (await res.json()) as { fragment?: string; meta?: ShareLectureMeta | null };
     if (!data.fragment) throw new Error('Short link not found');
@@ -428,52 +430,12 @@ export class ShareService {
     if (courseId) params.set('courseId', courseId);
     if (sessionId) params.set('sessionId', sessionId);
     try {
-      const res = await httpFetch(`${SHARE_ORIGIN}${SHARE_PATH}/api/meta?${params}`, {
-        headers: this.shareHeaders(),
-      });
+      const res = await this.shareFetch(`/meta?${params}`);
       if (!res.ok) return null;
       const data = (await res.json()) as { meta?: ShareLectureMeta | null };
       return data.meta ?? null;
     } catch {
       return null;
     }
-  }
-
-  /**
-   * List one `YYYY/M` folder of the public `images` bucket → map of basename →
-   * bucket-relative key, paginating the S3 ListObjectsV2 response. With
-   * `onlyHash` (the folder's one distinct hash, chosen by the shared resolver)
-   * one page with the first match is enough. Node has no DOMParser, so the
-   * keys are pulled out with a small regex (this is the Node twin of the
-   * viewer's DOMParser lister; both feed the shared resolver).
-   */
-  private async listCossFolder(prefix: string, onlyHash?: string): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
-    let token: string | null = null;
-
-    do {
-      const res: AxiosResponse<string> = await this.transport.send<string>({
-        method: 'GET',
-        url: buildCossListUrl(prefix, token, onlyHash),
-        responseType: 'text',
-        timeout: COSS_TIMEOUT_MS,
-        validateStatus: () => true,
-      });
-      if (res.status < 200 || res.status >= 300) break;
-      const xml: string = typeof res.data === 'string' ? res.data : String(res.data ?? '');
-
-      for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) {
-        const key = m[1];
-        const base = key.split('/').pop() ?? '';
-        if (base) map.set(base, key);
-      }
-
-      if (onlyHash) break;
-      const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml);
-      const next: RegExpMatchArray | null = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
-      token = truncated ? (next?.[1] ?? null) : null;
-    } while (token);
-
-    return map;
   }
 }

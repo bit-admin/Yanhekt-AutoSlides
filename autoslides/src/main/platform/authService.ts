@@ -6,7 +6,7 @@
  * failed, or "needs an SMS code" — and to persist the remembered-device cookies
  * that let a second factor be skipped next time.
  */
-import type { ConfigService, StoredSsoCookie } from './configService';
+import type { ConfigService } from './configService';
 import {
   CasSignInError,
   finishSecondFactor,
@@ -20,7 +20,6 @@ import {
   parkChallenge,
 } from './campusSso/pendingVerifications';
 import { describeErrorSafely, type SignInReason } from './campusSso/casDiagnostics';
-import { keepableDurableCookies } from './campusSso/casTransport';
 import type { Yanhe2Service } from './yanhe2/yanhe2Service';
 import { decryptPassword } from './passwordCipher';
 import type { Yanhe2SignInResult } from '@common/yanhe2';
@@ -60,7 +59,13 @@ export class MainAuthService {
     private readonly configService?: ConfigService,
     private readonly yanhe2Service?: Yanhe2Service,
   ) {
-    this.pruneStoredDeviceCookies();
+    // Retired: sign-in keeps no trusted-device cookies (BIT's trusted-device
+    // manager is off), so whatever an older build stored is deleted.
+    try {
+      this.configService?.deleteRetiredSsoDeviceCookies();
+    } catch (error) {
+      log.warn('Could not delete retired trusted-device state:', describeErrorSafely(error));
+    }
   }
 
   /**
@@ -93,8 +98,7 @@ export class MainAuthService {
     if (!handle || handle.options.target !== 'yanhekt') return { ...EXPIRED_CHALLENGE };
 
     try {
-      const { tokens, durableCookies } = await finishSecondFactor(handle, code);
-      this.rememberDevice(durableCookies);
+      const { tokens } = await finishSecondFactor(handle, code);
       log.debug('Second factor completed');
       return await this.finishMainSignIn(tokens);
     } catch (error) {
@@ -121,8 +125,7 @@ export class MainAuthService {
     const handle = claimChallenge(challengeId);
     if (!handle || handle.options.target !== 'yanhe2') return { ...EXPIRED_CHALLENGE };
     try {
-      const { tokens, durableCookies } = await finishSecondFactor(handle, code);
-      this.rememberDevice(durableCookies);
+      const { tokens } = await finishSecondFactor(handle, code);
       return await this.adoptYanhe2(tokens, expectedAccount);
     } catch (error) {
       return this.toFailure(error);
@@ -147,15 +150,9 @@ export class MainAuthService {
     return this.yanhe2Login(account, row.username, decrypted.value);
   }
 
+  /** No device cookies in or out: BIT does not trust devices (see `SignInOptions.trustDevice`). */
   private async startSignIn(username: string, password: string, options: SignInOptions) {
-    const outcome = await startPasswordSignIn(
-      username,
-      password,
-      this.configService?.getSsoDeviceCookies() ?? [],
-      options,
-    );
-    if (outcome.kind === 'signed_in') this.rememberDevice(outcome.durableCookies);
-    return outcome;
+    return startPasswordSignIn(username, password, [], options);
   }
 
   /** cbiz token is the result; a Yanhe 2.0 token alongside it is stored on a best-effort basis. */
@@ -184,41 +181,6 @@ export class MainAuthService {
   /** Discard a challenge the user backed out of. */
   cancelSmsChallenge(challengeId: string): void {
     abandonChallenge(challengeId);
-  }
-
-  /**
-   * Replace the remembered-device cookies with what this sign-in produced.
-   * Always a replace, even with an empty list: a successful sign-in is the
-   * authoritative answer to "what should be replayed next time", and skipping
-   * the empty write would leave whatever an older build persisted in place.
-   */
-  private rememberDevice(cookies: readonly StoredSsoCookie[]): void {
-    if (!this.configService) return;
-    try {
-      this.configService.setSsoDeviceCookies([...cookies]);
-    } catch (error) {
-      // Never let a persistence hiccup fail an otherwise-successful sign-in.
-      log.warn('Could not persist trusted-device state:', describeErrorSafely(error));
-    }
-  }
-
-  /**
-   * Older builds persisted every long-lived cookie the flow collected,
-   * including the yanhekt callback's bearer token. Rewrite the stored bag
-   * through the same filter the transport applies on seed, so those rows are
-   * deleted at launch instead of waiting for a sign-in that may never come.
-   */
-  private pruneStoredDeviceCookies(): void {
-    if (!this.configService) return;
-    try {
-      const stored = this.configService.getSsoDeviceCookies();
-      // Written back unconditionally: `getSsoDeviceCookies` already drops
-      // expired and malformed rows, so an unchanged count says nothing about
-      // what is on disk. With nothing stored the setter skips the write.
-      this.configService.setSsoDeviceCookies(keepableDurableCookies(stored));
-    } catch (error) {
-      log.warn('Could not prune trusted-device state:', describeErrorSafely(error));
-    }
   }
 
   private toFailure(error: unknown): LoginResult {

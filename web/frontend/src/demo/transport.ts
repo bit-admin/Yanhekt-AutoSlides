@@ -47,10 +47,17 @@ function num(params: URLSearchParams, key: string, fallback: number): number {
  * (extraction folders) and one with several (server slides) answer in their
  * own shapes.
  */
+/** The builtin classifier: `{ mode, images }` in, a chat-completions body out. */
 function aiCompletion(body: unknown): Response {
-  const images = typeof body === "string" ? body.split('"type":"image_url"').length - 1 : 0;
+  let request: { mode?: unknown; images?: unknown } = {};
+  try {
+    if (typeof body === "string") request = JSON.parse(body) as typeof request;
+  } catch {
+    // An unreadable body reads as one image.
+  }
+  const images = Array.isArray(request.images) ? request.images.length : 1;
   const content = JSON.stringify(
-    images > 1
+    request.mode === "batch"
       ? Object.fromEntries(Array.from({ length: images }, (_, i) => [`image_${i}`, "slide"]))
       : { classification: "slide" },
   );
@@ -149,8 +156,8 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
     );
   }
 
-  if (path === "/api/login") {
-    // Always answer with the second factor: it is the interesting half of the
+  if (path === "/api/login" || path === "/api/login/sms/send") {
+    // Always answer with the second factor (texting a deferred one's code too): it is the interesting half of the
     // flow, and the demo's whole point is showing what sign-in looks like.
     return json(
       {
@@ -171,12 +178,10 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
       status: "signed_in",
       yanhekt: { token: demo.DEMO_TOKEN, user: demo.demoUser() },
       yanhe2: { status: "signed_in", session: demoSignIn() },
-      deviceKeepsake: "demo-keepsake",
     });
   }
 
-  if (path.startsWith("/api/ai/")) return aiCompletion(body);
-  if (path === "/api/share/get") return json({ error: "not found" }, 404);
+  if (path === "/api/ai/classify") return aiCompletion(body);
   // The course index (earlier-term search, session-id fallback).
   if (path === "/api/index/search") {
     const q = params.get("q") ?? "";
@@ -215,6 +220,27 @@ function externalRoutes(url: URL): Response | null {
         },
       ],
     });
+  }
+  if (url.hostname === "api.github.com" && url.pathname.endsWith("/contents/docs/README.md")) {
+    // Developer Docs' catalogue: one table row, in docs/README.md's shape.
+    return new Response(
+      '<article class="markdown-body"><div class="markdown-heading"><h2 class="heading-element">Start here</h2>' +
+        '<a id="user-content-start-here" class="anchor" href="#start-here"></a></div>' +
+        '<table><thead><tr><th>Page</th><th>What it covers</th></tr></thead><tbody>' +
+        '<tr><td><a href="overview.md">overview.md</a></td><td>The packages and how they fit together</td></tr>' +
+        "</tbody></table></article>",
+      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  }
+  if (url.hostname === "api.github.com" && (url.pathname.endsWith("/readme") || url.pathname.includes("/contents/"))) {
+    // A Documentation page (and the Apps page's docs tab) asks for Markdown
+    // rendered as HTML, in the markup shape GitHub sends.
+    return new Response(
+      '<article class="markdown-body"><h1>Demo</h1><div class="markdown-heading"><h2 class="heading-element">Demo</h2>' +
+        '<a id="user-content-demo" class="anchor" href="#demo"></a></div>' +
+        "<p>This is the no-login tour, so the manual from GitHub is not loaded here.</p></article>",
+      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
   }
   if (url.hostname === "api.github.com") {
     // The Apps page asks for the desktop app's latest release; asset names are

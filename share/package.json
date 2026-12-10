@@ -3,15 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "AutoSlides share viewer (v1) + Index API over the yanhekt-index D1 database — Cloudflare Worker.",
+  "description": "AutoSlides slide viewer (v1) and Index site — a static Cloudflare Worker; their API is served by ../web.",
   "scripts": {
     "dev": "vite",
     "dev:site": "vite -c vite.site.config.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "npm run clean && vite build && vite build -c vite.site.config.ts && node -e \"require('node:fs').cpSync('public', 'dist', { recursive: true })\" && npm run build:demo",
-    "build:demo": "vite build -c vite.demo-v1.config.ts",
-    "demo": "vite -c vite.demo-v1.config.ts",
-    "screenshots": "node scripts/screenshots.mjs",
+    "build": "npm run clean && vite build && vite build -c vite.site.config.ts && node -e \"require('node:fs').cpSync('public', 'dist', { recursive: true })\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "wrangler dev",
@@ -27,10 +24,9 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
-    "playwright": "^1.61.0",
     "typescript": "^5.6.3",
     "vite": "^6.0.7",
     "vitest": "^4.1.11",
-    "wrangler": "^4.149.0"
+    "wrangler": "^4.173.0"
   }
 }

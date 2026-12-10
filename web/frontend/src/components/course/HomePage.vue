@@ -1,11 +1,6 @@
 <template>
   <div ref="pageEl" class="home-page custom-scrollbar">
     <template v-if="isLoggedIn">
-      <!-- Greeting & Header -->
-      <div class="home-hero">
-        <h1 class="home-greeting">{{ greetingText }}</h1>
-      </div>
-
       <!-- YouTube-style scrollable horizontal chips -->
       <div class="chips-container custom-scrollbar-x">
         <button
@@ -125,11 +120,6 @@
                 <span class="pulse-dot"></span>
                 {{ getCourseStatusText(course.status, t) }}
               </span>
-              <div class="video-hover-overlay">
-                <svg class="play-arrow" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              </div>
             </div>
 
             <!-- Avatar + Meta Row -->
@@ -186,11 +176,6 @@
               </div>
               <!-- Course ID Badge -->
               <span class="video-badge badge-id">#{{ course.id }}</span>
-              <div class="video-hover-overlay">
-                <svg class="play-arrow" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              </div>
             </div>
 
             <!-- Avatar + Meta Row -->
@@ -225,7 +210,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPersonalLiveList, getPersonalCourseList } from '../../lib/api'
 import {
@@ -256,8 +241,8 @@ const ROW_FETCH_SIZE = 16
 const pageEl = ref<HTMLElement | null>(null)
 useKeepScroll(pageEl)
 
-const { t, locale } = useI18n()
-const { isLoggedIn, userNickname, userId } = authStore
+const { t } = useI18n()
+const { isLoggedIn, userId } = authStore
 const { activeNav, navigate } = navigationStore
 const { openSavedSearch } = useSearchPage()
 
@@ -355,18 +340,6 @@ onUnmounted(() => {
   window.removeEventListener('resize', syncSearchErrorPos)
 })
 
-const greetingText = computed(() => {
-  const hour = new Date().getHours()
-  const zh = locale.value.startsWith('zh')
-  const name = userNickname.value
-  let base: string
-  if (hour >= 5 && hour < 12) base = zh ? '早上好' : 'Good morning'
-  else if (hour >= 12 && hour < 18) base = zh ? '下午好' : 'Good afternoon'
-  else if (hour >= 18 && hour < 21) base = zh ? '晚上好' : 'Good evening'
-  else base = zh ? '夜深了' : 'Good night'
-  return name ? (zh ? `${base}，${name}` : `${base}, ${name}`) : base
-})
-
 const liveStreams = ref<Course[]>([])
 const recordings = ref<Course[]>([])
 const isLoadingLive = ref(false)
@@ -443,25 +416,6 @@ watch(activeNav, (nav) => {
   color: var(--text-primary);
 }
 
-.home-hero {
-  margin-bottom: 1.5rem;
-}
-
-.home-greeting {
-  margin: 0;
-  font-family: Roboto, Inter, sans-serif;
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.03rem;
-  color: var(--text-primary);
-}
-
-.home-tagline {
-  margin: 0.25rem 0 0;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
-}
-
 /* Horizontal scrolling chips */
 .chips-container {
   display: flex;
@@ -469,7 +423,6 @@ watch(activeNav, (nav) => {
   overflow-x: auto;
   padding: 0.5rem 0 1.25rem;
   margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--border-color);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -704,31 +657,6 @@ watch(activeNav, (nav) => {
   color: var(--text-muted);
 }
 
-.video-hover-overlay {
-  position: absolute;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-
-.video-card:hover .video-hover-overlay {
-  opacity: 1;
-}
-
-.play-arrow {
-  color: #ffffff;
-  transform: scale(0.9);
-  transition: transform 0.2s;
-}
-
-.video-card:hover .play-arrow {
-  transform: scale(1.1);
-}
 
 /* YouTube Badges */
 .video-badge {
@@ -856,13 +784,40 @@ watch(activeNav, (nav) => {
   font-size: 0.8125rem;
 }
 
-/* One card-sized slot in the grid, so an empty row keeps a row's shape. */
+/* One card-sized slot in the grid, so an empty row keeps a row's shape. It
+   wears the fallback cover, dimmed like a card's thumbnail, so it reads as a
+   course card with nothing in it. */
 .row-empty-card {
+  position: relative;
   display: flex;
   min-width: 0;
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--border-color);
   border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+}
+
+.row-empty-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../../assets/course-cover.webp') center / cover no-repeat;
+  filter: brightness(0.88) contrast(1.02);
+}
+
+.row-empty-card > * {
+  position: relative;
+}
+
+/* White with a shadow, like a card's title, in either theme. */
+.row-empty-card :deep(.no-courses-empty) {
+  color: #ffffff;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.row-empty-card :deep(.no-courses-empty svg) {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
 
 @media (max-width: 1024px) {

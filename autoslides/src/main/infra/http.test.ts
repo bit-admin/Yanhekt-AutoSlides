@@ -34,7 +34,7 @@ describe('request routing', () => {
     const client = createHttpClient();
     const net = recorder();
     client.defaults.adapter = net.adapter;
-    await client.get('https://openai.ruc.edu.kg/model');
+    await client.get('https://api.yanhekt.org/v1/model');
     await client.get('https://cbiz.yanhekt.cn/v1/user');
     expect(net.seen[0].httpsAgent?.constructor.name).toBe('HttpsProxyAgent');
     expect(net.seen[1].httpsAgent).toBeUndefined();

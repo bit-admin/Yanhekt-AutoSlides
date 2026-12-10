@@ -109,8 +109,17 @@ jobs:
       fail-fast: false
       matrix:
         dir: [autoslides, web, share]
-        # No audit allowances. To add one, give each package an `allow:` entry
-        # under `include:` (scripts/audit-gate.mjs `--allow ID:pkg:range`).
+        # Allowances: an `allow:` entry per package under `include:`
+        # (scripts/audit-gate.mjs `--allow 'ID:pkg:<major'`, quoted for the
+        # shell), each with its reason. Remove one when upstream moves on.
+        include:
+          # glob 7.2.3, only under electron-builder (@electron/asar 3.4.1 and
+          # rimraf 2.6.3, build time). The flaw is in glob 9+'s ignore code,
+          # which builds a pattern from the cwd; glob 7 does not, and nothing
+          # here passes `ignore`. The fixed glob 14 has another API, and the
+          # asar that uses it is ESM-only, so app-builder-lib cannot load it.
+          - dir: autoslides
+            allow: "--allow 'GHSA-c6wh-w8c3-cv3g:glob:<8'"
     defaults:
       run:
         working-directory: ${{ matrix.dir }}

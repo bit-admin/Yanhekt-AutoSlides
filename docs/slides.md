@@ -30,7 +30,7 @@ Desktop toggles: `enableAIFiltering`, `distinguishMaybeSlide`, `enableAutoCropAI
 
 Automated crops call `crop:apply(…, autoCropped = true, isAutomated = true)`, which sets `cropped` only, never the human `edited` latch.
 
-AI dispatch in watch mode is **arity-based**: one image → single-image endpoint + the `'live'`-keyed prompt; more → batch + the `'recorded'`-keyed prompt. Storage keys stay `live` / `recorded`. On desktop, kept frames can then go to the active Obsidian or Notion watch-notes sink.
+AI dispatch in watch mode is **arity-based**: one image → single-image endpoint + the `'live'`-keyed prompt; more → batch + the `'recorded'`-keyed prompt. Storage keys stay `live` / `recorded`. Every prompt must show the JSON reply the app reads (`@common/aiPromptGuard`); the words in prose do not count. The single prompt needs `{"classification": "<label>"}` for each class, the batch prompt a reply object starting at `"image_0"` and an `"image_N": "<label>"` value for each class (classes: `slide`, `not_slide`, plus `may_be_slide_edit` with Distinguish on). Settings refuses to save a prompt without them (all LLM services), and main sends the default instead of a stored prompt that lacks them. On desktop, kept frames can then go to the active Obsidian or Notion watch-notes sink.
 
 **Stage 3: auto-crop detector** (`renderer/shared/autoCrop/`). Modes `canny_then_yolo` (default), `canny_only`, `yolo_only`. YOLO runs on `onnxruntime-web/wasm`, single-threaded (no SharedArrayBuffer). Built-in model in `resources/models/`; a custom model is copied to `<userData>/models/` and falls back to the built-in one if missing. The Developer Image Lab draws its box in memory, with no disk writes.
 
@@ -63,7 +63,7 @@ It is installed and updated as the **AutoSlides Extractor Helper** (`main/extrac
 
 **`timeline.json`** (`SLIDE_TIMELINE_VERSION = 1`): an append-mostly `events` log plus a `resolutions` map. Writers: builtin recorded extraction (`video.currentTime`), Qt (media PTS, `extractor: "qt"`), and Yanhe 2.0 server slides (`'yanhe2'`). Live, Web Capture and offline extraction leave the file absent. Gaps are first-class (`unstable`, `ai_filtered`, `exclusion`, `manual_trash`). Phase-1 and 3b duplicates pass `TrashMetadata.duplicateOf` and **relink** the later event to the first-kept file. The player clock for Qt timelines is derived (`timelineOrigin` / `timelineOnPlayerClock`); never write the shifted copy back. A missing file means no timeline (no backfill from file names).
 
-Consumers: the Lectures slides strip (`deriveCues`), the Slides preview's Metadata view (`appearancesForFile`), v3 share links, Make Video.
+Consumers: the Lectures slides strip (`deriveCues`), the Slides preview's Metadata view (`appearancesForFile`), share links with a timeline, Make Video.
 
 **Files on disk** (`sidecarFile.ts`): atomic replace; a damaged file is set aside as `.damaged-<ms>`, an unreadable one is never written over. Trash and crop manifests are written under `withFolderLock`; trash is write-ahead (manifest line first, then rename), and a restore never overwrites an existing file. Exports (PDF/PPTX) go to a hidden partial and are renamed over the target.
 
@@ -73,19 +73,22 @@ Consumers: the Lectures slides strip (`deriveCues`), the Slides preview's Metada
 
 Canonical codec: `autoslides/src/shared/shareLink.ts` (copies in `web/` and `share/`, drift group `shareLink`).
 
-| Version | Contents | Status |
-|---|---|---|
-| v1 | Human title in `t` | **Rejected** on decode |
-| v2 | `c`/`s`/`l` ids + `p`/`n`/`h`/`o` images | Always accepted |
-| v3 | v2 + `t` delta-string timeline | Emitted when a usable slide timeline is included |
+A link is `https://share.yanhekt.org/v1#<header>.<hashes>`; both parts are base64url. Only payload version 4 is accepted; links from earlier versions are refused.
 
-`c` / `s` / `l` are course / session / live ids ([yanhekt/api.md §4](yanhekt/api.md#4-identity)); titles are read from Yanhekt when the link is opened. `t` (v3) = `idx:delta,idx:delta,…`: a 0-based index into `h`, integer seconds since the previous cue (the first delta is absolute). Reappearances reuse `idx`. The viewer rebuilds `timeline.json` via `shareTimeline`; it is **not** stored on the server. A downloaded ZIP's `timeline.json` is rebuilt the same way.
+| Part | Contents |
+|---|---|
+| header | JSON `{ v: 4, c?, s?, l?, p, o?, e?, t? }` |
+| hashes | the raw 16-byte md5 of every slide image, concatenated in slide order |
 
-**Images.** Slide images live in the public COSS bucket `images` on `coss.yanhekt.cn`, as `images/<YYYY>/<M>/<md5 of the bytes>.png`; a link carries short hashes. `resolveShareImages` (`shareResolve.ts`, drift group `shareResolve`) lists the bucket anonymously with S3 ListObjectsV2: a folder with one distinct hash asks `prefix=<YYYY>/<M>/<shortHash>&max-keys=1`, a folder with several shares one paginated `prefix=<YYYY>/<M>/` listing; then short hashes are matched to full keys. The share viewer, the web player and the desktop's Clone Slides from Link all resolve this way. Images are world-readable, and the products say so.
+`c` / `s` / `l` are course / session / live ids ([yanhekt/api.md §4](yanhekt/api.md#4-identity)); titles are read from Yanhekt when the link is opened. `p` is the default `YYYY/M` folder; `o` maps a slide index to another folder and `e` to an extension other than `png` (both sparse). `t` = `idx:delta,idx:delta,…`: a 0-based slide index, integer seconds since the previous cue (the first delta is absolute). Reappearances reuse `idx`. The viewer rebuilds `timeline.json` via `shareTimeline`; it is **not** stored on the server. A downloaded ZIP's `timeline.json` is rebuilt the same way.
 
-**Short links** (`/v1/s/<id>`) are stored in the share Worker's KV ([share.md](share.md)).
+**Images.** Slide images live in the public COSS bucket `images` on `coss.yanhekt.cn`, as `images/<YYYY>/<M>/<md5 of the bytes>.<ext>`. A link names each image in full, so `shareImages` builds every URL from the payload alone and nothing asks the bucket for a listing. The share viewer and the desktop's Clone Slides from Link both read images this way; an image the bucket does not have shows as a slide that could not be loaded (viewer) or fails the clone (desktop). Images are world-readable, and the products say so.
 
-**Legacy Yanhekt note metadata.** Previously imported Yanhekt Editor.js notes carry a `code` block with an `autoslides` key (`slides`, `timeline`, `note`). The web editor leaves the document intact; `noteImageShare.ts` reads the optional legacy timeline and lecture ids to keep generating compatible v3 links. Ordinary image-only shares from web Notes use v2. Neither app writes these blocks.
+A link costs about 22 characters per slide plus the timeline: 23 slides with a timeline make an 800-character link. Long links still work in a browser (the fragment is never sent to a server), but chat apps may break them, so the short link is the one to hand out.
+
+**Short links** (`/v1/s/<id>`) are stored in the web Worker's KV ([web.md](web.md#slide-share-short-links)).
+
+**Legacy Yanhekt note metadata.** Previously imported Yanhekt Editor.js notes carry a `code` block with an `autoslides` key (`slides`, `timeline`, `note`). The web editor leaves the document intact; `noteImageShare.ts` reads the optional legacy timeline and lecture ids to include them in the link it builds. Ordinary image-only shares from web Notes carry no timeline. Neither app writes these blocks.
 
 ---
 

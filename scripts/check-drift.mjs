@@ -54,13 +54,6 @@ const GROUPS = [
       ['share/src/lib/shareTimeline.ts'],
     ],
   },
-  {
-    name: 'shareResolve',
-    sides: [
-      ['autoslides/src/shared/shareResolve.ts'],
-      ['share/src/lib/shareResolve.ts'],
-    ],
-  },
   { name: 'academicTerm', sides: [['autoslides/src/shared/academicTerm.ts'], ['share/src/lib/term.ts']] },
   pair('courseCloud', 'autoslides/src/shared/courseCloud.ts', 'web/frontend/src/lib/courseCloud.ts'),
   pair('courseCloudPlan', 'autoslides/src/main/platform/courseCloud/courseCloudPlan.ts', 'web/frontend/src/lib/courseCloudPlan.ts'),
@@ -98,9 +91,9 @@ const GROUPS = [
   pair('videoErrorRecovery', 'autoslides/src/renderer/features/video/useVideoErrorRecovery.ts', 'web/frontend/src/composables/video/useVideoErrorRecovery.ts'),
   pair('requestCache', 'autoslides/src/renderer/shared/services/requestCache.ts', 'web/frontend/src/lib/requestCache.ts'),
   // The app's local search matches and orders like the online Index.
-  pair('courseIndexSearch', 'autoslides/src/main/platform/courseIndex/localSearch.ts', 'share/src/api/searchRank.ts'),
+  pair('courseIndexSearch', 'autoslides/src/main/platform/courseIndex/localSearch.ts', 'web/src/lib/courseIndex/searchRank.ts'),
   {
-    // The signing code only. share/ and indexer/ send just the finished
+    // The signing code only. indexer/ sends just the finished
     // client signature as hardcoded hex, pinned by golden-vector tests.
     name: 'yanhektCrypto',
     sides: [['autoslides/src/shared/crypto.ts'], ['web/src/lib/yanhektSignature.ts']],
@@ -115,11 +108,18 @@ const IDENTICAL = [
   // Behaviour cases both watch-progress copies must pass (each package runs
   // them against its own copy, so a rule changed on one side fails there).
   ['autoslides/src/shared/watchProgress.cases.json', 'web/frontend/src/lib/watchProgress.cases.json'],
-  // The share Worker's search must split text exactly as the indexer wrote it.
+  // The web Worker's Index search must split text exactly as the indexer wrote it.
+  ['indexer/src/grams.ts', 'web/src/indexer/grams.ts'],
+  // The web tests seed D1 through the indexer's own upload statements.
+  ['indexer/src/d1model.ts', 'web/src/indexer/d1model.ts'],
+  ['indexer/src/sql.ts', 'web/src/indexer/sql.ts'],
+  // The Index site asks the way the API parses (its query helpers and their word splitting).
+  ['web/src/lib/courseIndex/searchParams.ts', 'share/src/lib/courseIndex/searchParams.ts'],
   ['indexer/src/grams.ts', 'share/src/indexer/grams.ts'],
-  // The share tests seed D1 through the indexer's own upload statements.
-  ['indexer/src/d1model.ts', 'share/src/indexer/d1model.ts'],
-  ['indexer/src/sql.ts', 'share/src/indexer/sql.ts'],
+  // The web Worker sends the builtin AI the same prompt the browser sends a custom provider.
+  ['web/frontend/src/lib/ai/prompt.ts', 'web/src/lib/aiPrompt.ts'],
+  // The web Worker checks a fragment before shortening it the way the viewer decodes it.
+  ['share/src/lib/shareLink.ts', 'web/src/lib/shareLink.ts'],
   // The app opens the release files the indexer encrypts and signs.
   ['indexer/src/clientIndex.ts', 'autoslides/src/main/platform/courseIndex/clientIndex.ts'],
   // The app searches its local copy with the same word splitting as the Index.

@@ -53,7 +53,7 @@ export async function buildZip(
       'It is intended for personal study only under your own lawful access rights.',
       'Do not redistribute without authorisation from the rights holder.',
       '',
-      'See https://learn.ruc.edu.kg/copyright',
+      'See https://www.yanhekt.org/copyright',
       '',
     ].join('\n'),
   )

@@ -2,8 +2,8 @@ import JSZip from 'jszip';
 import { safeName, triggerDownload, urlExt } from './files';
 
 /**
- * Fetch every resolved image and bundle them into a zip of ordered
- * `Slide_NNN.<ext>` files. Unresolved images are skipped.
+ * Fetch every image and bundle them into a zip of ordered
+ * `Slide_NNN.<ext>` files. Images that fail to load are skipped.
  * When `timelineJson` is set, also writes `timeline.json` next to the slides.
  */
 export async function downloadAllZip(

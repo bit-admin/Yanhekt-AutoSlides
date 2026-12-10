@@ -9,8 +9,8 @@ import type { DevSsoExchange } from '@common/devSso';
 /** Response bodies (mostly the CAS HTML pages) are cut here. */
 export const MAX_BODY_CHARS = 24_000;
 
-/** Body fields that carry a secret: the password or SMS code, and CAS's phone handle. */
-const SECRET_FIELDS = new Set(['password', 'token', 'phone', 'tel', '_token', 'ticket']);
+/** Body fields that carry a secret: the password or SMS code, CAS's phone handle, and the risk engine's device id and token. */
+const SECRET_FIELDS = new Set(['password', 'token', 'phone', 'tel', '_token', 'ticket', 'cookievalue', 'responsetoken', 'risk_payload']);
 
 /** Query parameters that carry a secret. */
 const SECRET_PARAMS = new Set(['ticket', 'token', '_token']);

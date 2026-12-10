@@ -18,6 +18,7 @@ const exists = (name: string) => fs.access(path.join(root, name)).then(() => tru
 const service = () => new ShareService(
   { getAuthToken: () => null, getConfig: () => ({ outputDirectory: root }) } as never,
   {} as never,
+  {} as never,
 );
 const later = async (name: string) => (await fs.stat(path.join(root, name))).mtimeMs + 2 * HOUR;
 

@@ -1,6 +1,6 @@
 // The one place that knows how a request reaches Yanhekt's CDN over the campus
 // intranet. Every main-process caller (m3u8 downloader, mic-audio downloader,
-// playback proxy, LAN relay) goes through here.
+// playback proxy) goes through here.
 //
 // Campus intranet mode needs two things that a bare axios request cannot do:
 //
@@ -19,7 +19,7 @@
 // Two shapes are offered because the callers differ in lifetime:
 //
 //  - `IntranetAgentPool` + `intranetRequest` for long-lived callers (playback
-//    proxy, LAN relay, API client) that follow the live route request by request.
+//    proxy, API client) that follow the live route request by request.
 //  - `createIntranetAxios` for one download, which takes a snapshot of the
 //    route when it starts and keeps it until it ends.
 //

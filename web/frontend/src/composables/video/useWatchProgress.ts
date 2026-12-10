@@ -9,16 +9,18 @@
  * The desktop app PUTs the playhead on a 5-second wall-clock interval. Doing
  * that here would cost ~1000 Worker requests per 90-minute lecture, four times
  * what streaming it costs. So instead the hls.js fragment loader appends the
- * playhead to each `/segment` URL as `p=`, and the relay Worker forwards it to
- * Yanhekt as a subrequest — which Cloudflare does not bill as a request. The
- * relay cannot work the position out for itself: hls.js fetches up to a full
+ * session and playhead to the `/hls/` segment URLs it fetches while playing
+ * (`sid=`, `p=`), sends the login token as `Authorization: Bearer` on those
+ * requests only, and the Worker forwards the playhead to Yanhekt as a
+ * subrequest — which Cloudflare does not bill as a request. The
+ * Worker cannot work the position out for itself: hls.js fetches up to a full
  * buffer (30s) ahead of the playhead, so a segment's own media offset would
  * resume the lecture roughly a minute late.
  *
  * **The heartbeat is free or it does not happen.** Where the piggyback cannot
- * run — native HLS has no loader to hook, and an older or LAN relay ignores
- * `sid` — we do *not* fall back to a billed wall-clock heartbeat. Progress is
- * simply recorded at the edges instead:
+ * run — native HLS has no loader to hook —
+ * we do *not* fall back to a billed wall-clock heartbeat. Progress is simply
+ * recorded at the edges instead:
  *
  *  - **On pause**, detected from the play→pause edge in the local tick below
  *    rather than a listener, so it covers the button, the keyboard, media keys,
@@ -76,7 +78,7 @@ export interface WatchProgressSync {
   /** Server position to open at, or null for the beginning. Safe when disabled. */
   resume(): Promise<number | null>;
   /**
-   * An hls.js `fLoader` that appends the playhead to relay segment URLs, or
+   * An hls.js `fLoader` that turns `/hls/` segment requests into heartbeats, or
    * undefined when there is nothing to report — in which case hls.js keeps its
    * own default loader.
    */
@@ -85,6 +87,16 @@ export interface WatchProgressSync {
   start(): void;
   /** Stop reporting and send one last position. */
   stop(): void;
+}
+
+/** A same-origin `/hls/` address (the Worker's recorded media), absolute or root-relative. */
+function isRecordedMediaUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url, window.location.href);
+    return parsed.origin === window.location.origin && parsed.pathname.startsWith("/hls/");
+  } catch {
+    return false;
+  }
 }
 
 export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgressSync {
@@ -153,9 +165,10 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
     fragmentLoader() {
       if (!context()) return undefined;
 
-      // hls.js calls `load()` with the URL straight out of the playlist, which
-      // the relay already stamped with `sid=`. Appending the live playhead here
-      // is what turns a segment fetch into a heartbeat.
+      // hls.js calls `load()` with the URL straight out of the playlist.
+      // Appending the session and the live playhead, with the login token as
+      // a header on this request alone, is what turns a segment fetch into a
+      // heartbeat. Playlist, prefetch and paused fetches carry neither.
       const Base = Hls.DefaultConfig.loader as unknown as {
         new (config: HlsConfig): Loader<FragmentLoaderContext>;
       };
@@ -170,8 +183,10 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
           // on attach, and reporting those would push a lecture forward just
           // for having been opened.
           const now = opts.isPlaying() ? currentBucket() : null;
-          if (now && context_.url.includes("sid=")) {
-            context_.url = `${context_.url}&p=${now.bucket}`;
+          if (now && isRecordedMediaUrl(context_.url)) {
+            const sep = context_.url.includes("?") ? "&" : "?";
+            context_.url = `${context_.url}${sep}sid=${encodeURIComponent(now.sessionId)}&p=${now.bucket}`;
+            context_.headers = { ...context_.headers, Authorization: `Bearer ${now.token}` };
             lastReported = { sessionId: now.sessionId, bucket: now.bucket };
             noteWatchedPosition(now.token, now.sessionId, now.bucket);
           }
@@ -182,8 +197,8 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
 
     start() {
       // Nothing to report for: don't leave an interval or a listener behind.
-      // The relay was told at open time whether to report, so a mid-playback
-      // opt-in could not take effect anyway.
+      // The fragment loader is chosen when the player opens, so a
+      // mid-playback opt-in could not take effect anyway.
       if (!context()) return;
       if (!onPageHide) {
         // A closed tab never reaches stop(); this is the only chance to record

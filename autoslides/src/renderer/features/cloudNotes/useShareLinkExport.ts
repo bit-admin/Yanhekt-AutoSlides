@@ -29,13 +29,11 @@ export interface ShareExportItem {
   downloaded: number
   /** Total images to write. */
   total: number
-  /** Referenced images that could not be resolved. */
-  missing: number
   /** Destination folder (resolved on conflict-check / prepare). */
   dir?: string
   /** Basename of the existing/destination folder (used for replace cleanup). */
   folderName?: string
-  /** Reconstructed timeline.json from a v3 share payload. */
+  /** Reconstructed timeline.json when the link carries a timeline. */
   timeline?: SlideTimeline | null
   /** Lecture facts from the link, for the folder's metadata.json. */
   lectureMeta?: ShareLectureMeta | null
@@ -146,9 +144,7 @@ export function useShareLinkExport() {
         : undefined
       const recorded = await window.electronAPI.drive.recordClone(stage, { source: sourceOf(row), slides: written, sourceLink }).catch(() => null)
       if (!recorded?.ok) { log.warn('Clone metadata was not written'); fail(row, 'unchanged', 'metadata'); return }
-      // A partial clone compacts image numbers, so the original timeline would
-      // point some timestamps at the wrong images: it is left out on purpose.
-      if (row.timeline && row.missing === 0) {
+      if (row.timeline) {
         // JSON-clone: `row` is inside a ref (DataCloneError otherwise, CLAUDE.md).
         const saved = await window.electronAPI.slideTimeline.write(stage, JSON.parse(JSON.stringify(row.timeline))).catch(() => null)
         if (!saved?.success) { fail(row, 'unchanged', 'timeline'); return }
@@ -224,7 +220,6 @@ export function useShareLinkExport() {
         status: 'pending',
         downloaded: 0,
         total: result.urls.length,
-        missing: result.missing,
         timeline: result.timeline ?? null,
         lectureMeta: result.lectureMeta ? JSON.parse(JSON.stringify(result.lectureMeta)) : null,
         sourceLink: result.sourceLink,

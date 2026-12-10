@@ -208,24 +208,6 @@
     "logYanhektCatalog": {
       "type": "boolean"
     },
-    "localRelayEnabled": {
-      "type": "boolean"
-    },
-    "localRelayPort": {
-      "type": "number"
-    },
-    "localRelayWhitelistEnabled": {
-      "type": "boolean"
-    },
-    "localRelayIncludeCurrentToken": {
-      "type": "boolean"
-    },
-    "localRelayTokenWhitelist": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
     "accounts": {
       "type": "array",
       "items": {

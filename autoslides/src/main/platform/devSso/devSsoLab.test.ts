@@ -16,9 +16,7 @@ vi.mock('@main/platform/campusSso/casFlow', () => ({
 }));
 
 import { DevSsoLab } from './devSsoLab';
-import type { ConfigService } from '@main/platform/configService';
 
-const config = { getSsoDeviceCookies: () => [] } as unknown as ConfigService;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const request = { username: 'u', password: 'p', target: 'yanhekt' as const, useTrustedDevice: false, stepMode: false };
 
@@ -43,13 +41,13 @@ describe('DevSsoLab', () => {
   beforeEach(() => {
     flow.start.mockReset();
     flow.finish.mockReset();
-    lab = new DevSsoLab(config, () => true);
+    lab = new DevSsoLab(() => true);
     last = null;
     lab.subscribe((s) => { last = s; });
   });
 
   it('refuses outside developer mode', () => {
-    const off = new DevSsoLab(config, () => false);
+    const off = new DevSsoLab(() => false);
     expect(() => off.start(request)).toThrow(/Developer mode/);
   });
 
@@ -151,5 +149,22 @@ describe('DevSsoLab', () => {
     lab.setReveal(false);
     expect(JSON.stringify(last)).not.toContain(token);
     expect(JSON.stringify(last)).not.toContain('cookie-secret');
+  });
+
+  it('asks for device trust and the risk fingerprint, and offers the last run device cookies to the next', async () => {
+    const kept = { name: 'device', value: 'd1', host: 'sso.bit.edu.cn', path: '/', expiresAt: Date.now() + 60_000 };
+    flow.start.mockResolvedValue({ kind: 'signed_in', tokens: { yanhekt: '0123456789abcdef0123456789abcdef' }, durableCookies: [kept] });
+    expect(last?.storedTrustedCookies ?? 0).toBe(0);
+    lab.start(request);
+    await tick();
+    expect(flow.start.mock.calls[0][3]).toEqual({ target: 'yanhekt', alsoYanhe2: false, trustDevice: true, riskFingerprint: true });
+    expect(last?.storedTrustedCookies).toBe(1);
+
+    lab.start({ ...request, useTrustedDevice: true });
+    await tick();
+    expect(flow.start.mock.calls[1][2]).toEqual([kept]);
+    lab.start(request);
+    await tick();
+    expect(flow.start.mock.calls[2][2]).toEqual([]);
   });
 });

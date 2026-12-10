@@ -1,7 +1,7 @@
 // `autoslides config [key [value]]`: the app settings the commands follow.
 //
 // Only the keys in `SETTINGS` are shown, never the whole config: the stored
-// config also holds account tokens (`accounts`, the relay whitelist), personal
+// config also holds account tokens (`accounts`), personal
 // paths and internal state. Each key is one a command run needs (owner
 // 2026-12-01): where files go, which route, whether slides are extracted and
 // post-processed after a download or task, how Yanhe 2.0 subtitles are timed,

@@ -132,19 +132,12 @@ const cacheManagement = useCacheManagement()
 
 const pHashExclusion = usePHashExclusion()
 
-const aiSettings = useAISettings({
-  tokenManager: auth.tokenManager
-})
+const aiSettings = useAISettings()
 
-// Built-in model info is fetched with the login token, so refetch whenever the
-// active identity changes. Auth state is shared, but sign-in happens through
-// several useAuth() instances (left-panel and onboarding SignInModal, SMS code,
-// browser login, account switch, pasted token) — watching the shared refs
-// covers every path, where a per-instance success callback missed most of them.
-// Sign-out lands here too and flips the panel back to "log in to view".
-watch([auth.isLoggedIn, auth.userId], () => {
-  aiSettings.refreshBuiltinModel()
-})
+// The built-in AI's status needs no sign-in: fetched once from app start
+// (LeftPanel's mount joins the same request), then on Refresh or a run that
+// finds it paused.
+aiSettings.refreshBuiltinModel()
 
 const advancedSettings = useAdvancedSettings(
   {

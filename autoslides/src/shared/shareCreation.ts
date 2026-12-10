@@ -6,13 +6,11 @@ import {
   SHARE_PATH,
   type ShareIdentity,
 } from './shareLink';
-import { COSS_HOST } from './shareResolve';
 import { shareTimelineDelta } from './shareTimeline';
 import type { SlideTimeline } from './sidecars/timeline';
 
-// The share Worker's POST /v1/api/shorten caps the fragment at 8 KiB.
-export const MAX_SHORTENABLE_FRAGMENT_BYTES = 8192;
-const PUBLIC_IMAGE_PREFIX = `${COSS_HOST}/images/`;
+// POST /api/share/shorten caps the fragment at 32 KiB.
+export const MAX_SHORTENABLE_FRAGMENT_BYTES = 32_768;
 
 interface ShareSlide {
   /** The original filename from the timeline, not the CDN basename. */
@@ -31,13 +29,11 @@ export function buildSlideShareLink(
   slides: readonly ShareSlide[],
   timeline?: SlideTimeline | null,
 ) {
-  const shareable = slides.filter(({ url }) =>
-    url.startsWith(PUBLIC_IMAGE_PREFIX) && parseCossImageUrl(url) !== null,
-  );
+  const shareable = slides.filter(({ url }) => parseCossImageUrl(url) !== null);
   if (shareable.length === 0) return null;
 
   const t = shareTimelineDelta(timeline, shareable.map(({ filename }) => filename));
-  const payload = buildSharePayload(identity, shareable.map(({ url }) => url), undefined, { t });
+  const payload = buildSharePayload(identity, shareable.map(({ url }) => url), { t });
   const fragment = encodeSharePayload(payload);
   return {
     fragment,

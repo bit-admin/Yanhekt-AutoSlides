@@ -1,9 +1,10 @@
 /**
  * Built-in AI request + completion settings.
  *
- * AutoSlides 5.0.0+ (UA later than 4.4.1) receives these on GET /model.
- * Older workers / a legacy `{ model }` body fall back to the hardcoded
- * constants below. Clients lock both groups when serviceType === 'builtin'.
+ * The app reads these from GET /v1/model on the API host, with `status` and an
+ * optional `notice` (whether the built-in AI is paused, and why). A legacy
+ * `{ model }` body or a failed fetch falls back to the hardcoded constants
+ * below. Clients lock both groups when serviceType === 'builtin'.
  */
 
 export type BuiltinThinkingKey = 'enable_thinking' | 'thinking';
@@ -28,6 +29,18 @@ export interface BuiltinCompletionParams {
 export interface BuiltinModelInfo extends AIRequestSettings {
   model: string;
   requestBody: BuiltinCompletionParams;
+}
+
+/** A short message from the service, in Chinese and English. */
+export interface BuiltinNotice {
+  en?: string;
+  zh?: string;
+}
+
+/** The built-in AI's settings plus whether it is available now. */
+export interface BuiltinModelState extends BuiltinModelInfo {
+  status: 'available' | 'paused';
+  notice: BuiltinNotice | null;
 }
 
 export const BUILTIN_AI_REQUEST_SETTINGS: AIRequestSettings = {
@@ -150,6 +163,36 @@ export function parseBuiltinModelResponse(data: unknown, fallbackModel: string):
     ),
     requestBody: parseBuiltinCompletionParams(rawBody)
   };
+}
+
+/** Legacy sentinel model name for "switched off". */
+export const BUILTIN_TEMP_UNAVAILABLE_MODEL = 'TEMP_UNAVAILABLE';
+
+function parseNoticeText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 500) : undefined;
+}
+
+/** `status` and `notice` of a GET /v1/model body; paused also for the legacy `TEMP_UNAVAILABLE` model. */
+export function parseBuiltinStatus(data: unknown): { status: 'available' | 'paused'; notice: BuiltinNotice | null } {
+  const obj = data && typeof data === 'object' && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : {};
+  const paused = obj.status === 'paused' || obj.model === BUILTIN_TEMP_UNAVAILABLE_MODEL;
+  let notice: BuiltinNotice | null = null;
+  if (paused && obj.notice && typeof obj.notice === 'object' && !Array.isArray(obj.notice)) {
+    const raw = obj.notice as Record<string, unknown>;
+    const en = parseNoticeText(raw.en);
+    const zh = parseNoticeText(raw.zh);
+    if (en || zh) notice = { ...(en ? { en } : {}), ...(zh ? { zh } : {}) };
+  }
+  return { status: paused ? 'paused' : 'available', notice };
+}
+
+/** The notice in the UI language: Chinese for zh, English otherwise; either when only one is given. */
+export function builtinNoticeText(notice: BuiltinNotice | null | undefined, locale: string): string {
+  if (!notice) return '';
+  const preferZh = locale.toLowerCase().startsWith('zh');
+  return (preferZh ? notice.zh || notice.en : notice.en || notice.zh) ?? '';
 }
 
 export function toAIRequestSettings(info: AIRequestSettings): AIRequestSettings {

@@ -1,162 +1,150 @@
 import { describe, it, expect } from 'vitest';
 import { SHARE_ORIGIN } from './serviceUrls';
 import {
+  COSS_HOST,
   encodeSharePayload,
   decodeSharePayload,
   buildSharePayload,
   buildShareUrl,
   parseCossImageUrl,
   parseShareLink,
-  shareImageRefs,
-  sharePayloadIdentity,
+  shareImages,
   encodeShareTimeline,
   decodeShareTimeline,
   payloadHasTimeline,
-  precheckShareLinkTimeline,
   type SharePayload,
 } from './shareLink';
 
-const HOST = 'https://coss.yanhekt.cn';
-const hash = (h: string) => `${HOST}/images/2026/6/${h}.png`;
+const image = (h: string, prefix = '2026/6', ext = 'png') => `${COSS_HOST}/images/${prefix}/${h}.${ext}`;
 const IDS = { courseId: '70101', sessionId: '850101' };
+const A = 'a'.repeat(32);
+const B = 'b'.repeat(32);
+const C = '0123456789abcdef0123456789abcdef';
+
+/** base64url of a string, for hand-made fragments. */
+const b64 = (text: string) => btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 describe('shareLink codec', () => {
   it('round-trips a payload through encode → decode', () => {
-    const payload: SharePayload = { v: 2, c: '70101', s: '850101', p: '2026/6', n: 7, h: 'abc1234def5678' };
-    const decoded = decodeSharePayload(encodeSharePayload(payload));
-    expect(decoded).toEqual(payload);
+    const payload: SharePayload = { v: 4, c: '70101', s: '850101', p: '2026/6', h: [A, C] };
+    expect(decodeSharePayload(encodeSharePayload(payload))).toEqual(payload);
   });
 
   it('decodes a fragment with or without a leading #', () => {
-    const payload: SharePayload = { v: 2, c: '1', p: '2026/6', n: 7, h: 'abc1234' };
+    const payload: SharePayload = { v: 4, c: '1', p: '2026/6', h: [C] };
     const frag = encodeSharePayload(payload);
     expect(decodeSharePayload(frag)).toEqual(payload);
     expect(decodeSharePayload('#' + frag)).toEqual(payload);
   });
 
-  it('rejects junk / wrong version / non-digit ids', () => {
+  it('writes a JSON header and the raw md5 bytes as two base64url parts', () => {
+    const frag = encodeSharePayload({ v: 4, p: '2026/6', h: [A, B] });
+    const [header, hashes] = frag.split('.');
+    expect(JSON.parse(atob(header.replace(/-/g, '+').replace(/_/g, '/')))).toEqual({ v: 4, p: '2026/6' });
+    // 32 bytes → 43 base64url characters.
+    expect(hashes).toHaveLength(43);
+  });
+
+  it('rejects junk, other versions, earlier link shapes and bad fields', () => {
+    const hashes = encodeSharePayload({ v: 4, p: '2026/6', h: [A] }).split('.')[1];
+    const withHeader = (header: object, tail = hashes) => `${b64(JSON.stringify(header))}.${tail}`;
     expect(decodeSharePayload('')).toBeNull();
     expect(decodeSharePayload('not-base64!!')).toBeNull();
-    expect(decodeSharePayload(btoa('{"v":1,"t":"x","p":"2026/6","n":7,"h":"abc"}'))).toBeNull();
-    expect(decodeSharePayload(btoa('{"v":2}'))).toBeNull();
-    const bad = encodeSharePayload({ v: 2, c: 'nope', p: '2026/6', n: 7, h: 'abc1234' });
-    expect(decodeSharePayload(bad)).toBeNull();
+    // The earlier shape: base64 JSON with short hashes and no second part.
+    expect(decodeSharePayload(b64('{"v":3,"p":"2026/6","n":7,"h":"abc1234","t":"0:0"}'))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 3, p: '2026/6' }))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, p: '2026/6' }, ''))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, p: '2026/6' }, 'AAAA'))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, p: '../x' }))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, c: 'nope', p: '2026/6' }))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, p: '2026/6', o: { 0: '../x' } }))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, p: '2026/6', o: { 1: '2026/7' } }))).toBeNull();
+    expect(decodeSharePayload(withHeader({ v: 4, p: '2026/6', e: { 0: 'p/ng' } }))).toBeNull();
+    expect(decodeSharePayload(`${withHeader({ v: 4, p: '2026/6' })}.extra`)).toBeNull();
   });
 
   it('parses coss image URLs and ignores others', () => {
-    expect(parseCossImageUrl(hash('a'.repeat(32)))).toEqual({ prefix: '2026/6', hash: 'a'.repeat(32), ext: 'png' });
+    expect(parseCossImageUrl(image(A))).toEqual({ prefix: '2026/6', hash: A, ext: 'png' });
     expect(parseCossImageUrl('https://example.com/foo.png')).toBeNull();
-    expect(parseCossImageUrl('https://coss.yanhekt.cn/images/2025/12/' + 'b'.repeat(32) + '.jpg'))
-      .toEqual({ prefix: '2025/12', hash: 'b'.repeat(32), ext: 'jpg' });
+    expect(parseCossImageUrl(`https://example.com/images/2026/6/${A}.png`)).toBeNull();
+    expect(parseCossImageUrl(`${COSS_HOST}/images/cover.png`)).toBeNull();
+    expect(parseCossImageUrl(image(B, '2025/12', 'jpg'))).toEqual({ prefix: '2025/12', hash: B, ext: 'jpg' });
   });
 
-  it('builds a payload with ids, the dominant prefix, and sparse overrides', () => {
-    const a = 'a'.repeat(32), b = 'b'.repeat(32), c = 'c'.repeat(32);
-    const urls = [
-      hash(a),
-      `${HOST}/images/2025/12/${b}.png`,
-      hash(c),
+  it('builds a payload with ids, the dominant folder, and sparse folder and extension entries', () => {
+    const payload = buildSharePayload(IDS, [
+      image(A),
+      image(B, '2025/12'),
+      image(C, '2026/6', 'jpg'),
       'https://example.com/not-coss.png',
-    ];
-    const payload = buildSharePayload(IDS, urls);
-    expect(payload.v).toBe(2);
-    expect(payload.c).toBe('70101');
-    expect(payload.s).toBe('850101');
-    expect(payload.p).toBe('2026/6');
-    expect(payload.n).toBe(7);
-    expect(payload.h).toBe(a.slice(0, 7) + b.slice(0, 7) + c.slice(0, 7));
-    expect(payload.o).toEqual({ '1': '2025/12' });
-    expect(sharePayloadIdentity(payload)).toEqual({
-      courseId: '70101',
-      sessionId: '850101',
-      liveId: undefined,
+    ]);
+    expect(payload).toEqual({
+      v: 4, c: '70101', s: '850101', p: '2026/6', h: [A, B, C], o: { 1: '2025/12' }, e: { 2: 'jpg' },
     });
+    expect(decodeSharePayload(encodeSharePayload(payload))).toEqual(payload);
   });
 
   it('records a live broadcast id without inventing a session', () => {
-    const payload = buildSharePayload({ courseId: '71001', liveId: '760952' }, [hash('e'.repeat(32))]);
-    expect(payload).toMatchObject({ v: 2, c: '71001', l: '760952' });
+    const payload = buildSharePayload({ courseId: '71001', liveId: '760952' }, [image(A)]);
+    expect(payload).toMatchObject({ v: 4, c: '71001', l: '760952' });
     expect(payload.s).toBeUndefined();
   });
 
-  it('expands payload back into per-image refs in order', () => {
-    const a = 'a'.repeat(32), b = 'b'.repeat(32), c = 'c'.repeat(32);
-    const payload = buildSharePayload(IDS, [hash(a), `${HOST}/images/2025/12/${b}.png`, hash(c)]);
-    const refs = shareImageRefs(payload);
-    expect(refs).toEqual([
-      { index: 0, prefix: '2026/6', short: a.slice(0, 7) },
-      { index: 1, prefix: '2025/12', short: b.slice(0, 7) },
-      { index: 2, prefix: '2026/6', short: c.slice(0, 7) },
-    ]);
+  it('builds every image URL back from the payload, in order', () => {
+    const urls = [image(A), image(B, '2025/12'), image(C, '2026/6', 'jpg')];
+    const payload = decodeSharePayload(encodeSharePayload(buildSharePayload(IDS, urls)))!;
+    expect(shareImages(payload).map((img) => img.url)).toEqual(urls);
+    expect(shareImages(payload)[1]).toEqual({ index: 1, prefix: '2025/12', hash: B, ext: 'png', url: urls[1] });
   });
 
-  it('parseShareLink reads long, short, bare, and invalid links', () => {
-    const url = buildShareUrl(buildSharePayload(IDS, [hash('e'.repeat(32))]));
+  it('parseShareLink reads long, short and bare links on the share host only', () => {
+    const url = buildShareUrl(buildSharePayload(IDS, [image(A)]));
     const frag = url.split('#')[1];
     expect(parseShareLink(url)).toEqual({ fragment: frag });
     expect(parseShareLink(`  ${url}\n`)).toEqual({ fragment: frag });
-    expect(parseShareLink('https://share.ruc.edu.kg/v1/s/k1erPIw4WM')).toEqual({ shortId: 'k1erPIw4WM' });
-    expect(parseShareLink('https://share.ruc.edu.kg/v1/s/k1erPIw4WM/')).toEqual({ shortId: 'k1erPIw4WM' });
+    expect(parseShareLink(`${SHARE_ORIGIN}/v1/#${frag}`)).toEqual({ fragment: frag });
+    expect(parseShareLink(`${SHARE_ORIGIN}/v1/s/k1erPIw4WM`)).toEqual({ shortId: 'k1erPIw4WM' });
+    expect(parseShareLink(`${SHARE_ORIGIN}/v1/s/k1erPIw4WM/`)).toEqual({ shortId: 'k1erPIw4WM' });
     expect(parseShareLink(frag)).toEqual({ fragment: frag });
     expect(parseShareLink('')).toBeNull();
     expect(parseShareLink('https://example.com/v1')).toBeNull();
+    expect(parseShareLink(`https://example.com/v1#${frag}`)).toBeNull();
+    expect(parseShareLink('https://share.ruc.edu.kg/v1/s/k1erPIw4WM')).toBeNull();
+    expect(parseShareLink(`${SHARE_ORIGIN}/elsewhere#${frag}`)).toBeNull();
+    // A single base64url word was the earlier bare shape.
+    expect(parseShareLink('eyJ2IjozfQ')).toBeNull();
   });
 
   it('buildShareUrl produces a fragment link on the share origin', () => {
-    const url = buildShareUrl(buildSharePayload(IDS, [hash('d'.repeat(32))]));
+    const url = buildShareUrl(buildSharePayload(IDS, [image(B)]));
     expect(url.startsWith(`${SHARE_ORIGIN}/v1#`)).toBe(true);
-    const frag = url.split('#')[1];
-    expect(decodeSharePayload(frag)?.c).toBe('70101');
-    expect(decodeSharePayload(frag)?.s).toBe('850101');
+    const payload = decodeSharePayload(url.split('#')[1]);
+    expect(payload).toMatchObject({ c: '70101', s: '850101', h: [B] });
   });
 
-  it('round-trips a v3 payload with a delta timeline', () => {
+  it('round-trips a payload with a delta timeline', () => {
     const payload: SharePayload = {
-      v: 3,
-      c: '61841',
-      s: '751112',
-      p: '2026/8',
-      n: 7,
-      h: 'abc1234def5678ghi9012',
-      t: '0:0,1:165,2:475,1:12',
+      v: 4, c: '61841', s: '751112', p: '2026/8', h: [A, B, C], t: '0:0,1:165,2:475,1:12',
     };
     const decoded = decodeSharePayload(encodeSharePayload(payload));
     expect(decoded).toEqual(payload);
     expect(payloadHasTimeline(decoded!)).toBe(true);
   });
 
-  it('rejects v3 with a malformed or out-of-range timeline', () => {
-    const base = { v: 3 as const, p: '2026/8', n: 7, h: 'abc1234def5678' };
+  it('rejects a malformed or out-of-range timeline', () => {
+    const base: SharePayload = { v: 4, p: '2026/8', h: [A, B] };
     expect(decodeSharePayload(encodeSharePayload({ ...base, t: 'nope' }))).toBeNull();
     expect(decodeSharePayload(encodeSharePayload({ ...base, t: '' }))).toBeNull();
     expect(decodeSharePayload(encodeSharePayload({ ...base, t: '9:0' }))).toBeNull();
   });
 
-  it('ignores t on a v2 payload and builds v3 only when t is valid', () => {
-    const v2: SharePayload = { v: 2, p: '2026/6', n: 7, h: 'abc1234', t: '0:0' };
-    const decoded = decodeSharePayload(encodeSharePayload(v2));
-    expect(decoded?.v).toBe(2);
-    expect(decoded?.t).toBeUndefined();
-    expect(payloadHasTimeline(decoded!)).toBe(false);
-
-    const built = buildSharePayload(IDS, [hash('e'.repeat(32))], 7, { t: '0:0,0:10' });
-    expect(built.v).toBe(3);
+  it('keeps t only when it is valid for the kept images', () => {
+    const built = buildSharePayload(IDS, [image(A)], { t: '0:0,0:10' });
     expect(built.t).toBe('0:0,0:10');
-    const skipped = buildSharePayload(IDS, [hash('e'.repeat(32))], 7, { t: '3:0' });
-    expect(skipped.v).toBe(2);
+    expect(payloadHasTimeline(built)).toBe(true);
+    const skipped = buildSharePayload(IDS, [image(A)], { t: '3:0' });
     expect(skipped.t).toBeUndefined();
-  });
-
-  it('precheckShareLinkTimeline accepts v3, rejects v2, defers short links', () => {
-    const v3 = buildShareUrl(buildSharePayload(IDS, [hash('e'.repeat(32))], 7, { t: '0:0,0:10' }));
-    const v2 = buildShareUrl(buildSharePayload(IDS, [hash('e'.repeat(32))]));
-    expect(precheckShareLinkTimeline(v3)).toBe('ok');
-    expect(precheckShareLinkTimeline(`  ${v3}  `)).toBe('ok');
-    expect(precheckShareLinkTimeline(v2)).toBe('no-timeline');
-    expect(precheckShareLinkTimeline(v2.split('#')[1])).toBe('no-timeline');
-    expect(precheckShareLinkTimeline('https://share.ruc.edu.kg/v1/s/k1erPIw4WM')).toBe('ok');
-    expect(precheckShareLinkTimeline('')).toBe('empty');
-    expect(precheckShareLinkTimeline('https://example.com/v1')).toBe('invalid');
+    expect(payloadHasTimeline(skipped)).toBe(false);
   });
 
   it('encodes and decodes timeline deltas to absolute cues', () => {

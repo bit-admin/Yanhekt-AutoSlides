@@ -13,7 +13,7 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <!-- Shield with an open eye: public / world-readable storage -->
+        <!-- Shield with an open eye: readable by anyone with the link -->
         <path d="M12 3 4.5 6.5v5c0 4.6 3.2 8.1 7.5 9.5 4.3-1.4 7.5-4.9 7.5-9.5v-5L12 3z" />
         <circle cx="12" cy="12" r="2.25" />
         <path d="M6.8 12c1.3-2.1 3.1-3.2 5.2-3.2s3.9 1.1 5.2 3.2c-1.3 2.1-3.1 3.2-5.2 3.2s-3.9-1.1-5.2-3.2z" />
@@ -25,12 +25,6 @@
       </p>
     </div>
     <div class="psb-actions">
-      <a
-        class="psb-link"
-        :href="disclosureHref"
-        target="_blank"
-        rel="noopener noreferrer"
-      >{{ $t('cloudNotes.publicStorageBanner.learnWhy') }}</a>
       <button
         type="button"
         class="psb-dismiss"
@@ -43,15 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
-
 const emit = defineEmits<{ dismiss: [] }>()
-
-// Resolve via the router so a base path (if any) is honoured; open in a new
-// tab so the keep-alive Notes editor is not abandoned mid-session.
-const router = useRouter()
-const disclosureHref = computed(() => router.resolve({ name: 'disclosure' }).href)
 </script>
 
 <style scoped>
@@ -97,23 +83,12 @@ const disclosureHref = computed(() => router.resolve({ name: 'disclosure' }).hre
 }
 
 .psb-actions {
-  /* Match .psb-row icon (22px) + gap so "Learn why" lines up with the text. */
+  /* Match .psb-row icon (22px) + gap so the button lines up with the text. */
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.75rem;
   padding-left: calc(22px + 0.75rem);
-}
-
-.psb-link {
-  color: var(--nt-accent);
-  font-size: 0.875rem;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.psb-link:hover {
-  text-decoration: underline;
 }
 
 .psb-dismiss {

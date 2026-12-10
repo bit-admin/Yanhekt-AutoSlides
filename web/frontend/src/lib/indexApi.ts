@@ -1,8 +1,9 @@
 /**
  * The Index (course search over past terms, a course's session ids), reached
- * same-origin through the Worker's `/api/index/*` service binding. No login: the Index answers the same to everyone.
+ * same-origin from the Worker's `/api/index/*`. The Index answers the same to everyone.
  */
 import { cached } from "./requestCache";
+import { workerFetch } from "./workerFetch";
 
 const INDEX_BASE = "/api/index";
 /** Index answers only change when it is re-uploaded; a few minutes is plenty. */
@@ -38,7 +39,7 @@ async function get<T>(path: string): Promise<T> {
   return cached(`INDEX ${path}`, INDEX_TTL_MS, async () => {
     let res: Response;
     try {
-      res = await fetch(`${INDEX_BASE}${path}`);
+      res = await workerFetch(`${INDEX_BASE}${path}`);
     } catch (error) {
       throw new IndexError("network", error instanceof Error ? error.message : String(error));
     }

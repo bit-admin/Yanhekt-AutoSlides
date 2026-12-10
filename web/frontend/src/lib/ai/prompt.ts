@@ -5,6 +5,10 @@
 // batch prompt (`{ image_N }`), the desktop's 'live' and 'recorded' keys.
 // The building blocks are kept verbatim so the desktop and web classifiers draw
 // the same class boundaries.
+//
+// Two byte-identical copies: frontend/src/lib/ai/prompt.ts (sent by the browser
+// to a custom provider) and src/lib/aiPrompt.ts (sent by the Worker for the
+// builtin AI, whose callers send only images). Edit the frontend one, then copy.
 
 // Shared description of "PowerPoint/Keynote/Google Slides in edit mode".
 const EDIT_MODE_BULLETS = `- PowerPoint / Keynote / Google Slides in **edit mode** (i.e. the authoring application showing presentation UI chrome rather than a full-screen slide). Tell-tale signs:

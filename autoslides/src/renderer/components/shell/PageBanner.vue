@@ -9,7 +9,7 @@
         <path d="M12 3l9 16H3L12 3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
         <path d="M12 10v4M12 17h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
-      <span class="page-banner-text"><slot /></span>
+      <span class="page-banner-text selectable"><slot /></span>
     </span>
     <span v-if="recheckLabel" class="page-banner-actions">
       <button

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { payloadHasTimeline, type SharePayload } from '../lib/shareLink';
+import { payloadHasTimeline, type ShareImage, type SharePayload } from '../lib/shareLink';
 import { timelineFromSharePayload } from '../lib/shareTimeline';
-import type { ResolvedImage } from '../resolver';
 import { formatAcademicTerm } from '../lib/term';
 import { triggerDownload } from '../lib/files';
 import { Lightbox } from './Lightbox';
@@ -20,7 +19,7 @@ export interface ViewerMeta {
 
 interface ShareDocumentProps {
   payload: SharePayload;
-  images: ResolvedImage[];
+  images: ShareImage[];
   meta: ViewerMeta | null;
   /** Decoded share payload fragment (no leading `#`). */
   fragment: string;
@@ -65,9 +64,10 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
   const [busy, setBusy] = useState<Busy>(null);
   const [zoom, setZoom] = useState<string | null>(null);
   const [copied, setCopied] = useState<Copied>(null);
+  const [failed, setFailed] = useState<ReadonlySet<number>>(() => new Set());
 
   const urls = useMemo(() => images.map((i) => i.url), [images]);
-  const resolvedCount = useMemo(() => urls.filter(Boolean).length, [urls]);
+  const slideCount = images.length;
   const timelineJson = useMemo(() => {
     if (!payloadHasTimeline(payload)) return null;
     const tl = timelineFromSharePayload(payload);
@@ -79,7 +79,6 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
   const byline = [meta?.instructor, meta?.college, term].filter(Boolean).join(' · ');
   const stem = fileStem(payload, meta);
   const isShortLink = SHORT_PATH.test(location.pathname);
-  // BASE_URL is '/v1/' in production and '/demo/v1/' in the demo build.
   const fragmentUrl = `${location.origin}${import.meta.env.BASE_URL}#${fragment}`;
 
   const copyLink = async (kind: Exclude<Copied, null>, text: string) => {
@@ -124,7 +123,7 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
         {session && <p className="doc__session">{session}</p>}
         <p className="doc__meta">
           {[
-            `${resolvedCount} ${resolvedCount === 1 ? 'slide' : 'slides'}`,
+            `${slideCount} ${slideCount === 1 ? 'slide' : 'slides'}`,
             byline,
             'shared via AutoSlides',
           ]
@@ -134,7 +133,7 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
         <div className="doc__actions">
           <button
             className="btn"
-            disabled={busy !== null || resolvedCount === 0}
+            disabled={busy !== null || slideCount === 0}
             onClick={() =>
               run('zip', async () => {
                 const { downloadAllZip } = await import('../lib/zip');
@@ -146,7 +145,7 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
           </button>
           <button
             className="btn"
-            disabled={busy !== null || resolvedCount === 0}
+            disabled={busy !== null || slideCount === 0}
             onClick={() =>
               run('pdf', async () => {
                 const { saveAsPdf } = await import('../lib/pdf');
@@ -174,7 +173,11 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
 
       <main className="doc__body">
         {images.map((img) =>
-          img.url ? (
+          failed.has(img.index) ? (
+            <div className="slide slide--missing" key={img.index}>
+              Slide {img.index + 1} could not be loaded.
+            </div>
+          ) : (
             <figure className="slide" key={img.index}>
               <img
                 className="slide__img"
@@ -182,12 +185,9 @@ export function ShareDocument({ payload, images, meta, fragment }: ShareDocument
                 alt={`Slide ${img.index + 1}`}
                 loading="lazy"
                 onClick={() => setZoom(img.url)}
+                onError={() => setFailed((prev) => new Set(prev).add(img.index))}
               />
             </figure>
-          ) : (
-            <div className="slide slide--missing" key={img.index}>
-              Slide {img.index + 1} could not be resolved.
-            </div>
           ),
         )}
       </main>

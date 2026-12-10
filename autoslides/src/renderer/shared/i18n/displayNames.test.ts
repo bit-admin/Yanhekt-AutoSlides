@@ -92,13 +92,12 @@ describe('usableEnglishTitle', () => {
 
 describe('participantCount', () => {
   it('keeps numbers and numeric strings', () => {
-    expect(participantCount(0)).toBe(0)
     expect(participantCount(61)).toBe(61)
     expect(participantCount('61')).toBe(61)
   })
 
-  it('rejects values that are not a count', () => {
-    for (const value of [undefined, null, '', ' ', 'many', -1, 1.5, Number.NaN]) {
+  it('rejects values that are not a count, and 0 (unknown)', () => {
+    for (const value of [undefined, null, '', ' ', 'many', 0, '0', -1, 1.5, Number.NaN]) {
       expect(participantCount(value)).toBeNull()
     }
   })

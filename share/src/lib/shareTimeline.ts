@@ -1,5 +1,5 @@
 /**
- * Rebuild a slide `timeline.json` from a v3 share link's delta-string.
+ * Rebuild a slide `timeline.json` from a share link's timeline delta-string.
  *
  * Decode-only copy of autoslides/src/shared/shareTimeline.ts
  * (`timelineFromShareDelta`, `timelineFromSharePayload`) with the timeline
@@ -62,7 +62,7 @@ export function exportSlideFilenames(count: number): string[] {
 }
 
 /**
- * Rebuild a recorded `timeline.json` from a v3 delta-string.
+ * Rebuild a recorded `timeline.json` from a share timeline delta-string.
  * First appearance of each index is canonical; later ones are duplicates.
  */
 export function timelineFromShareDelta(
@@ -119,7 +119,7 @@ export function timelineFromSharePayload(
   filenames?: string[],
 ): SlideTimeline | null {
   if (!payloadHasTimeline(payload) || !payload.t) return null;
-  const count = payload.n > 0 ? Math.floor(payload.h.length / payload.n) : 0;
+  const count = payload.h.length;
   const names = filenames && filenames.length === count ? filenames : exportSlideFilenames(count);
   if (names.length === 0) return null;
   return timelineFromShareDelta(payload.t, names);

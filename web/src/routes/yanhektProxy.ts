@@ -3,8 +3,7 @@
  *
  * cbiz.yanhekt.cn sends no CORS headers, so the browser frontend cannot call
  * it directly. Every `/api/yanhekt/*` request from the SPA must carry a
- * 32-hex login token (the same early-403 gate as `t=` on `/playlist` and
- * `/segment`); missing/malformed
+ * 32-hex login token; missing/malformed
  * tokens are rejected before any upstream work. When forwarding to Yanhekt,
  * Authorization is omitted on endpoints that work anonymously (catalog,
  * public live, course detail, tag list) and kept on personal/session-list/

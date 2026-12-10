@@ -28,7 +28,7 @@ Unless noted otherwise, write request bodies come from our clients and were not 
 | `cbiz.yanhekt.cn` | Business REST (`/v1`, `/v2`) |
 | `cvideo.yanhekt.cn` | Recorded HLS (`.m3u8` / `.ts`) |
 | `clive8.yanhekt.cn` … `clive15.yanhekt.cn` | Live HLS (unsigned, CORS-open) |
-| `coss.yanhekt.cn` | Public MinIO/COS (`/images/…`). On campus it resolves to the cbiz addresses; the desktop routes its listing and image downloads over the intranet like the API |
+| `coss.yanhekt.cn` | Public MinIO/COS (`/images/…`). On campus it resolves to the cbiz addresses; the desktop routes its image downloads over the intranet like the API |
 | `www.yanhekt.cn` | Official SPA. **Spoof this Origin** on server-side cbiz calls |
 | `sso.bit.edu.cn` | Campus CAS (login only; not Yanhekt) |
 | `aita.yanhekt.cn` | Yanhe 2.0: a separate API, sign-in and `/play/` signing scheme. See [Yanhe 2.0 API](../yanhe2/api.md) |
@@ -81,7 +81,7 @@ Authorization: Bearer <32-hex login token>   # omit on anonymous-ok GETs
 
 For public course/session/list/video **metadata** GETs, live probes show the signature is cosmetic: the headers that actually matter are **`Xdomain-Client: web_user`** plus **`Origin: https://www.yanhekt.cn`** (or that Referer). We still send the full set so we match the official SPA and the authenticated routes.
 
-**Browser on `learn.ruc.edu.kg` cannot call cbiz.** A foreign Origin is HTTP **403** at the edge (not merely missing CORS). `web/src/routes/yanhektProxy.ts` spoofs the official Origin. The SPA must still send `Authorization: Bearer <32-hex>` on every `/api/yanhekt/*` request (malformed → 403 **before** upstream) so the Worker is not an open proxy; the Worker then **strips** Bearer on anonymous-ok GETs.
+**Browser on `www.yanhekt.org` cannot call cbiz.** A foreign Origin is HTTP **403** at the edge (not merely missing CORS). `web/src/routes/yanhektProxy.ts` spoofs the official Origin. The SPA must still send `Authorization: Bearer <32-hex>` on every `/api/yanhekt/*` request (malformed → 403 **before** upstream) so the Worker is not an open proxy; the Worker then **strips** Bearer on anonymous-ok GETs.
 
 Notes (`/v1/note*`) and MinIO only require `Authorization` + `Xdomain-Client: web_user` + official Origin; desktop `ShareService` does not send `Xclient-*` for MinIO.
 
@@ -142,7 +142,7 @@ Live identity is a separate namespace. A finished session’s nested `live.id` i
 
 `GET /v1/video?id=` returns `course_id: 0` and `session_id: 0` — you cannot go video → session.
 
-Share payload v2/v3 stores `c` / `s` / `l` (course / session / live). `c` is denormalised convenience for recorded links; Index D1 is ids-only and hydrates titles from Yanhekt at read time.
+Share payload v4 stores `c` / `s` / `l` (course / session / live). `c` is denormalised convenience for recorded links; Index D1 is ids-only and hydrates titles from Yanhekt at read time.
 
 ## 5. Catalog, course, session, live
 
@@ -222,7 +222,7 @@ Desktop `getCourseInfo` uses this hop (anonymous-ok) then the session **list** (
 
 **Auth required** (`data: []` if not). Bare array (not a paginator). This is how desktop/web hydrate playback: `videos[].main` / `videos[].vga` are the unsigned VOD URLs we later sign.
 
-> **The apps read the `/v1` twin** (`GET /v1/course/session/list?course_id=`): same bare-array shape, richer rows (`user_progress`, mic `audio`), and it answers for earlier terms. `/v2` has been seen answering `data: []` for courses that have sessions. See [§5.1](#51-v1-twins-of-the-v2-endpoints). The desktop app also asks `/v2` when `/v1` is empty for a course that is not from an earlier term. When the lists are empty, the desktop app and the web app fall back to the Index's session ids (`share.ruc.edu.kg/api/courses/{id}/sessions`, [share/docs/api.md](../../share/docs/api.md)) and read each session by id.
+> **The apps read the `/v1` twin** (`GET /v1/course/session/list?course_id=`): same bare-array shape, richer rows (`user_progress`, mic `audio`), and it answers for earlier terms. `/v2` has been seen answering `data: []` for courses that have sessions. See [§5.1](#51-v1-twins-of-the-v2-endpoints). The desktop app also asks `/v2` when `/v1` is empty for a course that is not from an earlier term. When the lists are empty, the desktop app and the web app fall back to the Index's session ids (the desktop from its course index, the web app through `/api/index/courses/{id}/sessions`, [index-api.md](../index-api.md)) and read each session by id.
 >
 > **Earlier terms:** for a course of a term before the current one, `/v1/course`, `/v2/course/session/list`, `/v1/course/session` and `/v1/video` all answer `12121028` 课程已过期, signed in or not. Only the signed-in `/v1` list answers: its rows carry the playback URLs, the mic URL (`audio`) and `user_progress`. How the apps decide that a course is from an earlier term: [requests.md §2](requests.md#earlier-terms). The shape below is common to both versions.
 
@@ -401,7 +401,7 @@ The payload is a live-list row **plus** more, so `transformLiveStreamToCourse` c
 
 The only upstream source of the current term. `/v1/tag/list?with_sub=true` has no `semesters` row (only `degrees`, `colleges`, `attributes`), so Yanhekt offers no term list. This one anonymous call returns the current term's row: `{ id: 110, parent_id: 4, name: "2026-2027 第一学期", param: "semesters", sort: 17, … }`. `parseSemesterName` turns `2025-2026 第一学期` into `{ schoolYear: 2025, semester: 1, labelEn: "2025 Fall" }`. `getAvailableSemesters` (desktop main and `web/frontend/src/lib/api.ts`) returns it; the desktop Search page lists earlier terms back from it (`termOptionsBackFrom`). No hardcoded fallback: a failure throws.
 
-`/v2/course/list` **ignores** `semesters[]` (every filter answers the same current-term courses), so Yanhekt's own course search covers the current term only. Earlier terms are searched in the course index (the desktop's local copy or the online Index, [share.md](../share.md)).
+`/v2/course/list` **ignores** `semesters[]` (every filter answers the same current-term courses), so Yanhekt's own course search covers the current term only. No course list returns an earlier term's course, not even with its id as the keyword: `/v1` and `/v2` `course/list`, `/v1` and `/v2` `course/private/list`, and `/v1/course/subscription/list` all answer `code: 0` without it. So an earlier term's course has no classrooms or participant count anywhere (only list rows carry them). Earlier terms are searched in the course index (the desktop's local copy or the online Index, [share.md](../share.md)).
 
 ### Personal course lists (auth)
 
@@ -643,7 +643,7 @@ A failed Yanhekt transcode is still HTTP 200: `#EXT-X-TARGETDURATION:0` and one 
 
 ### Path encrypt + query signature
 
-Used by desktop `videoProxyService` / `m3u8DownloadService` / LAN relay and by the web Worker's `/playlist` + `/segment` (`web/src/lib/yanhektSignature.ts`). The SPA does not sign; it asks the Worker.
+Used by desktop `videoProxyService` / `m3u8DownloadService` and by the web Worker's `/hls/` routes (`web/src/lib/yanhektSignature.ts`). The SPA does not sign; it asks the Worker.
 
 1. Path: insert `md5(VIDEO_MAGIC + "_100")` = `c3d47d7b3aa8caf2983b313cb6cd142f` immediately before the filename.
 2. Query: `Xvideo_Token` (from the token endpoint), `Xclient_Timestamp`, `Xclient_Signature = md5(VIDEO_MAGIC + "_v1_" + timestamp)`, `Xclient_Version=v1`, `Platform=yhkt_user`.
@@ -653,7 +653,7 @@ https://cvideo.yanhekt.cn/vod/…/Video1/c3d47d7b3aa8caf2983b313cb6cd142f/Video1
   ?Xvideo_Token=…&Xclient_Timestamp=…&Xclient_Signature=…&Xclient_Version=v1&Platform=yhkt_user
 ```
 
-A CDN **403** means the video token or signature was rejected. Retry: drop the cached token, re-mint, re-sign (desktop, LAN relay, and the web Worker: up to 3 attempts). Never send the user Bearer to `cvideo`.
+A CDN **403** means the video token or signature was rejected. Retry: drop the cached token, re-mint, re-sign (desktop and the web Worker: up to 3 attempts). Never send the user Bearer to `cvideo`.
 
 Live `clive*.yanhekt.cn` URLs play **unsigned**. Desktop may rewrite the host to a campus-intranet IP and bind the NIC; web plays the raw URL.
 
@@ -705,8 +705,8 @@ Auth. `multipart/form-data`: `file` (image blob), `bucket=notes`. Response `{ ho
 
 Public reads need no auth:
 
-- `GET https://coss.yanhekt.cn/images/{YYYY}/{M}/{md5}.png`
-- S3 `GET https://coss.yanhekt.cn/images?list-type=2&prefix=…` (`credentials: omit`) — resolve share-link short hashes to full keys. The prefix always starts with `YYYY/M/` and may include the short hash.
+- `GET https://coss.yanhekt.cn/images/{YYYY}/{M}/{md5}.png`: 200 with CORS for the calling origin; a key that does not exist is 404 `NoSuchKey`.
+- Listing the bucket (S3 ListObjectsV2, `GET /images?list-type=2…`) is refused: 403 `AccessDenied`. So a key is read only when its folder and full md5 are known.
 - Default cover `https://coss.yanhekt.cn/images/front_cover.png`
 
 ## 8. Campus CAS
@@ -726,4 +726,4 @@ Not Yanhekt, but it is how we mint the 32-hex token. Desktop `campusSso/casFlow.
 | 7 | `POST` 2FA form | `type=smsLogin`, `password=<code>`, `trustDevice=true`. 302 → ticket |
 | 8 | `GET https://cbiz.yanhekt.cn/v1/cas/callback?ticket=ST-…` | 302 `Location` with `?token=<32-hex>` |
 
-Desktop parks the live CAS cookie jar in memory for 300s (dies on renderer reload). Web AES-GCM-seals that bag into a `resumeToken` (`SSO_RESUME_KEY`; unset → 2FA accounts fall back to token-paste). Durable `trustDevice` cookies skip SMS on a known device (desktop `ssoDeviceCookies`; web `deviceKeepsake`). Browser login / paste-token remain the escape hatch.
+Desktop parks the live CAS cookie jar in memory for 300s (dies on renderer reload). Web AES-GCM-seals that bag into a `resumeToken` (`SSO_RESUME_KEY`; unset → 2FA accounts fall back to token-paste). No device is remembered: BIT's trusted-device manager is switched off, so sign-in sends `trustDevice: false` and keeps no device cookies; expect a code on most sign-ins. Browser login / paste-token remain the escape hatch.

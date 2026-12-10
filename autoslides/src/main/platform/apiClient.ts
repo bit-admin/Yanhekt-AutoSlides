@@ -9,11 +9,7 @@
 // What stays here is the simple catalog reads and writes (account, lives,
 // course search, subscriptions, the current term, the video token): one
 // endpoint and one envelope check each.
-import { VERIFY_TOKEN_URL } from '@common/serviceUrls';
-import { httpClient } from '@main/infra/http';
-import { app } from 'electron';
 import { createLogger } from '@main/infra/logger';
-import { appUserAgent } from '@main/infra/appUserAgent';
 import { IntranetApiTransport } from '@main/platform/intranetApiTransport';
 import { cbizEnvelopeError, isCbizOk } from '@main/platform/cbizEnvelope';
 import type { ConfigService } from '@main/platform/configService';
@@ -55,6 +51,8 @@ export class ApiClient {
   private sessionIdSource: (courseId: string, token: string) => Promise<string[]> = async () => [];
   /** The course index on this computer, for earlier terms' courses and sessions. */
   private localCourseFacts: LocalCourseFacts = NO_LOCAL_FACTS;
+  /** Asked for an API credential on every token Yanhekt accepts; none until main.ts sets it. */
+  private credentialIssuer: { credentialFor(token: string): Promise<unknown> } | null = null;
   /** Whether a fetched current term is saved for later fallback (off for command-line runs). */
   private saveSemesterCache = true;
   /** The current term key, kept for {@link CURRENT_TERM_TTL_MS}. */
@@ -77,6 +75,11 @@ export class ApiClient {
   /** Record raw cbiz responses (Developer mode). A throw there never fails the request. */
   setCatalogSink(sink: YanhektCatalogSink | null): void {
     this.cbiz.setCatalogSink(sink);
+  }
+
+  /** Who gets a credential for each token that checks out (platform/apiCredential.ts). */
+  setCredentialIssuer(issuer: { credentialFor(token: string): Promise<unknown> } | null): void {
+    this.credentialIssuer = issuer;
   }
 
   setSessionIdSource(source: (courseId: string, token: string) => Promise<string[]>): void {
@@ -189,11 +192,12 @@ export class ApiClient {
           phone: data.data?.phone || ""
         };
 
-        // Send token to server for AI service verification (fire-and-forget, production only)
-        if (app.isPackaged) {
-          httpClient.post(VERIFY_TOKEN_URL, { token }, {
-            headers: { 'User-Agent': appUserAgent() }
-          }).catch(() => { /* fire-and-forget, ignore errors */ });
+        // Every accepted token gets an API credential: the one held for it
+        // while it has 10 minutes left (the same token checked again, as on a
+        // window reload), else a new one. Sign-in never waits on it; a failure only
+        // means the next API call asks again.
+        if (this.credentialIssuer) {
+          void this.credentialIssuer.credentialFor(token).catch(() => { /* asked again on use */ });
         }
         return { valid: true, userData };
       }

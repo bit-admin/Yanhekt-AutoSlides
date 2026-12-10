@@ -80,8 +80,19 @@
       </form>
     </div>
 
-    <!-- Right Controls / Profile (hidden when mobile search is active) -->
-    <div class="masthead-right" v-show="!showMobileSearch">
+    <!-- Right column: the greeting centred in the room between the search and
+         the controls, then the controls (hidden when mobile search is active). -->
+    <div class="masthead-end" v-show="!showMobileSearch">
+      <!-- Home only, signed in: a short serif greeting. `lang` gives the
+           Japanese line Japanese glyphs. -->
+      <span
+        v-if="route.name === 'home' && !isMobile && isLoggedIn"
+        class="header-greeting"
+        :lang="greeting.lang"
+      ><span class="header-greeting-text">{{ greeting.text }}</span></span>
+
+    <!-- Right Controls / Profile -->
+    <div class="masthead-right">
       <!-- Mobile Search Trigger Button -->
       <button
         v-if="isMobile"
@@ -174,6 +185,14 @@
               </svg>
               <span>{{ $t('settings.settings') }}</span>
             </button>
+            <button class="dropdown-item" type="button" @click="openDataControl">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <span>{{ $t('settings.dataControlSection') }}</span>
+            </button>
             <div class="dropdown-divider"></div>
             <button v-if="!yanhe2Session" class="dropdown-item" type="button" @click="signInYanhe2">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -196,6 +215,7 @@
       </template>
     </div>
   </div>
+    </div>
   </header>
 </template>
 
@@ -209,9 +229,13 @@ import { useSearchPage } from '../composables/useSearchPage'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
+import { pickHeaderGreeting } from '../composables/headerGreeting'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const { navigate, toggleSidebar } = navigationStore
+
+// Picked once per page load, so it does not change while the user is here.
+const greeting = pickHeaderGreeting(new Date())
 
 // Desktop-only (hidden on mobile, where the bottom nav takes over): the
 // hamburger collapses/expands the sidebar rail.
@@ -279,6 +303,12 @@ const openSettings = () => {
   navigate('settings')
 }
 
+// A shortcut to the Data Control section of Settings (SettingsPage scrolls to it).
+const openDataControl = () => {
+  closeUserMenu()
+  void router.push({ name: 'settings', hash: '#data-control' })
+}
+
 // The login page sees someone is signed in and only adds Yanhe 2.0.
 const signInYanhe2 = () => {
   closeUserMenu()
@@ -341,6 +371,23 @@ onUnmounted(() => {
   transition: padding 0.2s ease;
 }
 
+/* Desktop: three columns with equal sides, so the search sits at the true
+   centre whatever the brand and the account controls measure. */
+@media (min-width: 769px) {
+  .masthead {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 37.5rem) 1fr;
+  }
+
+  .masthead-left {
+    justify-self: start;
+  }
+
+  .masthead-end {
+    justify-self: stretch;
+  }
+}
+
 .masthead.mobile-search-active {
   padding: 0 0.5rem;
 }
@@ -372,7 +419,7 @@ onUnmounted(() => {
 .logo-wrap {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
   cursor: pointer;
   user-select: none;
 }
@@ -387,19 +434,90 @@ onUnmounted(() => {
   display: block;
 }
 
+/* A tight, condensed bold wordmark from fonts the system already has:
+   Avenir Next Condensed on macOS/iOS, Roboto Condensed on Android, Arial
+   Narrow on Windows with Office; plain bold Roboto/Helvetica elsewhere. */
 .logo-text {
-  font-family: Roboto, Inter, sans-serif;
-  font-size: 1.25rem;
+  font-family: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1.625rem;
   font-weight: 700;
-  letter-spacing: -0.05rem;
+  font-stretch: condensed;
+  letter-spacing: -0.07rem;
+  line-height: 1;
+  /* The font's box sits high: drop it so the ink centres on the icon. */
+  margin-top: 0.25rem;
   color: var(--text-primary);
 }
 
 /* Centered Pill Search Bar */
 .masthead-middle {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 0 1 37.5rem;
   margin: 0 1rem;
   transition: all 0.2s ease;
+}
+
+/* The right column: the greeting takes the room left of the controls and
+   centres in it; the controls stay at the end. Its automatic minimum width
+   (the controls) keeps the grid from squeezing the column under them. */
+.masthead-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* The greeting in the docs titles' serif italic. All or nothing: the box is
+   one line tall and wraps, and a zero-width ::before holds the first line,
+   so text that does not fit whole wraps to the second line and is clipped
+   rather than cut short. Also hidden below 1400px. */
+.header-greeting {
+  flex: 1;
+  /* No intrinsic width: the column's minimum stays the controls' width, so
+     a long greeting never widens it (it hides instead). */
+  width: 0;
+  min-width: 0;
+  height: 1.5rem;
+  margin-right: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow: hidden;
+  font-family: ui-serif, 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  font-size: 1.125rem;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01rem;
+  line-height: 1.5rem;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.header-greeting::before {
+  content: '';
+  width: 0;
+  height: 1.5rem;
+}
+
+.header-greeting-text {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The Japanese line: the Latin serifs have no kana, and the browser would
+   fall back to a gothic face, so name the Mincho faces; upright, since a
+   slanted Mincho is a synthetic oblique. */
+.header-greeting:lang(ja) {
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho, 'Noto Serif CJK JP', 'Noto Serif JP', serif;
+  font-style: normal;
+  letter-spacing: 0;
+}
+
+@media (max-width: 1399px) {
+  .header-greeting {
+    display: none;
+  }
 }
 
 .masthead-middle.mobile-search-open {
@@ -409,6 +527,8 @@ onUnmounted(() => {
 
 .search-form {
   display: flex;
+  flex: 1;
+  min-width: 0;
   width: 100%;
 }
 

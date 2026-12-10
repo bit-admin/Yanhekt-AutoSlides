@@ -154,7 +154,7 @@
           <span class="queue-label queue-label--error">
             {{ $t('lectures.makeVideoFailed', { count: queue.failed.value.length }) }}
           </span>
-          <span class="queue-name" role="alert" :title="queue.failed.value.map((job) => `${job.target.displayName}: ${job.error}`).join('\n')">
+          <span class="queue-name selectable" role="alert" :title="queue.failed.value.map((job) => `${job.target.displayName}: ${job.error}`).join('\n')">
             {{ queue.failed.value[0].target.displayName }}: {{ queue.failed.value[0].error }}
           </span>
           <span v-if="queue.cancelledCount.value > 0" class="queue-pending">

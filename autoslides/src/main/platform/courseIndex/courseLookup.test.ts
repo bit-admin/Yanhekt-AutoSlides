@@ -18,7 +18,8 @@ import { CourseIndexUpdater, fetchReleaseAsset } from './courseIndexUpdater';
 import { CourseLookup } from './courseLookup';
 import { searchCourses, type IndexCourse } from './localSearch';
 import { newIdentity, sealAgeGz } from './testAge';
-import { clearIndexMemo } from '../indexClient';
+import { IndexClient } from '../indexClient';
+import { ApiCredentialError, ApiRateLimitError, type ApiCredentialErrorCode } from '../apiCredential';
 
 // Fabricated courses only: real index data never goes into tests.
 let ME: { identity: string; recipient: string };
@@ -76,7 +77,6 @@ beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'course-lookup-'));
   downloadedDir = path.join(root, 'downloaded');
   bundledDir = path.join(root, 'bundled');
-  clearIndexMemo();
 });
 
 afterEach(() => {
@@ -135,7 +135,7 @@ describe('LocalCourseIndex', () => {
 });
 
 /** A lookup over the local index, with Yanhekt and the online Index faked. */
-function lookup(options: { current?: string; currentSource?: string; earlierSource?: string; online?: unknown[]; onlineSessions?: number[] } = {}) {
+function lookup(options: { current?: string; currentSource?: string; earlierSource?: string; online?: unknown[]; onlineSessions?: number[]; apiError?: Error } = {}) {
   const apiClient = {
     getAvailableSemesters: vi.fn(async () => [{ id: 7, label: '', labelEn: '', schoolYear: 2026, semester: 1 }]),
     getCourseList: vi.fn(async () => ({ data: [{ id: 201, number: 'K-2026-0201', name_zh: '高等数学（Yanhekt）' }] })),
@@ -150,7 +150,16 @@ function lookup(options: { current?: string; currentSource?: string; earlierSour
     return new Response(JSON.stringify({ total: (options.online ?? []).length, results: options.online ?? [] }));
   });
   vi.stubGlobal('fetch', fetchMock);
-  return { lookup: new CourseLookup(localIndex(), apiClient as never, configService as never), apiClient, fetchMock };
+  // A stand-in for the credential service: records the token, sends to the stub.
+  const tokens: string[] = [];
+  const index = new IndexClient({
+    apiFetch: async (token, path, init) => {
+      tokens.push(String(token));
+      if (options.apiError) throw options.apiError;
+      return globalThis.fetch(`https://api.test${path}`, { ...init, headers: { ...(init?.headers as Record<string, string>), Authorization: 'Bearer credential' } });
+    },
+  });
+  return { lookup: new CourseLookup(localIndex(), apiClient as never, configService as never, index), apiClient, fetchMock, tokens };
 }
 
 describe('CourseLookup', () => {
@@ -170,10 +179,27 @@ describe('CourseLookup', () => {
     const online = [{ id: 301, name: '复变函数', number: null, term: '2023-2024-2', teachers: ['钱七'] }];
     const { lookup: l, fetchMock } = lookup({ online });
     expect(await l.search('2023-2024-2', '复变', 1, 16, 'tok')).toMatchObject({ ok: true, source: 'online', courses: [{ id: '301' }] });
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/search?q=%E5%A4%8D%E5%8F%98&term=2023-2024-2');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/index/search?q=%E5%A4%8D%E5%8F%98&term=2023-2024-2');
 
     const onlineOnly = lookup({ earlierSource: 'online', online });
     expect(await onlineOnly.lookup.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({ ok: true, source: 'online' });
+  });
+
+  it('passes the API\'s wait on when it limits online searches (HTTP 429)', async () => {
+    const { lookup: l } = lookup({ earlierSource: 'online', apiError: new ApiRateLimitError(42) });
+    expect(await l.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({
+      ok: false, reason: 'online-failed', code: 'rate-limited', retryAfterSeconds: 42,
+    });
+  });
+
+  it('tells a refused sign-in, a blocked API and an unreachable one apart', async () => {
+    const codes: Array<[ApiCredentialErrorCode, string]> = [
+      ['signed-out', 'sign-in'], ['rejected', 'sign-in'], ['blocked', 'blocked'], ['unavailable', 'network'],
+    ];
+    for (const [credential, code] of codes) {
+      const { lookup: l } = lookup({ earlierSource: 'online', apiError: new ApiCredentialError(credential) });
+      expect(await l.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({ ok: false, reason: 'online-failed', code });
+    }
   });
 
   it('says so when the chosen local copy lacks the current term', async () => {
@@ -227,11 +253,13 @@ describe('CourseLookup', () => {
     expect(apiClient.getCourseList).not.toHaveBeenCalled();
   });
 
-  it('sends the token to the online Index as a Bearer', async () => {
-    const { lookup: l, fetchMock } = lookup({ earlierSource: 'online', online: [] });
+  it('asks the online Index with the credential for the token, never the token itself', async () => {
+    const { lookup: l, fetchMock, tokens } = lookup({ earlierSource: 'online', online: [] });
     await l.search('2024-2025-1', '线性代数', 1, 16, 'tok-1');
-    const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-1');
+    expect(tokens).toEqual(['tok-1']);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.test/api/index/search?q=%E7%BA%BF%E6%80%A7%E4%BB%A3%E6%95%B0&term=2024-2025-1');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer credential');
   });
 
   it('keeps an anonymous search off the online Index but lets it read the local copy', async () => {

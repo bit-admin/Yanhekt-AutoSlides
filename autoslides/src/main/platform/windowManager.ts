@@ -1,4 +1,4 @@
-import { GITHUB_REPO_URL, IT_CENTER_SOFTWARE_URL, SHARE_ORIGIN, TERMS_URL } from '@common/serviceUrls';
+import { GITHUB_REPO_URL, INDEX_ORIGIN, APPS_URL, DOCS_URL, TERMS_URL } from '@common/serviceUrls';
 import { webAppSignInUrl } from './webAppLink';
 import { app, BrowserWindow, Menu, dialog, nativeTheme, session, shell } from 'electron';
 import type { ConfigService } from '@main/platform/configService';
@@ -158,11 +158,12 @@ export class WindowManager {
       { label: t('titlebar.help'), role: 'help', submenu: [
         { label: t('titlebar.autoslides'), submenu: [
           { label: t('titlebar.visitGitHub'), click: () => { shell.openExternal(GITHUB_REPO_URL); } },
-          { label: t('titlebar.itCenterSoftware'), click: () => { shell.openExternal(IT_CENTER_SOFTWARE_URL); } },
+          { label: t('titlebar.documentation'), click: () => { shell.openExternal(DOCS_URL); } },
+          { label: t('titlebar.itCenterSoftware'), click: () => { shell.openExternal(APPS_URL); } },
           { label: t('titlebar.openAutoSlidesWeb'), click: () => {
             shell.openExternal(webAppSignInUrl(this.configService));
           } },
-          { label: t('titlebar.publicIndex'), click: () => { shell.openExternal(SHARE_ORIGIN); } }
+          { label: t('titlebar.publicIndex'), click: () => { shell.openExternal(INDEX_ORIGIN); } }
         ] },
         { label: t('titlebar.openYanhekt'), click: () => {
           const token = this.configService?.getAuthToken() ?? null;

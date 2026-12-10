@@ -38,7 +38,7 @@
       </ul>
 
       <p v-if="loading" class="np-note" role="status">{{ $t('cloudNotes.watchNotes.external.notionLoading') }}</p>
-      <p v-else-if="error" class="np-note np-error" role="alert">{{ errorText }}</p>
+      <p v-else-if="error" class="np-note np-error selectable" role="alert">{{ errorText }}</p>
       <div v-else-if="rows.length === 0" class="np-note">
         <p>{{ searching ? $t('cloudNotes.watchNotes.external.notionNoMatch') : $t('cloudNotes.watchNotes.external.notionNoPages') }}</p>
         <button type="button" class="np-link" @click="openConnections">

@@ -117,7 +117,7 @@
           <line x1="15" y1="9" x2="9" y2="15"/>
           <line x1="9" y1="9" x2="15" y2="15"/>
         </svg>
-        <div class="error-details">
+        <div class="error-details selectable">
           <p class="error-message">{{ error }}</p>
           <div v-if="lastPlaybackPosition > 0" class="error-info">
             <p class="playback-position">
@@ -137,7 +137,7 @@
       <div v-else-if="playbackData" class="video-content" :data-playback-mode="props.mode" :data-extractor-instance="slideExtraction.extractorInstanceId.value">
 
         <!-- Combined Warning Messages -->
-        <div v-if="isTaskRunning || (props.mode === 'recorded' && showSpeedWarning) || aiFilteringError.type !== 'none' || emptyStreamNotice || fallbackMessage" class="combined-warning">
+        <div v-if="isTaskRunning || (props.mode === 'recorded' && showSpeedWarning) || aiFilteringError.type !== 'none' || builtinAiRunPaused || emptyStreamNotice || fallbackMessage" class="combined-warning">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
             <path d="M12 9v4"/>
@@ -156,23 +156,31 @@
             <div v-if="props.mode === 'recorded' && showSpeedWarning" class="warning-message">
               {{ $t('playback.highSpeedWarning') }}
             </div>
-            <div v-if="aiFilteringError.type === '403'" class="warning-message ai-error">
+            <div v-if="builtinAiRunPaused || aiFilteringError.type === 'paused'" class="warning-message">
+              <BuiltinAiPausedText />
+              <button v-if="aiFilteringError.type === 'paused' && !builtinAiRunPaused" @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
+            </div>
+            <div v-if="aiFilteringError.type === '403'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError403') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === '413'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === 'sign-in'" class="warning-message ai-error selectable">
+              {{ $t('playback.aiErrorSignIn') }}
+              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
+            </div>
+            <div v-if="aiFilteringError.type === '413'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError413') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === '429'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === '429'" class="warning-message ai-error selectable">
               {{ $t('playback.aiError429') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === 'http'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === 'http'" class="warning-message ai-error selectable">
               {{ $t('playback.aiErrorHttp', { code: aiFilteringError.httpCode }) }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
-            <div v-if="aiFilteringError.type === 'unknown'" class="warning-message ai-error">
+            <div v-if="aiFilteringError.type === 'unknown'" class="warning-message ai-error selectable">
               {{ $t('playback.aiErrorUnknown') }}
               <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
             </div>
@@ -695,6 +703,8 @@ import { useCinemaMode } from '@features/video/useCinemaMode'
 import { useSlideGallery } from '@features/video/useSlideGallery'
 import { audioModeLabelKey } from '@features/video/audioMode'
 import PostProcessingProgressBar from './PostProcessingProgressBar.vue'
+import BuiltinAiPausedText from './BuiltinAiPausedText.vue'
+import { builtinAiRunPaused } from '@shared/services/builtinAiStatus'
 import SlideGallery from './SlideGallery.vue'
 import PreviewModal from './PreviewModal.vue'
 import BufferingOverlay from './BufferingOverlay.vue'

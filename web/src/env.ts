@@ -8,15 +8,24 @@
  *   `vars` block of the gitignored wrangler configs. Optional: with nothing
  *   bound, password login still works but cannot complete an SMS challenge, and
  *   the frontend falls back to the token-paste flow.
- * - SHARE: optional service binding to the sibling share Worker (short links
- *   and the Index API). Unset → `/api/share/*` and `/api/index/*` 503.
- * - AI_ORIGIN: origin this Worker fetches for `/api/ai/*`. Unset → 503.
+ * - YANHEKT_DB: the `yanhekt-index` D1 database (filled by indexer/), read by
+ *   the Index API. Unset → `/api/index/*` 503.
+ * - INDEX_TERMS: terms the Index offers, newest first, comma-separated.
+ * - SHARE_KV: slide-share short links. Unset → `/api/share/*` 503.
+ * - AI_SERVICE: the builtin AI Worker (service binding) behind `/api/ai/*`.
+ *   Unbound → 503.
  */
+import type { IndexDb } from "./lib/courseIndex/d1";
+
 export interface Env {
   ASSETS: Fetcher;
   SSO_RESUME_KEY?: string;
-  /** Sibling share Worker (short links, Index API). Unset → `/api/share/*` and `/api/index/*` 503. */
-  SHARE?: Fetcher;
-  /** Builtin AI origin (`https://…`, no trailing path). Unset → `/api/ai/*` 503. */
-  AI_ORIGIN?: string;
+  /** `yanhekt-index` (D1), read-only here. Unset → `/api/index/*` 503. */
+  YANHEKT_DB?: IndexDb;
+  /** Terms the Index offers, newest first (`2026-2027-1,2025-2026-2`). Edit and redeploy when a term's data is uploaded. */
+  INDEX_TERMS?: string;
+  /** Slide-share short links (id → share fragment). Unset → `/api/share/*` 503. */
+  SHARE_KV?: KVNamespace;
+  /** Builtin AI Worker, serving `/v1/chat/completions`. Unbound → `/api/ai/*` 503. */
+  AI_SERVICE?: Fetcher;
 }

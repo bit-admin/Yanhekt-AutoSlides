@@ -159,7 +159,7 @@
           {{ $t('advanced.addons.cliForeign', { name }) }}
         </div>
 
-        <div v-if="error" class="cli-notice cli-notice--error" role="alert">
+        <div v-if="error" class="cli-notice cli-notice--error selectable" role="alert">
           {{ $t('advanced.addons.cliError', { error }) }}
         </div>
 

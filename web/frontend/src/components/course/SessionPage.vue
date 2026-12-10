@@ -71,9 +71,9 @@
                 <span class="detail-label">{{ $t('sessions.college') }}</span>
                 <span class="detail-value">{{ courseDetails.college_name }}</span>
               </div>
-              <div class="course-detail-item" v-if="courseDetails?.participant_count !== undefined">
+              <div class="course-detail-item" v-if="(courseDetails?.participant_count ?? 0) > 0">
                 <span class="detail-label">{{ $t('sessions.participants') }}</span>
-                <span class="detail-value">{{ courseDetails.participant_count }} {{ $t('sessions.participantsCount') }}</span>
+                <span class="detail-value">{{ courseDetails?.participant_count }} {{ $t('sessions.participantsCount') }}</span>
               </div>
             </div>
           </div>
@@ -208,8 +208,7 @@ const toggleSubscribe = () => {
   toggleSubscribedCourse(c)
 }
 
-// Open Public Index pre-searched by course id (all semesters). Yanhekt's
-// /v2/course/list?keyword=<id> returns that exact course.
+// Open Public Index pre-searched by course id (an id matches in every term).
 const searchInIndex = () => {
   const courseId = String(props.course?.id || courseDetails.value?.id || '')
   if (!courseId) return

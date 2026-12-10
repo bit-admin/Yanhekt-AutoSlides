@@ -54,12 +54,13 @@ export async function openSessionById(sessionId: string): Promise<boolean> {
   }
 
   const courseId = resolved.course.id
+  const term = courseTermKey(resolved.course)
   const [info, list] = await Promise.all([
-    apiClient.getCourseInfo(courseId, token, courseTermKey(resolved.course)).catch((error: unknown) => {
+    apiClient.getCourseInfo(courseId, token, term).catch((error: unknown) => {
       log.warn('Course detail failed:', courseId, error)
       return null
     }),
-    lookupCourseById(token, courseId),
+    lookupCourseById(token, courseId, { term }),
   ])
   const course = courseForSession(resolved.course, info, list)
 

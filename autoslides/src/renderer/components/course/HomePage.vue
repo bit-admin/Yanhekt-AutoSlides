@@ -27,7 +27,7 @@
         <li>{{ $t('home.intro.credit') }}</li>
       </ul>
       <div class="home-welcome-copy">
-      <h1 class="home-greeting">{{ greetingText }}</h1>
+      <h1 class="home-greeting" :lang="greetingLang || undefined">{{ greetingText }}</h1>
       <p class="home-tagline">{{ $t('courses.welcome.subtitle') }}</p>
       <button
         type="button"
@@ -69,7 +69,7 @@
 
     <template v-else>
     <div class="home-hero">
-      <h1 class="home-greeting">{{ greetingText }}</h1>
+      <h1 class="home-greeting" :lang="greetingLang || undefined">{{ greetingText }}</h1>
       <p class="home-tagline">{{ $t('courses.welcome.subtitle') }}</p>
     </div>
 
@@ -180,7 +180,7 @@
     <section class="home-section">
         <h2 class="home-section-title">{{ $t('home.myLiveStreams') }}</h2>
         <div v-if="isLoadingLive" class="row-loading"><div class="spinner"></div></div>
-        <p v-else-if="liveError" class="row-error">{{ liveError }}</p>
+        <p v-else-if="liveError" class="row-error selectable">{{ liveError }}</p>
         <EmptySetState v-else-if="liveStreams.length === 0" class="row-empty-card" :title="$t('courses.noResults')" />
         <div v-else class="course-row custom-scrollbar">
           <div
@@ -227,7 +227,7 @@
       <section class="home-section">
         <h2 class="home-section-title">{{ $t('home.myRecordings') }}</h2>
         <div v-if="isLoadingRecorded" class="row-loading"><div class="spinner"></div></div>
-        <p v-else-if="recordedError" class="row-error">{{ recordedError }}</p>
+        <p v-else-if="recordedError" class="row-error selectable">{{ recordedError }}</p>
         <EmptySetState v-else-if="recordings.length === 0" class="row-empty-card" :title="$t('courses.noResults')" />
         <div v-else class="course-row custom-scrollbar">
           <div
@@ -268,7 +268,7 @@
     <Teleport to="body">
       <div
         v-if="addingSearch && searchError && navigationStore.activeNav.value === 'home'"
-        class="saved-inline-error"
+        class="saved-inline-error selectable"
         role="alert"
         :style="searchErrorStyle"
       >{{ searchError }}</div>
@@ -300,9 +300,10 @@ import EmptySetState from '../shell/EmptySetState.vue'
 import { settingsLauncher } from '@features/settings/settingsLauncher'
 import { configStore } from '@shared/services/configStore'
 import HomeWelcomeDemo from './HomeWelcomeDemo.vue'
+import defaultCoverUrl from '@renderer/assets/course-cover.webp'
 
 const { t } = useI18n()
-const { greetingText, loadGreeting, resetGreeting } = useGreeting()
+const { greetingText, greetingLang, loadGreeting, resetGreeting } = useGreeting()
 const { isLoggedIn, userId, openSsoModal, userNickname } = useAuth()
 const { openSavedSearch } = useSearchPage()
 const {
@@ -351,8 +352,8 @@ const openIntranetSettings = () => {
 }
 
 // Before the monitor-icon fallback, show the API course cover (image_url / img),
-// falling back only to Yanhekt's default front_cover.png.
-const DEFAULT_COURSE_COVER = 'https://coss.yanhekt.cn/images/front_cover.png'
+// falling back to our bundled cover (the crest in faint greys).
+const DEFAULT_COURSE_COVER: string = defaultCoverUrl
 const coverFailed = reactive(new Set<string>())
 const resolveCourseCover = (imageUrl?: string | null): string => {
   const trimmed = imageUrl?.trim()

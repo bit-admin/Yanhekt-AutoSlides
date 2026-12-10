@@ -41,7 +41,6 @@ import type { YanhektCatalogStore } from '@main/platform/yanhektCatalog';
 import type { ShareService } from '@main/platform/shareService';
 import type { ObsidianNotesService } from '@main/export/obsidianNotesService';
 import type { NotionNotesService } from '@main/export/notionNotesService';
-import type { LocalRelayService } from '@main/video/localRelayService';
 import type { CliInstallService } from '@main/platform/cliInstall/cliInstallService';
 import type { CliControlServer, RendererBridge } from '@main/cli';
 import type { DeepLinkRouter } from '@main/platform/deepLinkRouter';
@@ -71,7 +70,6 @@ export interface IpcServices {
   configService: ConfigService;
   intranetMappingService: IntranetMappingService;
   videoProxyService: VideoProxyService;
-  localRelayService: LocalRelayService;
   thumbnailService: ThumbnailService;
   localLecturePosterService: LocalLecturePosterService;
   m3u8DownloadService: M3u8DownloadService;

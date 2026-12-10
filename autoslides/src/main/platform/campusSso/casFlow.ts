@@ -40,6 +40,7 @@ import {
   type SecondFactorPage,
 } from './casPage';
 import { encryptFormValue, openSealedReply, sealJsonEnvelope } from './casPayloads';
+import { riskFormFields, usesRiskEngine } from './casRisk';
 import {
   classifyPageError,
   describeErrorSafely,
@@ -78,13 +79,6 @@ const SERVICE_URL = 'https://cbiz.yanhekt.cn/v1/cas/callback';
  */
 const SECOND_FACTOR_BUSINESS_NO = '0008';
 
-/**
- * Desktop sessions always ask CAS to remember the device, so a user who has
- * completed one SMS challenge is less likely to be asked again. Only useful in
- * combination with the durable-cookie persistence in `configService`.
- */
-const TRUST_THIS_DEVICE = true;
-
 /** CAS seats a session with a hop or two before rendering the credential form. */
 const MAX_PAGE_REDIRECTS = 3;
 
@@ -109,6 +103,18 @@ export interface SignInOptions {
    * a Yanhe 2.0 token too. A failure there never fails the cbiz sign-in.
    */
   alsoYanhe2?: boolean;
+  /**
+   * Developer → SSO only: ask CAS to trust this device with the SMS code. BIT
+   * has its trusted-device manager switched off, so sign-in proper sends
+   * `false` and keeps no device cookies.
+   */
+  trustDevice?: boolean;
+  /**
+   * Developer → SSO only: post the USTC risk fingerprint (`casRisk.ts`). BIT's
+   * engine is not deployed (its script and `/ustc-rba-front/` answer 404), so
+   * sign-in proper sends the page's own no-engine fields without a request.
+   */
+  riskFingerprint?: boolean;
 }
 
 /** What a finished sign-in produced. A field is absent when it was not asked for or failed. */
@@ -151,6 +157,8 @@ export async function startPasswordSignIn(
   const opts: Required<SignInOptions> = {
     target: options.target ?? 'yanhekt',
     alsoYanhe2: options.target === 'yanhe2' ? false : options.alsoYanhe2 ?? false,
+    trustDevice: options.trustDevice ?? false,
+    riskFingerprint: options.riskFingerprint ?? false,
   };
   const transport = new CasTransport(`${CAS_ORIGIN}/`);
   if (probe) transport.observe((exchange) => probe.onExchange(exchange));
@@ -196,6 +204,17 @@ export async function startPasswordSignIn(
   await gate(probe, 'captcha_probe');
   await assertNoCaptchaRequired(transport, username, probe);
 
+  // The risk engine's fields, as the page sends them (see casRisk): its
+  // no-engine answer, or (Developer → SSO) a fingerprint posted to the engine.
+  const risk = await riskFormFields(
+    page,
+    (plaintext) => encryptFormValue(page.pageKey, plaintext),
+    opts.riskFingerprint ? transport : null,
+  );
+  if (usesRiskEngine(page)) {
+    probe?.note({ riskPayload: opts.riskFingerprint ? 'fingerprint posted, sent (sealed)' : 'no-engine answer, sent (sealed)' });
+  }
+
   const form = new URLSearchParams({
     username,
     password: encryptFormValue(page.pageKey, password),
@@ -205,6 +224,7 @@ export async function startPasswordSignIn(
     croypto: page.pageKey,
     geolocation: '',
     captcha_code: '',
+    ...risk,
   });
 
   await gate(probe, 'submit_password');
@@ -268,7 +288,7 @@ export async function finishSecondFactor(
     phone: phoneHandle,
     token: code,
     delete: false,
-    trustDevice: TRUST_THIS_DEVICE,
+    trustDevice: options.trustDevice,
   });
 
   if (readApiCode(check) !== 200) {
@@ -290,7 +310,7 @@ export async function finishSecondFactor(
     execution: page.execution,
     geolocation: '',
     captcha_code: '',
-    trustDevice: String(TRUST_THIS_DEVICE),
+    trustDevice: String(options.trustDevice),
   });
 
   await gate(probe, 'submit_code');

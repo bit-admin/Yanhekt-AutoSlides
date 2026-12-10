@@ -116,7 +116,7 @@
             </div>
           </div>
           <p v-if="reveal" class="strip-notice">{{ $t('developer.sso.revealWarning') }}</p>
-          <p v-if="error" class="strip-notice strip-notice--bad">{{ error }}</p>
+          <p v-if="error" class="strip-notice strip-notice--bad selectable">{{ error }}</p>
 
           <div class="run-body">
             <template v-if="status === 'awaiting_sms_send'">
@@ -140,7 +140,7 @@
               <button type="submit" class="btn btn--primary" :disabled="busy || !code.trim()">{{ $t('developer.sso.submitCode') }}</button>
             </form>
 
-            <p v-else-if="snapshot?.error" class="run-text">
+            <p v-else-if="snapshot?.error" class="run-text selectable">
               <span class="tag tag--bad">{{ snapshot.error.reason }}</span>
               <span class="bad">{{ snapshot.error.message }}</span>
             </p>
@@ -195,7 +195,7 @@
             </template>
             <template v-else-if="selectedExchange">
               <p class="sent-line">{{ selectedExchange.method }} {{ selectedExchange.url }}</p>
-              <p v-if="selectedExchange.error" class="sent-line bad">{{ selectedExchange.error }}</p>
+              <p v-if="selectedExchange.error" class="sent-line bad selectable">{{ selectedExchange.error }}</p>
               <template v-if="shownTab === 'request'">
                 <dl class="header-list">
                   <div v-for="(value, key) in selectedExchange.requestHeaders" :key="key"><dt>{{ key }}</dt><dd>{{ value }}</dd></div>

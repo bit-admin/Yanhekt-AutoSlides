@@ -83,15 +83,15 @@
       <button
         type="button"
         class="share-action"
-        :disabled="!!shown.shortUrl || !shown.canShorten || shortening"
+        :disabled="!!shown.shortUrl || !shown.canShorten || !isLoggedIn || shortening"
         :title="shortenHint"
         :aria-label="shortenHint"
         @click="shorten"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="6" cy="6" r="3"/>
-          <circle cx="6" cy="18" r="3"/>
-          <path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9.5 6.5h-2.5a5.5 5.5 0 0 0 0 11h2.5"/>
+          <path d="M14.5 6.5h2.5a5.5 5.5 0 0 1 0 11h-2.5"/>
+          <path d="M8 12h8"/>
         </svg>
       </button>
       <button
@@ -115,7 +115,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { localeTag } from '@shared/i18n'
-import type { DriveShareLink } from '@common/driveStatus'
+import { useAuth } from '@features/platform/useAuth'
+import type { DriveError, DriveShareLink } from '@common/driveStatus'
 import { createLogger } from '@shared/utils/logger'
 
 const log = createLogger('FolderShareRow')
@@ -132,6 +133,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { isLoggedIn } = useAuth()
 
 // The version picked with the arrows; null follows the newest, so a new
 // upload's link shows up without touching the arrows.
@@ -159,6 +161,8 @@ const versionHint = computed(() => t('drive.linkVersion', {
 const shortenHint = computed(() => {
   if (shown.value.shortUrl) return t('drive.alreadyShort')
   if (!shown.value.canShorten) return t('drive.tooLongToShorten')
+  // Short links are made through the API, which needs a Yanhekt sign-in.
+  if (!isLoggedIn.value) return t('drive.shortenSignIn')
   return t('drive.shortenLink')
 })
 
@@ -185,9 +189,16 @@ const copy = async () => {
 
 const shortening = ref(false)
 
+/** What a refused shorten says; anything else is "check your connection". */
+const SHORTEN_ERROR_TEXT: Partial<Record<DriveError, string>> = {
+  'rate-limited': 'drive.shortenRateLimited',
+  'sign-in': 'drive.shortenSignIn',
+  blocked: 'drive.shortenBlocked',
+}
+
 const shorten = async () => {
   const share = shown.value
-  if (shortening.value || share.shortUrl || !share.canShorten) return
+  if (shortening.value || share.shortUrl || !share.canShorten || !isLoggedIn.value) return
   shortening.value = true
   try {
     const result = await window.electronAPI.drive.shortenShare(props.folderPath, share.id)
@@ -197,7 +208,7 @@ const shorten = async () => {
       log.warn('Shorten failed', result.error, result.message)
       await window.electronAPI.dialog.showMessageBox({
         type: 'info',
-        message: t('drive.shortenFailed'),
+        message: t(SHORTEN_ERROR_TEXT[result.error] ?? 'drive.shortenFailed'),
         buttons: [t('lectureOutputs.ok')],
       })
     }

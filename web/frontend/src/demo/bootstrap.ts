@@ -14,7 +14,7 @@
 
 import { demoHooks } from "../lib/demoRegistry";
 import { YANHEKT_SESSION_KEY } from "../stores/yanhektSession";
-import { coverSvg, DEMO_BADGE, DEMO_TOKEN, demoSubscribedRows } from "./demoData";
+import { DEMO_BADGE, DEMO_TOKEN, demoSubscribedRows } from "./demoData";
 import { demoSignIn, demoSlideImage, seedTranscripts } from "./demoYanhe2";
 import { isolateStorage, resetDemoDatabase } from "./isolateStorage";
 import { demoPlayback } from "./playback";
@@ -47,7 +47,6 @@ function demoProfile(): Record<string, string> {
       savedSearchesLive: ["Functional Analysis", "Complex Analysis"],
       savedSearchesRecorded: ["Functional Analysis", "Real Analysis", "Abstract Algebra"],
       sidebarCollapsed: false,
-      relayEndpoint: "",
       autoPostProcessingLive: true,
       aiFilteringEnabled: true,
       aiServiceType: "builtin",
@@ -107,7 +106,6 @@ export async function installDemo(): Promise<void> {
   installTransport();
   demoHooks.playback = demoPlayback;
   demoHooks.serverSlideImage = demoSlideImage;
-  demoHooks.defaultCover = coverSvg(150);
 
   (window as unknown as { __demoReset?: () => Promise<void> }).__demoReset = () =>
     resetDemoDatabase("autoslides-web-demo");

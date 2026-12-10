@@ -1,11 +1,22 @@
 /**
  * Password login, in one or two requests.
  *
- *   POST /login      { username, password, deviceKeepsake?, rememberMe? }
- *                    or { rememberedSignIn, deviceKeepsake? } (Keep Me Signed In)
- *     → 200 { status: "signed_in", yanhekt: { token, user? }, yanhe2, deviceKeepsake?, rememberedSignIn? }
+ *   POST /login      { username, password, rememberMe?, sendSms? }
+ *                    or { rememberedSignIn, sendSms? } (Keep Me Signed In)
+ *     → 200 { status: "signed_in", yanhekt: { token, user? }, yanhe2, rememberedSignIn? }
  *     → 202 { status: "sms_required", sms: { phoneHint, resumeToken, resumeNonce, expiresIn } }
  *     → 400/401 { status: "failed", reason, error }
+ *       `sendSms: false` (a renewal the user is not watching) answers a second
+ *       factor before any code is texted:
+ *     → 202 { status: "sms_deferred", deferred: { resumeToken, resumeNonce, expiresIn } }
+ *       (without SSO_RESUME_KEY: 401 failed, reason `sms_deferred`)
+ *
+ *   POST /login/sms/send  { resumeToken, resumeNonce }
+ *     An `sms_deferred` token: text its first code. An `sms_required` token
+ *     (Resend Code): text it again; `sms.stillValid` when CAS sent nothing
+ *     because the earlier code is still valid.
+ *     → 202 sms_required, as above, with a fresh token for the same CAS flow
+ *     → 401 failed (`challenge_expired` when the token or the CAS flow is gone)
  *
  *   POST /login/sms  { resumeToken, resumeNonce, code }
  *     → 200 signed_in, or 400/401 failed, as above
@@ -28,12 +39,13 @@ import type { Env } from "../env";
 import {
   CasSignInError,
   finishSecondFactor,
+  resendCode,
+  sendDeferredCode,
   startPasswordSignIn,
-  type DurableCookie,
+  type DeferredSecondFactor,
   type SecondFactorContext,
 } from "../lib/campusSso";
 import {
-  KEEPSAKE_TTL_SECONDS,
   RESUME_TTL_SECONDS,
   Sealer,
   randomNonce,
@@ -48,17 +60,19 @@ export function createLoginRouter(combinedSso: boolean) {
   const router = new Hono<LoginEnv>();
   router.post("/login", c => passwordLogin(c, combinedSso));
   router.post("/login/sms", c => smsLogin(c, combinedSso));
+  router.post("/login/sms/send", c => sendDeferredSms(c));
   return router;
 }
 
 interface LoginBody {
   username?: unknown;
   password?: unknown;
-  deviceKeepsake?: unknown;
   /** "Keep me signed in": answer a completed sign-in with `rememberedSignIn`. */
   rememberMe?: unknown;
   /** In place of username + password: a sealed sign-in this Worker issued. */
   rememberedSignIn?: unknown;
+  /** `false`: stop at a second factor (`sms_deferred`) rather than text a code. */
+  sendSms?: unknown;
 }
 
 /**
@@ -68,6 +82,20 @@ interface LoginBody {
  * code completes the sign-in.
  */
 interface ResumeState extends SecondFactorContext {
+  stage?: undefined;
+  rememberedSignIn?: string;
+  /** Masked phone, so Resend Code can answer with it again. */
+  phoneHint?: string;
+}
+
+/**
+ * What the `sms_deferred` token seals: the CAS flow stopped at the second
+ * factor before a code was texted, so `/login/sms/send` can text it later
+ * without the password half again. Same key and lifetime as the resume
+ * token; `stage` keeps either from being used as the other.
+ */
+interface DeferredState extends DeferredSecondFactor {
+  stage: "deferred";
   rememberedSignIn?: string;
 }
 
@@ -100,15 +128,34 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   }
 
   const sealer = await Sealer.from(c.env.SSO_RESUME_KEY);
-  const trustedCookies = await openKeepsake(sealer, body.deviceKeepsake);
   const rememberedSignIn = rememberMe
     ? await sealRememberedSignIn(c.env.SSO_RESUME_KEY, username, password)
     : undefined;
 
   try {
-    const outcome = await startPasswordSignIn(username, password, trustedCookies, combinedSso);
+    const outcome = await startPasswordSignIn(username, password, combinedSso, body.sendSms !== false);
 
-    if (outcome.kind === "token") return c.json(await signedIn(sealer, outcome, rememberedSignIn));
+    if (outcome.kind === "token") return c.json(signedIn(outcome, rememberedSignIn));
+
+    // `sendSms: false` and CAS wants a code: nothing was texted. The flow comes
+    // back sealed so the user's later Continue only has to text the code.
+    if (outcome.kind === "second_factor_deferred") {
+      if (!sealer) return c.json(failed("sms_deferred", SMS_DEFERRED), 401);
+      const resumeNonce = randomNonce();
+      const deferred: LoginResponse = {
+        status: "sms_deferred",
+        deferred: {
+          resumeToken: await sealer.seal<DeferredState>(
+            { stage: "deferred", ...outcome.deferred, rememberedSignIn },
+            RESUME_TTL_SECONDS,
+            resumeNonce,
+          ),
+          resumeNonce,
+          expiresIn: RESUME_TTL_SECONDS,
+        },
+      };
+      return c.json(deferred, 202);
+    }
 
     // The credentials were fine and the code was sent, but with no secret bound
     // there is nothing to seal the flow with, so it cannot be resumed. Distinct
@@ -123,18 +170,63 @@ async function passwordLogin(c: Context<LoginEnv>, combinedSso: boolean) {
     }
 
     // 202: the credentials were accepted, but the sign-in is not done yet.
-    const resumeNonce = randomNonce();
-    const challenge: LoginResponse = {
-      status: "sms_required",
-      sms: {
-        phoneHint: outcome.phoneHint,
-        resumeToken: await sealer.seal<ResumeState>({ ...outcome.context, rememberedSignIn }, RESUME_TTL_SECONDS, resumeNonce),
-        resumeNonce,
-        expiresIn: RESUME_TTL_SECONDS,
-      },
-    };
-    return c.json(challenge, 202);
+    return c.json(await smsChallenge(sealer, outcome, rememberedSignIn), 202);
   } catch (error) {
+    return c.json(failureBody(error), 401);
+  }
+}
+
+async function smsChallenge(
+  sealer: Sealer,
+  outcome: { context: SecondFactorContext; phoneHint: string; stillValid?: boolean },
+  rememberedSignIn: string | undefined,
+): Promise<LoginResponse> {
+  const resumeNonce = randomNonce();
+  const { phoneHint } = outcome;
+  return {
+    status: "sms_required",
+    sms: {
+      phoneHint,
+      resumeToken: await sealer.seal<ResumeState>({ ...outcome.context, rememberedSignIn, phoneHint }, RESUME_TTL_SECONDS, resumeNonce),
+      resumeNonce,
+      expiresIn: RESUME_TTL_SECONDS,
+      ...(outcome.stillValid && { stillValid: true }),
+    },
+  };
+}
+
+/**
+ * Text the code in a sealed CAS flow: the first one of an `sms_deferred`
+ * sign-in, or again for the code step's Resend Code.
+ */
+async function sendDeferredSms(c: Context<LoginEnv>) {
+  c.header("Cache-Control", "no-store");
+  const body = await readJsonBody<{ resumeToken?: unknown; resumeNonce?: unknown }>(c.req.raw);
+  if (!body) return c.json(failed("bad_request", "Invalid JSON body"), 400);
+  const { resumeToken, resumeNonce } = body;
+  if (typeof resumeToken !== "string" || !resumeToken) {
+    return c.json(failed("bad_request", "resumeToken is required"), 400);
+  }
+  const sealer = await Sealer.from(c.env.SSO_RESUME_KEY);
+  if (!sealer) return c.json(failed("sms_unavailable", SMS_UNAVAILABLE), 401);
+  const state = typeof resumeNonce === "string" && resumeNonce
+    ? await sealer.open<DeferredState | ResumeState>(resumeToken, resumeNonce)
+    : null;
+  if (!state) return c.json(failed("challenge_expired", DEFERRED_EXPIRED), 401);
+  try {
+    if (state.stage === "deferred") {
+      const { stage: _stage, rememberedSignIn, ...deferred } = state;
+      const outcome = await sendDeferredCode(deferred);
+      return c.json(await smsChallenge(sealer, outcome, rememberedSignIn), 202);
+    }
+    const { stage: _stage, rememberedSignIn, phoneHint = "", ...flow } = state;
+    const resent = await resendCode(flow);
+    return c.json(await smsChallenge(sealer, { ...resent, phoneHint }, rememberedSignIn), 202);
+  } catch (error) {
+    // CAS may have closed the flow: one answer, and the client signs in again.
+    if (error instanceof CasSignInError && error.reason !== "sms_send_failed") {
+      return c.json(failed("challenge_expired", DEFERRED_EXPIRED), 401);
+    }
     return c.json(failureBody(error), 401);
   }
 }
@@ -159,16 +251,16 @@ async function smsLogin(c: Context<LoginEnv>, combinedSso: boolean) {
   // sealed-under-a-rotated-key: none of them can be distinguished by a client,
   // and all of them require starting over.
   const context = typeof resumeNonce === "string" && resumeNonce
-    ? await sealer.open<ResumeState>(resumeToken, resumeNonce)
+    ? await sealer.open<ResumeState | DeferredState>(resumeToken, resumeNonce)
     : null;
-  if (!context) {
+  if (!context || context.stage === "deferred") {
     return c.json(failed("challenge_expired", "This verification request has expired. Please sign in again."), 401);
   }
 
   try {
-    const { rememberedSignIn, ...flow } = context;
+    const { rememberedSignIn, stage: _stage, phoneHint: _phoneHint, ...flow } = context as ResumeState;
     const outcome = await finishSecondFactor(flow, code, combinedSso);
-    return c.json(await signedIn(sealer, outcome, rememberedSignIn));
+    return c.json(signedIn(outcome, rememberedSignIn));
   } catch (error) {
     return c.json(failureBody(error), 401);
   }
@@ -185,44 +277,22 @@ async function readJsonBody<T>(request: Request): Promise<T | null> {
   }
 }
 
-/** Unseal a remembered-device blob, ignoring anything that no longer opens. */
-async function openKeepsake(
-  sealer: Sealer | null,
-  keepsake: unknown,
-): Promise<DurableCookie[]> {
-  if (!sealer || typeof keepsake !== "string" || !keepsake) return [];
-  return (await sealer.open<DurableCookie[]>(keepsake)) ?? [];
-}
-
-/**
- * Seal the remembered-device cookies for the browser to hold. Undefined when
- * there is nothing to remember, so the client keeps whatever it already has
- * rather than overwriting it with an empty one.
- */
-async function sealKeepsake(
-  sealer: Sealer | null,
-  cookies: DurableCookie[],
-): Promise<string | undefined> {
-  if (!sealer || cookies.length === 0) return undefined;
-  return sealer.seal(cookies, KEEPSAKE_TTL_SECONDS);
-}
-
+const SMS_DEFERRED = "A code texted to your phone is needed to finish this sign-in.";
+const DEFERRED_EXPIRED = "This sign-in has expired. Please start it again.";
 const SMS_UNAVAILABLE = "Verification by SMS is unavailable here. Please sign in with token instead.";
 
 function failed(reason: SignInReason, error: string): LoginResponse {
   return { status: "failed", reason, error };
 }
 
-async function signedIn(
-  sealer: Sealer | null,
+function signedIn(
   outcome: Awaited<ReturnType<typeof finishSecondFactor>>,
   rememberedSignIn: string | undefined,
-): Promise<LoginResponse> {
+): LoginResponse {
   return {
     status: "signed_in",
     yanhekt: { token: outcome.token, user: outcome.user },
     yanhe2: outcome.yanhe2,
-    deviceKeepsake: await sealKeepsake(sealer, outcome.durableCookies),
     rememberedSignIn,
   };
 }

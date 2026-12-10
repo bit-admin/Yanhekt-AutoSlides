@@ -1,6 +1,5 @@
-import { IT_CENTER_DOCS_URL } from '@common/serviceUrls'
+import { DOCS_URL } from '@common/serviceUrls'
 import { computed, reactive, ref, toRaw, toRef, watch } from 'vue'
-import type { TokenManager } from '@shared/services/authService'
 import { coalesce } from '@shared/services/requestCache'
 import { useCopilotOAuth, type CopilotOAuthStep } from './useCopilotOAuth'
 import { useMlClassifierSettings, type AIClassifierMode, type MlThresholdValues, type MlModelInfo } from './useMlClassifierSettings'
@@ -12,6 +11,9 @@ import {
   resolveRendererAIRequestSettings,
   setRemoteBuiltinModelInfo
 } from '@shared/services/builtinRequestSettings'
+import { builtinAiStatus, setBuiltinAiStatus } from '@shared/services/builtinAiStatus'
+import { missingReplyFormats, type PromptShape, type PromptVariant } from '@common/aiPromptGuard'
+import { i18n } from '@shared/i18n'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('AISettings');
 
@@ -30,10 +32,6 @@ export interface ImageResizePreset {
   label: string
   width: number
   height: number
-}
-
-export interface UseAISettingsOptions {
-  tokenManager: TokenManager
 }
 
 // Every committed/temp value pair, with its initial default. One record per
@@ -57,6 +55,8 @@ const AI_PAIR_DEFAULTS = {
   promptRecordedDistinguish: '',
 }
 type AiPairs = typeof AI_PAIR_DEFAULTS
+type PromptField = 'promptLive' | 'promptRecorded' | 'promptLiveDistinguish' | 'promptRecordedDistinguish'
+export type PromptKey = `${PromptShape}.${PromptVariant}`
 
 type ThinkingParamKey = 'enable_thinking' | 'thinking'
 
@@ -141,9 +141,7 @@ function uiToRequestBody(
   }
 }
 
-export function useAISettings(options: UseAISettingsOptions) {
-  const { tokenManager } = options
-
+export function useAISettings() {
   const committed = reactive<AiPairs>({ ...AI_PAIR_DEFAULTS })
   const temp = reactive<AiPairs>({ ...AI_PAIR_DEFAULTS })
   const resetTempPairs = () => Object.assign(temp, toRaw(committed))
@@ -270,9 +268,6 @@ export function useAISettings(options: UseAISettingsOptions) {
   const tempAiPromptRecordedDistinguish = toRef(temp, 'promptRecordedDistinguish')
 
   // Built-in model info
-  const builtinModelName = ref('')
-  const isLoadingBuiltinModel = ref(false)
-  const builtinModelError = ref('')
 
   // Presets. ModelScope is the only named provider; any other base URL is a
   // generic custom endpoint with a free-text model name.
@@ -291,6 +286,22 @@ export function useAISettings(options: UseAISettingsOptions) {
   const selectedApiUrlPreset = ref('')
 
   // Custom-provider identity derived from the current (temp) URL.
+  // The JSON reply examples each prompt must show so its reply can be read
+  // back (@common/aiPromptGuard), keyed `<shape>.<variant>`; the missing ones
+  // are shown under each textarea, and Save refuses a changed prompt that
+  // lacks one.
+  const PROMPT_FIELDS: Array<{ key: PromptKey; shape: PromptShape; variant: PromptVariant; field: PromptField }> = [
+    { key: 'live.simple', shape: 'live', variant: 'simple', field: 'promptLive' },
+    { key: 'recorded.simple', shape: 'recorded', variant: 'simple', field: 'promptRecorded' },
+    { key: 'live.distinguish', shape: 'live', variant: 'distinguish', field: 'promptLiveDistinguish' },
+    { key: 'recorded.distinguish', shape: 'recorded', variant: 'distinguish', field: 'promptRecordedDistinguish' },
+  ]
+  const promptMissingFormats = computed(() => {
+    const out = {} as Record<PromptKey, string[]>
+    for (const { key, shape, variant, field } of PROMPT_FIELDS) out[key] = missingReplyFormats(temp[field], shape, variant)
+    return out
+  })
+
   const currentCustomProvider = computed<CustomProviderId>(() =>
     detectCustomProvider(tempAiCustomApiBaseUrl.value)
   )
@@ -401,6 +412,15 @@ export function useAISettings(options: UseAISettingsOptions) {
 
   const saveAISettings = async () => {
     try {
+      // Before anything is written: a changed prompt the app could not read
+      // the replies of is not saved (main refuses it too).
+      const unusable = PROMPT_FIELDS.filter(({ key, field }) =>
+        temp[field] !== committed[field] && promptMissingFormats.value[key].length > 0)
+      if (unusable.length > 0) {
+        throw new Error(i18n.global.t('advanced.ai.promptsMissingFormat', {
+          examples: [...new Set(unusable.flatMap(({ key }) => promptMissingFormats.value[key]))].join('; '),
+        }))
+      }
       // Built-in request settings are server-owned — persist the last user
       // (custom/copilot) values so switching back doesn't lose them.
       const isBuiltin = tempAiServiceType.value === 'builtin'
@@ -493,31 +513,26 @@ export function useAISettings(options: UseAISettingsOptions) {
     }
   }
 
+  // GET /v1/model needs no sign-in: the status shows signed out too.
   const refreshBuiltinModel = async () => {
-    const token = tokenManager.getToken()
-    if (!token) {
-      log.debug('[AI] refreshBuiltinModel: No token available')
-      builtinModelError.value = 'notLoggedIn'
-      return
-    }
-
-    isLoadingBuiltinModel.value = true
-    builtinModelError.value = ''
+    const previous = builtinAiStatus.value
+    setBuiltinAiStatus({ ...previous, state: 'checking', blocked: false })
 
     try {
-      // Startup fires this twice (LeftPanel mount + App's identity watcher once
-      // the stored token verifies); join the in-flight request instead. Log
-      // inside the fetcher so a joined call does not repeat the request's lines.
+      // Startup fires this twice (LeftPanel mount + App setup); join the
+      // in-flight request instead. Log inside the fetcher so a joined call
+      // does not repeat the request's lines.
       let joined = true
-      const info = await coalesce(`builtinModelInfo:${token}`, async () => {
+      const info = await coalesce('builtinModelInfo', async () => {
         joined = false
         log.debug('[AI] refreshBuiltinModel: Fetching model info...')
-        const fetched = await window.electronAPI.ai.getBuiltinModelInfo(token)
+        const fetched = await window.electronAPI.ai.getBuiltinModelInfo()
         log.debug('[AI] refreshBuiltinModel: API response:', fetched)
         return fetched
       })
       if (joined) log.debug('[AI] refreshBuiltinModel: joined in-flight request')
-      builtinModelName.value = info.model
+      setBuiltinAiStatus({ state: info.status, model: info.model, notice: info.notice, blocked: false })
+      if (info.status === 'paused') return
       setRemoteBuiltinModelInfo(info)
       const lockedBody = resolveRendererAICompletionParams('builtin')
       if (tempAiServiceType.value === 'builtin') {
@@ -529,18 +544,9 @@ export function useAISettings(options: UseAISettingsOptions) {
         applyCompletionParamsToUi(lockedBody, committedRequestBodyValues, committedRequestBodySend)
       }
     } catch (error) {
-      log.error('[AI] refreshBuiltinModel: Failed to fetch built-in model name:', error)
+      log.error('[AI] refreshBuiltinModel: Failed to fetch built-in model info:', error)
       const errorMessage = error instanceof Error ? error.message : String(error)
-      if (errorMessage.includes('cloudflareBlocked')) {
-        builtinModelError.value = 'cloudflareBlocked'
-      } else if (errorMessage.includes('temporarilyUnavailable')) {
-        builtinModelError.value = 'temporarilyUnavailable'
-      } else {
-        builtinModelError.value = 'fetchFailed'
-      }
-      builtinModelName.value = ''
-    } finally {
-      isLoadingBuiltinModel.value = false
+      setBuiltinAiStatus({ state: 'unreachable', model: '', notice: null, blocked: errorMessage.includes('cloudflareBlocked') })
     }
   }
 
@@ -594,7 +600,7 @@ export function useAISettings(options: UseAISettingsOptions) {
 
   const openCustomServiceDocs = async () => {
     try {
-      await window.electronAPI.shell.openExternal(IT_CENTER_DOCS_URL)
+      await window.electronAPI.shell.openExternal(DOCS_URL)
     } catch (error) {
       log.error('Failed to open custom service docs:', error)
     }
@@ -691,6 +697,7 @@ export function useAISettings(options: UseAISettingsOptions) {
     // AI prompts — simple variant
     aiPromptLive,
     tempAiPromptLive,
+    promptMissingFormats,
     aiPromptRecorded,
     tempAiPromptRecorded,
 
@@ -701,9 +708,7 @@ export function useAISettings(options: UseAISettingsOptions) {
     tempAiPromptRecordedDistinguish,
 
     // Built-in model info
-    builtinModelName,
-    isLoadingBuiltinModel,
-    builtinModelError,
+    builtinStatus: builtinAiStatus,
 
     // Presets
     apiUrlPresets,

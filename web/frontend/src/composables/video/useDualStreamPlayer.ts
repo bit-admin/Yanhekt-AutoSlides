@@ -5,6 +5,7 @@ import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import type { VideoStream, DualAudioSource } from "./useVideoPlayer";
 import { demoHooks } from "../../lib/demoRegistry";
 import { isMissingMedia } from "./streamFallback";
+import { attachPlaybackSignInRecheck, createPlaybackSignInRecheck } from "./playbackSignInRecheck";
 import { i18n } from "../../i18n";
 
 /**
@@ -365,6 +366,7 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
     hlsInstance.on(Events.MANIFEST_PARSED, () => {
       onSourceReady(video, label, seekToTime, shouldAutoPlay, isCurrent);
     });
+    attachPlaybackSignInRecheck(hlsInstance);
 
     attachEmptyRecordingGuard(hlsInstance, () => {
       if (isCurrent()) onEmptyStream(stream.type);
@@ -405,8 +407,22 @@ export function useDualStreamPlayer(deps: DualStreamPlayerDeps) {
       if (mode === "recorded" && video.duration === 0) onEmptyStream(stream.type);
       else onSourceReady(video, label, seekToTime, shouldAutoPlay, isCurrent);
     };
+    const recheck = createPlaybackSignInRecheck();
     const onError = async () => {
       if (!isCurrent() || !video.error || video.error.code === 1) return;
+      // Native HLS hides the status: the failure may be a sign-in that died
+      // while the page was open. Once it is checked, load the source again
+      // where it was.
+      if (await recheck()) {
+        if (!isCurrent()) return;
+        const at = video.currentTime;
+        video.addEventListener("loadedmetadata", () => {
+          if (isCurrent() && at > 0) video.currentTime = at;
+        }, { once: true });
+        video.src = stream.url;
+        return;
+      }
+      if (!isCurrent()) return;
       const missing = await isMissingMedia(stream.url);
       if (!isCurrent()) return;
       await failStream(stream.type, missing ? "missing" : "failed",

@@ -42,6 +42,8 @@ describe('redactLogText', () => {
 
   it('masks header-style secrets and passwords', () => {
     expect(redactLogText('{"Xvideo_Token":"abcdefgh"}')).toBe('{"Xvideo_Token":"****efgh"}');
+    expect(redactLogText('{"x-client-key":"abcdefghijkl"}')).toBe('{"x-client-key":"****ijkl"}');
+    expect(redactLogText('X-Client-Key: abcdefghijkl')).toBe('X-Client-Key: ****ijkl');
     expect(redactLogText('{"password":"hunter2"}')).toBe('{"password":"****"}');
   });
 

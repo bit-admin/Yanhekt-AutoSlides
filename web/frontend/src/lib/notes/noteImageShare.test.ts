@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNoteImageShare } from './noteImageShare';
-import { decodeSharePayload, shareImageRefs } from './shareLink';
+import { decodeSharePayload, shareImages } from './shareLink';
 
 const text = { type: 'paragraph', data: { text: 'Private note text' } };
 const image = (url: string) => ({ type: 'image', data: { file: { url }, caption: 'Private caption' } });
@@ -19,18 +19,20 @@ describe('Notes image sharing', () => {
     const share = createNoteImageShare('Private title', doc(text, otherImage, publicImage));
     expect(share.imageCount).toBe(1);
     const payload = payloadOf(share.url);
-    expect(payload).toEqual({ v: 2, p: '2026/11', n: 7, h: 'aaaaaaa' });
-    expect(payload && shareImageRefs(payload)).toEqual([{ index: 0, prefix: '2026/11', short: 'aaaaaaa' }]);
+    expect(payload).toEqual({ v: 4, p: '2026/11', h: ['a'.repeat(32)] });
+    expect(payload && shareImages(payload).map((i) => i.url))
+      .toEqual([`https://coss.yanhekt.cn/images/2026/11/${'a'.repeat(32)}.png`]);
   });
 
   it('keeps the lecture IDs and cues in a link rebuilt from a legacy import', () => {
     const share = createNoteImageShare('c501s601 · Example lecture', doc(publicImage, legacyBlock));
-    expect(payloadOf(share.url)).toMatchObject({ v: 3, c: '501', s: '601', t: '0:12' });
+    expect(payloadOf(share.url)).toMatchObject({ v: 4, c: '501', s: '601', t: '0:12' });
   });
 
   it('omits legacy cues if some images will not be present in the link', () => {
     const share = createNoteImageShare('c501s601 · Example lecture', doc(otherImage, publicImage, legacyBlock));
-    expect(payloadOf(share.url)).toMatchObject({ v: 2, c: '501', s: '601' });
+    expect(payloadOf(share.url)).toMatchObject({ v: 4, c: '501', s: '601' });
+    expect(payloadOf(share.url)).not.toHaveProperty('t');
   });
 
   it('omits legacy cues after an image was deleted from the note', () => {
@@ -46,7 +48,7 @@ describe('Notes image sharing', () => {
     };
     const block = { type: 'code', data: { code: JSON.stringify({ autoslides: { timeline } }) } };
     const payload = payloadOf(createNoteImageShare('c501s601 · Example lecture', doc(publicImage, block)).url);
-    expect(payload).toMatchObject({ v: 2, c: '501', s: '601' });
+    expect(payload).toMatchObject({ v: 4, c: '501', s: '601' });
     expect(payload).not.toHaveProperty('t');
   });
 

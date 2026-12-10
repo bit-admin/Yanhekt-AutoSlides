@@ -2,6 +2,9 @@
  * Where AutoSlides' own services live: every first-party host, URL and address
  * the app opens or calls, in one file, so a domain move is an edit here.
  *
+ * The app calls one host for its own services: {@link API_ORIGIN}. The other
+ * origins here are what it opens in a browser or shows to the user.
+ *
  * Third-party hosts (Yanhekt, Yanhe 2.0, Notion, the GitHub mirror proxy) stay
  * with the code that talks to them. Copies outside this package keep their own
  * literals: the `shareLink` drift group (`share/`, `web/`), packaging metadata
@@ -11,17 +14,21 @@
  * Constants only, no imports: main, preload, the renderer and the CLI all read it.
  */
 
-/** AutoSlides Web (the browser app). Hosts the canonical legal pages and token verification. */
-export const WEB_ORIGIN = 'https://learn.ruc.edu.kg';
+/**
+ * AutoSlides API: the one host the app calls for its own services (credential,
+ * builtin AI, short links, Index). Main may point a development build
+ * elsewhere (`platform/apiHost.ts`).
+ */
+export const API_ORIGIN = 'https://api.yanhekt.org';
 
-/** Share Worker: the `/v1` slide share viewer and the Index API under `/api`. */
-export const SHARE_ORIGIN = 'https://share.ruc.edu.kg';
+/** AutoSlides Web (the browser app). Hosts the canonical legal pages. */
+export const WEB_ORIGIN = 'https://www.yanhekt.org';
 
-/** Built-in AI proxy (OpenAI-compatible). */
-export const AI_PROXY_ORIGIN = 'https://openai.ruc.edu.kg';
+/** Slide share: the `/v1` viewer that share links open. */
+export const SHARE_ORIGIN = 'https://share.yanhekt.org';
 
-/** IT Center site: software page and the custom AI service docs. */
-export const IT_CENTER_ORIGIN = 'https://it.ruc.edu.kg';
+/** AutoSlides Index: the Index site, opened from the menus. */
+export const INDEX_ORIGIN = 'https://search.yanhekt.org';
 
 /** Support address, shown in About and used for feedback mail. */
 export const SUPPORT_EMAIL = 'info@ruc.edu.kg';
@@ -34,19 +41,29 @@ export const EXTRACTOR_REPO = 'bit-admin/AutoSlides-Extractor';
 export const EXTRACTOR_REPO_URL = `https://github.com/${EXTRACTOR_REPO}`;
 export const EXTRACTOR_RELEASES_URL = `${EXTRACTOR_REPO_URL}/releases`;
 
+/** Desktop Apps page on the web service: the app's official website (menus). */
+export const APPS_URL = `${WEB_ORIGIN}/apps`;
+/** Documentation on the web service: the menus and Settings → AI (custom service guides). */
+export const DOCS_URL = `${WEB_ORIGIN}/docs`;
+
 /** Canonical legal documents on the web service. */
 export const TERMS_URL = `${WEB_ORIGIN}/terms`;
 export const COPYRIGHT_URL = `${WEB_ORIGIN}/copyright`;
-export const DISCLOSURE_URL = `${WEB_ORIGIN}/disclosure`;
 
-/** Fire-and-forget token check that enables the built-in AI. */
-export const VERIFY_TOKEN_URL = `${WEB_ORIGIN}/api/verify-token`;
+/** API paths, under {@link API_ORIGIN}. */
+export const API_PATHS = {
+  /** Exchanges the Yanhekt token for the app's credential. */
+  verifyToken: '/api/verify-token',
+  /** Built-in AI (OpenAI-compatible): `/model` and `/chat/completions` below it. */
+  builtinAi: '/v1',
+  /** Short links: `/get`, `/meta`, `/shorten`. */
+  share: '/api/share',
+  /** The online Index. */
+  index: '/api/index',
+} as const;
 
-export const IT_CENTER_SOFTWARE_URL = `${IT_CENTER_ORIGIN}/zh/software`;
-export const IT_CENTER_DOCS_URL = `${IT_CENTER_ORIGIN}/zh/docs`;
-
-/** Host name only, for copy such as "the AutoSlides Index at share.…". */
-export const SHARE_HOST = new URL(SHARE_ORIGIN).host;
+/** Host name only, for copy such as "the AutoSlides Index at search.…". */
+export const INDEX_HOST = new URL(INDEX_ORIGIN).host;
 
 /**
  * AutoSlides Web, signed in when a Yanhekt token is given: the web fills its

@@ -1,6 +1,6 @@
-/** The Worker's own query rules, so the site asks the way the API expects. */
+/** The Index API's own query rules (a copy of the web Worker's), so the site asks the way the API expects. */
 
-import { isIdentifierQuery, normalizeQuery } from '../src/api/searchParams';
+import { isIdentifierQuery, normalizeQuery } from '../src/lib/courseIndex/searchParams';
 import { searchWords } from '../src/indexer/grams.ts';
 
 /** A course id, course link or registrar code: looked up in every term, so no term is sent. */

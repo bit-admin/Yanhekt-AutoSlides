@@ -23,6 +23,30 @@ html.platform-darwin body {
   background-color: transparent;
 }
 
+/* App chrome is not text: a stray drag or Cmd/Ctrl+A must not paint a
+   selection across buttons, labels and panels, as in a native app. Text a
+   user would copy opts back in: form fields, code, release notes, and
+   anything marked .selectable (or a scoped user-select: text). */
+body {
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable="false"]),
+pre,
+code,
+.markdown-body,
+.selectable {
+  user-select: text;
+}
+
+/* A selectable message may hold a Retry or dismiss button: its label stays chrome. */
+.selectable button,
+.selectable [role="button"] {
+  user-select: none;
+}
+
 #app {
   height: 100vh;
   overflow: hidden;

@@ -88,19 +88,6 @@ export {
 };
 
 /**
- * A campus-SSO cookie worth remembering between sign-ins. Structurally the same
- * shape the SSO transport exports; declared here rather than imported so the
- * config layer stays free of any dependency on the auth flow.
- */
-export interface StoredSsoCookie {
-  name: string;
-  value: string;
-  host: string;
-  path: string;
-  expiresAt: number;
-}
-
-/**
  * One account's Yanhe 2.0 (aita) session. Main-process only — the JWT is a bearer
  * credential and carries the student's real name. Keyed by student id (the JWT's
  * `account`) in the standalone `yanhe2Sessions` store key.
@@ -239,6 +226,11 @@ export class ConfigService {
       'yanhektLiveWorkaround',
       'yanhektCourseSnapshotSearch',
       'courseSnapshotPickerTerms',
+      'localRelayEnabled',
+      'localRelayPort',
+      'localRelayWhitelistEnabled',
+      'localRelayIncludeCurrentToken',
+      'localRelayTokenWhitelist',
     ]) {
       if (this.store.has(key)) this.store.delete(key);
     }
@@ -382,11 +374,6 @@ export class ConfigService {
       proxyCustomUrl: this.getProxySettings().customUrl,
       developerMode: this.store.get('developerMode') ?? false,
       logYanhektCatalog: this.getLogYanhektCatalog(),
-      localRelayEnabled: this.store.get('localRelayEnabled') ?? false,
-      localRelayPort: this.store.get('localRelayPort') ?? 8787,
-      localRelayWhitelistEnabled: this.store.get('localRelayWhitelistEnabled') ?? true,
-      localRelayIncludeCurrentToken: this.store.get('localRelayIncludeCurrentToken') ?? true,
-      localRelayTokenWhitelist: this.store.get('localRelayTokenWhitelist') ?? [],
       accounts: this.store.get('accounts') ?? [],
       currentTermSearchSource: this.getCurrentTermSearchSource(),
       earlierTermSearchSource: this.getEarlierTermSearchSource(),
@@ -482,103 +469,6 @@ export class ConfigService {
     if (next.campus !== undefined && PROXY_MODES.includes(next.campus)) this.store.set('proxyCampusMode', next.campus);
     if (next.other !== undefined && PROXY_MODES.includes(next.other)) this.store.set('proxyOtherMode', next.other);
     if (typeof next.customUrl === 'string') this.store.set('proxyCustomUrl', next.customUrl.trim().slice(0, 500));
-  }
-
-  /** Clamp local-relay listen port to an unprivileged range. */
-  private clampLocalRelayPort(port: number): number {
-    const n = Math.round(Number(port));
-    if (!Number.isFinite(n)) return 8787;
-    return Math.max(1024, Math.min(65535, n));
-  }
-
-  /**
-   * Normalize a token whitelist entry: must be exactly 32 hex chars.
-   * Returns lowercase hex or null if invalid.
-   */
-  private normalizeWhitelistToken(token: string): string | null {
-    const t = (token || '').trim().toLowerCase();
-    return /^[0-9a-f]{32}$/.test(t) ? t : null;
-  }
-
-  getLocalRelayEnabled(): boolean {
-    return this.store.get('localRelayEnabled') ?? false;
-  }
-
-  getLocalRelayPort(): number {
-    return this.clampLocalRelayPort(this.store.get('localRelayPort') ?? 8787);
-  }
-
-  getLocalRelayWhitelistEnabled(): boolean {
-    return this.store.get('localRelayWhitelistEnabled') ?? true;
-  }
-
-  getLocalRelayIncludeCurrentToken(): boolean {
-    return this.store.get('localRelayIncludeCurrentToken') ?? true;
-  }
-
-  getLocalRelayTokenWhitelist(): string[] {
-    const list = this.store.get('localRelayTokenWhitelist') ?? [];
-    if (!Array.isArray(list)) return [];
-    const out: string[] = [];
-    const seen = new Set<string>();
-    for (const item of list) {
-      const n = this.normalizeWhitelistToken(String(item));
-      if (n && !seen.has(n)) {
-        seen.add(n);
-        out.push(n);
-      }
-    }
-    return out;
-  }
-
-  /**
-   * Persist local-relay settings in one write path. Invalid tokens are dropped;
-   * port is clamped. Returns the normalized values actually stored.
-   */
-  setLocalRelayConfig(patch: {
-    enabled?: boolean;
-    port?: number;
-    whitelistEnabled?: boolean;
-    includeCurrentToken?: boolean;
-    tokenWhitelist?: string[];
-  }): {
-    enabled: boolean;
-    port: number;
-    whitelistEnabled: boolean;
-    includeCurrentToken: boolean;
-    tokenWhitelist: string[];
-  } {
-    if (patch.enabled !== undefined) {
-      this.store.set('localRelayEnabled', !!patch.enabled);
-    }
-    if (patch.port !== undefined) {
-      this.store.set('localRelayPort', this.clampLocalRelayPort(patch.port));
-    }
-    if (patch.whitelistEnabled !== undefined) {
-      this.store.set('localRelayWhitelistEnabled', !!patch.whitelistEnabled);
-    }
-    if (patch.includeCurrentToken !== undefined) {
-      this.store.set('localRelayIncludeCurrentToken', !!patch.includeCurrentToken);
-    }
-    if (patch.tokenWhitelist !== undefined) {
-      const seen = new Set<string>();
-      const cleaned: string[] = [];
-      for (const item of patch.tokenWhitelist) {
-        const n = this.normalizeWhitelistToken(String(item));
-        if (n && !seen.has(n)) {
-          seen.add(n);
-          cleaned.push(n);
-        }
-      }
-      this.store.set('localRelayTokenWhitelist', cleaned);
-    }
-    return {
-      enabled: this.getLocalRelayEnabled(),
-      port: this.getLocalRelayPort(),
-      whitelistEnabled: this.getLocalRelayWhitelistEnabled(),
-      includeCurrentToken: this.getLocalRelayIncludeCurrentToken(),
-      tokenWhitelist: this.getLocalRelayTokenWhitelist()
-    };
   }
 
   setSavedSearches(mode: 'live' | 'recorded', searches: string[]): void {
@@ -889,46 +779,25 @@ export class ConfigService {
     } else {
       this.store.delete('authToken');
     }
+    for (const listener of this.authTokenListeners) listener(token || null);
+  }
+
+  private readonly authTokenListeners: Array<(token: string | null) => void> = [];
+
+  /** Called with the new token (null when signed out) on every setAuthToken. */
+  onAuthTokenChange(listener: (token: string | null) => void): void {
+    this.authTokenListeners.push(listener);
   }
 
   getAuthToken(): string | null {
     return this.store.get('authToken') ?? null;
   }
 
-  // Campus SSO "remembered device" cookies. Main-process only, on purpose:
-  // there is no IPC channel and they are not part of AppConfig, so they never
-  // reach a renderer or a config:onUpdate broadcast. Only cookies CAS gave an
-  // explicit lifetime are ever written here (see casTransport), which is the
-  // mechanism that lets a trusted device skip the SMS second factor. Every
-  // successful sign-in replaces the whole bag.
-  //
-  // Malformed and expired entries are filtered on read. Which *hosts* may be
-  // kept is the auth flow's rule, not this layer's: MainAuthService prunes the
-  // stored bag through casTransport's filter at launch.
-  getSsoDeviceCookies(): StoredSsoCookie[] {
-    const stored = this.store.get('ssoDeviceCookies') as StoredSsoCookie[] | undefined;
-    if (!Array.isArray(stored)) return [];
-    const now = Date.now();
-    return stored.filter(
-      (cookie) =>
-        !!cookie &&
-        typeof cookie.name === 'string' &&
-        cookie.name.length > 0 &&
-        typeof cookie.host === 'string' &&
-        cookie.host.length > 0 &&
-        typeof cookie.expiresAt === 'number' &&
-        cookie.expiresAt > now,
-    );
-  }
-
-  setSsoDeviceCookies(cookies: StoredSsoCookie[]): void {
-    if (cookies.length === 0) {
-      // Checked first so the launch-time prune costs no disk write when there
-      // is nothing stored.
-      if (this.store.has('ssoDeviceCookies')) this.store.delete('ssoDeviceCookies');
-    } else {
-      this.store.set('ssoDeviceCookies', cookies);
-    }
+  // Retired standalone key: campus SSO trusted-device cookies. Sign-in keeps
+  // none now (BIT's trusted-device manager is off), so a stored bag is
+  // deleted at launch, not migrated.
+  deleteRetiredSsoDeviceCookies(): void {
+    if (this.store.has('ssoDeviceCookies')) this.store.delete('ssoDeviceCookies');
   }
 
   // Notion connection token. Stored like `authToken` (plain, standalone key).
@@ -1001,7 +870,7 @@ export class ConfigService {
     return out;
   }
 
-  // Remembered SSO logins. Same isolation as `ssoDeviceCookies`: a standalone
+  // Remembered SSO logins. Same isolation as `authToken`: a standalone
   // key, not a field of AppConfig, so the ciphertext is never part of
   // config:onUpdate. Passwords are already encrypted by the caller. Logout does
   // not clear these — the sign-in flyout is what they exist for.

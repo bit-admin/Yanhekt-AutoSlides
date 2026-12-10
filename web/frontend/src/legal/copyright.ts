@@ -3,7 +3,7 @@ import type { LegalDoc } from "./types";
 // Copyright & Intellectual Property Notice — ownership of Software vs Platform
 // Content, user duties, export/reminder efforts, and rights-holder contact.
 // Complements Terms §6 (IP) without replacing the contract. Cross-reads with
-// disclosure.ts for note images on public Platform storage.
+// privacy.ts and terms.ts for note images on Platform storage.
 
 export const copyrightDoc: LegalDoc = {
   id: "copyright",
@@ -11,15 +11,15 @@ export const copyrightDoc: LegalDoc = {
     en: "Copyright & Intellectual Property Notice",
     zh: "版權及知識產權聲明",
   },
-  updated: "2026-11-22",
+  updated: "2026-12-08",
   intro: [
     {
-      en: 'This Copyright & Intellectual Property Notice ("Notice") is published by the Developer of AutoSlides in connection with the AutoSlides software application and web service at learn.ruc.edu.kg (together, the "Software" or "Service"). It explains who owns what, what Users must and must not do with course materials, and how the Developer uses reasonable efforts to remind Users that exported or processed files may contain copyrighted material.',
-      zh: "本《版權及知識產權聲明》（下稱「本聲明」）由 AutoSlides 開發者就 AutoSlides 軟件應用程式及位於 learn.ruc.edu.kg 的網頁服務（合稱「軟件」或「本服務」）刊出。本聲明說明各項權利的歸屬、用戶對課程資料必須遵守及不得從事的行為，以及開發者如何以合理努力提醒用戶：匯出或處理後的檔案可能含有受版權保護的材料。",
+      en: 'This Copyright & Intellectual Property Notice ("Notice") is published by the Developer of AutoSlides in connection with the AutoSlides software application and web service at www.yanhekt.org (together, the "Software" or "Service"). It explains who owns what, what Users must and must not do with course materials, and how the Developer uses reasonable efforts to remind Users that exported or processed files may contain copyrighted material.',
+      zh: "本《版權及知識產權聲明》（下稱「本聲明」）由 AutoSlides 開發者就 AutoSlides 軟件應用程式及位於 www.yanhekt.org 的網頁服務（合稱「軟件」或「本服務」）刊出。本聲明說明各項權利的歸屬、用戶對課程資料必須遵守及不得從事的行為，以及開發者如何以合理努力提醒用戶：匯出或處理後的檔案可能含有受版權保護的材料。",
     },
     {
-      en: "This Notice should be read together with the Terms and Conditions, the Privacy Policy, and the Public Storage Disclosure. It does not replace those documents. In the event of any conflict on a matter of contract between the User and the Developer, the Terms prevail; this Notice is intended to state intellectual-property positions and practical notice procedures in fuller detail.",
-      zh: "本聲明應與《條款及細則》、《私隱政策》及《公共儲存空間披露》一併閱讀，並不能取代該等文件。就用戶與開發者之間的合約事宜如有衝突，概以《條款及細則》為準；本聲明旨在更詳細地陳述知識產權立場及實際通知程序。",
+      en: "This Notice should be read together with the Terms and Conditions and the Privacy Policy. It does not replace those documents. In the event of any conflict on a matter of contract between the User and the Developer, the Terms prevail; this Notice is intended to state intellectual-property positions and practical notice procedures in fuller detail.",
+      zh: "本聲明應與《條款及細則》及《私隱政策》一併閱讀，並不能取代該等文件。就用戶與開發者之間的合約事宜如有衝突，概以《條款及細則》為準；本聲明旨在更詳細地陳述知識產權立場及實際通知程序。",
     },
     {
       en: '**In short:** Platform course videos, slides, and related materials belong to their authors, BIT, or other rights holders — **not** to AutoSlides. The Software is only a tool that acts at your direction. Treat extracted slides, PDFs, ZIPs, and note images as potentially copyrighted. Do not redistribute them. The Developer takes reasonable steps to warn Users (this Notice, in-product legal links, and export metadata reminders such as "This file may contain copyrighted material").',
@@ -147,8 +147,8 @@ export const copyrightDoc: LegalDoc = {
           zh: "d. 使用本軟件規避存取控制，或取得用戶無權存取的內容；或",
         },
         {
-          en: "e. Upload private or sensitive images to Platform notes without reading the Public Storage Disclosure (Platform note-image storage may be anonymously listable and downloadable).",
-          zh: "e. 在未閱讀《公共儲存空間披露》的情況下，將私人或敏感圖像上傳至平台筆記（平台筆記圖像儲存或可被匿名列出及下載）。",
+          en: "e. Upload private or sensitive images to Platform notes (anyone who has a note image's address can open it without signing in).",
+          zh: "e. 將私人或敏感圖像上傳至平台筆記（任何持有筆記圖像網址的人均可在未登入的情況下開啟該圖像）。",
         },
         {
           en: "**4.4 Sole responsibility.** The User bears sole responsibility for verifying that their retrieval, extraction, storage, export, upload, and any further use of Content is lawful and authorised. The Developer does not pre-clear Content for the User.",
@@ -172,8 +172,8 @@ export const copyrightDoc: LegalDoc = {
           zh: "**原則。** 由於本軟件可產生可能重現受保護教材的本機副本及匯出物，開發者已採取並持續採取**合理努力**，提醒用戶該等檔案可能含有受版權保護的材料，並僅供用戶在其自身權限下作個人學習之用——而非不受限制的再分發。",
         },
         {
-          en: '**5.2 Forms of reminder.** Those efforts include, without limitation: (a) publishing this Notice as a standing legal document of the Service; (b) stating corresponding IP rules in the Terms; (c) linking to this Notice from the Service\'s navigation or footer legal links, sign-in page, and first-run notice, alongside the Terms, Privacy Policy, and Public Storage Disclosure; (d) presenting a short standing disclaimer in the product chrome that the Software is a third-party tool for personal study and is not affiliated with BIT; and (e) embedding or attaching copyright-oriented reminders in connection with export and similar outputs where practicable — including metadata or notice text substantially to the effect that **"This file may contain copyrighted material"** and is for personal study only. The exact wording, placement, and technical mechanism of such reminders may evolve.',
-          zh: '**提醒的形式。** 該等努力包括但不限於：(a) 將本聲明作為本服務的常設法律文件刊出；(b) 在《條款及細則》中載明相應的知識產權規則；(c) 於本服務的導航或頁腳法律連結、登入頁及首次使用提示中，連同《條款及細則》、《私隱政策》及《公共儲存空間披露》一併連至本聲明；(d) 在產品介面中展示簡短的常設聲明，表明本軟件為供個人學習使用的第三方工具，與 BIT 無關聯；以及 (e) 在可行情況下，於匯出及類似輸出中嵌入或附加以版權為導向的提醒——包括中繼資料或通知文字，其大意為**「本檔案可能含有受版權保護的材料」**，並僅供個人學習。該等提醒的確切措辭、位置及技術機制或會演變。',
+          en: '**5.2 Forms of reminder.** Those efforts include, without limitation: (a) publishing this Notice as a standing legal document of the Service; (b) stating corresponding IP rules in the Terms; (c) linking to this Notice from the Service\'s navigation or footer legal links, sign-in page, and first-run notice, alongside the Terms and Privacy Policy; (d) presenting a short standing disclaimer in the product chrome that the Software is a third-party tool for personal study and is not affiliated with BIT; and (e) embedding or attaching copyright-oriented reminders in connection with export and similar outputs where practicable — including metadata or notice text substantially to the effect that **"This file may contain copyrighted material"** and is for personal study only. The exact wording, placement, and technical mechanism of such reminders may evolve.',
+          zh: '**提醒的形式。** 該等努力包括但不限於：(a) 將本聲明作為本服務的常設法律文件刊出；(b) 在《條款及細則》中載明相應的知識產權規則；(c) 於本服務的導航或頁腳法律連結、登入頁及首次使用提示中，連同《條款及細則》及《私隱政策》一併連至本聲明；(d) 在產品介面中展示簡短的常設聲明，表明本軟件為供個人學習使用的第三方工具，與 BIT 無關聯；以及 (e) 在可行情況下，於匯出及類似輸出中嵌入或附加以版權為導向的提醒——包括中繼資料或通知文字，其大意為**「本檔案可能含有受版權保護的材料」**，並僅供個人學習。該等提醒的確切措辭、位置及技術機制或會演變。',
         },
         {
           en: "**5.3 Effect of reminders.** The reminders described in this section 5 are transparency and education measures. They do not: (a) grant the User any licence from any rights holder; (b) mean the Developer has reviewed or cleared any particular file; (c) restore legality to an unauthorised redistribution; or (d) create a duty for the Developer to watermark every pixel or to police every export. A User who proceeds to extract, export, upload, or share materials after these reminders have been made available is deemed to do so with knowledge of the copyright risk described in this Notice.",
@@ -188,12 +188,12 @@ export const copyrightDoc: LegalDoc = {
     {
       id: "cloud-notes",
       heading: {
-        en: "6. Notes, uploads, and public storage",
-        zh: "筆記、上傳及公開儲存",
+        en: "6. Notes, uploads, and Platform storage",
+        zh: "筆記、上傳及平台儲存",
       },
       summary: {
-        en: "Uploading slides to Platform notes may publish them; see the Public Storage Disclosure.",
-        zh: "將幻燈片上傳至平台筆記或等同公開；見《公共儲存空間披露》。",
+        en: "A slide uploaded to Platform notes can be opened by anyone who has its address.",
+        zh: "上傳至平台筆記的幻燈片，任何持有其網址的人均可開啟。",
       },
       paragraphs: [
         {
@@ -201,8 +201,8 @@ export const copyrightDoc: LegalDoc = {
           zh: "**平台託管的物件。** 當用戶在筆記中加入圖像時，圖像或會上傳至平台的物件儲存，並成為用戶平台筆記的一部分。該等物件的託管及存取控制由平台決定，而非由 AutoSlides 決定。",
         },
         {
-          en: "**6.2 Public listability.** As detailed in the Public Storage Disclosure, Platform note-image storage has been observed to allow anonymous listing and download. Uploading copyrighted teaching materials to that storage may increase the risk of unauthorised third-party access. The User must not use note upload to circumvent redistribution rules.",
-          zh: "**可被公開列出。** 如《公共儲存空間披露》詳述，平台筆記圖像儲存經觀察允許匿名列出及下載。將受版權保護的教材上傳至該儲存，或會增加未經授權的第三方存取風險。用戶不得以筆記上傳規避再分發規則。",
+          en: "**6.2 Access by address.** The Platform serves each note image to anyone who has its address, without signing in, and an address can be passed on (for example in an image share link). Uploading copyrighted teaching materials to that storage may therefore increase the risk of unauthorised third-party access. The User must not use note upload to circumvent redistribution rules.",
+          zh: "**憑網址存取。** 平台會向任何持有筆記圖像網址的人提供該圖像，無需登入，而網址亦可被轉傳（例如經由圖像分享連結）。因此，將受版權保護的教材上傳至該儲存，或會增加未經授權的第三方存取風險。用戶不得以筆記上傳規避再分發規則。",
         },
         {
           en: "**6.3 Developer not the host of Platform buckets.** The Developer does not operate the Platform's MinIO / object-store buckets and cannot delete or lock objects stored only on the Platform. Rights holders seeking removal of material that exists solely on Platform infrastructure should contact the Platform or the relevant institution, and may also notify the Developer under section 7 if the Software is involved in ongoing abuse.",
@@ -230,8 +230,8 @@ export const copyrightDoc: LegalDoc = {
           zh: "a. 指稱被侵權的受版權保護作品的識別資料（如一份通知涵蓋多件作品，則提供具代表性的清單）；",
         },
         {
-          en: "b. Identification of the material that is claimed to be infringing, and information reasonably sufficient to permit the Developer to locate it (for example URLs on learn.ruc.edu.kg, description of a Software feature, or account identifiers if known);",
-          zh: "b. 指稱構成侵權的材料的識別資料，以及足以合理使開發者定位該材料的資訊（例如 learn.ruc.edu.kg 上的 URL、軟件功能描述，或已知的帳戶識別碼）；",
+          en: "b. Identification of the material that is claimed to be infringing, and information reasonably sufficient to permit the Developer to locate it (for example URLs on www.yanhekt.org, description of a Software feature, or account identifiers if known);",
+          zh: "b. 指稱構成侵權的材料的識別資料，以及足以合理使開發者定位該材料的資訊（例如 www.yanhekt.org 上的 URL、軟件功能描述，或已知的帳戶識別碼）；",
         },
         {
           en: "c. Your contact information (name, organisation if any, email, and postal address if available);",

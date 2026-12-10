@@ -109,6 +109,13 @@
               <div v-else-if="step === 'choose'" class="login-form">
                 <div class="login-rows">
                   <h2 class="login-method-title" tabindex="-1" data-step-focus>{{ $t('webAuth.chooseMethod') }}</h2>
+                  <button v-if="canContinueSaved" type="button" class="login-row" @click="goStep('saved')">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+                      <line x1="10.5" y1="18" x2="13.5" y2="18" />
+                    </svg>
+                    <span>{{ $t('webAuth.continueSavedSignIn') }}</span>
+                  </button>
                   <button type="button" class="login-row" @click="goStep('password')">
                     <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5" />
@@ -140,6 +147,54 @@
                 </div>
               </div>
 
+              <!-- Step 3a′: Keep Me Signed In could not renew by itself because the
+                   school wants a code; the page sends one only when asked here. -->
+              <form v-else-if="step === 'saved'" class="login-form" @submit.prevent="continueSaved">
+                <div class="login-fields login-fields--center">
+                  <!-- The saved sign-in goes to the school, which may text a code to the phone. -->
+                  <svg class="saved-art" viewBox="0 0 360 132" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <!-- Saved sign-in card: avatar, name, masked password -->
+                    <rect class="saved-card" x="34" y="30" width="116" height="72" rx="12" />
+                    <circle class="saved-mark" cx="60" cy="56" r="10" />
+                    <rect class="saved-mark" x="78" y="49" width="52" height="6" rx="3" />
+                    <rect class="saved-mark saved-mark--soft" x="78" y="60" width="34" height="6" rx="3" />
+                    <circle class="saved-dot" cx="54" cy="84" r="3.5" />
+                    <circle class="saved-dot" cx="66" cy="84" r="3.5" />
+                    <circle class="saved-dot" cx="78" cy="84" r="3.5" />
+                    <circle class="saved-dot" cx="90" cy="84" r="3.5" />
+                    <circle class="saved-dot" cx="102" cy="84" r="3.5" />
+                    <!-- Saved badge -->
+                    <circle class="saved-badge" cx="150" cy="30" r="12" />
+                    <path class="saved-check" d="M144.5 30.5 l3.8 3.8 l7.2 -7.6" fill="none" />
+
+                    <!-- On to the phone -->
+                    <path class="saved-arrow" d="M170 66 H 214" fill="none" />
+                    <path class="saved-arrow saved-arrow--head" d="M208 59 L 216 66 L 208 73" fill="none" />
+
+                    <!-- Phone with the texted code -->
+                    <rect class="saved-phone" x="236" y="10" width="72" height="112" rx="14" />
+                    <rect class="saved-mark saved-mark--soft" x="262" y="18" width="20" height="4" rx="2" />
+                    <rect class="saved-bubble" x="246" y="48" width="52" height="30" rx="10" />
+                    <path class="saved-bubble" d="M254 76 l-4 9 l11 -7 z" />
+                    <circle class="saved-code" cx="260" cy="63" r="3" />
+                    <circle class="saved-code" cx="272" cy="63" r="3" />
+                    <circle class="saved-code" cx="284" cy="63" r="3" />
+                    <rect class="saved-mark saved-mark--soft" x="256" y="102" width="32" height="6" rx="3" />
+                  </svg>
+                  <div class="login-note-group">
+                    <p class="login-note login-note--center">{{ $t('webAuth.savedSignInNote') }}</p>
+                    <p class="login-note login-note--faint">{{ $t('webAuth.savedSignInSmsNote') }}</p>
+                  </div>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
+                </div>
+                <div class="login-actions">
+                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="backToChoose">{{ $t('webAuth.tryAnotherWay') }}</button>
+                  <button type="submit" class="login-next" :disabled="isSubmitting || stepWait > 0" data-step-focus>
+                    {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.savedSignInContinue') }}
+                  </button>
+                </div>
+              </form>
+
               <!-- Step 3a: campus password. -->
               <form v-else-if="step === 'password'" class="login-form" @submit.prevent="submitPassword">
                 <div class="login-fields">
@@ -159,14 +214,14 @@
                     <input v-model="keepSignedIn" type="checkbox" />
                     <span>{{ $t('webAuth.keepSignedIn') }}</span>
                   </label>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="backToChoose">{{ $t('webAuth.tryAnotherWay') }}</button>
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || !password"
+                    :disabled="isSubmitting || !password || stepWait > 0"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.signIn') }}
                   </button>
@@ -201,7 +256,22 @@
                       @keydown="onSmsKeydown(index, $event)"
                     />
                   </div>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
+                  <!-- Resend Code, like the school's own page: after a short wait,
+                       and the school may answer that the last code still holds. -->
+                  <p class="login-note sms-resend" aria-live="polite">
+                    <template v-if="resendStatus">{{ resendStatus }}</template>
+                    <template v-if="resendWait > 0">{{ $t('webAuth.smsResendIn', { seconds: resendWait }) }}</template>
+                    <button
+                      v-else
+                      type="button"
+                      class="sms-resend-btn"
+                      :disabled="isSubmitting || isResending"
+                      @click="resendSms"
+                    >
+                      {{ isResending ? $t('webAuth.smsResending') : $t('webAuth.smsResend') }}
+                    </button>
+                  </p>
                   <p class="login-note">{{ $t('webAuth.smsPrivacyNote') }}</p>
                 </div>
                 <div class="login-actions">
@@ -211,7 +281,7 @@
                   <button
                     type="submit"
                     class="login-next"
-                    :disabled="isSubmitting || smsCode.length < SMS_CODE_LENGTH"
+                    :disabled="isSubmitting || smsCode.length < SMS_CODE_LENGTH || stepWait > 0"
                   >
                     {{ isSubmitting ? $t('webAuth.signingIn') : $t('webAuth.smsVerify') }}
                   </button>
@@ -321,7 +391,7 @@
                     <p v-else-if="yanhe2ReturnNote" class="login-note">{{ yanhe2ReturnNote }}</p>
                     <p v-else-if="yanhe2Only && legacyReturn" class="login-note">{{ $t('webAuth.returnOutdated') }}</p>
                   </div>
-                  <p v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</p>
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
                 </div>
                 <div class="login-actions">
                   <button type="button" class="login-link-btn" @click="goStep('token-get')">{{ $t('webAuth.back') }}</button>
@@ -374,7 +444,6 @@
           <RouterLink class="login-legal-link" :to="{ name: 'privacy' }">{{ $t('legal.privacy') }}</RouterLink>
           <RouterLink class="login-legal-link" :to="{ name: 'terms' }">{{ $t('legal.terms') }}</RouterLink>
           <RouterLink class="login-legal-link" :to="{ name: 'copyright' }">{{ $t('legal.copyright') }}</RouterLink>
-          <RouterLink class="login-legal-link" :to="{ name: 'disclosure' }">{{ $t('legal.disclosure') }}</RouterLink>
         </nav>
       </footer>
     </div>
@@ -382,7 +451,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { authStore } from '../stores/authStore'
@@ -410,10 +479,12 @@ function isSafeRedirect(value: unknown): value is string {
   )
 }
 
-type Step = 'username' | 'choose' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
+type Step = 'username' | 'choose' | 'saved' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
 const step = ref<Step>('username')
+// The saved sign-in panel is laid out like the bookmark panel (art centred in
+// the column), not pushed down to the title line like the entry fields.
 const isGuidedStep = computed(() => step.value === 'username' || step.value === 'choose' || step.value === 'password')
-const logoKind = computed(() => (step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
+const logoKind = computed(() => (step.value === 'saved' || step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
 const username = ref('')
 const password = ref('')
 // Off by default: storing the sealed sign-in is an explicit choice.
@@ -432,7 +503,45 @@ const showProgress = computed(() => isSubmitting.value || !modeDecided.value)
 const SMS_CODE_LENGTH = 6
 const smsCode = ref('')
 const smsInputs = ref<HTMLInputElement[]>([])
-const { smsChallenge } = authStore
+const { smsChallenge, signInPausedUntil } = authStore
+
+// ---- Clock: the code step's Resend wait and the sign-in pace countdown ----
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | null = null
+const secondsUntil = (at: number) => Math.max(0, Math.ceil((at - now.value) / 1000))
+/** Seconds until a sign-in (`/api/login`, the code check) may be sent again. */
+const loginWait = computed(() => secondsUntil(signInPausedUntil.value.login))
+/** Seconds until a code may be texted again. */
+const sendWait = computed(() => secondsUntil(signInPausedUntil.value.send))
+const pauseWait = computed(() => Math.max(loginWait.value, sendWait.value))
+/**
+ * The wait that holds this step's main button. The code step's Resend line
+ * counts its own wait down, so only checking the code counts there.
+ */
+const stepWait = computed(() => (step.value === 'sms' ? loginWait.value : pauseWait.value))
+/**
+ * The error line: the last failure, or while sign-ins are paced (HTTP 429)
+ * and nothing else is to say, a countdown that clears itself.
+ */
+const shownError = computed(() => {
+  if (errorMessage.value) return errorMessage.value
+  return stepWait.value > 0 ? t('webAuth.tooManyAttempts', { seconds: stepWait.value }) : ''
+})
+/** Tick while the code step shows or a pace is running; stop otherwise. */
+const updateClock = () => {
+  now.value = Date.now()
+  const paceEnds = Math.max(signInPausedUntil.value.login, signInPausedUntil.value.send)
+  const needed = step.value === 'sms' || paceEnds > now.value
+  if (needed && !clock) clock = setInterval(updateClock, 1000)
+  else if (!needed && clock) {
+    clearInterval(clock)
+    clock = null
+  }
+}
+watch([step, signInPausedUntil], updateClock, { immediate: true })
+onUnmounted(() => {
+  if (clock) clearInterval(clock)
+})
 
 const smsDigits = computed(() => {
   const characters = smsCode.value.split('')
@@ -586,7 +695,7 @@ const editUsername = () => {
 
 // Token sign-in never uses the ID, so the pill shows only on the campus steps.
 const showAccountPill = computed(
-  () => Boolean(username.value) && (step.value === 'choose' || step.value === 'password' || step.value === 'sms'),
+  () => Boolean(username.value) && (step.value === 'choose' || step.value === 'saved' || step.value === 'password' || step.value === 'sms'),
 )
 
 const changeAccount = () => {
@@ -606,32 +715,70 @@ const backToChoose = () => {
   else editUsername()
 }
 
+/** What a campus sign-in (typed password or saved sign-in) came back with. */
+const handleCampusResult = (result: SignInAttempt) => {
+  if (result.success) {
+    finishSignedIn(result)
+  } else if (result.yanhe2Error) {
+    errorMessage.value = yanhe2CampusError(result.yanhe2Error)
+  } else if (result.smsRequired) {
+    password.value = ''
+    smsCode.value = ''
+    goStep('sms')
+  } else if (result.reason === 'rate_limited') {
+    errorMessage.value = '' // shownError counts the wait down
+  } else {
+    errorMessage.value = result.error || t('webAuth.invalidToken')
+  }
+}
+
 const submitPassword = async () => {
   if (isSubmitting.value || !account.value || !password.value) return
   isSubmitting.value = true
   errorMessage.value = ''
   try {
-    const result = await authStore.loginWithPassword(
+    handleCampusResult(await authStore.loginWithPassword(
       account.value,
       password.value,
       keepSignedIn.value,
       yanhe2Only.value ? 'yanhe2' : 'full',
-    )
-    if (result.success) {
-      finishSignedIn(result)
-    } else if (result.yanhe2Error) {
-      errorMessage.value = yanhe2CampusError(result.yanhe2Error)
-    } else if (result.smsRequired) {
-      password.value = ''
-      smsCode.value = ''
-      goStep('sms')
-    } else {
-      errorMessage.value = result.error || t('webAuth.invalidToken')
+    ))
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+/**
+ * The account Keep Me Signed In can sign in from here: the signed-in one
+ * (Sign In to Yanhe 2.0), or the one whose dead session it could not renew
+ * without a code. Read when the page decides its mode; empty when none.
+ */
+const savedAccount = ref('')
+const canContinueSaved = computed(() => Boolean(savedAccount.value) && savedAccount.value === account.value)
+
+/** Continue with Saved Sign-In: may text a code, like a typed password. */
+const continueSaved = async () => {
+  if (isSubmitting.value) return
+  isSubmitting.value = true
+  errorMessage.value = ''
+  try {
+    const result = await authStore.continueSavedSignIn()
+    savedAccount.value = authStore.savedSignInAccount()
+    handleCampusResult(result)
+    // A copy the school no longer accepts is forgotten: on to the password,
+    // keeping the reason.
+    if (step.value === 'saved' && !canContinueSaved.value) {
+      const reason = errorMessage.value
+      goStep('password')
+      errorMessage.value = reason
     }
   } finally {
     isSubmitting.value = false
   }
 }
+
+/** Back from the code step: to the saved sign-in when there is one, else the password. */
+const leaveSmsStep = () => goStep(canContinueSaved.value ? 'saved' : 'password')
 
 // ---- SMS second factor ----------------------------------------------------
 
@@ -706,7 +853,7 @@ const submitSms = async () => {
 
     // A dead challenge cannot be retried — go back and start from the password.
     if (result.reason === 'challenge_expired' || !smsChallenge.value) {
-      goStep('password')
+      leaveSmsStep()
       errorMessage.value = t('webAuth.smsExpired')
       return
     }
@@ -717,6 +864,10 @@ const submitSms = async () => {
       return
     }
 
+    // Paced: the code was never checked, so keep it for when the wait is
+    // over (shownError counts it down).
+    if (result.reason === 'rate_limited') return
+
     smsCode.value = ''
     errorMessage.value =
       result.reason === 'code_rejected' ? t('webAuth.smsRejected') : result.error || t('webAuth.smsFailed')
@@ -726,11 +877,50 @@ const submitSms = async () => {
   }
 }
 
+/** Seconds between texts, like the school's own Send button. */
+const RESEND_WAIT_MS = 60_000
+const isResending = ref(false)
+/** What the last Resend Code did, shown beside the button. */
+const resendStatus = ref('')
+// Resend Code's wait counts from when the code was sent; the sign-in pace
+// (paced sign-in requests, see authStore.signInPausedUntil) may hold it longer.
+const resendWait = computed(() => {
+  const sentAt = smsChallenge.value?.sentAt ?? 0
+  return Math.max(0, Math.ceil((sentAt + RESEND_WAIT_MS - now.value) / 1000), sendWait.value)
+})
+watch(step, (current) => {
+  if (current !== 'sms') resendStatus.value = ''
+})
+
+const resendSms = async () => {
+  if (isResending.value || isSubmitting.value) return
+  isResending.value = true
+  errorMessage.value = ''
+  resendStatus.value = ''
+  try {
+    const result = await authStore.resendSmsCode()
+    now.value = Date.now()
+    if (result.success) {
+      resendStatus.value = t(result.stillValid ? 'webAuth.smsResendStillValid' : 'webAuth.smsResent')
+      smsCode.value = ''
+      focusSmsDigit(0)
+    } else if (result.reason === 'challenge_expired' || !smsChallenge.value) {
+      leaveSmsStep()
+      errorMessage.value = t('webAuth.smsExpired')
+    } else if (result.reason !== 'rate_limited') {
+      // (Paced: the Resend line counts down instead.)
+      errorMessage.value = result.error || t('webAuth.smsResendFailed')
+    }
+  } finally {
+    isResending.value = false
+  }
+}
+
 const cancelSms = () => {
   authStore.cancelSmsChallenge()
   smsCode.value = ''
   password.value = ''
-  goStep('password')
+  leaveSmsStep()
 }
 
 const YANHE2_ERROR_KEYS: Record<Yanhe2AdoptError, string> = {
@@ -802,6 +992,24 @@ const submitToken = async () => {
   }
 }
 
+// Already here when a renewal stops at a code (it runs after the page has
+// decided its mode): move to the saved sign-in panel, unless the user is busy
+// with another way.
+watch(authStore.renewalNeedsCode, (pending) => {
+  if (!pending || !modeDecided.value || isSubmitting.value) return
+  if (step.value !== 'username' && step.value !== 'choose') return
+  authStore.takeRenewalNeedsCode()
+  savedAccount.value = authStore.savedSignInAccount()
+  if (!savedAccount.value) return
+  if (isLoggedIn.value) {
+    yanhe2Only.value = true
+    username.value = authStore.userId.value
+  } else {
+    username.value = savedAccount.value
+  }
+  goStep('saved')
+})
+
 // Arriving signed in: Sign In to Yanhe 2.0 when that account has no Yanhe
 // 2.0 session or a sign-in link came back; otherwise there is nothing to do.
 let mounted = true
@@ -810,14 +1018,34 @@ onUnmounted(() => {
 })
 void authStore.ensureStoredSession().then(() => {
   if (!mounted) return
+  savedAccount.value = authStore.savedSignInAccount()
+  // A code was texted for a sign-in started here before the user left the
+  // page (the app brings them back): pick up at the code.
+  const challenge = smsChallenge.value
+  if (challenge && challenge.expiresAt > Date.now() && !filledFromBookmarklet.value) {
+    modeDecided.value = true
+    yanhe2Only.value = challenge.purpose.kind === 'yanhe2' && isLoggedIn.value
+    username.value = challenge.account
+    goStep('sms')
+    return
+  }
+  // A renewal stopped at a code (nothing sent) brought the user here.
+  const renewalStopped = authStore.takeRenewalNeedsCode()
   if (!isLoggedIn.value) {
     modeDecided.value = true
-    // Keep Me Signed In renewed a dead session up to its SMS step.
-    const purpose = smsChallenge.value?.purpose
-    if (purpose?.kind === 'renew' && !filledFromBookmarklet.value) {
-      username.value = purpose.account
-      goStep('sms')
+    // Keep Me Signed In could not renew a dead session without a code (this
+    // load, or before a reload of this tab): the saved sign-in panel.
+    if (savedAccount.value && !filledFromBookmarklet.value) {
+      username.value = savedAccount.value
+      goStep('saved')
     }
+    return
+  }
+  if (renewalStopped && savedAccount.value && !filledFromBookmarklet.value) {
+    modeDecided.value = true
+    yanhe2Only.value = true
+    username.value = authStore.userId.value
+    goStep('saved')
     return
   }
   if (!filledFromBookmarklet.value && authStore.yanhe2Session.value) {
@@ -1311,6 +1539,33 @@ html[data-theme='dark'] .login-input {
   font-weight: 500;
 }
 
+/* ---- SMS second factor: Resend Code line ---- */
+.sms-resend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.sms-resend-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sms-resend-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.sms-resend-btn:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 /* ---- SMS second factor: one box per digit ---- */
 .sms-digits {
   display: flex;
@@ -1419,6 +1674,62 @@ html[data-theme='dark'] .sms-digit {
 }
 
 /* ---- SVG-drawn bookmarklet art; only .bm-link (the button) is draggable ---- */
+/* Use Your Saved Sign-In: same palette and size as the bookmark art. */
+.saved-art {
+  display: block;
+  width: 100%;
+  max-width: 21rem;
+  height: auto;
+  overflow: visible;
+}
+
+.saved-card {
+  fill: var(--bg-hover);
+}
+
+.saved-mark,
+.saved-dot {
+  fill: var(--border-strong);
+}
+
+.saved-mark--soft {
+  opacity: 0.6;
+}
+
+.saved-badge,
+.saved-bubble {
+  fill: var(--accent-deep);
+}
+
+.saved-check {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.saved-code {
+  fill: #ffffff;
+}
+
+.saved-arrow {
+  stroke: var(--accent-deep);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 4 5;
+}
+
+.saved-arrow--head {
+  stroke-dasharray: none;
+}
+
+.saved-phone {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2.5;
+}
+
 .bm-stage {
   position: relative;
   width: 100%;

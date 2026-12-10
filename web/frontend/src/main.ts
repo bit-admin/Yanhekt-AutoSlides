@@ -47,10 +47,21 @@ void router.isReady().then(async () => {
   app.mount("#app");
 });
 
-// Keep Me Signed In renewing a dead session can stop at an SMS code, already
-// texted: take the user to the login page to enter it.
+// A code is texted only for a sign-in the user started on the login page;
+// the page's own renewals stop short of one. If the user left the page while
+// that sign-in was on its way, the code is on their phone: take them back to
+// enter it.
+// A renewal the page started by itself stopped where the school wants a code,
+// before one was sent: say so on the login page's saved sign-in panel, which
+// returns the user here once signed in.
+watch(authStore.renewalNeedsCode, (pending) => {
+  const current = router.currentRoute.value;
+  if (!pending || current.name === "login") return;
+  void router.push({ name: "login", query: { redirect: current.fullPath } });
+});
+
 watch(authStore.smsChallenge, (challenge) => {
   const current = router.currentRoute.value;
-  if (challenge?.purpose.kind !== "renew" || current.name === "login") return;
-  void router.replace({ name: "login", query: { redirect: current.fullPath } });
+  if (!challenge || current.name === "login") return;
+  void router.push({ name: "login", query: { redirect: current.fullPath } });
 });

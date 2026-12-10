@@ -162,7 +162,7 @@ export interface AIFilteringResult {
   success: boolean;
   result?: AIClassificationResult | AIBatchClassificationResult;
   error?: string;
-  errorKind?: 'rate_limited' | 'upstream_rate_limited' | 'quota_exceeded' | 'auth_failed' | 'cloudflare_blocked' | 'timeout' | 'network' | 'service_unavailable' | 'server_error' | 'bad_request' | 'parse_failed' | 'unknown';
+  errorKind?: 'rate_limited' | 'upstream_rate_limited' | 'quota_exceeded' | 'auth_failed' | 'sign_in_required' | 'cloudflare_blocked' | 'timeout' | 'network' | 'service_unavailable' | 'server_error' | 'bad_request' | 'parse_failed' | 'unknown';
   modelUsed?: string;
 }
 
@@ -300,14 +300,6 @@ export interface NetworkInterfaceInfo {
 export interface SetInterfaceIpResponse {
   status: IntranetStatus;
   warning?: 'interface-not-found';
-}
-
-export interface LocalRelayStatus {
-  enabled: boolean;
-  running: boolean;
-  port: number;
-  bindAddresses: string[];
-  error: string | null;
 }
 
 export interface PowerManagementResponse {
@@ -593,13 +585,6 @@ export interface ElectronAPI {
     setRememberPassword: (enabled: boolean) => Promise<AppConfig>;
     setAutoSignIn: (enabled: boolean) => Promise<AppConfig>;
     setYanhe2SignInWithMain: (enabled: boolean) => Promise<AppConfig>;
-    setLocalRelayConfig: (patch: {
-      enabled?: boolean;
-      port?: number;
-      whitelistEnabled?: boolean;
-      includeCurrentToken?: boolean;
-      tokenWhitelist?: string[];
-    }) => Promise<{ config: AppConfig; status: LocalRelayStatus }>;
     upsertAccount: (account: StoredAccount) => Promise<void>;
     removeAccount: (badge: string) => Promise<void>;
     setSavedSearches: (mode: 'live' | 'recorded', searches: string[]) => Promise<void>;
@@ -732,10 +717,6 @@ export interface ElectronAPI {
     getInterfaceIp: () => Promise<string | null>;
     setInterfaceIp: (ip: string | null) => Promise<SetInterfaceIpResponse>;
     checkCampusConnection: () => Promise<CampusProbeResult>;
-  };
-
-  localRelay: {
-    getStatus: () => Promise<LocalRelayStatus>;
   };
 
   /**
@@ -1018,8 +999,8 @@ export interface ElectronAPI {
       token?: string,
       modelOverride?: string
     ) => Promise<AIFilteringResult>;
-    getBuiltinModelName: (token: string) => Promise<string>;
-    getBuiltinModelInfo: (token: string) => Promise<{
+    /** GET /v1/model: needs no sign-in. Rejects with 'cloudflareBlocked' or 'fetchFailed'. */
+    getBuiltinModelInfo: () => Promise<{
       model: string;
       rateLimit: number;
       maxConcurrent: number;
@@ -1033,6 +1014,8 @@ export interface ElectronAPI {
         enableThinking: boolean | null;
         thinkingKey: 'enable_thinking' | 'thinking';
       };
+      status: 'available' | 'paused';
+      notice: { en?: string; zh?: string } | null;
     }>;
     isConfigured: (token?: string) => Promise<boolean>;
     getServiceType: () => Promise<'builtin' | 'custom' | 'copilot'>;

@@ -22,7 +22,9 @@ export interface CaptionRecord {
 /** Bumped when the measurement changes enough that kept answers should be redone. */
 export const CAPTION_METHOD_VERSION = 1;
 
-const DB_NAME = "autoslides-captions";
+/** The caption cache's IndexedDB name (Settings → Clear All Data deletes it). */
+export const CAPTION_DB_NAME = "autoslides-captions";
+const DB_NAME = CAPTION_DB_NAME;
 const STORE = "lectures";
 
 const connection = createConnection((onClosed) =>

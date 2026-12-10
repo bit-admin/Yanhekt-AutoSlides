@@ -119,9 +119,8 @@ export function destroyStreamBody(response: AxiosResponse): void {
  * A 403 from the CDN means the `Xvideo_Token` or the signature was rejected.
  * `signRecordedUrl` only recomputes the signature — it reuses the cached video
  * token while it is inside its refresh window — so every retry first drops the
- * cached token (`auth.invalidateToken()`) and mints a fresh one. This is the
- * same policy as the desktop LAN relay and the cloud relay Worker; the desktop
- * proxy used to retry three times with the stale token. Once retries are
+ * cached token (`auth.invalidateToken()`) and mints a fresh one, the same
+ * policy as the web Worker's recorded media. Once retries are
  * exhausted the token is invalidated one last time and the final 403 is
  * returned for the caller to surface. Network errors / 5xx (which axios throws)
  * propagate to the caller.

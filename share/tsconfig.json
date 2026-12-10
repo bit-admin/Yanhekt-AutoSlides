@@ -19,8 +19,6 @@
   "include": [
     "src",
     "site",
-    "demo",
-    "vite.site.config.ts",
-    "vite.demo-v1.config.ts"
+    "vite.site.config.ts"
   ]
 }

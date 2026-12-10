@@ -36,7 +36,7 @@ export interface PostProcessJobProgress {
 
 export interface JobError {
   filename: string
-  errorType: 'network' | 'timeout' | '403' | '413' | '429' | 'quota_exceeded' | 'service_unavailable' | 'parse_failed' | 'http' | 'unknown'
+  errorType: 'network' | 'timeout' | '403' | 'sign_in' | '413' | '429' | 'quota_exceeded' | 'service_unavailable' | 'parse_failed' | 'http' | 'unknown'
   errorKind?: AIErrorKind
   message: string
   retryCount: number

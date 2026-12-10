@@ -1,0 +1,4 @@
+# Short links (/v1/s/<id>) open the viewer shell; the viewer reads the id
+# from the path. Every other unknown path gets the Index site shell (the
+# single-page-application fallback in wrangler.jsonc).
+/v1/s/*  /v1/  200

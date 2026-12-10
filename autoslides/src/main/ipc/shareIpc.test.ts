@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import { SHARE_ORIGIN } from '@common/serviceUrls';
+import { API_ORIGIN, SHARE_ORIGIN } from '@common/serviceUrls';
 import os from 'node:os';
 import path from 'node:path';
 import { AxiosHeaders } from 'axios';
@@ -7,15 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { httpFetch } from '@main/infra/http';
 import { defaultConfig } from '@main/platform/config/defaults';
 import { IntranetApiTransport } from '@main/platform/intranetApiTransport';
+import { ApiCredentialService } from '@main/platform/apiCredential';
 import { ShareService } from '@main/platform/shareService';
 import { buildShareUrl, encodeSharePayload, type SharePayload } from '@common/shareLink';
 import { cloudNotes } from '../../preload/notes';
 import { registerShareIpcHandlers } from './shareIpc';
 import type { IpcServices } from './types';
+import { hideKey } from '@main/platform/courseIndex/clientKey';
 
 const handlers = vi.hoisted(() => new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>());
 vi.mock('electron', () => ({
-  app: { getName: () => 'AutoSlides', getVersion: () => '0.0.0' },
+  app: { getName: () => 'AutoSlides', getVersion: () => '0.0.0', isPackaged: true },
   ipcMain: { handle: (name: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => handlers.set(name, handler) },
   ipcRenderer: {
     invoke: async (name: string, ...args: unknown[]) => {
@@ -26,15 +28,19 @@ vi.mock('electron', () => ({
   },
 }));
 vi.mock('@main/infra/http', () => ({ httpFetch: vi.fn() }));
-vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
+vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 vi.mock('@main/infra/sharpService', () => ({ sharpService: { isAvailable: () => false } }));
 
 const shareOrigin = SHARE_ORIGIN;
-const coss = 'https://coss.yanhekt.cn/images';
 const uploaded = { host: 'https://coss.yanhekt.cn', path: '/images/2026/1/abcdef0123456789abcdef0123456789.png' };
 const imageUrl = `${uploaded.host}${uploaded.path}`;
 const courseMeta = { courseTitle: '合成课程', sessionTitle: '合成课时' };
-const payload: SharePayload = { v: 3, c: '1', s: '2', p: '2026/1', n: 7, h: 'abcdef01234567', t: '0:4,1:6,0:7' };
+const otherHash = '0123456789abcdef0123456789abcdef';
+const otherUrl = `https://coss.yanhekt.cn/images/2025/12/${otherHash}.jpg`;
+const payload: SharePayload = {
+  v: 4, c: '1', s: '2', p: '2026/1', h: ['abcdef0123456789abcdef0123456789', otherHash],
+  o: { 1: '2025/12' }, e: { 1: 'jpg' }, t: '0:4,1:6,0:7',
+};
 const fetchMock = vi.mocked(httpFetch);
 const answer = <T>(data: T, status = 200) => ({
   status, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() }, data,
@@ -45,17 +51,47 @@ let outputDirectory: string;
 function setup(token: string | null = 'fixture-token') {
   const transport = new IntranetApiTransport();
   const send = vi.spyOn(transport, 'send').mockResolvedValue(answer({ code: 0, data: uploaded }));
+  // The real credential service, over the mocked httpFetch.
   const shareService = new ShareService({
     getAuthToken: () => token,
     getConfig: () => ({ ...defaultConfig, outputDirectory }),
-  }, transport);
+  }, transport, new ApiCredentialService());
   registerShareIpcHandlers({ shareService } as IpcServices);
   return send;
+}
+
+const CREDENTIAL = 'v1.a1.payload.signature';
+
+/** API answers: verify-token issues CREDENTIAL; other paths answer from `routes`. */
+function answerApi(routes: Record<string, () => Response>) {
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === `${API_ORIGIN}/api/verify-token`) {
+      return Response.json({ valid: true, credential: CREDENTIAL, expiresAt: Math.floor(Date.now() / 1000) + 21600 });
+    }
+    const path = url.slice(API_ORIGIN.length).split('?')[0];
+    const route = routes[path];
+    if (!route) throw new Error(`unexpected request ${url}`);
+    return route();
+  });
+}
+
+/** [url, headers] of every request, header names lower-cased. */
+function sent(): Array<[string, Record<string, string>]> {
+  return fetchMock.mock.calls.map(([url, init]) => [
+    String(url),
+    Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v])),
+  ]);
 }
 
 beforeEach(() => {
   handlers.clear();
   fetchMock.mockReset();
+  vi.stubGlobal('__AUTOSLIDES_CK__', hideKey('fake-client-key'));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 afterEach(async () => {
@@ -108,34 +144,59 @@ describe('Share through the cloudNotes bridge', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('shortens with the app User-Agent and the active Yanhekt token', async () => {
+  it('shortens through the API with the credential, and builds the link on the share host from the id', async () => {
     setup();
-    const url = `${shareOrigin}/v1/s/Test123`;
-    fetchMock.mockResolvedValueOnce(Response.json({ url }));
-    await expect(cloudNotes.shortenShareUrl('fixture-fragment')).resolves.toEqual({ ok: true, data: { url } });
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${shareOrigin}/v1/api/shorten`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json', 'User-Agent': expect.stringMatching(/^AutoSlides\/0\.0\.0 /),
-        Authorization: 'Bearer fixture-token',
-      },
-      body: JSON.stringify({ fragment: 'fixture-fragment' }),
+    answerApi({ '/api/share/shorten': () => Response.json({ id: 'Test123', url: 'https://elsewhere.test/v1/s/Test123' }) });
+    await expect(cloudNotes.shortenShareUrl('fixture-fragment'))
+      .resolves.toEqual({ ok: true, data: { url: `${shareOrigin}/v1/s/Test123` } });
+
+    const [verify, shorten] = sent();
+    // The Yanhekt token goes only to verify-token, as its Bearer.
+    expect(verify[0]).toBe(`${API_ORIGIN}/api/verify-token`);
+    expect(verify[1]).toMatchObject({ authorization: 'Bearer fixture-token', 'x-client-key': 'fake-client-key', 'user-agent': expect.stringMatching(/^AutoSlides\/0\.0\.0 /) });
+    expect(shorten[0]).toBe(`${API_ORIGIN}/api/share/shorten`);
+    expect(shorten[1]).toMatchObject({
+      authorization: `Bearer ${CREDENTIAL}`, 'x-client-key': 'fake-client-key',
+      'content-type': 'application/json', 'user-agent': expect.stringMatching(/^AutoSlides\/0\.0\.0 /),
     });
+    expect(fetchMock.mock.calls[1][1]?.body).toBe(JSON.stringify({ fragment: 'fixture-fragment' }));
+    expect(JSON.stringify(sent().slice(1))).not.toContain('fixture-token');
   });
 
-  it('reuses short-link metadata, paginates COSS over the shared transport and restores the timeline', async () => {
-    const send = setup(null);
-    fetchMock.mockResolvedValueOnce(Response.json({ fragment: encodeSharePayload(payload), meta: courseMeta }));
-    send
-      .mockResolvedValueOnce(answer('<IsTruncated>true</IsTruncated><NextContinuationToken>page+2</NextContinuationToken>'))
-      .mockResolvedValueOnce(answer('<Key>2026/1/abcdef0123456789abcdef0123456789.png</Key>'));
+  it('answers rate-limited when the API asks to wait (HTTP 429), and sends nothing more of that kind meanwhile', async () => {
+    setup();
+    answerApi({
+      '/api/share/get': () => Response.json({ error: 'rate-limited' }, { status: 429, headers: { 'Retry-After': '60' } }),
+    });
+    await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`))
+      .resolves.toEqual({ ok: false, error: 'rate-limited' });
+    const before = fetchMock.mock.calls.length;
+    await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Other45`))
+      .resolves.toEqual({ ok: false, error: 'rate-limited' });
+    expect(fetchMock.mock.calls.length).toBe(before);
+  });
+
+  it('answers not-signed-in for a short link while signed out, without a request', async () => {
+    setup(null);
+    await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`))
+      .resolves.toEqual({ ok: false, error: 'not-signed-in' });
+    await expect(cloudNotes.shortenShareUrl('fixture-fragment'))
+      .resolves.toEqual({ ok: false, error: 'not-signed-in' });
+    await expect(cloudNotes.resolveShareLink(buildShareUrl(payload)))
+      .resolves.toEqual({ ok: false, error: 'not-signed-in' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reuses short-link metadata, builds every image URL without asking COSS and restores the timeline', async () => {
+    const send = setup();
+    answerApi({ '/api/share/get': () => Response.json({ fragment: encodeSharePayload(payload), meta: courseMeta }) });
 
     const result = await cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`);
     expect(result).toMatchObject({
       ok: true,
       data: {
         title: 'c1s2 · 合成课程 · 合成课时', identity: { courseId: '1', sessionId: '2' },
-        urls: [imageUrl], missing: 1, lectureMeta: courseMeta,
+        urls: [imageUrl, otherUrl], lectureMeta: courseMeta,
         timeline: {
           kind: 'recorded',
           events: [
@@ -146,19 +207,15 @@ describe('Share through the cloudNotes bridge', () => {
         },
       },
     });
-    expect(fetchMock.mock.calls).toEqual([
-      [`${shareOrigin}/v1/api/get?id=Test123`, { headers: { 'User-Agent': expect.stringMatching(/^AutoSlides\//) } }],
-    ]);
+    expect(sent().map(([url]) => url)).toEqual([`${API_ORIGIN}/api/verify-token`, `${API_ORIGIN}/api/share/get?id=Test123`]);
+    expect(sent()[1][1]).toMatchObject({ authorization: `Bearer ${CREDENTIAL}` });
     expect(result).toMatchObject({ ok: true, data: { sourceLink: { shortUrl: `${shareOrigin}/v1/s/Test123` } } });
-    expect(send.mock.calls.map(([request]) => [request.method, request.url, request.responseType])).toEqual([
-      ['GET', `${coss}?list-type=2&prefix=2026%2F1%2F&max-keys=1000`, 'text'],
-      ['GET', `${coss}?list-type=2&prefix=2026%2F1%2F&max-keys=1000&continuation-token=page%2B2`, 'text'],
-    ]);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('declines a link that names no session or live lecture, before reading COSS', async () => {
+  it('declines a link that names no session or live lecture, without a request', async () => {
     const send = setup(null);
-    const images = { v: 2 as const, p: payload.p, n: payload.n, h: payload.h };
+    const images: SharePayload = { v: 4, p: payload.p, h: payload.h };
     for (const link of [buildShareUrl(images), buildShareUrl({ ...images, c: '1' })]) {
       await expect(cloudNotes.resolveShareLink(link))
         .resolves.toEqual({ ok: false, error: 'share-link-no-lecture' });
@@ -167,30 +224,15 @@ describe('Share through the cloudNotes bridge', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('asks COSS for a folder\'s one distinct hash alone', async () => {
-    const send = setup(null);
-    const single = buildShareUrl({ ...payload, v: 2, t: undefined, h: 'abcdef0abcdef0' });
-    fetchMock.mockResolvedValueOnce(Response.json({ meta: courseMeta }));
-    send.mockResolvedValueOnce(answer('<Key>2026/1/abcdef0123456789abcdef0123456789.png</Key><IsTruncated>true</IsTruncated>'));
-
-    await expect(cloudNotes.resolveShareLink(single)).resolves.toMatchObject({
-      ok: true, data: { urls: [imageUrl, imageUrl], missing: 0 },
-    });
-    expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0][0].url).toBe(`${coss}?list-type=2&prefix=2026%2F1%2Fabcdef0&max-keys=1`);
-  });
-
   it('looks up long-link metadata for a link without a timeline', async () => {
-    const send = setup();
-    const v2 = buildShareUrl({ ...payload, v: 2, t: undefined });
-    send.mockResolvedValueOnce(answer(''));
-    fetchMock.mockResolvedValueOnce(Response.json({ meta: courseMeta }));
-    await expect(cloudNotes.resolveShareLink(v2)).resolves.toMatchObject({
+    setup();
+    const imagesOnly = buildShareUrl({ ...payload, t: undefined });
+    answerApi({ '/api/share/meta': () => Response.json({ meta: courseMeta }) });
+    await expect(cloudNotes.resolveShareLink(imagesOnly)).resolves.toMatchObject({
       ok: true, data: { title: 'c1s2 · 合成课程 · 合成课时', lectureMeta: courseMeta, timeline: null },
     });
-    expect(fetchMock).toHaveBeenCalledWith(`${shareOrigin}/v1/api/meta?courseId=1&sessionId=2`, {
-      headers: { 'User-Agent': expect.stringMatching(/^AutoSlides\//), Authorization: 'Bearer fixture-token' },
-    });
+    expect(sent()[1][0]).toBe(`${API_ORIGIN}/api/share/meta?courseId=1&sessionId=2`);
+    expect(sent()[1][1]).toMatchObject({ authorization: `Bearer ${CREDENTIAL}` });
   });
 
   it('builds a clone in a hidden stage and publishes it under the lecture folder name', async () => {

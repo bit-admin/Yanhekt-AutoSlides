@@ -70,7 +70,7 @@ describe('lookupCourseById', () => {
 
   it('calls getCourseList with the id as keyword and all-semesters (empty array)', async () => {
     const fetchList = vi.fn(async () => listResponse([sampleRow('12345')]))
-    const course = await lookupCourseById('tok', '12345', fetchList)
+    const course = await lookupCourseById('tok', '12345', { fetchList })
     expect(fetchList).toHaveBeenCalledWith('tok', {
       keyword: '12345',
       semesters: [],
@@ -82,21 +82,21 @@ describe('lookupCourseById', () => {
 
   it('returns null when the list has no exact id match', async () => {
     const fetchList = vi.fn(async () => listResponse([sampleRow('other')]))
-    expect(await lookupCourseById('tok', '12345', fetchList)).toBeNull()
+    expect(await lookupCourseById('tok', '12345', { fetchList })).toBeNull()
   })
 
   it('soft-fails to null on fetch errors', async () => {
     const fetchList = vi.fn(async () => {
       throw new Error('network')
     })
-    expect(await lookupCourseById('tok', '12345', fetchList)).toBeNull()
+    expect(await lookupCourseById('tok', '12345', { fetchList })).toBeNull()
   })
 
   it('returns null for empty token or id without calling the API', async () => {
     const fetchList = vi.fn(async () => listResponse([sampleRow('1')]))
-    expect(await lookupCourseById('', '1', fetchList)).toBeNull()
-    expect(await lookupCourseById('tok', '', fetchList)).toBeNull()
-    expect(await lookupCourseById('tok', null, fetchList)).toBeNull()
+    expect(await lookupCourseById('', '1', { fetchList })).toBeNull()
+    expect(await lookupCourseById('tok', '', { fetchList })).toBeNull()
+    expect(await lookupCourseById('tok', null, { fetchList })).toBeNull()
     expect(fetchList).not.toHaveBeenCalled()
   })
 
@@ -109,13 +109,24 @@ describe('lookupCourseById', () => {
         }),
     )
 
-    const a = lookupCourseById('tok', '55', fetchList)
-    const b = lookupCourseById('tok', '55', fetchList)
+    const a = lookupCourseById('tok', '55', { fetchList })
+    const b = lookupCourseById('tok', '55', { fetchList })
     expect(fetchList).toHaveBeenCalledTimes(1)
 
     resolve(listResponse([sampleRow('55')]))
     const [ca, cb] = await Promise.all([a, b])
     expect(ca?.id).toBe('55')
     expect(cb?.id).toBe('55')
+  })
+
+  it('asks nothing for an earlier term, and asks for the current or an unknown term', async () => {
+    const fetchList = vi.fn(async () => listResponse([sampleRow('7')]))
+    const currentTerm = async () => '2026-2027-1'
+    expect(await lookupCourseById('tok', '7', { fetchList, currentTerm, term: '2025-2026-2' })).toBeNull()
+    expect(fetchList).not.toHaveBeenCalled()
+    expect((await lookupCourseById('tok', '7', { fetchList, currentTerm, term: '2026-2027-1' }))?.id).toBe('7')
+    expect((await lookupCourseById('tok', '7', { fetchList, currentTerm, term: null }))?.id).toBe('7')
+    expect((await lookupCourseById('tok', '7', { fetchList, currentTerm: async () => null, term: '2025-2026-2' }))?.id).toBe('7')
+    expect(fetchList).toHaveBeenCalledTimes(3)
   })
 })

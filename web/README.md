@@ -13,8 +13,8 @@
   </p>
 
   <p>
-    <a href="https://learn.ruc.edu.kg">🌐 在线使用</a> •
-    <a href="https://learn.ruc.edu.kg/demo/">🎮 在线演示</a> •
+    <a href="https://www.yanhekt.org">🌐 在线使用</a> •
+    <a href="https://www.yanhekt.org/demo/">🎮 在线演示</a> •
     <a href="#-界面导览">🧭 界面导览</a> •
     <a href="../README.md">💻 桌面版</a>
   </p>
@@ -27,26 +27,26 @@
 > **Disclaimer**: This tool is intended strictly for personal study; users assume full legal responsibility for ensuring their usage complies with all applicable copyright laws and platform regulations. Terms and Conditions apply.
 > <br> **免责声明**：本工具严格仅供个人学习之用；用户须自行承担全部法律责任，确保其使用符合所有适用的版权法及平台规例。受条款及细则约束。
 >
-> <p align="center"><a href="https://learn.ruc.edu.kg/terms">Read full Terms and Conditions / 按此查阅完整条款及细则</a></p>
+> <p align="center"><a href="https://www.yanhekt.org/terms">Read full Terms and Conditions / 按此查阅完整条款及细则</a></p>
 >
 > This tool is NOT an official application of, and is NOT affiliated with, associated with, endorsed by, or in any way connected to Beijing Institute of Technology (BIT), or any of their subsidiaries or affiliates. All product and company names are trademarks™ or registered® trademarks of their respective holders.
 > <br> 本工具**并非**北京理工大学（BIT）的官方应用程式，亦与其或其任何附属机构或关联方无任何关联、联系、获其认可或以任何方式相关。所有产品及公司名称均为其各自持有人的商标™或注册®商标。
 
 ## ✨ 这是什么
 
-AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运行在 [learn.ruc.edu.kg](https://learn.ruc.edu.kg) 👈 打开网页就能用：浏览与播放延河课堂的直播和录播，一边看一边把幻灯片提取出来，也能直接使用延河 2.0 的服务端幻灯片与课堂转写，导出 PDF / ZIP，也可以在独立的笔记工作区管理延河课堂笔记。手机、平板、电脑都可以，不需要安装任何东西。
+AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运行在 [www.yanhekt.org](https://www.yanhekt.org) 👈 打开网页就能用：浏览与播放延河课堂的直播和录播，一边看一边把幻灯片提取出来，也能直接使用延河 2.0 的服务端幻灯片与课堂转写，导出 PDF / ZIP，也可以在独立的笔记工作区管理延河课堂笔记。手机、平板、电脑都可以，不需要安装任何东西。
 
 幻灯片的提取、去重和 AI 过滤全部在你自己的浏览器里完成，提取结果保存在浏览器的本地数据库（IndexedDB）中，不会上传到本站服务器。
 
 > [!NOTE]
 > 录播由本站完成延河课堂的 URL 签名并中继播放。本站部署在 Cloudflare，录播从北京经香港节点传到你接入的城市；在 `连接检查` 页面可以看到你的连接走了哪条路。
 
-- 检查网络连接：[learn.ruc.edu.kg/connection](https://learn.ruc.edu.kg/connection) 👈
-- 静态演示：[learn.ruc.edu.kg/demo/](https://learn.ruc.edu.kg/demo/) 👈
+- 检查网络连接：[www.yanhekt.org/connection](https://www.yanhekt.org/connection) 👈
+- 静态演示：[www.yanhekt.org/demo/](https://www.yanhekt.org/demo/) 👈
 
 ## 🚀 开始使用
 
-打开 [learn.ruc.edu.kg](https://learn.ruc.edu.kg) 后点击右上角头像进入 `登录` 页。一次登录可以同时连接延河课堂和延河 2.0，也可以只用延河课堂。有两种方式：
+打开 [www.yanhekt.org](https://www.yanhekt.org) 后点击右上角头像进入 `登录` 页。一次登录可以同时连接延河课堂和延河 2.0，也可以只用延河课堂。有两种方式：
 
 1. **使用密码登录** — 输入学号与统一身份认证密码。若学校要求短信验证，页面会接着让你输入 6 位验证码。账号密码只用于向学校统一身份认证发起登录，本站服务器不保存。勾选 `保持登录` 后，浏览器里会保存一份只有服务器能解开的加密副本（30 天有效），登录失效时用它自动续期。
 2. **使用 Token 登录** — 把页面上的按钮拖到浏览器书签栏，在 `www.yanhekt.cn` 点击该书签，即可把登录状态带回本站；如果同时登录着 `aita.yanhekt.cn`，延河 2.0 的登录也会一起带回。适合密码登录不可用（如需要图形验证码）的情况。
@@ -229,7 +229,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 ## 🛠 开发
 
-本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播签名与中继、分享链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
+本目录是一个 Cloudflare Worker：`src/` 是 Hono 编写的 API（延河课堂与延河 2.0 代理、统一身份认证登录、录播签名与中继、课程索引 API、分享短链接与 AI 转发），`frontend/` 是 Vue 3 + Vite 前端，构建产物 `dist/` 通过 Worker 的 ASSETS 绑定提供。
 
 ```sh
 npm install
@@ -246,9 +246,12 @@ npm run deploy                             # 构建并发布
 
 部署相关的配置：
 
-- `placement.region` — 录播的 `/playlist`、`/segment` 由本 Worker 签名并拉流，示例配置把它固定在离北京最近的香港（`aws:ap-east-1`）。`npm run build` 会把这个区域写进 `连接检查` 页面，改了之后重新构建。
+- `placement.region` — 录播的 `/hls/*` 由本 Worker 签名并拉流，示例配置把它固定在离北京最近的香港（`aws:ap-east-1`）。`npm run build` 会把这个区域写进 `连接检查` 页面，改了之后重新构建。
 - `SSO_RESUME_KEY` — Worker 用来加密短信验证过程中那份「未完成的登录状态」的随机字符串（`openssl rand -base64 32` 自行生成），并非任何机构颁发的凭据。留空也能部署，只是需要短信验证的账号会被引导去用 Token 登录。
-- `AI_ORIGIN` 与 `services`（`SHARE`）— 未配置时对应路由返回 503。
+- `services`（`AI_SERVICE`）— 内置 AI：绑定一个提供 OpenAI 兼容 `POST /v1/chat/completions` 的 Worker，只开放 `POST /api/ai/classify`。浏览器只发送图片（`{ mode, images }`），提示词和请求参数由本 Worker 填写后发给它的 `/v1/chat/completions`，不带 Cookie 和登录 Token；`/api/ai` 下的其他路径返回 404；未绑定时返回 503。
+- `d1_databases`（`YANHEKT_DB`，由 [`../indexer`](../indexer) 写入的 `yanhekt-index`）与 `INDEX_TERMS` — 课程索引 API `/api/index/*`；未绑定时返回 503。
+- `kv_namespaces`（`SHARE_KV`）— 幻灯片分享短链接 `/api/share/*`；未绑定时返回 503。
+- `routes` 里的两条路径路由 — 把索引站与分享页所在域名上的 `/api/index/*`、`/api/share/*` 交给本 Worker（这两个站点本身是 [`../share`](../share) 的纯静态 Worker）。不部署 `../share` 就删掉这两条。
 
 录播签名、缓存与观看进度的实现说明见 [`../docs/web.md`](../docs/web.md#recorded-media)。
 
@@ -259,6 +262,6 @@ npm run deploy                             # 构建并发布
 <p>
 <a href="https://github.com/bit-admin/Yanhekt-AutoSlides">GitHub</a> •
 <a href="mailto:info@ruc.edu.kg">Email</a> •
-<a href="https://it.ruc.edu.kg/docs">Docs</a>
+<a href="https://www.yanhekt.org/docs">Docs</a>
 </p>
 </div>

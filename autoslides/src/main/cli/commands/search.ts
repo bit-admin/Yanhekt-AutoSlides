@@ -16,6 +16,7 @@ import type { ApiClient } from '@main/platform/apiClient';
 import type { CourseLookup } from '@main/platform/courseIndex/courseLookup';
 import { intOption, type OptionSpec } from '../args';
 import { announceCredentials, readCredentials } from '../auth';
+import { TOKEN_ENV } from '../credentials';
 import { CliError } from '../errors';
 import { englishTitle, table } from '../format';
 import { matchTerm, termKey } from '../terms';
@@ -81,6 +82,8 @@ export interface SearchDeps {
   token: string;
   /** The token for the online Index, asked for only when the search goes there. Throws a CliError when there is none. */
   indexToken: () => string;
+  /** The error for a sign-in the online Index refused (each program has its own code and wording). */
+  signInRefused: () => CliError;
   notice: (text: string) => void;
   /** The hint under the table: how to go on from a course id. */
   nextStep: string;
@@ -138,6 +141,23 @@ export async function searchCourses(input: CommandInput, deps: SearchDeps): Prom
         throw new CliError('term_unavailable', `the AutoSlides Index does not cover ${term} yet`);
       }
       if (answer.code === 'network') throw new CliError('network', `the AutoSlides Index did not answer: ${answer.message ?? ''}`.trim());
+      if (answer.code === 'blocked') {
+        throw new CliError(
+          'network',
+          'the AutoSlides Index answered with a block or challenge page',
+          'A proxy or VPN often causes this; turn it off or change Settings > Network, then run it again.',
+        );
+      }
+      if (answer.code === 'sign-in') {
+        throw deps.signInRefused();
+      }
+      if (answer.code === 'rate-limited') {
+        throw new CliError(
+          'rate_limited',
+          'the AutoSlides Index is limiting searches from this account',
+          `Wait ${answer.retryAfterSeconds ?? 60} s, then run it again.`,
+        );
+      }
       throw new CliError('failed', `the AutoSlides Index refused the search: ${answer.message ?? answer.code ?? ''}`.trim());
     } else {
       throw new CliError('auth_required', 'the AutoSlides Index needs a Yanhekt sign-in');
@@ -179,6 +199,7 @@ const run = (input: CommandInput, ctx: CliContext): Promise<CommandResult> =>
     courseLookup: ctx.courseLookup,
     token: ANONYMOUS,
     indexToken: () => indexCredentials(input, ctx),
+    signInRefused: () => new CliError('auth_required', 'the AutoSlides Index did not accept this Yanhekt sign-in', `Sign in to AutoSlides again, or pass a current --token <token> or set ${TOKEN_ENV} for this run.`),
     notice: info,
     nextStep: `Run '${input.program} course <id>' to list a course's sessions.`,
   });

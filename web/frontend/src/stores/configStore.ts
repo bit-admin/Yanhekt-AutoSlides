@@ -22,19 +22,13 @@ export interface WebConfig {
   savedSearchesLive: string[];
   savedSearchesRecorded: string[];
   sidebarCollapsed: boolean;
-  // Origin of an optional recorded-HLS relay (no trailing slash). Empty =
-  // built-in same-origin `/playlist`+`/segment` on this Worker. Any other
-  // origin is a custom endpoint and is persisted as-is. Scheme matters: an
-  // https page cannot fetch an http relay — see
-  // settingsStore.setRelayEndpoint / isMixedContentRelay.
-  relayEndpoint: string;
   // Seek recorded lectures to the playhead Yanhekt has for this account, and
   // keep reporting it while playing. Desktop parity: `resumeFromServerProgress`
   // (the desktop's second toggle covers its Lectures workspace, which the web
   // client does not have). **On by default**, like Yanhekt's own player: the
-  // position is the user's own, on the platform they are signed in to. Safe
-  // against any relay — only the mid-session heartbeat rides `/segment`;
-  // resume and the pause/close report go through `/api/yanhekt` regardless.
+  // position is the user's own, on the platform they are signed in to. Only the
+  // mid-session heartbeat rides the `/hls/` segment requests; resume and the pause/close
+  // report go through `/api/yanhekt`.
   resumeFromServerProgress: boolean;
   // Run post-processing (pHash phases) automatically after each saved slide
   // during watch-mode extraction. Desktop parity: `autoPostProcessingLive`.
@@ -60,7 +54,6 @@ const defaults = (): WebConfig => ({
   savedSearchesLive: [],
   savedSearchesRecorded: [],
   sidebarCollapsed: false,
-  relayEndpoint: "",
   resumeFromServerProgress: true,
   autoPostProcessingLive: true,
   aiFilteringEnabled: true,
@@ -81,6 +74,7 @@ function load(): WebConfig {
   delete stored.cloudStorageInitializedUsers;
   // Subscriptions moved to their own key (composables/subscribedCourses.ts).
   delete stored.subscribedRecordedCourses;
+  delete stored.relayEndpoint;
   const merged: WebConfig = { ...defaults(), ...stored };
 
   // One-time migration: an earlier build persisted the locale under its own
@@ -91,11 +85,6 @@ function load(): WebConfig {
     localStorage.removeItem(LEGACY_LOCALE_KEY);
     writeJSON(STORAGE_KEY, merged);
   }
-
-  // Empty = built-in same-origin. Any other stored origin is custom (including
-  // https://relay.ruc.edu.kg) and is kept. Invalid values collapse to built-in.
-  const rawRelay = (merged.relayEndpoint || "").trim().replace(/\/+$/, "");
-  merged.relayEndpoint = rawRelay ? normalizeRelayEndpoint(rawRelay) || "" : "";
 
   if (
     merged.notesFontSet !== "default" &&
@@ -120,35 +109,6 @@ function load(): WebConfig {
 // every change is written through to localStorage.
 export const configStore = reactive<WebConfig>(load());
 
-/**
- * Normalize a relay endpoint the user typed:
- * - trim whitespace
- * - strip trailing slashes
- * - if no scheme, default to https:// (LAN http must be typed explicitly so
- *   mixed-content risk is intentional)
- * - accept only http: / https:
- * Returns null when the value is empty or not a usable absolute URL.
- */
-export function normalizeRelayEndpoint(raw: string): string | null {
-  let s = (raw || "").trim();
-  if (!s) return null;
-  // Bare host/path without scheme → assume https (safe default for public).
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) {
-    s = `https://${s}`;
-  }
-  let url: URL;
-  try {
-    url = new URL(s);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  // Drop path/query/hash — the relay routes are always /playlist + /segment
-  // at the origin. Non-default ports are preserved via URL.origin.
-  const origin = url.origin; // already no trailing slash
-  return origin;
-}
-
 /** Persist the current config snapshot (plain-object clone, JSON-safe). */
 export function persistConfig(): void {
   writeJSON(STORAGE_KEY, {
@@ -157,8 +117,6 @@ export function persistConfig(): void {
     savedSearchesLive: [...configStore.savedSearchesLive],
     savedSearchesRecorded: [...configStore.savedSearchesRecorded],
     sidebarCollapsed: configStore.sidebarCollapsed,
-    // Empty = built-in; a non-empty origin is a custom endpoint and is stored.
-    relayEndpoint: (configStore.relayEndpoint || "").trim(),
     resumeFromServerProgress: !!configStore.resumeFromServerProgress,
     autoPostProcessingLive: configStore.autoPostProcessingLive,
     aiFilteringEnabled: configStore.aiFilteringEnabled,

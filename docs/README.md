@@ -2,6 +2,8 @@
 
 The root [`README.md`](../README.md) is the desktop user guide; each package also has its own README for users and deployers. This folder is for changing the code. Every page describes the code as it is now; history lives in git.
 
+The tables below are also the list for Developer Docs at [www.yanhekt.org/docs](https://www.yanhekt.org/docs): a row whose first cell links to a Markdown file appears there under its section heading, so a new page needs a row here.
+
 ## Start here
 
 | Page | What it covers |
@@ -15,10 +17,10 @@ The root [`README.md`](../README.md) is the desktop user guide; each package als
 | [desktop.md](desktop.md) | `autoslides/`: processes, packaging, main-process domains, preload and IPC, renderer, features, dependency rules, UI and logging, app updates |
 | [slides.md](slides.md) | The slide pipeline (SSIM extraction, post-processing, auto-crop), the Qt Extractor, `metadata.json` / `timeline.json`, share links, Share Slides |
 | [media-tools.md](media-tools.md) | The bundled minimal FFmpeg: targets, preparation, verification, updating a pin, licensing |
-| [web.md](web.md) | `web/`: Worker routes and proxies, recorded media (signing, caches, progress piggyback), sign-in, the SPA, the Connection page, the demo, differences from the desktop |
-| [share.md](share.md) | `share/`: the `/v1` share viewer, the Index API over D1, the Index site |
+| [web.md](web.md) | `web/`: Worker routes and proxies, recorded media (signing, caches, progress piggyback), the Index API and share links, sign-in, the SPA, the Connection page, the demo, differences from the desktop |
+| [share.md](share.md) | `share/`: the static `/v1` share viewer and Index site |
 | [`indexer/README.md`](../indexer/README.md) | `indexer/`: the session crawler, D1 upload and course index release |
-| [`share/docs/api.md`](../share/docs/api.md) | The Index API contract |
+| [index-api.md](index-api.md) | The Index API contract |
 
 ## Upstream services
 
@@ -46,6 +48,6 @@ The root [`README.md`](../README.md) is the desktop user guide; each package als
 | Onboarding catalog | [`autoslides/src/shared/onboarding.ts`](../autoslides/src/shared/onboarding.ts) |
 | Command-line commands | [`skills/autoslides-cli/`](../skills/autoslides-cli/SKILL.md) and the `schema` command |
 | Web route table | [`web/src/app.ts`](../web/src/app.ts), allowlists in `web/src/lib/yanhektEndpoints.ts` and `yanhe2Endpoints.ts` |
-| Index API | [`share/src/api/`](../share/src/api/) |
+| Index API | [`web/src/routes/courseIndex.ts`](../web/src/routes/courseIndex.ts), search in `web/src/lib/courseIndex/` |
 | Recorded media | [`web/src/lib/recordedMedia.ts`](../web/src/lib/recordedMedia.ts), routes in `web/src/routes/recordedMedia.ts` |
 | Drift groups and identical copies | [`scripts/check-drift.mjs`](../scripts/check-drift.mjs) |

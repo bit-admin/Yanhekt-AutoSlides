@@ -27,21 +27,20 @@ function bridge(exists = false) {
 }
 
 describe('Clone Slides from Link', () => {
-  it.each([0, 1])('writes the timeline only for a complete clone (missing: %i)', async (missing) => {
+  it('writes the timeline the link carries', async () => {
     const { api } = bridge()
     const clone = useShareLinkExport()
     const timeline = recordCaptureConfirmed(null, { changeAt: 30, confirmedAt: 32, file: 'Slide_001.png' })
-    await clone.startExport({ title: 'Test', urls: [url], missing, timeline })
-    expect(clone.item.value).toMatchObject({ downloaded: 1, missing, status: 'done' })
-    if (missing) expect(api.slideTimeline.write).not.toHaveBeenCalled()
-    else expect(api.slideTimeline.write).toHaveBeenCalledWith(stage, timeline)
+    await clone.startExport({ title: 'Test', urls: [url], timeline })
+    expect(clone.item.value).toMatchObject({ downloaded: 1, status: 'done' })
+    expect(api.slideTimeline.write).toHaveBeenCalledWith(stage, timeline)
     expect(activeClones.value).toBe(0)
   })
 
   it('moves the old folder only after the new one is complete', async () => {
     const { calls } = bridge(true)
     const clone = useShareLinkExport()
-    await clone.startExport({ title: 'Test', urls: [url], missing: 0 })
+    await clone.startExport({ title: 'Test', urls: [url] })
     expect(clone.item.value?.status).toBe('conflict')
     await clone.resolveConflict('replace')
     expect(calls).toEqual(['download', 'metadata', 'retire', 'publish'])
@@ -52,7 +51,7 @@ describe('Clone Slides from Link', () => {
     const { api } = bridge()
     const clone = useShareLinkExport()
     const sourceLink = { longUrl: 'https://example.test/v1#abc', shortUrl: 'https://example.test/v1/s/Test123' }
-    await clone.startExport({ title: 'Test', urls: [url], missing: 0, sourceLink })
+    await clone.startExport({ title: 'Test', urls: [url], sourceLink })
     expect(api.drive.recordClone).toHaveBeenCalledWith(stage, expect.objectContaining({ sourceLink }))
   })
 
@@ -60,7 +59,7 @@ describe('Clone Slides from Link', () => {
     const { api, calls } = bridge(true)
     api.cloudNotes.downloadImageToFolder.mockResolvedValueOnce({ ok: false, error: 'network' })
     const clone = useShareLinkExport()
-    await clone.startExport({ title: 'Test', urls: [url], missing: 0 })
+    await clone.startExport({ title: 'Test', urls: [url] })
     await clone.resolveConflict('replace')
     expect(clone.item.value).toMatchObject({ status: 'error', failure: 'unchanged' })
     expect(calls).toEqual(['discard'])
@@ -70,7 +69,7 @@ describe('Clone Slides from Link', () => {
     const { api, calls } = bridge(true)
     api.trash.removeFolders.mockResolvedValueOnce({ removed: 0, failed: 1 })
     const clone = useShareLinkExport()
-    await clone.startExport({ title: 'Test', urls: [url], missing: 0 })
+    await clone.startExport({ title: 'Test', urls: [url] })
     await clone.resolveConflict('replace')
     expect(clone.item.value).toMatchObject({ status: 'error', failure: 'old-kept' })
     expect(calls).toEqual(['download', 'metadata', 'discard'])
@@ -80,7 +79,7 @@ describe('Clone Slides from Link', () => {
     const { api, calls } = bridge(true)
     api.cloudNotes.publishCloneStage.mockResolvedValueOnce({ ok: false, error: 'EPERM' })
     const clone = useShareLinkExport()
-    await clone.startExport({ title: 'Test', urls: [url], missing: 0 })
+    await clone.startExport({ title: 'Test', urls: [url] })
     await clone.resolveConflict('replace')
     expect(clone.item.value).toMatchObject({ status: 'error', failure: 'stage-kept', stagedDir: stage })
     expect(calls).not.toContain('discard')
@@ -90,7 +89,7 @@ describe('Clone Slides from Link', () => {
     const { api, calls } = bridge()
     api.drive.recordClone.mockResolvedValueOnce({ ok: false })
     const clone = useShareLinkExport()
-    await clone.startExport({ title: 'Test', urls: [url], missing: 0 })
+    await clone.startExport({ title: 'Test', urls: [url] })
     expect(clone.item.value).toMatchObject({ status: 'error', failure: 'unchanged' })
     expect(calls).toContain('discard')
     expect(calls).not.toContain('publish')

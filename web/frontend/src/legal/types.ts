@@ -36,4 +36,4 @@ export interface LegalDoc {
   sections: LegalSection[];
 }
 
-export type LegalDocId = "terms" | "privacy" | "disclosure" | "copyright";
+export type LegalDocId = "terms" | "privacy" | "copyright";

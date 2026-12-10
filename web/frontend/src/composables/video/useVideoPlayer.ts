@@ -6,6 +6,7 @@ import {
   createSingleStreamHlsErrorHandler,
 } from "./useVideoErrorRecovery";
 import { useDualStreamPlayer } from "./useDualStreamPlayer";
+import { attachPlaybackSignInRecheck, createPlaybackSignInRecheck } from "./playbackSignInRecheck";
 import { isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from "./streamFallback";
 import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import { authStore } from "../../stores/authStore";
@@ -67,6 +68,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   let isHlsRecovering = false;
   // Set when the browser lacks MSE and plays HLS natively (Safari/iOS).
   let usingNativeHls = false;
+  const nativeSignInRecheck = createPlaybackSignInRecheck();
   let sourceGeneration = 0;
   let playbackGeneration = 0;
 
@@ -183,9 +185,9 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
   /**
    * Yanhekt's own watch position for this recorded session. The two accessors
-   * above already cover single *and* dual playback. Reporting rides the relay's
+   * above already cover single *and* dual playback. Reporting rides the `/hls/`
    * segment requests, so it costs nothing; where that is unavailable (native
-   * HLS, or a relay that ignores `sid`) the position is recorded on pause and
+   * HLS) the position is recorded on pause and
    * close instead of falling back to a billed heartbeat.
    */
   const resumeProgressEnabled = () =>
@@ -457,14 +459,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         // adds no serial latency to opening a lecture.
         const resumePromise = progressSync.resume();
         const resolvedMicUrl = await getMicAudioUrl(String(session.value.video_id), token, courseRef());
-        // `sid` is what opts the relay into reporting: without it the segment
-        // requests stay exactly what they were.
-        result = getRecordedPlaybackData(
-          session.value,
-          token,
-          resolvedMicUrl,
-          resumeProgressEnabled() ? String(session.value.session_id) : undefined,
-        );
+        result = getRecordedPlaybackData(session.value, resolvedMicUrl);
         pendingResumeSeconds = await resumePromise;
         progressSync.start();
       } else {
@@ -567,6 +562,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         hls.value.attachMedia(videoPlayer.value);
 
         hls.value.on(Events.MANIFEST_PARSED, onReady);
+        attachPlaybackSignInRecheck(hls.value);
 
         attachEmptyRecordingGuard(hls.value, () => {
           if (isCurrent()) onEmptyStream(stream.type);
@@ -869,6 +865,13 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         }
       }, 2000);
       return;
+    }
+
+    // Native HLS hides the status: any failure may be a sign-in that died
+    // while the page was open. Checked before the retry below reloads.
+    if (usingNativeHls && errorCode !== 1) {
+      await nativeSignInRecheck();
+      if (!isCurrent()) return;
     }
 
     if (target.currentTime > 0) {

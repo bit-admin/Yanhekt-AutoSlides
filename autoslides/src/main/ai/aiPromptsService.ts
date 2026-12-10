@@ -2,6 +2,7 @@ import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createLogger } from '@main/infra/logger';
+import { missingReplyFormats, PromptReplyFormatError } from '@common/aiPromptGuard';
 const log = createLogger('AiPrompts');
 
 export type AIPromptType = 'live' | 'recorded';
@@ -229,6 +230,8 @@ function createDefaultFileData(): AIPromptsFile {
 export class AIPromptsService {
   private promptsFilePath: string;
   private fileData: AIPromptsFile;
+  /** Prompts already logged as unusable this session (`variant.type`). */
+  private warnedPrompts = new Set<string>();
 
   constructor() {
     const userDataPath = app.getPath('userData');
@@ -373,13 +376,30 @@ export class AIPromptsService {
     return { ...this.fileData.prompts[v] };
   }
 
+  /**
+   * The prompt classification sends. A customised prompt that does not show
+   * the JSON reply the app reads (one saved before the check, or edited by hand in the
+   * file) is not sent: the default is, and the file keeps the user's text.
+   */
   getPrompt(type: AIPromptType, variant?: AIPromptVariant): string {
     const v = this.resolveVariant(variant);
-    return this.fileData.prompts[v][type];
+    const prompt = this.fileData.prompts[v][type];
+    const missing = missingReplyFormats(prompt, type, v);
+    if (missing.length === 0) return prompt;
+    const key = `${v}.${type}`;
+    if (!this.warnedPrompts.has(key)) {
+      this.warnedPrompts.add(key);
+      log.warn(`Custom ${key} prompt does not show ${missing.join('; ')}; using the default prompt`);
+    }
+    return DEFAULT_PROMPTS[v][type];
   }
 
+  /** @throws PromptReplyFormatError when the prompt does not show the JSON reply. */
   setPrompt(type: AIPromptType, prompt: string, variant?: AIPromptVariant): void {
     const v = this.resolveVariant(variant);
+    const missing = missingReplyFormats(prompt, type, v);
+    if (missing.length > 0) throw new PromptReplyFormatError(missing);
+    this.warnedPrompts.delete(`${v}.${type}`);
     this.fileData.prompts[v][type] = prompt;
     this.fileData.customized[v][type] = true;
     this.saveFileData(this.fileData);

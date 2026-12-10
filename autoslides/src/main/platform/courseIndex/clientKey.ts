@@ -8,6 +8,9 @@
  * hides it with {@link hideKey} under a fresh random seed and defines
  * `__AUTOSLIDES_IK__`. Without it the build still works and the index is off.
  *
+ * The API client header value (`__AUTOSLIDES_CK__`, platform/apiHost.ts) is
+ * hidden the same way.
+ *
  * Obfuscation only: anyone who reads this code can undo it. It keeps the
  * identity out of a plain search of app.asar, and the bytes differ in every
  * build. What proves an index file is genuine is the manifest signature.

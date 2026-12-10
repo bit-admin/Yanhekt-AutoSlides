@@ -72,7 +72,7 @@
           <button @click="login" :disabled="isLoading" class="btn btn--primary signin-submit">
             {{ isLoading ? $t('auth.signingIn') : $t('auth.signIn') }}
           </button>
-          <p v-if="formError" class="signin-error">{{ formError }}</p>
+          <p v-if="formError" class="signin-error selectable">{{ formError }}</p>
           <button type="button" class="browser-alt-link" @click="$emit('browser-login')">
             {{ $t('auth.signInWithBrowser') }}
           </button>

@@ -69,7 +69,7 @@
     </div>
 
     <div v-if="errorMessage" class="player-error" :class="{ 'beside-transcript': showTranscript }">
-      <span>{{ errorMessage }}</span>
+      <span class="selectable">{{ errorMessage }}</span>
       <div class="player-error-actions">
         <template v-for="(path, i) in failedPaths" :key="path">
           <button

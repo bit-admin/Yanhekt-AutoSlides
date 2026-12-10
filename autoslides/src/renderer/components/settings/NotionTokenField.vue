@@ -68,7 +68,7 @@
         {{ connection.busy.value ? $t('advanced.addons.notionConnecting') : $t('advanced.addons.notionConnect') }}
       </button>
     </form>
-    <div v-if="errorText" class="notion-error" role="status">{{ errorText }}</div>
+    <div v-if="errorText" class="notion-error selectable" role="status">{{ errorText }}</div>
   </template>
 </template>
 
