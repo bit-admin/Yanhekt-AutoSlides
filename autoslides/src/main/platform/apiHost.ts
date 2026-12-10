@@ -1,9 +1,10 @@
 import { app } from 'electron';
 import { API_ORIGIN } from '@common/serviceUrls';
 import { appUserAgent } from '@main/infra/appUserAgent';
+import { revealKey, type HiddenKey } from './courseIndex/clientKey';
 
-/** Client header value from the build; absent in a build without one. */
-declare const __AUTOSLIDES_CK__: string | null;
+/** Client header value from the build, hidden as the index identity is; null in a build without one. */
+declare const __AUTOSLIDES_CK__: HiddenKey | null;
 
 /** The client header's name. */
 export const CLIENT_HEADER = 'X-Client-Key';
@@ -27,8 +28,9 @@ export function apiOrigin(): string {
 
 /** The client header value from the build, or null without one. */
 export function clientHeaderValue(): string | null {
-  const value = typeof __AUTOSLIDES_CK__ === 'undefined' ? null : __AUTOSLIDES_CK__;
-  return typeof value === 'string' && value ? value : null;
+  const hidden = typeof __AUTOSLIDES_CK__ === 'undefined' ? null : __AUTOSLIDES_CK__;
+  if (!hidden || typeof hidden !== 'object') return null;
+  return revealKey(hidden) || null;
 }
 
 /** Headers every API request carries: the app User-Agent and the client header (when the build has one). */

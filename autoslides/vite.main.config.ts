@@ -20,9 +20,10 @@ function indexClientKey(): string {
 }
 
 // Client header value from the build (src/main/platform/apiHost.ts):
-// $AUTOSLIDES_CLIENT_KEY in CI, else the local Mac file. Null when neither is
-// there (the header is then left out). A value that is there but malformed
-// fails the build rather than ship without the header.
+// $AUTOSLIDES_CLIENT_KEY in CI, else the local Mac file, hidden like the index
+// identity (never plain text in main.cjs). Null when neither is there (the
+// header is then left out). A value that is there but malformed fails the
+// build rather than ship without the header.
 function apiClientKey(): string {
   let text = process.env.AUTOSLIDES_CLIENT_KEY ?? '';
   const file = path.join(os.homedir(), '.config', 'autoslides', 'api-client-key.txt');
@@ -32,7 +33,7 @@ function apiClientKey(): string {
   if (!/^[A-Za-z0-9_-]{16,256}$/.test(value)) {
     throw new Error('AUTOSLIDES_CLIENT_KEY (or api-client-key.txt) must be 16-256 characters of A-Z a-z 0-9 _ -');
   }
-  return JSON.stringify(value);
+  return JSON.stringify(hideKey(value));
 }
 
 // Copy PDFKit's bundled font metric files (AFM) and the sRGB ICC profile next

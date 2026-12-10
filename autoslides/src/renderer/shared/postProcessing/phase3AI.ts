@@ -12,7 +12,7 @@
 // handled via recursive split-batch.
 
 import { parseError, type ErrorInfo } from './errorModel'
-import { markBuiltinAiPaused } from '@shared/services/builtinAiStatus'
+import { markBuiltinAiAnswered, markBuiltinAiPaused } from '@shared/services/builtinAiStatus'
 import { trashReasonForAI, trashReasonDetailsForAI } from './trashWriter'
 import type {
   ClassificationValue,
@@ -205,6 +205,7 @@ async function processBatchWithRetry(
   }
 
   if (result.success && result.result) {
+    markBuiltinAiAnswered()
     const applied = await applyClassificationsToTrash(
       validFilenames,
       result.result as Record<string, ClassificationValue>,

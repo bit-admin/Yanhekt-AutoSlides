@@ -13,6 +13,7 @@ import { buildShareUrl, encodeSharePayload, type SharePayload } from '@common/sh
 import { cloudNotes } from '../../preload/notes';
 import { registerShareIpcHandlers } from './shareIpc';
 import type { IpcServices } from './types';
+import { hideKey } from '@main/platform/courseIndex/clientKey';
 
 const handlers = vi.hoisted(() => new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>());
 vi.mock('electron', () => ({
@@ -86,7 +87,7 @@ function sent(): Array<[string, Record<string, string>]> {
 beforeEach(() => {
   handlers.clear();
   fetchMock.mockReset();
-  vi.stubGlobal('__AUTOSLIDES_CK__', 'fake-client-key');
+  vi.stubGlobal('__AUTOSLIDES_CK__', hideKey('fake-client-key'));
 });
 
 afterEach(() => {

@@ -59,7 +59,7 @@ export class IndexClient {
     try {
       res = await this.api.apiFetch(token, `${API_PATHS.index}${path}`, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(INDEX_TIMEOUT_MS),
+        timeoutMs: INDEX_TIMEOUT_MS,
       });
     } catch (error) {
       if (error instanceof ApiCredentialError) throw new IndexError(CREDENTIAL_CODES[error.code], error.message);

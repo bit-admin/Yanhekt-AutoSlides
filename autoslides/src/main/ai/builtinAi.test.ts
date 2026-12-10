@@ -13,6 +13,7 @@ import { httpFetch } from '@main/infra/http';
 import { LLMApiService, type LLMResult, type ChatCompletionResponse } from './llmApiService';
 import { AIFilteringService } from './aiFilteringService';
 import { ApiCredentialError, type ApiCredentialErrorCode } from '@main/platform/apiCredential';
+import { hideKey } from '@main/platform/courseIndex/clientKey';
 
 const fetchMock = vi.mocked(httpFetch);
 const config = {
@@ -32,7 +33,7 @@ const ASSET = {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal('__AUTOSLIDES_CK__', 'fake-client-key');
+  vi.stubGlobal('__AUTOSLIDES_CK__', hideKey('fake-client-key'));
 });
 afterEach(() => vi.unstubAllGlobals());
 

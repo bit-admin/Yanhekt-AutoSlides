@@ -71,6 +71,15 @@ export function rateLimitKind(path: string): string {
   return bare;
 }
 
+/**
+ * `RequestInit` for {@link ApiRequester.apiFetch}. `timeoutMs` bounds each
+ * request to the API on its own (a retry after a refused credential gets a
+ * fresh one), and never the wait for a credential, which has its own limit.
+ */
+export interface ApiFetchInit extends RequestInit {
+  timeoutMs?: number;
+}
+
 /** A request to the API host on behalf of a Yanhekt token. */
 export interface ApiRequester {
   /**
@@ -83,7 +92,7 @@ export interface ApiRequester {
    * kind of request until its `Retry-After` has passed), or as `httpFetch`
    * does when no answer came.
    */
-  apiFetch(token: string | null | undefined, path: string, init?: RequestInit): Promise<Response>;
+  apiFetch(token: string | null | undefined, path: string, init?: ApiFetchInit): Promise<Response>;
 }
 
 type Outcome =
@@ -119,6 +128,12 @@ export class ApiCredentialService implements ApiRequester {
   private readonly failedUntil = new Map<string, { outcome: Failure; until: number }>();
   /** `token \n kind` → when its 429 wait ends (ms). */
   private readonly heldUntil = new Map<string, number>();
+  /**
+   * Bumped by every {@link retainOnly}, with the token it kept: a verify-token
+   * that started before and is for another token stores nothing when it ends.
+   */
+  private retainEpoch = 0;
+  private retained: string | null = null;
   private readonly fetchImpl: typeof httpFetch;
   private readonly now: () => number;
 
@@ -155,6 +170,8 @@ export class ApiCredentialService implements ApiRequester {
    * drop every credential but the new token's.
    */
   retainOnly(token: string | null): void {
+    this.retainEpoch += 1;
+    this.retained = token;
     for (const key of [...this.entries.keys()]) {
       if (key !== token) this.entries.delete(key);
     }
@@ -166,7 +183,7 @@ export class ApiCredentialService implements ApiRequester {
     }
   }
 
-  async apiFetch(token: string | null | undefined, path: string, init: RequestInit = {}): Promise<Response> {
+  async apiFetch(token: string | null | undefined, path: string, init: ApiFetchInit = {}): Promise<Response> {
     if (!token) throw new ApiCredentialError('signed-out');
     const held = `${token}\n${rateLimitKind(path)}`;
     const until = this.heldUntil.get(held) ?? 0;
@@ -193,11 +210,17 @@ export class ApiCredentialService implements ApiRequester {
     return res;
   }
 
-  private send(credential: string, path: string, init: RequestInit): Promise<Response> {
-    const headers = new Headers(init.headers);
+  private send(credential: string, path: string, init: ApiFetchInit): Promise<Response> {
+    const { timeoutMs, ...rest } = init;
+    const headers = new Headers(rest.headers);
     for (const [name, value] of Object.entries(apiBaseHeaders())) headers.set(name, value);
     headers.set('Authorization', `Bearer ${credential}`);
-    return this.fetchImpl(`${apiOrigin()}${path}`, { ...init, headers: Object.fromEntries(headers) });
+    let signal = rest.signal ?? undefined;
+    if (timeoutMs !== undefined) {
+      const deadline = AbortSignal.timeout(timeoutMs);
+      signal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    }
+    return this.fetchImpl(`${apiOrigin()}${path}`, { ...rest, signal, headers: Object.fromEntries(headers) });
   }
 
   private ensure(token: string): Promise<Outcome> {
@@ -218,8 +241,15 @@ export class ApiCredentialService implements ApiRequester {
     this.failedUntil.delete(token);
     const running = this.inflight.get(token);
     if (running) return running;
+    const epoch = this.retainEpoch;
     const flight = this.exchange(token)
       .then((outcome) => {
+        // The active token changed to another while this was asked: answer
+        // the callers waiting on it, but keep nothing for a dropped token.
+        const keep = epoch === this.retainEpoch || token === this.retained;
+        if (!keep) return outcome;
+        if (outcome.kind === 'ok') this.entries.set(token, { credential: outcome.credential, expiresAt: outcome.expiresAt });
+        if (outcome.kind === 'rejected') this.entries.delete(token);
         if (outcome.kind === 'blocked' || outcome.kind === 'unavailable') {
           this.failedUntil.set(token, { outcome, until: this.now() + FAILURE_HOLD_MS });
         }
@@ -252,7 +282,6 @@ export class ApiCredentialService implements ApiRequester {
     }
     // Yanhekt said the token is not valid, or the API found it malformed.
     if ((res.ok && body?.valid === false) || (res.status === 400 && body?.error === 'bad-token')) {
-      this.entries.delete(token);
       return { kind: 'rejected' };
     }
     if (body === null && isBlockPage(res, text)) {
@@ -267,9 +296,7 @@ export class ApiCredentialService implements ApiRequester {
       log.warn(`Credential request answered ${res.status}`);
       return { kind: 'unavailable' };
     }
-    const entry = { credential: body.credential, expiresAt: body.expiresAt * 1000 };
-    this.entries.set(token, entry);
-    return { kind: 'ok', ...entry };
+    return { kind: 'ok', credential: body.credential, expiresAt: body.expiresAt * 1000 };
   }
 }
 

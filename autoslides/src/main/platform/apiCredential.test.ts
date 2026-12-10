@@ -7,6 +7,7 @@ vi.mock('@main/infra/http', () => ({ httpFetch: vi.fn() }));
 
 import { ApiCredentialError, ApiCredentialService, ApiRateLimitError, rateLimitKind, retryAfterSeconds } from './apiCredential';
 import { CLIENT_HEADER } from './apiHost';
+import { hideKey } from './courseIndex/clientKey';
 
 const TOKEN = '0123456789abcdef0123456789abcdef';
 const OTHER = 'fedcba9876543210fedcba9876543210';
@@ -42,7 +43,7 @@ const service = (api: ReturnType<typeof fakeApi>) => new ApiCredentialService({ 
 
 beforeEach(() => {
   now = NOW;
-  vi.stubGlobal('__AUTOSLIDES_CK__', 'fake-client-key');
+  vi.stubGlobal('__AUTOSLIDES_CK__', hideKey('fake-client-key'));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -210,6 +211,30 @@ describe('ApiCredentialService', () => {
     creds.retainOnly(null);
     expect(await creds.credentialFor(OTHER)).toBe('cred-4');
   });
+
+  it('keeps nothing from a verify-token that ends after the active token changed to another', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const api = fakeApi({
+      issue: async (token, n) => {
+        if (token === TOKEN) await gate;
+        return Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 });
+      },
+    });
+    const creds = service(api);
+    const late = creds.credentialFor(TOKEN);
+    creds.retainOnly(OTHER);
+    release();
+    expect(await late).toBe('cred-1'); // its caller still gets the answer
+    expect(await creds.credentialFor(TOKEN)).toBe('cred-2'); // but nothing was kept
+
+    // The token kept by retainOnly, or a flight started after it, does keep its credential.
+    const same = creds.credentialFor(OTHER);
+    creds.retainOnly(OTHER);
+    expect(await same).toBe('cred-3');
+    expect(await creds.credentialFor(OTHER)).toBe('cred-3');
+    expect(api.verifyCalls()).toHaveLength(3);
+  });
 });
 
 describe('apiFetch', () => {
@@ -246,6 +271,24 @@ describe('apiFetch', () => {
     const res = await service(api).apiFetch(TOKEN, '/api/share/get?id=x');
     expect(res.status).toBe(200);
     expect(api.verifyCalls()).toHaveLength(2);
+  });
+
+  it('gives each request its own timeoutMs, never spent on the wait for a credential', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const api = fakeApi({
+      answer: (_u, auth) => (auth === 'Bearer cred-1'
+        ? Response.json({ error: 'credential-required' }, { status: 401 })
+        : Response.json({ ok: true })),
+    });
+    await service(api).apiFetch(TOKEN, '/api/index/terms', { timeoutMs: 10_000 });
+    const sent = api.calls.filter((c) => c.url !== VERIFY);
+    expect(sent).toHaveLength(2);
+    expect(sent[0].init.signal).toBeInstanceOf(AbortSignal);
+    expect(sent[1].init.signal).toBeInstanceOf(AbortSignal);
+    expect(sent[0].init.signal).not.toBe(sent[1].init.signal);
+    expect(sent.every((c) => !('timeoutMs' in c.init))).toBe(true);
+    expect(timeout.mock.calls.filter(([ms]) => ms === 10_000)).toHaveLength(2);
+    timeout.mockRestore();
   });
 
   it('retries only once, and not for any other 401', async () => {
