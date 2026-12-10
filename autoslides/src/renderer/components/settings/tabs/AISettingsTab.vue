@@ -1707,6 +1707,9 @@ const openCopilotVerificationUrl = () => {
   flex: 1;
   min-width: 0;
   font-size: 13px;
+  /* Fixed line box so the 8px mark centres on the first line whatever the font
+     (the model name is monospace, the status lines are the UI font). */
+  line-height: 20px;
   color: var(--text-primary);
 }
 
@@ -1714,7 +1717,7 @@ const openCopilotVerificationUrl = () => {
   flex-shrink: 0;
   width: 8px;
   height: 8px;
-  margin-top: 5px;
+  margin-top: 6px;
   border-radius: 50%;
   box-sizing: border-box;
   background-color: var(--text-primary);
