@@ -51,7 +51,7 @@
     "web/frontend/src/lib/postProcessing/phase1Duplicates.ts": "53121bb2529a9012b82806d3d6f0b993430f4b8a0b64ee7547a55e3261844758",
     "autoslides/src/renderer/shared/postProcessing/phase2Exclusion.ts": "1545592d52a9f67ab6f33aa48110bc6d3e44a2279a0a602c6216d037f13ce3d8",
     "web/frontend/src/lib/postProcessing/phase2Exclusion.ts": "4503b9ad7cd73a150f40e039da647ddd78543016a6b50e0cd88aec3bf5e500ac",
-    "autoslides/src/renderer/shared/postProcessing/phase3AI.ts": "a427b91c9c8710931e153fd7e6227b9cc4fb57c7e585fd8be95ae0d8b809c7c5",
+    "autoslides/src/renderer/shared/postProcessing/phase3AI.ts": "ce5c5f8da8f6c6109f9c08fbd5fbd1f624704d0d3f116e11f110c466b7ba4872",
     "web/frontend/src/lib/postProcessing/phase3AI.ts": "8f8cc87a445ce089bac692de69f02a0ed26234613b23c0081420aa6788fa2be9",
     "autoslides/src/renderer/shared/postProcessing/postCropDedup.ts": "b8fef1f90904f8f8d60d8436b7a1dc9b8690a15e4b5d8e12ce0e5ac332779456",
     "web/frontend/src/lib/postProcessing/postCropDedup.ts": "ef2ae431d3896bf6adaad2d42e8e618bdf7cb79c45d741ac83571432dfa7151e",
