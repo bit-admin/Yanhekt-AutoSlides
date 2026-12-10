@@ -36,17 +36,31 @@ export interface LLMError {
 
 export type LLMResult = { ok: true; content: string } | { ok: false; error: LLMError };
 
-export interface ChatImageRequest {
-  /** Provider base URL without trailing slash; '/chat/completions' is appended. */
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  prompt: string;
-  /** Raw base64 PNGs (no data: prefix), in the order the prompt numbers them. */
-  base64Images: string[];
-  /** Extra headers merged over the defaults (e.g. builtin User-Agent). */
-  extraHeaders?: Record<string, string>;
-}
+/**
+ * One classification request. The builtin AI takes only the images (this
+ * site's Worker writes the prompt and the parameters); a custom provider gets
+ * the whole chat-completions body from here.
+ */
+export type ChatImageRequest =
+  | {
+      kind: 'builtin';
+      /** The signed-in Yanhekt token. */
+      token: string;
+      /** `single` answers `{ classification }`, `batch` answers `{ image_N }`. */
+      mode: 'single' | 'batch';
+      /** Raw base64 PNGs (no data: prefix), in order. */
+      base64Images: string[];
+    }
+  | {
+      kind: 'custom';
+      /** Provider base URL without trailing slash; '/chat/completions' is appended. */
+      baseUrl: string;
+      apiKey: string;
+      model: string;
+      prompt: string;
+      /** Raw base64 PNGs (no data: prefix), in the order the prompt numbers them. */
+      base64Images: string[];
+    };
 
 const REQUEST_TIMEOUT_MS = 60_000;
 /** Minimum gap between request starts (desktop `minTime` default). */
@@ -130,39 +144,40 @@ async function attemptChatCompletion(req: ChatImageRequest): Promise<LLMResult> 
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    // Only the builtin service is this site's own Worker.
-    const send = req.baseUrl === BUILTIN_API_BASE_URL ? workerFetch : fetch;
-    response = await send(`${req.baseUrl}/chat/completions`, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${req.apiKey}`,
-        ...req.extraHeaders,
-      },
-      // Match Electron AI requestBody defaults (not user-configurable on web):
-      // max_tokens/temperature/stream sent; top_p omitted; thinking forced off
-      // so Agnes-style models don't burn the token budget on reasoning_content.
-      body: JSON.stringify({
-        model: req.model,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: req.prompt },
-              ...req.base64Images.map((image) => ({
-                type: 'image_url',
-                image_url: { url: `data:image/png;base64,${image}`, detail: 'low' },
-              })),
+    response = req.kind === 'builtin'
+      ? await workerFetch(BUILTIN_CLASSIFY_URL, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${req.token}` },
+          body: JSON.stringify({ mode: req.mode, images: req.base64Images }),
+        })
+      : await fetch(`${req.baseUrl}/chat/completions`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${req.apiKey}` },
+          // Match Electron AI requestBody defaults (not user-configurable on web):
+          // max_tokens/temperature/stream sent; top_p omitted; thinking forced off
+          // so Agnes-style models don't burn the token budget on reasoning_content.
+          body: JSON.stringify({
+            model: req.model,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: req.prompt },
+                  ...req.base64Images.map((image) => ({
+                    type: 'image_url',
+                    image_url: { url: `data:image/png;base64,${image}`, detail: 'low' },
+                  })),
+                ],
+              },
             ],
-          },
-        ],
-        max_tokens: 100,
-        temperature: 0,
-        stream: false,
-        chat_template_kwargs: { enable_thinking: false },
-      }),
-    });
+            max_tokens: 100,
+            temperature: 0,
+            stream: false,
+            chat_template_kwargs: { enable_thinking: false },
+          }),
+        });
   } catch (error) {
     const aborted = controller.signal.aborted;
     return {
@@ -235,11 +250,8 @@ export function chatCompletionWithImage(req: ChatImageRequest): Promise<LLMResul
   });
 }
 
-// Built-in service: no client-side model discovery (desktop still calls
-// GET /model). Same-origin `/api/ai` is passed by this host to its AI
-// service; the chat-completions body always sends
-// BUILTIN_MODEL — same string as the Electron app's discovery fallback —
-// and the backend may rewrite it.
-export const BUILTIN_API_BASE_URL = '/api/ai';
-/** Hardcoded built-in model (matches Electron `BUILTIN_FALLBACK_MODEL`). */
-export const BUILTIN_MODEL = 'agnes-2.0-flash';
+// Built-in service: same-origin, this site's Worker. The browser sends only
+// the images ({ mode, images }); the Worker writes the prompt and the
+// completion parameters and passes the request to its AI service. The answer
+// is a chat-completions body like a custom provider's.
+export const BUILTIN_CLASSIFY_URL = '/api/ai/classify';

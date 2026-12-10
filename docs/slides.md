@@ -30,7 +30,7 @@ Desktop toggles: `enableAIFiltering`, `distinguishMaybeSlide`, `enableAutoCropAI
 
 Automated crops call `crop:apply(…, autoCropped = true, isAutomated = true)`, which sets `cropped` only, never the human `edited` latch.
 
-AI dispatch in watch mode is **arity-based**: one image → single-image endpoint + the `'live'`-keyed prompt; more → batch + the `'recorded'`-keyed prompt. Storage keys stay `live` / `recorded`. On desktop, kept frames can then go to the active Obsidian or Notion watch-notes sink.
+AI dispatch in watch mode is **arity-based**: one image → single-image endpoint + the `'live'`-keyed prompt; more → batch + the `'recorded'`-keyed prompt. Storage keys stay `live` / `recorded`. Every prompt must show the JSON reply the app reads (`@common/aiPromptGuard`); the words in prose do not count. The single prompt needs `{"classification": "<label>"}` for each class, the batch prompt a reply object starting at `"image_0"` and an `"image_N": "<label>"` value for each class (classes: `slide`, `not_slide`, plus `may_be_slide_edit` with Distinguish on). Settings refuses to save a prompt without them (all LLM services), and main sends the default instead of a stored prompt that lacks them. On desktop, kept frames can then go to the active Obsidian or Notion watch-notes sink.
 
 **Stage 3: auto-crop detector** (`renderer/shared/autoCrop/`). Modes `canny_then_yolo` (default), `canny_only`, `yolo_only`. YOLO runs on `onnxruntime-web/wasm`, single-threaded (no SharedArrayBuffer). Built-in model in `resources/models/`; a custom model is copied to `<userData>/models/` and falls back to the built-in one if missing. The Developer Image Lab draws its box in memory, with no disk writes.
 

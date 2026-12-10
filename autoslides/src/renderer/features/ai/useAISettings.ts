@@ -12,6 +12,8 @@ import {
   setRemoteBuiltinModelInfo
 } from '@shared/services/builtinRequestSettings'
 import { builtinAiStatus, setBuiltinAiStatus } from '@shared/services/builtinAiStatus'
+import { missingReplyFormats, type PromptShape, type PromptVariant } from '@common/aiPromptGuard'
+import { i18n } from '@shared/i18n'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('AISettings');
 
@@ -53,6 +55,8 @@ const AI_PAIR_DEFAULTS = {
   promptRecordedDistinguish: '',
 }
 type AiPairs = typeof AI_PAIR_DEFAULTS
+type PromptField = 'promptLive' | 'promptRecorded' | 'promptLiveDistinguish' | 'promptRecordedDistinguish'
+export type PromptKey = `${PromptShape}.${PromptVariant}`
 
 type ThinkingParamKey = 'enable_thinking' | 'thinking'
 
@@ -282,6 +286,22 @@ export function useAISettings() {
   const selectedApiUrlPreset = ref('')
 
   // Custom-provider identity derived from the current (temp) URL.
+  // The JSON reply examples each prompt must show so its reply can be read
+  // back (@common/aiPromptGuard), keyed `<shape>.<variant>`; the missing ones
+  // are shown under each textarea, and Save refuses a changed prompt that
+  // lacks one.
+  const PROMPT_FIELDS: Array<{ key: PromptKey; shape: PromptShape; variant: PromptVariant; field: PromptField }> = [
+    { key: 'live.simple', shape: 'live', variant: 'simple', field: 'promptLive' },
+    { key: 'recorded.simple', shape: 'recorded', variant: 'simple', field: 'promptRecorded' },
+    { key: 'live.distinguish', shape: 'live', variant: 'distinguish', field: 'promptLiveDistinguish' },
+    { key: 'recorded.distinguish', shape: 'recorded', variant: 'distinguish', field: 'promptRecordedDistinguish' },
+  ]
+  const promptMissingFormats = computed(() => {
+    const out = {} as Record<PromptKey, string[]>
+    for (const { key, shape, variant, field } of PROMPT_FIELDS) out[key] = missingReplyFormats(temp[field], shape, variant)
+    return out
+  })
+
   const currentCustomProvider = computed<CustomProviderId>(() =>
     detectCustomProvider(tempAiCustomApiBaseUrl.value)
   )
@@ -392,6 +412,15 @@ export function useAISettings() {
 
   const saveAISettings = async () => {
     try {
+      // Before anything is written: a changed prompt the app could not read
+      // the replies of is not saved (main refuses it too).
+      const unusable = PROMPT_FIELDS.filter(({ key, field }) =>
+        temp[field] !== committed[field] && promptMissingFormats.value[key].length > 0)
+      if (unusable.length > 0) {
+        throw new Error(i18n.global.t('advanced.ai.promptsMissingFormat', {
+          examples: [...new Set(unusable.flatMap(({ key }) => promptMissingFormats.value[key]))].join('; '),
+        }))
+      }
       // Built-in request settings are server-owned — persist the last user
       // (custom/copilot) values so switching back doesn't lose them.
       const isBuiltin = tempAiServiceType.value === 'builtin'
@@ -668,6 +697,7 @@ export function useAISettings() {
     // AI prompts — simple variant
     aiPromptLive,
     tempAiPromptLive,
+    promptMissingFormats,
     aiPromptRecorded,
     tempAiPromptRecorded,
 

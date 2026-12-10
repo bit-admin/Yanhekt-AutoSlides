@@ -116,6 +116,8 @@ const IDENTICAL = [
   // The Index site asks the way the API parses (its query helpers and their word splitting).
   ['web/src/lib/courseIndex/searchParams.ts', 'share/src/lib/courseIndex/searchParams.ts'],
   ['indexer/src/grams.ts', 'share/src/indexer/grams.ts'],
+  // The web Worker sends the builtin AI the same prompt the browser sends a custom provider.
+  ['web/frontend/src/lib/ai/prompt.ts', 'web/src/lib/aiPrompt.ts'],
   // The web Worker checks a fragment before shortening it the way the viewer decodes it.
   ['share/src/lib/shareLink.ts', 'web/src/lib/shareLink.ts'],
   // The app opens the release files the indexer encrypts and signs.

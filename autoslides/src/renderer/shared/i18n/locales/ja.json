@@ -620,6 +620,8 @@
       "variantSimpleHint": "「may_be_slide を区別する」がオフのときに使われるプロンプトを編集しています。",
       "variantDistinguishHint": "「may_be_slide を区別する」がオンのときに使われるプロンプトを編集しています。",
       "responsesMustBe": "応答は次のいずれかである必要があります",
+      "promptMissingFormat": "このプロンプトには、アプリが読み取る JSON 形式の返答を示す必要があります。不足：",
+      "promptsMissingFormat": "AI プロンプトには、アプリが読み取る JSON 形式の返答を示す必要があります。不足：{examples}。AI 設定で示されたプロンプトを修正するか、デフォルトに戻してください。",
       "promptLive": "単一画像プロンプト（視聴モード）",
       "promptLiveDescription": "一度に1つの画像を処理します。期待される応答：",
       "or": "または",

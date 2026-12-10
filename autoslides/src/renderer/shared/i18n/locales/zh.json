@@ -620,6 +620,8 @@
       "variantSimpleHint": "你正在编辑“区分 may_be_slide”关闭时使用的提示词。",
       "variantDistinguishHint": "你正在编辑“区分 may_be_slide”开启时使用的提示词。",
       "responsesMustBe": "响应必须为以下之一",
+      "promptMissingFormat": "提示词必须写出应用读取的 JSON 回复格式。缺少：",
+      "promptsMissingFormat": "AI 提示词必须写出应用读取的 JSON 回复格式。缺少：{examples}。请修改 AI 设置中标出的提示词，或恢复默认。",
       "promptLive": "单图提示词（观看模式）",
       "promptLiveDescription": "每次处理一张图像。期望响应：",
       "or": "或",

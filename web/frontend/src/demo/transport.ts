@@ -47,10 +47,17 @@ function num(params: URLSearchParams, key: string, fallback: number): number {
  * (extraction folders) and one with several (server slides) answer in their
  * own shapes.
  */
+/** The builtin classifier: `{ mode, images }` in, a chat-completions body out. */
 function aiCompletion(body: unknown): Response {
-  const images = typeof body === "string" ? body.split('"type":"image_url"').length - 1 : 0;
+  let request: { mode?: unknown; images?: unknown } = {};
+  try {
+    if (typeof body === "string") request = JSON.parse(body) as typeof request;
+  } catch {
+    // An unreadable body reads as one image.
+  }
+  const images = Array.isArray(request.images) ? request.images.length : 1;
   const content = JSON.stringify(
-    images > 1
+    request.mode === "batch"
       ? Object.fromEntries(Array.from({ length: images }, (_, i) => [`image_${i}`, "slide"]))
       : { classification: "slide" },
   );
@@ -174,7 +181,7 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
     });
   }
 
-  if (path.startsWith("/api/ai/")) return aiCompletion(body);
+  if (path === "/api/ai/classify") return aiCompletion(body);
   // The course index (earlier-term search, session-id fallback).
   if (path === "/api/index/search") {
     const q = params.get("q") ?? "";

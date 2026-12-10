@@ -1,16 +1,16 @@
 // AI-filtering provider resolution + response parsing.
 // Web analogue of autoslides/src/main/ai/aiFilteringService.ts, LLM-only:
 // one image per request, or a batch in one request. Two service types:
-//  - builtin: same-origin `/api/ai` (this host passes it to its AI service),
-//    keyed by the user's own login token (same gate as desktop: configured
-//    iff signed in);
+//  - builtin: same-origin `/api/ai/classify` with only the images (this host
+//    writes the prompt and passes it to its AI service), keyed by the user's
+//    own login token (same gate as desktop: configured iff signed in);
 //  - custom: any OpenAI-compatible endpoint (must allow browser CORS).
 
 import { configStore } from '../../stores/configStore';
 import { authStore } from '../../stores/authStore';
 import type { ClassificationValue, ClassifierCallbacks, SingleClassificationResult, UnifiedClassificationResult } from '../postProcessing/types';
 import { DISTINGUISH_BATCH_PROMPT, DISTINGUISH_LIVE_PROMPT } from './prompt';
-import { chatCompletionWithImage, BUILTIN_API_BASE_URL, BUILTIN_MODEL } from './llmClient';
+import { chatCompletionWithImage, type ChatImageRequest } from './llmClient';
 import { createLogger } from '../logger';
 
 const log = createLogger('AIFiltering');
@@ -69,20 +69,19 @@ export function parseBatchClassificationResult(content: string): Record<string, 
   }
 }
 
-interface RequestContext {
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-}
+type RequestContext =
+  | { kind: 'builtin'; token: string }
+  | { kind: 'custom'; baseUrl: string; apiKey: string; model: string };
 
 function resolveRequestContext(token: string | undefined): RequestContext {
   switch (configStore.aiServiceType) {
     case 'builtin': {
       if (!token) throw new Error('Builtin AI service requires a signed-in user token');
-      return { baseUrl: BUILTIN_API_BASE_URL, apiKey: token, model: BUILTIN_MODEL };
+      return { kind: 'builtin', token };
     }
     case 'custom':
       return {
+        kind: 'custom',
         baseUrl: configStore.aiCustomBaseUrl.replace(/\/+$/, ''),
         apiKey: configStore.aiCustomApiKey,
         model: configStore.aiCustomModel,
@@ -90,6 +89,16 @@ function resolveRequestContext(token: string | undefined): RequestContext {
     default:
       throw new Error(`Unknown AI service type: ${String(configStore.aiServiceType)}`);
   }
+}
+
+/** The request for one classification: the prompt goes only to a custom provider. */
+function buildRequest(ctx: RequestContext, mode: 'single' | 'batch', base64Images: string[]): ChatImageRequest {
+  if (ctx.kind === 'builtin') return { kind: 'builtin', token: ctx.token, mode, base64Images };
+  return {
+    ...ctx,
+    prompt: mode === 'single' ? DISTINGUISH_LIVE_PROMPT : DISTINGUISH_BATCH_PROMPT,
+    base64Images,
+  };
 }
 
 /**
@@ -108,13 +117,7 @@ export function createClassifier(): ClassifierCallbacks {
         return { success: false, error: message, errorKind: 'unknown' };
       }
 
-      const result = await chatCompletionWithImage({
-        baseUrl: ctx.baseUrl,
-        apiKey: ctx.apiKey,
-        model: ctx.model,
-        prompt: DISTINGUISH_LIVE_PROMPT,
-        base64Images: [base64Image],
-      });
+      const result = await chatCompletionWithImage(buildRequest(ctx, 'single', [base64Image]));
       if (!result.ok) {
         return { success: false, error: result.error.message, errorKind: result.error.kind };
       }
@@ -140,13 +143,7 @@ export function createClassifier(): ClassifierCallbacks {
         return { success: false, error: message, errorKind: 'unknown' };
       }
 
-      const result = await chatCompletionWithImage({
-        baseUrl: ctx.baseUrl,
-        apiKey: ctx.apiKey,
-        model: ctx.model,
-        prompt: DISTINGUISH_BATCH_PROMPT,
-        base64Images,
-      });
+      const result = await chatCompletionWithImage(buildRequest(ctx, 'batch', base64Images));
       if (!result.ok) {
         return { success: false, error: result.error.message, errorKind: result.error.kind };
       }

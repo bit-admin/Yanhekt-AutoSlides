@@ -12,7 +12,7 @@ import type { LegalDoc } from "./types";
 //                                    -> composables/video/useWatchProgress.ts
 //   - Notes and image sharing    -> lib/notes/notesClient.ts, lib/notes/noteImageShare.ts
 //   - AI filtering                -> lib/ai/aiFilteringClient.ts, lib/ai/llmClient.ts
-//                                    (/api/ai / custom; src/routes/aiProxy.ts)
+//                                    (/api/ai/classify / custom; src/routes/aiProxy.ts)
 //   - GitHub fetch on /apps, /docs -> lib/github.ts
 //   - registry lookup on /connection -> lib/connection/rdap.ts (APNIC, rdap.org)
 // If any of those change, this document has to change with them.

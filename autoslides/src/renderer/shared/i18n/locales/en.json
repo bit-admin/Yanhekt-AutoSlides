@@ -620,6 +620,8 @@
       "variantSimpleHint": "You are editing the prompts used when \"Distinguish may_be_slide\" is off.",
       "variantDistinguishHint": "You are editing the prompts used when \"Distinguish may_be_slide\" is on.",
       "responsesMustBe": "Responses must be one of",
+      "promptMissingFormat": "This prompt must show the JSON reply the app reads. Missing:",
+      "promptsMissingFormat": "Every AI prompt must show the JSON reply the app reads. Missing: {examples}. Fix the prompt marked in the AI tab, or reset it to the default.",
       "promptLive": "Single-Image Prompt (Watch Mode)",
       "promptLiveDescription": "Processes one image at a time. Expected response:",
       "or": "or",

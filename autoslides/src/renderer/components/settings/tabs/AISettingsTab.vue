@@ -779,9 +779,15 @@
         <textarea id="settings-ai-prompt-live-simple"
           v-model="tempAiPromptLive"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['live.simple'].length > 0"
+          :aria-describedby="promptMissingFormats['live.simple'].length > 0 ? 'settings-ai-prompt-live-simple-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['live.simple'].length > 0" id="settings-ai-prompt-live-simple-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['live.simple']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
 
       <div class="setting-item">
@@ -803,9 +809,15 @@
         <textarea id="settings-ai-prompt-recorded-simple"
           v-model="tempAiPromptRecorded"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['recorded.simple'].length > 0"
+          :aria-describedby="promptMissingFormats['recorded.simple'].length > 0 ? 'settings-ai-prompt-recorded-simple-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['recorded.simple'].length > 0" id="settings-ai-prompt-recorded-simple-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['recorded.simple']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
     </template>
 
@@ -832,9 +844,15 @@
         <textarea id="settings-ai-prompt-live-distinguish"
           v-model="tempAiPromptLiveDistinguish"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['live.distinguish'].length > 0"
+          :aria-describedby="promptMissingFormats['live.distinguish'].length > 0 ? 'settings-ai-prompt-live-distinguish-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['live.distinguish'].length > 0" id="settings-ai-prompt-live-distinguish-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['live.distinguish']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
 
       <div class="setting-item">
@@ -856,9 +874,15 @@
         <textarea id="settings-ai-prompt-recorded-distinguish"
           v-model="tempAiPromptRecordedDistinguish"
           class="ai-prompt-textarea"
+          :aria-invalid="promptMissingFormats['recorded.distinguish'].length > 0"
+          :aria-describedby="promptMissingFormats['recorded.distinguish'].length > 0 ? 'settings-ai-prompt-recorded-distinguish-error' : undefined"
           rows="6"
           :placeholder="$t('advanced.ai.promptPlaceholder')"
         ></textarea>
+        <div v-if="promptMissingFormats['recorded.distinguish'].length > 0" id="settings-ai-prompt-recorded-distinguish-error" class="ai-prompt-error selectable" role="alert">
+          <span>{{ $t('advanced.ai.promptMissingFormat') }}</span>
+          <code v-for="example in promptMissingFormats['recorded.distinguish']" :key="example" class="json-example">{{ example }}</code>
+        </div>
       </div>
     </template>
   </div>
@@ -904,6 +928,7 @@ const {
   tempAiPromptRecorded,
   tempAiPromptLiveDistinguish,
   tempAiPromptRecordedDistinguish,
+  promptMissingFormats,
   builtinStatus,
   apiUrlPresets,
   modelscopeModelPresets,
@@ -1631,7 +1656,22 @@ const openCopilotVerificationUrl = () => {
   color: var(--text-muted);
 }
 
-.setting-description .json-example {
+.ai-prompt-textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ai-prompt-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.setting-description .json-example,
+.ai-prompt-error .json-example {
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
   font-size: 10px;
   background-color: var(--hover-tint);
