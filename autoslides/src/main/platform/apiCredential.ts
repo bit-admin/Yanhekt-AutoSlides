@@ -19,13 +19,57 @@ export class ApiCredentialError extends Error {
   }
 }
 
+/**
+ * The API host answered 429 for this kind of request, or one did within its
+ * `Retry-After` (then nothing was sent). `retryAfterSeconds` is what is left
+ * of the wait.
+ */
+export class ApiRateLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number) {
+    super(`API rate limited; retry in ${retryAfterSeconds} s`);
+    this.name = 'ApiRateLimitError';
+  }
+}
+
+/** Wait when a 429 names none (the API's period), and the longest wait believed. */
+const DEFAULT_RETRY_AFTER_S = 60;
+const MAX_RETRY_AFTER_S = 600;
+
+/** `Retry-After` in whole seconds (delta or HTTP date): 60 when missing or unreadable, at most 600. */
+export function retryAfterSeconds(header: string | null, now: number = Date.now()): number {
+  const value = header?.trim() ?? '';
+  let seconds = NaN;
+  if (/^\d+$/.test(value)) seconds = Number(value);
+  else if (value) {
+    const at = Date.parse(value);
+    if (Number.isFinite(at)) seconds = Math.ceil((at - now) / 1000);
+  }
+  if (!Number.isFinite(seconds) || seconds <= 0) return DEFAULT_RETRY_AFTER_S;
+  return Math.min(seconds, MAX_RETRY_AFTER_S);
+}
+
+/**
+ * Which of the API's limits a path counts against (the API limits per
+ * account and kind): Index reads, short-link creation, short-link reads.
+ * A 429 holds back only requests of the same kind.
+ */
+export function rateLimitKind(path: string): string {
+  const bare = path.split('?')[0];
+  if (bare.startsWith(`${API_PATHS.index}/`)) return 'index';
+  if (bare === `${API_PATHS.share}/shorten`) return 'shorten';
+  if (bare === `${API_PATHS.share}/get` || bare === `${API_PATHS.share}/meta`) return 'share';
+  return bare;
+}
+
 /** A request to the API host on behalf of a Yanhekt token. */
 export interface ApiRequester {
   /**
    * `path` (from `/`) on the API host, with the credential for `token`, the app
    * User-Agent and the client header. A 401 `credential-required` gets one new
-   * credential and one retry. Resolves for any status; rejects with
-   * {@link ApiCredentialError} when no credential can be had, or as `httpFetch`
+   * credential and one retry. Resolves for any other status; rejects with
+   * {@link ApiCredentialError} when no credential can be had,
+   * {@link ApiRateLimitError} on a 429 (and, without sending, for the same
+   * kind of request until its `Retry-After` has passed), or as `httpFetch`
    * does when no answer came.
    */
   apiFetch(token: string | null | undefined, path: string, init?: RequestInit): Promise<Response>;
@@ -55,6 +99,8 @@ export interface ApiCredentialDeps {
 export class ApiCredentialService implements ApiRequester {
   private readonly entries = new Map<string, { credential: string; expiresAt: number }>();
   private readonly inflight = new Map<string, Promise<Outcome>>();
+  /** `token \n kind` → when its 429 wait ends (ms). */
+  private readonly heldUntil = new Map<string, number>();
   private readonly fetchImpl: typeof httpFetch;
   private readonly now: () => number;
 
@@ -83,20 +129,36 @@ export class ApiCredentialService implements ApiRequester {
     for (const key of [...this.entries.keys()]) {
       if (key !== token) this.entries.delete(key);
     }
+    for (const key of [...this.heldUntil.keys()]) {
+      if (key.slice(0, key.indexOf('\n')) !== token) this.heldUntil.delete(key);
+    }
   }
 
   async apiFetch(token: string | null | undefined, path: string, init: RequestInit = {}): Promise<Response> {
     if (!token) throw new ApiCredentialError('signed-out');
+    const held = `${token}\n${rateLimitKind(path)}`;
+    const until = this.heldUntil.get(held) ?? 0;
+    if (until > this.now()) throw new ApiRateLimitError(Math.ceil((until - this.now()) / 1000));
+    this.heldUntil.delete(held);
+
     const first = await this.ensure(token);
     if (first.kind !== 'ok') throw new ApiCredentialError(first.kind);
 
-    const res = await this.send(first.credential, path, init);
-    if (!(await isCredentialRequired(res))) return res;
-
-    log.debug('API credential refused; asking for a new one');
-    const second = await this.request(token);
-    if (second.kind !== 'ok') throw new ApiCredentialError(second.kind);
-    return this.send(second.credential, path, init);
+    let res = await this.send(first.credential, path, init);
+    if (await isCredentialRequired(res)) {
+      log.debug('API credential refused; asking for a new one');
+      const second = await this.request(token);
+      if (second.kind !== 'ok') throw new ApiCredentialError(second.kind);
+      res = await this.send(second.credential, path, init);
+    }
+    if (res.status === 429) {
+      const wait = retryAfterSeconds(res.headers.get('Retry-After'), this.now());
+      await res.body?.cancel().catch(() => undefined);
+      this.heldUntil.set(held, this.now() + wait * 1000);
+      log.warn(`API rate limited (${rateLimitKind(path)}); holding for ${wait} s`);
+      throw new ApiRateLimitError(wait);
+    }
+    return res;
   }
 
   private send(credential: string, path: string, init: RequestInit): Promise<Response> {

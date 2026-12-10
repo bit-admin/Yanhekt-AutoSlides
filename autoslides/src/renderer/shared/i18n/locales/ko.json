@@ -1524,7 +1524,9 @@
     "indexOnlineTermTitle": "AutoSlides 색인은 아직 이 학기를 다루지 않습니다",
     "indexOnlineTermHint": "다른 학기를 선택하세요.",
     "indexOnlineFailedTitle": "AutoSlides 색인이 응답하지 않았습니다",
-    "indexOnlineFailedHint": "연결을 확인하고 다시 시도하거나, 이 컴퓨터의 코스 색인을 검색하세요(설정 → 일반 → 검색)."
+    "indexOnlineFailedHint": "연결을 확인하고 다시 시도하거나, 이 컴퓨터의 코스 색인을 검색하세요(설정 → 일반 → 검색).",
+    "indexOnlineBusyTitle": "검색이 너무 많습니다",
+    "indexOnlineBusyHint": "AutoSlides 색인이 이 계정의 검색을 제한하고 있습니다. 1분 정도 기다린 후 다시 검색하세요."
   },
   "tabs": {
     "info": "정보",
@@ -1584,6 +1586,7 @@
     "cloneResolving": "확인 중…",
     "cloneInvalid": "유효한 공유 링크가 아닙니다",
     "cloneFailed": "이 강의를 불러올 수 없습니다.",
+    "cloneRateLimited": "링크 조회가 너무 많습니다. 1분 정도 기다린 후 다시 시도하세요.",
     "cloneSignIn": "링크에서 복제하려면 로그인하세요.",
     "cloneEmpty": "이 링크에는 슬라이드가 없습니다.",
     "cloneNoLectureTitle": "이 링크를 복제할 수 없습니다",
@@ -2179,6 +2182,7 @@
     "newerLink": "다음 링크",
     "linkVersion": "링크 {index}/{count} ({date}에 생성)",
     "shortenFailed": "링크를 줄이지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+    "shortenRateLimited": "짧은 시간에 너무 많은 링크를 줄였습니다. 1분 정도 기다린 후 다시 시도하세요.",
     "linkTimeline": "타임라인",
     "linkNoTimeline": "타임라인 없음",
     "linkTimelineHint": "이 링크에는 슬라이드 타임라인이 담겨 있어 슬라이드 시간과 함께 강의를 복제할 수 있습니다.",

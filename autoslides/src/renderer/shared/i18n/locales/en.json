@@ -1524,7 +1524,9 @@
     "indexOnlineTermTitle": "The AutoSlides Index does not cover this term yet",
     "indexOnlineTermHint": "Pick another term.",
     "indexOnlineFailedTitle": "The AutoSlides Index did not answer",
-    "indexOnlineFailedHint": "Check your connection and try again, or search the course index on this computer (Settings → General → Search)."
+    "indexOnlineFailedHint": "Check your connection and try again, or search the course index on this computer (Settings → General → Search).",
+    "indexOnlineBusyTitle": "Too many searches for now",
+    "indexOnlineBusyHint": "The AutoSlides Index is limiting searches from your account. Wait a minute, then search again."
   },
   "tabs": {
     "info": "Info",
@@ -1584,6 +1586,7 @@
     "cloneResolving": "Resolving…",
     "cloneInvalid": "Not a valid share link",
     "cloneFailed": "Couldn't load this lecture.",
+    "cloneRateLimited": "Too many link lookups. Wait a minute and try again.",
     "cloneSignIn": "Sign in to clone from a link.",
     "cloneEmpty": "This link has no slides.",
     "cloneNoLectureTitle": "Can’t Clone This Link",
@@ -2179,6 +2182,7 @@
     "newerLink": "Newer Link",
     "linkVersion": "Link {index} of {count}, made {date}",
     "shortenFailed": "Could not shorten the link. Check your connection and try again.",
+    "shortenRateLimited": "Too many links shortened in a short time. Wait a minute and try again.",
     "linkTimeline": "Timeline",
     "linkNoTimeline": "No timeline",
     "linkTimelineHint": "This link carries the slide timeline, so the lecture can be cloned from it with slide times.",

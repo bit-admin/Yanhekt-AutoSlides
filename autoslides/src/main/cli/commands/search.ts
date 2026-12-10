@@ -138,6 +138,13 @@ export async function searchCourses(input: CommandInput, deps: SearchDeps): Prom
         throw new CliError('term_unavailable', `the AutoSlides Index does not cover ${term} yet`);
       }
       if (answer.code === 'network') throw new CliError('network', `the AutoSlides Index did not answer: ${answer.message ?? ''}`.trim());
+      if (answer.code === 'rate-limited') {
+        throw new CliError(
+          'rate_limited',
+          'the AutoSlides Index is limiting searches from this account',
+          `Wait ${answer.retryAfterSeconds ?? 60} s, then run it again.`,
+        );
+      }
       throw new CliError('failed', `the AutoSlides Index refused the search: ${answer.message ?? answer.code ?? ''}`.trim());
     } else {
       throw new CliError('auth_required', 'the AutoSlides Index needs a Yanhekt sign-in');

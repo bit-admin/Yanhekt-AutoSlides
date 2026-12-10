@@ -162,6 +162,19 @@ describe('Share through the cloudNotes bridge', () => {
     expect(JSON.stringify(sent().slice(1))).not.toContain('fixture-token');
   });
 
+  it('answers rate-limited when the API asks to wait (HTTP 429), and sends nothing more of that kind meanwhile', async () => {
+    setup();
+    answerApi({
+      '/api/share/get': () => Response.json({ error: 'rate-limited' }, { status: 429, headers: { 'Retry-After': '60' } }),
+    });
+    await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`))
+      .resolves.toEqual({ ok: false, error: 'rate-limited' });
+    const before = fetchMock.mock.calls.length;
+    await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Other45`))
+      .resolves.toEqual({ ok: false, error: 'rate-limited' });
+    expect(fetchMock.mock.calls.length).toBe(before);
+  });
+
   it('answers not-signed-in for a short link while signed out, without a request', async () => {
     setup(null);
     await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`))

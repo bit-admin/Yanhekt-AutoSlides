@@ -5,7 +5,7 @@ vi.mock('electron', () => ({ app: { getName: () => 'AutoSlides', getVersion: () 
 vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 vi.mock('@main/infra/http', () => ({ httpFetch: vi.fn() }));
 
-import { ApiCredentialError, ApiCredentialService } from './apiCredential';
+import { ApiCredentialError, ApiCredentialService, ApiRateLimitError, rateLimitKind, retryAfterSeconds } from './apiCredential';
 import { CLIENT_HEADER } from './apiHost';
 
 const TOKEN = '0123456789abcdef0123456789abcdef';
@@ -195,5 +195,64 @@ describe('apiFetch', () => {
     const down = fakeApi({ issue: () => { throw new TypeError('offline'); } });
     await expect(service(down).apiFetch(TOKEN, '/x')).rejects.toBeInstanceOf(ApiCredentialError);
     await expect(service(down).apiFetch(TOKEN, '/x')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP 429', () => {
+  const tooMany = (retryAfter: string | null = '60') =>
+    Response.json({ error: 'rate-limited' }, { status: 429, headers: retryAfter === null ? {} : { 'Retry-After': retryAfter } });
+
+  it('reads Retry-After as seconds or a date, 60 when missing or unreadable, at most 600', () => {
+    expect(retryAfterSeconds('30', NOW)).toBe(30);
+    expect(retryAfterSeconds(new Date(NOW + 90_000).toUTCString(), NOW)).toBe(90);
+    expect(retryAfterSeconds(null, NOW)).toBe(60);
+    expect(retryAfterSeconds('soon', NOW)).toBe(60);
+    expect(retryAfterSeconds('0', NOW)).toBe(60);
+    expect(retryAfterSeconds('86400', NOW)).toBe(600);
+  });
+
+  it('groups paths the way the API counts them', () => {
+    expect(rateLimitKind('/api/index/search?q=x')).toBe('index');
+    expect(rateLimitKind('/api/index/courses/1/sessions')).toBe('index');
+    expect(rateLimitKind('/api/share/shorten')).toBe('shorten');
+    expect(rateLimitKind('/api/share/get?id=a')).toBe('share');
+    expect(rateLimitKind('/api/share/meta?courseId=1')).toBe('share');
+  });
+
+  it('rejects with the wait, then holds the same kind back without sending until it has passed', async () => {
+    let answers = 0;
+    const api = fakeApi({ answer: (url) => { answers += 1; return url.includes('/api/index/') ? tooMany('30') : Response.json({ ok: true }); } });
+    const creds = service(api);
+
+    const first = await creds.apiFetch(TOKEN, '/api/index/search?q=a').catch((e: unknown) => e);
+    expect(first).toBeInstanceOf(ApiRateLimitError);
+    expect((first as ApiRateLimitError).retryAfterSeconds).toBe(30);
+
+    now += 10_000;
+    const held = await creds.apiFetch(TOKEN, '/api/index/terms').catch((e: unknown) => e);
+    expect((held as ApiRateLimitError).retryAfterSeconds).toBe(20);
+    expect(answers).toBe(1);
+
+    // another kind is not held
+    expect((await creds.apiFetch(TOKEN, '/api/share/get?id=a')).status).toBe(200);
+    expect(answers).toBe(2);
+
+    now += 20_000;
+    await creds.apiFetch(TOKEN, '/api/index/terms').catch(() => undefined);
+    expect(answers).toBe(3);
+  });
+
+  it('holds per account, and forgets the other accounts\' waits on retainOnly', async () => {
+    const sent: string[] = [];
+    const api = fakeApi({ answer: (_u, auth) => { sent.push(auth); return tooMany(); } });
+    const creds = service(api);
+    await expect(creds.apiFetch(TOKEN, '/api/share/shorten', { method: 'POST' })).rejects.toBeInstanceOf(ApiRateLimitError);
+    await expect(creds.apiFetch(OTHER, '/api/share/shorten', { method: 'POST' })).rejects.toBeInstanceOf(ApiRateLimitError);
+    expect(sent).toHaveLength(2);
+    await expect(creds.apiFetch(TOKEN, '/api/share/shorten', { method: 'POST' })).rejects.toBeInstanceOf(ApiRateLimitError);
+    expect(sent).toHaveLength(2);
+    creds.retainOnly(OTHER);
+    await expect(creds.apiFetch(TOKEN, '/api/share/shorten', { method: 'POST' })).rejects.toBeInstanceOf(ApiRateLimitError);
+    expect(sent).toHaveLength(3);
   });
 });

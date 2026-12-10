@@ -1524,7 +1524,9 @@
     "indexOnlineTermTitle": "AutoSlides 索引はまだこの学期を扱っていません",
     "indexOnlineTermHint": "別の学期を選んでください。",
     "indexOnlineFailedTitle": "AutoSlides 索引から応答がありません",
-    "indexOnlineFailedHint": "接続を確認して再試行するか、このコンピューターのコース索引を検索してください（設定 → 一般 → 検索）。"
+    "indexOnlineFailedHint": "接続を確認して再試行するか、このコンピューターのコース索引を検索してください（設定 → 一般 → 検索）。",
+    "indexOnlineBusyTitle": "検索が多すぎます",
+    "indexOnlineBusyHint": "AutoSlides 索引がこのアカウントからの検索を制限しています。1 分ほど待ってから、もう一度検索してください。"
   },
   "tabs": {
     "info": "情報",
@@ -1584,6 +1586,7 @@
     "cloneResolving": "解析中…",
     "cloneInvalid": "有効な共有リンクではありません",
     "cloneFailed": "この講義を読み込めませんでした。",
+    "cloneRateLimited": "リンクの照会が多すぎます。1 分ほど待ってから、もう一度お試しください。",
     "cloneSignIn": "リンクからクローンするにはサインインしてください。",
     "cloneEmpty": "このリンクにはスライドがありません。",
     "cloneNoLectureTitle": "このリンクはクローンできません",
@@ -2179,6 +2182,7 @@
     "newerLink": "次のリンク",
     "linkVersion": "リンク {index}/{count}（{date} に作成）",
     "shortenFailed": "リンクを短縮できませんでした。接続を確認して、もう一度お試しください。",
+    "shortenRateLimited": "短時間に多くのリンクを短縮しました。1 分ほど待ってから、もう一度お試しください。",
     "linkTimeline": "タイムライン",
     "linkNoTimeline": "タイムラインなし",
     "linkTimelineHint": "このリンクにはスライドのタイムラインが含まれるため、スライドの時刻付きで講義を複製できます。",

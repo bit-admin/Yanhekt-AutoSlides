@@ -1,5 +1,5 @@
 import { API_PATHS } from '@common/serviceUrls';
-import { ApiCredentialError, type ApiRequester } from './apiCredential';
+import { ApiCredentialError, ApiRateLimitError, type ApiRequester } from './apiCredential';
 
 /**
  * The online Index API (`/api/index` on the API host), through
@@ -10,9 +10,13 @@ const INDEX_TIMEOUT_MS = 10_000;
 /** Index answers change only when a crawl is uploaded; a few minutes is plenty. */
 const INDEX_TTL_MS = 5 * 60 * 1000;
 
-/** An Index error code; `network` when no JSON came back, `unavailable` when no credential could be had. */
+/**
+ * An Index error code; `network` when no JSON came back, `unavailable` when no
+ * credential could be had, `rate-limited` when the API asked the app to wait
+ * (`retryAfterSeconds`).
+ */
 export class IndexError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: string, message: string, readonly retryAfterSeconds?: number) {
     super(message);
     this.name = 'IndexError';
   }
@@ -50,6 +54,7 @@ export class IndexClient {
       });
     } catch (error) {
       if (error instanceof ApiCredentialError) throw new IndexError('unavailable', error.message);
+      if (error instanceof ApiRateLimitError) throw new IndexError('rate-limited', error.message, error.retryAfterSeconds);
       throw new IndexError('network', error instanceof Error ? error.message : String(error));
     }
     let body: unknown;

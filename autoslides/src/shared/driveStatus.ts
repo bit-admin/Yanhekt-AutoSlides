@@ -118,6 +118,8 @@ export interface DriveUploadProgress {
 
 export type DriveError =
   | 'sign-in'
+  /** The API asked this account to wait before shortening again. */
+  | 'rate-limited'
   | 'not-recognised'
   | 'not-found'
   | 'too-long'

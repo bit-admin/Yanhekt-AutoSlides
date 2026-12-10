@@ -29,13 +29,15 @@ export type CourseIndexSearchResult =
     ok: false;
     /**
      * local-missing: the course index on this computer does not hold the term;
-     * online-failed: the AutoSlides Index refused or did not answer (`code` says which);
+     * online-failed: the AutoSlides Index refused or did not answer (`code` says which;
+     *   `rate-limited` with `retryAfterSeconds` when it asked the app to wait);
      * yanhekt: the current term is searched on Yanhekt (the caller's job);
      * sign-in: no Yanhekt token (the course index is for signed-in users only).
      */
     reason: 'local-missing' | 'online-failed' | 'yanhekt' | 'sign-in';
     code?: string;
     message?: string;
+    retryAfterSeconds?: number;
   };
 
 /** Settings → General → Search: what the course index on this computer holds. */

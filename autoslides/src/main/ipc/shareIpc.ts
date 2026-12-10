@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import { ShareAuthError } from '@main/platform/shareService';
+import { ApiRateLimitError } from '@main/platform/apiCredential';
 import type { LectureIdentity } from '@common/lectureNaming';
 import type { NotesResult } from '@common/notesTypes';
 import { createLogger } from '@main/infra/logger';
@@ -13,6 +14,10 @@ async function run<T>(fn: () => Promise<T>): Promise<NotesResult<T>> {
   } catch (err) {
     if (err instanceof ShareAuthError) {
       return { ok: false, error: 'not-signed-in' };
+    }
+    if (err instanceof ApiRateLimitError) {
+      log.warn('share operation rate limited:', err.message);
+      return { ok: false, error: 'rate-limited' };
     }
     const message = err instanceof Error ? err.message : String(err);
     log.error('share operation failed:', message);

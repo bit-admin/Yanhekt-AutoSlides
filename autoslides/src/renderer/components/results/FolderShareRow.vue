@@ -197,7 +197,7 @@ const shorten = async () => {
       log.warn('Shorten failed', result.error, result.message)
       await window.electronAPI.dialog.showMessageBox({
         type: 'info',
-        message: t('drive.shortenFailed'),
+        message: t(result.error === 'rate-limited' ? 'drive.shortenRateLimited' : 'drive.shortenFailed'),
         buttons: [t('lectureOutputs.ok')],
       })
     }

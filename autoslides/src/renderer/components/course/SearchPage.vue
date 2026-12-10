@@ -264,6 +264,7 @@ const INDEX_NOTICE_TEXT: Record<IndexNotice, { title: string; hint: string }> = 
   'local-missing': { title: 'searchPage.indexLocalMissingTitle', hint: 'searchPage.indexLocalMissingHint' },
   'online-term': { title: 'searchPage.indexOnlineTermTitle', hint: 'searchPage.indexOnlineTermHint' },
   'online-failed': { title: 'searchPage.indexOnlineFailedTitle', hint: 'searchPage.indexOnlineFailedHint' },
+  'online-busy': { title: 'searchPage.indexOnlineBusyTitle', hint: 'searchPage.indexOnlineBusyHint' },
 }
 
 const { t } = useI18n()

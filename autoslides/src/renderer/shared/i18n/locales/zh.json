@@ -1524,7 +1524,9 @@
     "indexOnlineTermTitle": "AutoSlides 索引暂未收录这个学期",
     "indexOnlineTermHint": "请选择其他学期。",
     "indexOnlineFailedTitle": "AutoSlides 索引没有响应",
-    "indexOnlineFailedHint": "请检查网络后重试，或改为搜索本机课程索引（设置 → 一般 → 搜索）。"
+    "indexOnlineFailedHint": "请检查网络后重试，或改为搜索本机课程索引（设置 → 一般 → 搜索）。",
+    "indexOnlineBusyTitle": "搜索过于频繁",
+    "indexOnlineBusyHint": "AutoSlides 索引正在限制此账号的搜索。请等待一分钟后再搜索。"
   },
   "tabs": {
     "info": "课程信息",
@@ -1584,6 +1586,7 @@
     "cloneResolving": "正在解析…",
     "cloneInvalid": "不是有效的分享链接",
     "cloneFailed": "无法加载该课程。",
+    "cloneRateLimited": "链接查询过于频繁。请等待一分钟后重试。",
     "cloneSignIn": "登录后才能从链接克隆。",
     "cloneEmpty": "此链接没有幻灯片。",
     "cloneNoLectureTitle": "无法克隆此链接",
@@ -2179,6 +2182,7 @@
     "newerLink": "较新的链接",
     "linkVersion": "第 {index} 个链接（共 {count} 个），生成于 {date}",
     "shortenFailed": "无法缩短链接。请检查网络连接后重试。",
+    "shortenRateLimited": "短时间内生成的短链接过多。请等待一分钟后重试。",
     "linkTimeline": "时间轴",
     "linkNoTimeline": "无时间轴",
     "linkTimelineHint": "此链接包含幻灯片时间轴，从它克隆的讲次带有幻灯片时间。",

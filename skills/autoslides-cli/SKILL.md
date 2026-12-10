@@ -34,7 +34,7 @@ Progress and notices go to stderr; ignore them or show them to the user. Branch 
 | 2 | `usage` | the command line was wrong and nothing ran; fix the arguments (see `--help`) |
 | 3 | `not_found`, `no_recording`, `no_transcript`, `no_server_slides`, `expired`, `term_unavailable` | wrong id, the session has no recording yet (or, for subtitles, no transcript), an earlier-term session that the course index on this computer or its course's session list cannot supply, or the course index does not hold that term; do not retry unchanged |
 | 4 | `sign_in_required` (autoslides), `auth_required` (yhdl), `yanhe2_sign_in_required` (`autoslides yanhe2`) | ask the user to sign in to Yanhekt, or for the last code to Yanhe 2.0, in the AutoSlides window, then run it again |
-| 5 | `network` | Yanhekt, Yanhe 2.0 or the AutoSlides Index could not be reached; check the connection or `connection_mode` |
+| 5 | `network`, `rate_limited` | `network`: Yanhekt, Yanhe 2.0 or the AutoSlides Index could not be reached; check the connection or `connection_mode`. `rate_limited`: the AutoSlides Index is limiting this account's searches; wait as long as `error.hint` says (usually a minute) before running it again, and do not loop |
 | 6 | `app_not_running`, `cli_control_disabled`, `app_version_mismatch` | the app could not start, the user turned off Allow Command-Line Control, or the running app is another version than the command (an update waiting for a restart); ask the user |
 | 130 | `interrupted` | stopped by Ctrl-C. An `autoslides` download keeps going in the app |
 

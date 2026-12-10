@@ -120,7 +120,9 @@ export class CourseLookup {
         rows = await this.onlineSearch(term, keyword, token);
       } catch (error) {
         const code = error instanceof IndexError ? error.code : 'network';
-        return { ok: false, reason: 'online-failed', code, message: error instanceof Error ? error.message : String(error) };
+        const message = error instanceof Error ? error.message : String(error);
+        const retryAfterSeconds = error instanceof IndexError ? error.retryAfterSeconds : undefined;
+        return { ok: false, reason: 'online-failed', code, message, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) };
       }
     }
     const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));

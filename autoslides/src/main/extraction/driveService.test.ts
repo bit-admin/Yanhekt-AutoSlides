@@ -9,6 +9,7 @@ vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), in
 import { decodeSharePayload } from '@common/shareLink';
 import { recordCaptureConfirmed, type SlideTimeline } from '@common/sidecars/timeline';
 import { DriveService, md5Of } from './driveService';
+import { ApiRateLimitError } from '@main/platform/apiCredential';
 import { SlideMetadataService } from './slideMetadataService';
 
 const dirs: string[] = [];
@@ -107,9 +108,14 @@ describe('DriveService', () => {
     expect(second[0].id).toBe(first[0].id);
     expect(second[1].longUrl).not.toBe(first[0].longUrl);
 
+    // The API asking to wait records nothing and says so.
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiRateLimitError(60));
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'rate-limited' });
+    expect((await service.folderSummary(folder)).shares[0].shortUrl).toBeFalsy();
+
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.yanhekt.org/v1/s/abc' } });
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true });
-    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(1);
+    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(2);
     expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.yanhekt.org/v1/s/abc');
     expect(await service.shortenShare(folder, 'missing')).toMatchObject({ ok: false, error: 'not-found' });
 

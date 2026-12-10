@@ -19,6 +19,7 @@ import { CourseLookup } from './courseLookup';
 import { searchCourses, type IndexCourse } from './localSearch';
 import { newIdentity, sealAgeGz } from './testAge';
 import { IndexClient } from '../indexClient';
+import { ApiRateLimitError } from '../apiCredential';
 
 // Fabricated courses only: real index data never goes into tests.
 let ME: { identity: string; recipient: string };
@@ -134,7 +135,7 @@ describe('LocalCourseIndex', () => {
 });
 
 /** A lookup over the local index, with Yanhekt and the online Index faked. */
-function lookup(options: { current?: string; currentSource?: string; earlierSource?: string; online?: unknown[]; onlineSessions?: number[] } = {}) {
+function lookup(options: { current?: string; currentSource?: string; earlierSource?: string; online?: unknown[]; onlineSessions?: number[]; apiError?: Error } = {}) {
   const apiClient = {
     getAvailableSemesters: vi.fn(async () => [{ id: 7, label: '', labelEn: '', schoolYear: 2026, semester: 1 }]),
     getCourseList: vi.fn(async () => ({ data: [{ id: 201, number: 'K-2026-0201', name_zh: '高等数学（Yanhekt）' }] })),
@@ -154,6 +155,7 @@ function lookup(options: { current?: string; currentSource?: string; earlierSour
   const index = new IndexClient({
     apiFetch: async (token, path, init) => {
       tokens.push(String(token));
+      if (options.apiError) throw options.apiError;
       return globalThis.fetch(`https://api.test${path}`, { ...init, headers: { ...(init?.headers as Record<string, string>), Authorization: 'Bearer credential' } });
     },
   });
@@ -181,6 +183,13 @@ describe('CourseLookup', () => {
 
     const onlineOnly = lookup({ earlierSource: 'online', online });
     expect(await onlineOnly.lookup.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({ ok: true, source: 'online' });
+  });
+
+  it('passes the API\'s wait on when it limits online searches (HTTP 429)', async () => {
+    const { lookup: l } = lookup({ earlierSource: 'online', apiError: new ApiRateLimitError(42) });
+    expect(await l.search('2024-2025-1', '线性代数', 1, 16, 'tok')).toMatchObject({
+      ok: false, reason: 'online-failed', code: 'rate-limited', retryAfterSeconds: 42,
+    });
   });
 
   it('says so when the chosen local copy lacks the current term', async () => {
