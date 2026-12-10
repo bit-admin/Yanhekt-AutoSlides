@@ -47,9 +47,10 @@ export interface ApiCredentialDeps {
  *
  * `POST /api/verify-token` with the token as its Bearer exchanges it for a
  * credential; every other API call carries the credential as its Bearer.
- * Asked for on every successful token check ({@link refresh}), and again
- * lazily when one is missing or nearly expired ({@link credentialFor}).
- * Requests for one token share a single flight.
+ * Made sure of on every successful token check and before each API call
+ * ({@link credentialFor}: a held one with 10 minutes left is reused); asked
+ * for anew only when an API refuses it ({@link refresh}). Requests for one
+ * token share a single flight.
  */
 export class ApiCredentialService implements ApiRequester {
   private readonly entries = new Map<string, { credential: string; expiresAt: number }>();

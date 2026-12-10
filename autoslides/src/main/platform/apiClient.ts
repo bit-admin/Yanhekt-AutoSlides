@@ -52,7 +52,7 @@ export class ApiClient {
   /** The course index on this computer, for earlier terms' courses and sessions. */
   private localCourseFacts: LocalCourseFacts = NO_LOCAL_FACTS;
   /** Asked for an API credential on every token Yanhekt accepts; none until main.ts sets it. */
-  private credentialIssuer: { refresh(token: string): Promise<unknown> } | null = null;
+  private credentialIssuer: { credentialFor(token: string): Promise<unknown> } | null = null;
   /** Whether a fetched current term is saved for later fallback (off for command-line runs). */
   private saveSemesterCache = true;
   /** The current term key, kept for {@link CURRENT_TERM_TTL_MS}. */
@@ -78,7 +78,7 @@ export class ApiClient {
   }
 
   /** Who gets a credential for each token that checks out (platform/apiCredential.ts). */
-  setCredentialIssuer(issuer: { refresh(token: string): Promise<unknown> } | null): void {
+  setCredentialIssuer(issuer: { credentialFor(token: string): Promise<unknown> } | null): void {
     this.credentialIssuer = issuer;
   }
 
@@ -192,10 +192,12 @@ export class ApiClient {
           phone: data.data?.phone || ""
         };
 
-        // Every accepted token gets an API credential. Sign-in never waits on
-        // it; a failure only means the next API call asks again.
+        // Every accepted token gets an API credential: the one held for it
+        // while it has 10 minutes left (the same token checked again, as on a
+        // window reload), else a new one. Sign-in never waits on it; a failure only
+        // means the next API call asks again.
         if (this.credentialIssuer) {
-          void this.credentialIssuer.refresh(token).catch(() => { /* asked again on use */ });
+          void this.credentialIssuer.credentialFor(token).catch(() => { /* asked again on use */ });
         }
         return { valid: true, userData };
       }
