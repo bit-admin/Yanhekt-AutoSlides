@@ -91,7 +91,7 @@
   //   { "binding": "AI_SERVICE", "service": "your-ai-worker" }
   // ],
 
-  // Off: recorded-media URLs carry the login token in their query string.
+  // Off: the Worker keeps no request logs (sign-in requests pass through it).
   "observability": {
     "enabled": false
   }

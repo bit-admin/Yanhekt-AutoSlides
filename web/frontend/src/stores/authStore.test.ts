@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Result = { valid: boolean; userData?: { badge: string; nickname: string }; networkError?: boolean };
 const pending: Array<{ token: string; answer: (result: Result) => void }> = [];
+const revoked: string[] = [];
 
 vi.mock("../lib/api", () => ({
   verifyToken: (token: string) => new Promise<Result>((resolve) => pending.push({ token, answer: resolve })),
-  revokeToken: async () => {},
+  revokeToken: async (token: string) => {
+    revoked.push(token);
+  },
   loginWithPassword: vi.fn(),
   loginWithRememberedSignIn: vi.fn(),
   submitSmsCode: vi.fn(),
@@ -37,6 +40,7 @@ async function freshStore(storedToken: string | null, record?: string) {
 
 beforeEach(() => {
   pending.length = 0;
+  revoked.length = 0;
 });
 
 describe("Yanhekt session persistence", () => {
@@ -422,6 +426,52 @@ describe("identity across overlapping verifications", () => {
     expect(authStore.userData.value).toBeNull();
     expect(authStore.token.value).toBeNull();
     expect(ready).toEqual([]);
+  });
+
+  it("signs out again once a check sent before the sign-out is answered", async () => {
+    const { authStore } = await freshStore(TOKEN_A);
+    const hydration = authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await hydration;
+    revoked.length = 0;
+
+    authStore.signOut();
+    expect(revoked).toEqual([TOKEN_A]); // not held back
+
+    // No check in flight: one sign-out only.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(revoked).toEqual([TOKEN_A]);
+  });
+
+  it("repeats the sign-out after a late check, but not once the user has signed in again", async () => {
+    const { authStore } = await freshStore(TOKEN_A);
+    const hydration = authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await hydration;
+
+    // A re-check is in flight when the user signs out.
+    const { recheckSignIn } = await import("../lib/workerFetch");
+    void recheckSignIn();
+    expect(pending).toHaveLength(2);
+    revoked.length = 0;
+    authStore.signOut();
+    expect(revoked).toEqual([TOKEN_A]);
+    pending[1].answer(user("A"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(revoked).toEqual([TOKEN_A, TOKEN_A]);
+
+    // Same again, but a new sign-in starts before the late answer: no repeat.
+    const second = await freshStore(TOKEN_A);
+    const again = second.authStore.ensureStoredSession();
+    pending[0].answer(user("A"));
+    await again;
+    void (await import("../lib/workerFetch")).recheckSignIn();
+    revoked.length = 0;
+    second.authStore.signOut();
+    void second.authStore.adoptToken(TOKEN_B);
+    pending[1].answer(user("A"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(revoked).toEqual([TOKEN_A]);
   });
 
   it("an old token found invalid does not clear the account signed in since", async () => {

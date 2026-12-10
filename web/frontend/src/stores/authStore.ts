@@ -4,10 +4,11 @@ import {
   loginWithRememberedSignIn as apiLoginRemembered,
   submitSmsCode as apiSubmitSmsCode,
   sendSmsCode as apiSendSmsCode,
-  verifyToken,
+  verifyToken as apiVerifyToken,
   revokeToken,
   type LoginResponse,
   type SignInReason,
+  type TokenVerificationResult,
   type UserData,
 } from "../lib/api";
 import { invalidateAll } from "../lib/requestCache";
@@ -170,6 +171,20 @@ let identityGeneration = 0;
  */
 let adoptAttempts = 0;
 let signOuts = 0;
+/**
+ * `/v1/user` checks sent and not yet answered. A sign-out says itself again
+ * once they are answered (see `signOut`).
+ */
+const userChecks = new Set<Promise<TokenVerificationResult>>();
+
+/** `GET /v1/user` for a token, remembered in `userChecks` until it is answered. */
+function verifyToken(candidate: string): Promise<TokenVerificationResult> {
+  const check = apiVerifyToken(candidate);
+  userChecks.add(check);
+  void check.finally(() => userChecks.delete(check)).catch(() => undefined);
+  return check;
+}
+
 /** How many verifications are running; `isVerifyingToken` is true while any is. */
 let verifications = 0;
 
@@ -1048,7 +1063,19 @@ function signOut() {
   // The remembered-device blob deliberately survives sign-out: it is what
   // spares the user another SMS next time. Clearing site data drops it.
   // Fire-and-forget server revoke so the UI never waits on the network.
-  if (current) void revokeToken(current);
+  if (!current) return;
+  void revokeToken(current);
+  // A /v1/user check sent before the sign-out can be answered after it, and
+  // the server would then act on a sign-in the user has left. So once every
+  // such check is answered, the sign-out goes out again, unless the user has
+  // signed in since. It is not held back until then: a reload right after
+  // (Clear All Data) would lose it.
+  const before = [...userChecks];
+  if (before.length === 0) return;
+  const attempts = adoptAttempts;
+  void Promise.allSettled(before).then(() => {
+    if (token.value === null && attempts === adoptAttempts) void revokeToken(current);
+  });
 }
 
 export const authStore = {
