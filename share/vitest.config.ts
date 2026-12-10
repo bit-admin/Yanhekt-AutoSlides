@@ -1,9 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
-// Worker + lib unit tests.
+// lib and Index site unit tests.
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'site/**/*.test.ts'],
   },
 });

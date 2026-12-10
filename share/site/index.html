@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
+    <!-- This shell is the fallback for every unknown path on both hostnames, but
+         the Index API is routed only on search.: on share. send the same path to
+         search. before the site's script runs. Tested in host.test.ts. -->
+    <script id="share-host-redirect">
+      (function (l) {
+        var labels = l.hostname.split('.');
+        if (labels.length > 1 && labels[0].toLowerCase() === 'share') {
+          labels[0] = 'search';
+          l.replace(l.protocol + '//' + labels.join('.') + (l.port ? ':' + l.port : '') + l.pathname + l.search + l.hash);
+        }
+      })(location);
+    </script>
     <meta name="color-scheme" content="light dark" />
     <title>Index</title>
     <!-- Shared with the /v1 viewer: public/favicon.svg and the files made from it. -->
