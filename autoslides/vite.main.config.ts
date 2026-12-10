@@ -7,24 +7,32 @@ import { hideKey } from './src/main/platform/courseIndex/clientKey';
 // The course index age identity (src/main/platform/courseIndex/clientKey.ts):
 // $INDEX_CLIENT_IDENTITY in CI, else the local Mac file (as age-keygen
 // writes it: comment lines, then the key). Hidden under a fresh seed every
-// build; null when neither is there (the index is then off).
+// build; null when neither is there (the index is then off). A value that is
+// there but holds no key fails the build rather than ship the index off.
 function indexClientKey(): string {
   let text = process.env.INDEX_CLIENT_IDENTITY ?? '';
   const file = path.join(os.homedir(), '.config', 'autoslides', 'index-client-identity.txt');
   if (!text.trim() && fs.existsSync(file)) text = fs.readFileSync(file, 'utf8');
-  const key = /^AGE-SECRET-KEY-1[0-9A-Z]+$/m.exec(text)?.[0] ?? '';
-  return JSON.stringify(key ? hideKey(key) : null);
+  if (!text.trim()) return JSON.stringify(null);
+  const key = /^AGE-SECRET-KEY-1[0-9A-Z]+$/m.exec(text)?.[0];
+  if (!key) throw new Error('INDEX_CLIENT_IDENTITY (or index-client-identity.txt) has no AGE-SECRET-KEY-1 line');
+  return JSON.stringify(hideKey(key));
 }
 
 // Client header value from the build (src/main/platform/apiHost.ts):
 // $AUTOSLIDES_CLIENT_KEY in CI, else the local Mac file. Null when neither is
-// there (the header is then left out).
+// there (the header is then left out). A value that is there but malformed
+// fails the build rather than ship without the header.
 function apiClientKey(): string {
   let text = process.env.AUTOSLIDES_CLIENT_KEY ?? '';
   const file = path.join(os.homedir(), '.config', 'autoslides', 'api-client-key.txt');
   if (!text.trim() && fs.existsSync(file)) text = fs.readFileSync(file, 'utf8');
   const value = text.trim();
-  return JSON.stringify(/^[A-Za-z0-9_-]{16,256}$/.test(value) ? value : null);
+  if (!value) return JSON.stringify(null);
+  if (!/^[A-Za-z0-9_-]{16,256}$/.test(value)) {
+    throw new Error('AUTOSLIDES_CLIENT_KEY (or api-client-key.txt) must be 16-256 characters of A-Z a-z 0-9 _ -');
+  }
+  return JSON.stringify(value);
 }
 
 // Copy PDFKit's bundled font metric files (AFM) and the sRGB ICC profile next

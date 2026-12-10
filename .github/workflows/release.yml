@@ -6,7 +6,28 @@ on:
       - 'v*'
 
 jobs:
+  # A release must carry both build-time keys: without them the build still
+  # succeeds, but the app ships with the course index off and without its
+  # API client header. Fail here, before any runner builds anything.
+  check-secrets:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check release secrets
+      env:
+        INDEX_CLIENT_IDENTITY: ${{ secrets.INDEX_CLIENT_IDENTITY }}
+        AUTOSLIDES_CLIENT_KEY: ${{ secrets.AUTOSLIDES_CLIENT_KEY }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        [ -n "$INDEX_CLIENT_IDENTITY" ] || fail "set the INDEX_CLIENT_IDENTITY secret"
+        grep -Eq '^AGE-SECRET-KEY-1[0-9A-Z]+$' <<< "$INDEX_CLIENT_IDENTITY" \
+          || fail "INDEX_CLIENT_IDENTITY has no AGE-SECRET-KEY-1 line"
+        key="$(printf '%s' "$AUTOSLIDES_CLIENT_KEY" | tr -d '[:space:]')"
+        [ -n "$key" ] || fail "set the AUTOSLIDES_CLIENT_KEY secret"
+        [[ "$key" =~ ^[A-Za-z0-9_-]+$ && ${#key} -ge 16 && ${#key} -le 256 ]] \
+          || fail "AUTOSLIDES_CLIENT_KEY must be 16-256 characters of A-Z a-z 0-9 _ -"
+
   build-windows:
+    needs: check-secrets
     runs-on: windows-latest
 
     steps:
@@ -86,6 +107,7 @@ jobs:
         retention-days: 7
 
   build-linux:
+    needs: check-secrets
     runs-on: ubuntu-latest
 
     steps:
@@ -150,6 +172,7 @@ jobs:
 
   build-macos:
     # Apple silicon runner; the DMG is arm64 only.
+    needs: check-secrets
     runs-on: macos-15
 
     steps:
