@@ -9,6 +9,9 @@ describe('parseDevPlaybackUrl', () => {
   it.each([
     ['https://cvideo.yanhekt.cn/vod/example/VGA/VGA.m3u8', 'yanhekt', 'hls', false, 'recorded'],
     ['https://cvideo.yanhekt.cn/vod/example/SubAudio/mic.aac', 'yanhekt', 'aac', false, 'audio'],
+    ['https://cvideo.yanhekt.cn/vod-lxx/example/VGA/VGA.m3u8', 'yanhekt', 'hls', false, 'recorded'],
+    ['https://cvideo.yanhekt.cn/vod-lxx/example/SubAudio/mic.aac', 'yanhekt', 'aac', false, 'audio'],
+    ['https://cvideo.yanhekt.cn/vod-yhkt/video/1/example/VideoVga.m3u8', 'yanhekt', 'hls', false, 'recorded'],
     ['https://clive13.yanhekt.cn/live/demo_Video1.m3u8', 'yanhekt', 'hls', true, 'live'],
     ['https://aita.yanhekt.cn/play/2/vod4/example/Video1/Video1.m3u8', 'yanhe2', 'hls', false, undefined],
     ['https://aita.yanhekt.cn/play/frim_files/ppt2026/example.mp4', 'yanhe2', 'mp4', false, undefined],
@@ -34,6 +37,9 @@ describe('parseDevPlaybackUrl', () => {
     'https://cvideo.yanhekt.cn/vod/example.m3u8?Xvideo_Token=stale',
     'https://aita.yanhekt.cn.example.com/play/example.mp4',
     'https://cvideo.yanhekt.cn:8443/vod/example.m3u8',
+    'https://cvideo.yanhekt.cn/vodx/example.m3u8',
+    'https://cvideo.yanhekt.cn/vod-/example.m3u8',
+    'https://cvideo.yanhekt.cn/live/example.m3u8',
     'https://user:pass@aita.yanhekt.cn/play/example.mp4',
     'http://aita.yanhekt.cn/play/example.mp4',
   ])('rejects unsupported inputs: %s', (url) => {

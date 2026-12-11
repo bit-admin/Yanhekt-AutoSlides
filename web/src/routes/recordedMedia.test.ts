@@ -108,6 +108,12 @@ describe('path gate', () => {
     expect(mediaPath('/vod/')).toBeNull();
     expect(mediaPath('/live/a.m3u8')).toBeNull();
     expect(mediaPath('/vodx/a.m3u8')).toBeNull();
+    expect(mediaPath('/vod-lxx/2025/09/16/46531323/0/VGA/VGA.m3u8')).not.toBeNull();
+    expect(mediaPath('/vod-yhkt/video/1/2025/09/16/example/VideoVga.m3u8')).not.toBeNull();
+    expect(mediaPath('/vod-lxx/')).toBeNull();
+    expect(mediaPath('/vod-/a.m3u8')).toBeNull();
+    expect(mediaPath('/vod-LXX/a.m3u8')).toBeNull();
+    expect(mediaPath('/vod-lxx/a/../b.ts')).toBeNull();
     expect(mediaPath('')).toBeNull();
   });
 

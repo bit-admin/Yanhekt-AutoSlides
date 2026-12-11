@@ -51,7 +51,8 @@ export function parseDevPlaybackUrl(input: unknown): DevPlaybackUrl | null {
     url.searchParams.delete('t');
     return { platform: 'yanhe2', url: url.href, format, live: path.startsWith('/live/') };
   }
-  if (url.hostname === 'cvideo.yanhekt.cn' && path.startsWith('/vod/')) {
+  // Recordings live under `/vod/` or a `/vod-<name>/` sibling (`/vod-lxx/`, `/vod-yhkt/`).
+  if (url.hostname === 'cvideo.yanhekt.cn' && /^\/vod(?:-[a-z0-9]+)?\//.test(path)) {
     if (format === 'aac') return { platform: 'yanhekt', route: 'audio', url: upstream, format, live: false };
     // Yanhekt's signer expects the raw API playlist URL; it appends its own query.
     if (format === 'hls' && !url.search) return { platform: 'yanhekt', route: 'recorded', url: upstream, format, live: false };

@@ -357,24 +357,25 @@ export async function reportProgress(sessionId: string, seconds: number, loginTo
 // ---- Paths ---------------------------------------------------------------------
 // `/hls/<path>` streams `https://cvideo.yanhekt.cn/<path>`: the path below the
 // prefix IS the recording's path on the CDN. Every recording lives under
-// `/vod/`, so nothing else is fetched; the gate runs before any cache lookup or
-// upstream fetch, so junk cannot ride the shared cache.
+// `/vod/` or a `/vod-<name>/` sibling (`/vod-lxx/`, `/vod-yhkt/`), so
+// nothing else is fetched; the gate runs before any cache lookup or upstream
+// fetch, so junk cannot ride the shared cache.
 
 /** Where the router is mounted. */
 export const HLS_PREFIX = "/hls";
 export const MEDIA_ORIGIN = "https://cvideo.yanhekt.cn";
-/** The only CDN paths recordings use. */
-const ALLOWED_PREFIXES = ["/vod/"] as const;
+/** The only CDN folders recordings use: `/vod/` and its `/vod-<name>/` siblings. */
+const ALLOWED_PREFIX_RE = /^\/vod(?:-[a-z0-9]+)?\//;
 /** One path segment: URL-safe characters only, so no `%` escape (an encoded `/` or `\`) gets through. */
 const SEGMENT_RE = /^[A-Za-z0-9._~!$&'()*+,;=:@-]+$/;
 
 /**
- * The CDN path for a path under the prefix (`/vod/…`), or null when it is not
+ * The CDN path for a path under the prefix (`/vod/…`, `/vod-lxx/…`), or null when it is not
  * a plain recording path: no empty, `.` or `..` segments, no escapes, and
  * under one of the allowed prefixes.
  */
 export function mediaPath(path: string): string | null {
-  if (!ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix))) return null;
+  if (!ALLOWED_PREFIX_RE.test(path)) return null;
   const segments = path.slice(1).split("/");
   for (const segment of segments) {
     if (!SEGMENT_RE.test(segment) || segment === "." || segment === "..") return null;
