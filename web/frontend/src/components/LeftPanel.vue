@@ -278,6 +278,7 @@ const FOOTER_LINKS = computed(() => [
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
+  { href: 'https://pay.yanhekt.org', labelKey: 'footerLinks.canteenPay' },
 ])
 
 /** In-app route, but opened as its own tab so playback here keeps running. */

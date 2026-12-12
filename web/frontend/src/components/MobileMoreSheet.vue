@@ -178,6 +178,7 @@ const FOOTER_LINKS = computed(() => [
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
+  { href: 'https://pay.yanhekt.org', labelKey: 'footerLinks.canteenPay' },
 ])
 
 const go = (nav: NavTarget) => {
