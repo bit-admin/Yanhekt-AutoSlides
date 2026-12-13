@@ -371,10 +371,6 @@
                 </div>
                 <!-- Offered wherever there is a transcript; a lecture whose timing could not be measured asks first. -->
                 <div v-else-if="galleryView === 'transcript'" class="slide-actions">
-                  <template v-if="captionTimingUnknown">
-                    <span class="timing-note" role="status">{{ $t('yanhe2Playback.timingUnknown') }}</span>
-                    <button class="btn" @click="retryCaptionTiming">{{ $t('playback.retry') }}</button>
-                  </template>
                   <button v-if="hasTranscript" class="btn btn--primary" :disabled="preparingSubtitles" @click="downloadSubtitles">
                     <svg v-if="!preparingSubtitles" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -450,13 +446,19 @@
                 @delete="deleteSlide"
               />
             </template>
-            <Yanhe2TranscriptPanel
-              v-else-if="galleryView === 'transcript'"
-              :lines="transcriptLines"
-              :current-index="transcriptIndex"
-              :shift="captionDelay ?? 0"
-              :format-time="formatPlaybackTime"
-            />
+            <template v-else-if="galleryView === 'transcript'">
+              <!-- Status, not an action: a strip under the header so the header keeps one row. -->
+              <div v-if="captionTimingUnknown" class="timing-strip">
+                <span class="timing-note" role="status">{{ $t('yanhe2Playback.timingUnknown') }}</span>
+                <button class="btn btn--sm" @click="retryCaptionTiming">{{ $t('playback.retry') }}</button>
+              </div>
+              <Yanhe2TranscriptPanel
+                :lines="transcriptLines"
+                :current-index="transcriptIndex"
+                :shift="captionDelay ?? 0"
+                :format-time="formatPlaybackTime"
+              />
+            </template>
             <template v-else>
               <SlideGallery
                 v-if="gallerySlides.length > 0"
@@ -1146,13 +1148,25 @@ onUnmounted(() => {
 })
 </script>
 
-<style scoped src="../video/playbackPageChrome.css">.timing-note {
+<style scoped src="../video/playbackPageChrome.css"></style>
+
+<style scoped>
+/* Transcript timing unknown: a status strip under the header, like the post-processing bar. */
+.timing-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.timing-note {
   font-size: 12px;
   color: var(--text-secondary);
 }
-</style>
 
-<style scoped>
 /* The download button's busy state: a hairline ring in place of the arrow. */
 .download-spinner {
   box-sizing: border-box;
