@@ -159,7 +159,7 @@ renderer/
 
 Pure TS in `src/shared/`, no Node or Electron IO:
 
-- `crypto.ts`: `VIDEO_MAGIC`, `encryptVideoUrl`, `getVideoSignature`, `addSignatureToUrl`, `getClientSignature` (Node `crypto`). `authService` uses CryptoJS for CAS AES separately; do not unify without checking why.
+- `crypto.ts`: `VIDEO_MAGIC`, `encryptVideoUrl`, `getVideoSignature`, `addSignatureToUrl`, `getClientSignature` (Node `crypto`). The campus sign-in's payload crypto (AES-ECB, MD5, RSA PKCS#1 v1.5) is separate, in `main/platform/campusSso/casPayloads.ts`; it must match the CAS page byte for byte.
 - `apiTypes.ts`: canonical Yanhekt payload models and `CourseRef`. Re-export, never redeclare. The app-level `Course` stays in `features/course/useCourseList.ts`.
 - `serviceUrls.ts`: every first-party host and URL. New desktop code and copy never carry a literal host (locale strings take `{host}` / `{email}`). The app calls one host for its own services, `API_ORIGIN` (`api.yanhekt.org`, paths in `API_PATHS`); the other origins are only opened or shown.
 - `requestEffect.ts`: which requests write (Yanhe 2.0 GETs can), shared by the transport and the Developer API console.

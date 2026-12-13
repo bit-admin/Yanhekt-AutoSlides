@@ -200,7 +200,7 @@ Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web `yanhekt.test.ts`;
 - Client signature `md5(VIDEO_MAGIC + "_v1_undefined")` → `72b77856f6df3f563ab6e658631cac3d`
 - Path hash `md5(VIDEO_MAGIC + "_100")` → `c3d47d7b3aa8caf2983b313cb6cd142f`
 
-`VIDEO_MAGIC` is `1138b69dfef641d9d7ba49137d2d4875`. The literal suffix `"undefined"` on the client signature is mandatory; it is not a missing value. Workers have no Node/WebCrypto MD5: `web/` uses CryptoJS, and `indexer/` hardcodes the constant client signature.
+`VIDEO_MAGIC` is `1138b69dfef641d9d7ba49137d2d4875`. The literal suffix `"undefined"` on the client signature is mandatory; it is not a missing value. `web/` computes MD5 with `node:crypto` (the Worker runs with `nodejs_compat`); `indexer/` hardcodes the constant client signature.
 
 ---
 
