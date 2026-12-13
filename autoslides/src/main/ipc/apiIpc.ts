@@ -84,7 +84,7 @@ export function registerApiIpcHandlers(services: IpcServices): void {
       return await apiClient.getSessionDownloadInfo(sessionId, token);
     } catch (error: unknown) {
       // IPC keeps only the message; the marker carries the kind across.
-      if (error instanceof YanhektLookupError) throw new Error(formatSessionLookupProblem(error.kind, error.message));
+      if (error instanceof YanhektLookupError) throw new Error(formatSessionLookupProblem(error.kind, error.message), { cause: error });
       throw error;
     }
   });

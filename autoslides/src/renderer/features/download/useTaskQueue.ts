@@ -253,7 +253,7 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
           await videoPlayer.value.play()
           log.debug('Video playback started for task:', taskId)
         } catch (playError) {
-          throw new Error('Failed to start video playback: ' + playError)
+          throw new Error('Failed to start video playback: ' + playError, { cause: playError })
         }
       }
 

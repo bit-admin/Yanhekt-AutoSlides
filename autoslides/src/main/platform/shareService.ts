@@ -184,7 +184,7 @@ export class ShareService {
   /** Whether the base export folder for this display name already exists on disk. */
   async exportFolderStatus(displayName: string, identity: LectureIdentity = {}): Promise<ExportFolderInfo> {
     const dir = this.slidesFolderPath(displayName, identity);
-    let exists = false;
+    let exists: boolean;
     try {
       exists = (await fs.stat(dir)).isDirectory();
     } catch {

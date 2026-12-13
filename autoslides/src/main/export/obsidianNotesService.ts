@@ -94,7 +94,7 @@ export class ObsidianNotesService {
 
   probeVault(dir: string): ObsidianVaultProbe {
     if (!dir) return { exists: false, isVault: false };
-    let exists = false;
+    let exists: boolean;
     try {
       exists = fs.statSync(dir).isDirectory();
     } catch {

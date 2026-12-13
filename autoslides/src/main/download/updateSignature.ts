@@ -75,7 +75,7 @@ export async function verifyUpdateFile(
   if (!entry) return { ok: false, reason: 'unknown-key' };
 
   const { sha256, size } = await hashFile(filePath);
-  let valid = false;
+  let valid: boolean;
   try {
     valid = crypto.verify(
       null,

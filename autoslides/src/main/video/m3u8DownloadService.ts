@@ -119,7 +119,7 @@ class YanhektHlsSigner implements HlsRequestSigner {
         this.token = await this.apiClient.getVideoToken(this.loginToken);
       } catch (error) {
         log.error("Error getting token:", error);
-        throw new Error("获取 Token 失败");
+        throw new Error("获取 Token 失败", { cause: error });
       }
       // No login token (the command line downloader) is anonymous too: an
       // empty `Bearer ` header is not the same as no header.

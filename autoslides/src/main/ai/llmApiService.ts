@@ -322,13 +322,13 @@ export class LLMApiService {
       text = await res.text();
     } catch (error) {
       log.error('Failed to fetch built-in model info:', error);
-      throw new Error('fetchFailed');
+      throw new Error('fetchFailed', { cause: error });
     }
     if (this.isCloudflareBlocked(text)) {
       log.error('Received a Cloudflare block or challenge page');
       throw new Error('cloudflareBlocked');
     }
-    let data: unknown = null;
+    let data: unknown;
     try {
       data = JSON.parse(text);
     } catch {

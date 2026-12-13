@@ -261,7 +261,7 @@ export class ExtractorHelperService extends FileDownloadService {
         await fs.promises.rename(versionDir, aside);
       } catch (error) {
         await fs.promises.rm(staged, { recursive: true, force: true });
-        throw new Error(`Could not replace the installed helper (is an extraction running?): ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Could not replace the installed helper (is an extraction running?): ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
     }
     await fs.promises.rename(staged, versionDir);

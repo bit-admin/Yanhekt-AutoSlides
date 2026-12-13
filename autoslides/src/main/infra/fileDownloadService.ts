@@ -159,9 +159,9 @@ export class FileDownloadService {
       return filePath;
     } catch (error) {
       removeQuietly(partialPath);
-      if (controller.signal.aborted) throw new Error('Download cancelled');
-      if (isHttpError(error) && error.code === 'ECONNABORTED') throw new Error('Download timeout');
-      if (isHttpError(error) && error.code === 'ERR_FR_TOO_MANY_REDIRECTS') throw new Error('Too many redirects');
+      if (controller.signal.aborted) throw new Error('Download cancelled', { cause: error });
+      if (isHttpError(error) && error.code === 'ECONNABORTED') throw new Error('Download timeout', { cause: error });
+      if (isHttpError(error) && error.code === 'ERR_FR_TOO_MANY_REDIRECTS') throw new Error('Too many redirects', { cause: error });
       throw error;
     } finally {
       if (this.activeDownload === job) this.activeDownload = null;

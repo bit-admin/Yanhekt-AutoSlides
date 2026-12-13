@@ -369,7 +369,7 @@ export class ExtractionOrchestrator {
     // queued item while post-processing runs in PostProcessingService's own
     // serial queue. We watch the job (via subscription) and update the item
     // status when it reaches a terminal state.
-    let imageFiles: string[] = []
+    let imageFiles: string[]
     try {
       imageFiles = await window.electronAPI.slideExtraction.listSlides(slidesDir)
     } catch (err) {

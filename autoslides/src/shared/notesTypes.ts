@@ -108,7 +108,7 @@ export function buildManagedNoteTitle(displayName: string, identity: LectureIden
 export function managedNoteDisplayName(title: string): string {
   const trimmed = title.trim();
   const token = parseLectureToken(trimmed);
-  let rest = trimmed;
+  let rest: string;
   if (token.courseId || token.liveId) {
     rest = trimmed.replace(MANAGED_TOKEN_AT_START, '').replace(/^\s*·\s*/, '').trim();
   } else if (trimmed.startsWith('AS ·')) {

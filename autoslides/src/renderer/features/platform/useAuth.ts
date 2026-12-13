@@ -362,7 +362,7 @@ export function useAuth(): UseAuthReturn {
     })
     if (!badge) return false
 
-    let saved: { username: string; password: string } | null = null
+    let saved: { username: string; password: string } | null
     try {
       saved = await window.electronAPI.auth.getSavedLogin(badge)
     } catch (error) {

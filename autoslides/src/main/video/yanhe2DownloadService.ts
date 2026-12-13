@@ -300,7 +300,7 @@ export class Yanhe2DownloadService {
           if (!done) reason = 'connection closed early';
         } catch (error) {
           writer?.destroy();
-          if (signal.aborted || isHttpCancel(error)) throw new Error(CANCELLED);
+          if (signal.aborted || isHttpCancel(error)) throw new Error(CANCELLED, { cause: error });
           // The code only: an axios error carries the signed URL in its config.
           reason = isHttpError(error) ? (error.code ?? 'no answer') : 'write error';
           // What was written before the failure may be partial; trust only what the file holds.

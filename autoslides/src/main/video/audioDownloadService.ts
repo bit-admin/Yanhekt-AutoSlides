@@ -139,7 +139,7 @@ export class AudioDownloadService {
       await fs.promises.rm(partPath, { force: true }).catch(() => { /* best effort */ });
 
       if (controller.signal.aborted || isHttpCancel(error)) {
-        throw new Error('Cancelled by user');
+        throw new Error('Cancelled by user', { cause: error });
       }
       throw error;
     } finally {

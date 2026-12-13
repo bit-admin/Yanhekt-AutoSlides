@@ -1,6 +1,5 @@
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
-import importPlugin from 'eslint-plugin-import';
 
 // Demo mode is a deletable add-on: all demo data/behavior lives in
 // src/renderer/demo/, and production code must never statically import it (the
@@ -105,9 +104,6 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    plugins: {
-      import: importPlugin,
-    },
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

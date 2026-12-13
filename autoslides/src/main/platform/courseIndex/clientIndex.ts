@@ -134,7 +134,7 @@ export function openEnvelope(text: string, expectedFile: string, keys: SigningKe
   const entry = keys.find((k) => k.id === keyId);
   if (!entry) return { ok: false, reason: 'unknown-key' };
   const data = Buffer.from(e.data, 'base64');
-  let valid = false;
+  let valid: boolean;
   try {
     valid = verify(null, signedMessage(expectedFile, data.length, sha256Hex(data)), createPublicKey(entry.publicKey),
       Buffer.from(e.signature, 'base64'));

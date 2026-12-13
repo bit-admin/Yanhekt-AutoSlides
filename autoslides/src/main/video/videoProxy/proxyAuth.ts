@@ -86,7 +86,7 @@ export class ProxyAuth {
         return token;
       } catch (error) {
         log.error("Error getting fresh token:", error);
-        throw new Error("Failed to get video token");
+        throw new Error("Failed to get video token", { cause: error });
       } finally {
         this.tokenFetchInFlight = null;
       }

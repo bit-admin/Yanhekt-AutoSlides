@@ -59,8 +59,8 @@ export async function readOutputDir(dir: string): Promise<fs.Dirent[]> {
   try {
     return await fs.promises.readdir(dir, { withFileTypes: true });
   } catch (error) {
-    if (isAccessDenied(error)) throw new Error(formatOutputDirProblem('denied', dir));
-    if (isNotFound(error)) throw new Error(formatOutputDirProblem(await missingKind(dir), dir));
+    if (isAccessDenied(error)) throw new Error(formatOutputDirProblem('denied', dir), { cause: error });
+    if (isNotFound(error)) throw new Error(formatOutputDirProblem(await missingKind(dir), dir), { cause: error });
     throw error;
   }
 }
@@ -95,8 +95,8 @@ export async function recreateOutputDir(dir: string): Promise<void> {
     await fs.promises.mkdir(dir, { recursive: insideHome });
   } catch (error) {
     if (codeOf(error) === 'EEXIST') return;
-    if (isAccessDenied(error)) throw new Error(formatOutputDirProblem('denied', dir));
-    if (isNotFound(error)) throw new Error(formatOutputDirProblem('unreachable', dir));
+    if (isAccessDenied(error)) throw new Error(formatOutputDirProblem('denied', dir), { cause: error });
+    if (isNotFound(error)) throw new Error(formatOutputDirProblem('unreachable', dir), { cause: error });
     throw error;
   }
 }
@@ -155,7 +155,7 @@ export async function ensureWritableOutputDir(root: string, dir: string = root):
   try {
     await fs.promises.mkdir(dir, { recursive: true });
   } catch (error) {
-    if (isAccessDenied(error)) throw new Error(formatOutputDirProblem('denied', root));
+    if (isAccessDenied(error)) throw new Error(formatOutputDirProblem('denied', root), { cause: error });
     throw error;
   }
 }

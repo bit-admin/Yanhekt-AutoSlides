@@ -92,7 +92,7 @@ export async function notionRequest<T>(
       await transport.sleep(retryAfterMs(res.headers.get('Retry-After')));
       continue;
     }
-    let errBody: NotionErrorBody | null = null;
+    let errBody: NotionErrorBody | null;
     try {
       errBody = (await res.json()) as NotionErrorBody;
     } catch {

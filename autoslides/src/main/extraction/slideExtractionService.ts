@@ -187,7 +187,7 @@ export class SlideExtractionService {
         }
       } catch (error) {
         if ((error as any).code === 'ENOENT') {
-          throw new Error('File does not exist');
+          throw new Error('File does not exist', { cause: error });
         }
         throw error;
       }
@@ -251,7 +251,7 @@ export class SlideExtractionService {
         }
       } catch (error) {
         if ((error as any).code === 'ENOENT') {
-          throw new Error('File does not exist');
+          throw new Error('File does not exist', { cause: error });
         }
         throw error;
       }
