@@ -4,11 +4,11 @@
  * (autoslides/src/shared/crypto.ts): drift group `yanhektCrypto`
  * (scripts/check-drift.mjs). Golden vectors in yanhekt.test.ts.
  */
-import CryptoJS from "crypto-js";
+import { createHash } from "node:crypto";
 
 export const VIDEO_MAGIC = "1138b69dfef641d9d7ba49137d2d4875";
 
-export const md5 = (s: string): string => CryptoJS.MD5(s).toString();
+export const md5 = (s: string): string => createHash("md5").update(s, "utf8").digest("hex");
 
 /** Constant client signature; the literal "undefined" suffix is mandatory. */
 export function getClientSignature(): string {

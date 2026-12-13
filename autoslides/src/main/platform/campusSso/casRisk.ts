@@ -14,7 +14,7 @@
  * matching the transport's headers, plus a long-lived `device` cookie) to
  * `/ustc-rba-front/fp`, to see whether that has changed.
  */
-import CryptoJS from 'crypto-js';
+import { createHash } from 'node:crypto';
 
 export const RISK_FINGERPRINT_URL = 'https://sso.bit.edu.cn/ustc-rba-front/fp';
 export const DEVICE_COOKIE = 'device';
@@ -54,7 +54,7 @@ const PROFILE = {
 } as const;
 
 function sha256(value: string): string {
-  return CryptoJS.SHA256(CryptoJS.enc.Utf8.parse(value)).toString(CryptoJS.enc.Hex);
+  return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
 /** How the page's script prints a value before hashing it (JSON, no spaces). */

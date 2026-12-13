@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import CryptoJS from "crypto-js";
+import { createDecipheriv } from "node:crypto";
 import worker from "../index";
 import { createApp } from "../app";
 import { openRememberedSignIn, sealRememberedSignIn } from "../lib/rememberedSignIn";
@@ -271,9 +271,10 @@ it.each(["password", "sms"] as const)("sends the page's no-engine risk fields, t
   if (body.status === "sms_required") body = await (await post("/sms", { ...body.sms, code: "123456" })).json<LoginResponse>();
   if (body.status !== "signed_in") throw new Error(JSON.stringify(body));
 
-  const open = (value: string | null) =>
-    CryptoJS.AES.decrypt(value ?? "", CryptoJS.enc.Base64.parse("AAAAAAAAAAAAAAAAAAAAAA=="), { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 })
-      .toString(CryptoJS.enc.Utf8);
+  const open = (value: string | null) => {
+    const decipher = createDecipheriv("aes-128-ecb", Buffer.alloc(16), null);
+    return Buffer.concat([decipher.update(Buffer.from(value ?? "", "base64")), decipher.final()]).toString("utf8");
+  };
   const password = seen.forms[0];
   expect(open(password.get("risk_payload"))).toBe('{"error":true}');
   expect(open(password.get("captcha_payload"))).toBe("{}");

@@ -14,13 +14,11 @@
  *    RSA-encrypted to the CAS public key. The reply is encrypted with the same
  *    ephemeral key.
  *
- * AES + MD5 go through CryptoJS (already this process's AES library — see
- * authService.ts). RSA uses node:crypto because CryptoJS has no RSA, and it
- * must be PKCS#1 v1.5: the page's key exchange predates OAEP and the server
- * rejects anything else.
+ * The page uses CryptoJS; node:crypto produces the same bytes (golden vectors
+ * in casPayloads.test.ts). RSA must be PKCS#1 v1.5: the page's key exchange
+ * predates OAEP and the server rejects anything else.
  */
-import { constants, publicEncrypt, randomBytes } from 'node:crypto';
-import CryptoJS from 'crypto-js';
+import { constants, createCipheriv, createDecipheriv, createHash, publicEncrypt, randomBytes } from 'node:crypto';
 
 /**
  * CAS's public key for the phone-lookup envelope. A property of the server, so
@@ -36,7 +34,21 @@ const GUARD_KEY_LENGTH = 32;
 /** How many times to peel a sealed reply before giving up (matches the page). */
 const MAX_UNWRAP_ROUNDS = 4;
 
-const ECB_PKCS7 = { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 } as const;
+/** AES-ECB with PKCS7 padding (Node's default), Base64 out. Key size picks AES-128/192/256. */
+function encryptEcb(key: Buffer, plaintext: string): string {
+  const cipher = createCipheriv(ecbAlgorithm(key), key, null);
+  return Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]).toString('base64');
+}
+
+function ecbAlgorithm(key: Buffer): string {
+  if (key.length !== 16 && key.length !== 24 && key.length !== 32) {
+    throw new Error(`The login page published an encryption key of an unexpected length (${key.length} bytes).`);
+  }
+  return `aes-${key.length * 8}-ecb`;
+}
+
+/** Strict UTF-8: a wrong key gives bytes that are not text, which count as no answer. */
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
 
 /**
  * AES-ECB/PKCS7/Base64 a form value under the page's published Base64 key.
@@ -46,8 +58,7 @@ export function encryptFormValue(pageKey: string, plaintext: string): string {
   if (!pageKey) {
     throw new Error('The login page did not publish an encryption key.');
   }
-  const key = CryptoJS.enc.Base64.parse(pageKey);
-  return CryptoJS.AES.encrypt(plaintext, key, ECB_PKCS7).toString();
+  return encryptEcb(Buffer.from(pageKey, 'base64'), plaintext);
 }
 
 /**
@@ -67,7 +78,7 @@ export function buildGuardHeaders(): Record<string, string> {
   const mixed = encoded.slice(0, midpoint) + encoded + encoded.slice(midpoint);
   return {
     'Csrf-Key': key,
-    'Csrf-Value': CryptoJS.MD5(CryptoJS.enc.Latin1.parse(mixed)).toString(CryptoJS.enc.Hex),
+    'Csrf-Value': createHash('md5').update(mixed, 'latin1').digest('hex'),
   };
 }
 
@@ -77,7 +88,7 @@ export interface SealedEnvelope {
   /** Base64 RSA ciphertext of the AES key — goes in the `privateKey` header. */
   keyHeader: string;
   /** Kept so the reply, encrypted with the same key, can be opened. */
-  sessionKey: CryptoJS.lib.WordArray;
+  sessionKey: Buffer;
 }
 
 /**
@@ -86,14 +97,13 @@ export interface SealedEnvelope {
  */
 export function sealJsonEnvelope(value: unknown): SealedEnvelope {
   const keyBytes = randomBytes(16);
-  const sessionKey = CryptoJS.enc.Base64.parse(keyBytes.toString('base64'));
-  const body = CryptoJS.AES.encrypt(compactJson(value), sessionKey, ECB_PKCS7).toString();
+  const body = encryptEcb(keyBytes, compactJson(value));
   // The header carries the *Base64 text* of the key, not its raw bytes.
   const keyHeader = publicEncrypt(
     { key: ENVELOPE_PUBLIC_KEY, padding: constants.RSA_PKCS1_PADDING },
     Buffer.from(keyBytes.toString('base64'), 'ascii'),
   ).toString('base64');
-  return { body, keyHeader, sessionKey };
+  return { body, keyHeader, sessionKey: keyBytes };
 }
 
 /**
@@ -103,7 +113,7 @@ export function sealJsonEnvelope(value: unknown): SealedEnvelope {
  * opportunistically and stop as soon as the value is no longer a string we can
  * make progress on.
  */
-export function openSealedReply(payload: string, sessionKey: CryptoJS.lib.WordArray): unknown {
+export function openSealedReply(payload: string, sessionKey: Buffer): unknown {
   let current: unknown = payload;
 
   for (let round = 0; round < MAX_UNWRAP_ROUNDS; round++) {
@@ -140,9 +150,10 @@ function tryParseJson(text: string): unknown {
   }
 }
 
-function tryDecrypt(text: string, sessionKey: CryptoJS.lib.WordArray): string | null {
+function tryDecrypt(text: string, sessionKey: Buffer): string | null {
   try {
-    const plain = CryptoJS.AES.decrypt(text, sessionKey, ECB_PKCS7).toString(CryptoJS.enc.Utf8);
+    const decipher = createDecipheriv(ecbAlgorithm(sessionKey), sessionKey, null);
+    const plain = UTF8.decode(Buffer.concat([decipher.update(Buffer.from(text, 'base64')), decipher.final()]));
     return plain.length > 0 ? plain : null;
   } catch {
     return null;

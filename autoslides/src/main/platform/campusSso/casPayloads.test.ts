@@ -1,9 +1,10 @@
 /**
  * The CAS payload crypto has no observable output until a real login runs
- * against the real server, so it is pinned here instead: AES-ECB is
- * cross-checked against an independent implementation (node:crypto vs the
- * CryptoJS one the module uses), the guard-header derivation is checked against
- * a hand-computed expectation, and the sealed envelope is round-tripped.
+ * against the real server, so it is pinned here instead. The login page
+ * computes these values with CryptoJS; the golden vectors below were produced
+ * by CryptoJS 4.2.0, so the node:crypto port is checked byte for byte against
+ * what the page sends. The guard-header derivation is checked against a
+ * hand-computed expectation, and the sealed envelope is round-tripped.
  */
 import {
   constants,
@@ -13,15 +14,23 @@ import {
   publicEncrypt,
 } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import CryptoJS from 'crypto-js';
 import { buildGuardHeaders, encryptFormValue, openSealedReply, sealJsonEnvelope } from './casPayloads';
 
-/** Independent AES-128-ECB/PKCS7/Base64, so the CryptoJS path is not self-checked. */
-function referenceEcb(keyBase64: string, plaintext: string): string {
-  const cipher = createCipheriv('aes-128-ecb', Buffer.from(keyBase64, 'base64'), null);
-  cipher.setAutoPadding(true);
+/** AES-ECB/PKCS7/Base64 for building server replies in the tests. */
+function referenceEcb(key: Buffer, plaintext: string): string {
+  const cipher = createCipheriv(`aes-${key.length * 8}-ecb`, key, null);
   return Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]).toString('base64');
 }
+
+/** Produced by CryptoJS 4.2.0 (`AES.encrypt` with a WordArray key, ECB/Pkcs7). */
+const CRYPTOJS_GOLDEN = {
+  key16: 'MTIzNDU2Nzg5MGFiY2RlZg==',
+  key32: 'MTIzNDU2Nzg5MGFiY2RlZjEyMzQ1Njc4OTBhYmNkZWY=',
+  plaintext: '{"password":"pässwörd 密码","n":1}',
+  aes16: 'oS0yaRm+QMW9qAgQh52DsiQzp3ItjtFNopVRjpzVV2nKlejAB3VF1MAusLYzQTDe',
+  aes32: 'KCWklKux+1iFtN5Cg8k6jy+oyBGsoRSDGy9h3NZr/QIZbFr0JmQOC92S+qjnVyAW',
+  emptyObject16: 'b1s2l+ntfkq4Vh3dDBOcuw==',
+} as const;
 
 /** Square-and-multiply, so the test needs no bignum dependency. */
 function modPow(base: bigint, exponent: bigint, modulus: bigint): bigint {
@@ -37,15 +46,20 @@ function modPow(base: bigint, exponent: bigint, modulus: bigint): bigint {
 }
 
 describe('encryptFormValue', () => {
-  it('matches an independent AES-ECB/PKCS7 implementation', () => {
-    const pageKey = Buffer.from('0123456789abcdef', 'ascii').toString('base64');
-    expect(encryptFormValue(pageKey, 'hunter2')).toBe(referenceEcb(pageKey, 'hunter2'));
+  it('matches what the page computes with CryptoJS, for 128- and 256-bit keys', () => {
+    const g = CRYPTOJS_GOLDEN;
+    expect(encryptFormValue(g.key16, g.plaintext)).toBe(g.aes16);
+    expect(encryptFormValue(g.key32, g.plaintext)).toBe(g.aes32);
+    expect(encryptFormValue(g.key16, '{}')).toBe(g.emptyObject16);
+  });
+
+  it('refuses a key AES cannot use', () => {
+    expect(() => encryptFormValue(Buffer.alloc(20).toString('base64'), 'x')).toThrow(/unexpected length/);
   });
 
   it('pads on the block boundary rather than truncating', () => {
     const pageKey = Buffer.from('0123456789abcdef', 'ascii').toString('base64');
     const exactlyOneBlock = 'abcdefghijklmnop';
-    expect(encryptFormValue(pageKey, exactlyOneBlock)).toBe(referenceEcb(pageKey, exactlyOneBlock));
     // PKCS7 always appends, so one block of input yields two blocks of output.
     expect(Buffer.from(encryptFormValue(pageKey, exactlyOneBlock), 'base64')).toHaveLength(32);
   });
@@ -114,11 +128,10 @@ describe('sealJsonEnvelope', () => {
 
   it('round-trips a reply encrypted with the session key', () => {
     const envelope = sealJsonEnvelope({ userId: 'abc' });
-    const reply = CryptoJS.AES.encrypt(
-      JSON.stringify({ code: 200, data: { tel: 'opaque', maskTel: '138****1234' } }),
+    const reply = referenceEcb(
       envelope.sessionKey,
-      { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 },
-    ).toString();
+      JSON.stringify({ code: 200, data: { tel: 'opaque', maskTel: '138****1234' } }),
+    );
 
     expect(openSealedReply(reply, envelope.sessionKey)).toEqual({
       code: 200,
@@ -128,10 +141,7 @@ describe('sealJsonEnvelope', () => {
 
   it('peels a ciphertext that arrives wrapped in a JSON string', () => {
     const envelope = sealJsonEnvelope({ userId: 'abc' });
-    const inner = CryptoJS.AES.encrypt(JSON.stringify({ code: 200 }), envelope.sessionKey, {
-      mode: CryptoJS.mode.ECB,
-      padding: CryptoJS.pad.Pkcs7,
-    }).toString();
+    const inner = referenceEcb(envelope.sessionKey, JSON.stringify({ code: 200 }));
 
     expect(openSealedReply(JSON.stringify(inner), envelope.sessionKey)).toEqual({ code: 200 });
   });
@@ -142,5 +152,16 @@ describe('sealJsonEnvelope', () => {
       code: 500,
       message: 'nope',
     });
+  });
+
+  it('opens a CryptoJS-made ciphertext under the same key', () => {
+    const key = Buffer.from(CRYPTOJS_GOLDEN.key16, 'base64');
+    expect(openSealedReply(CRYPTOJS_GOLDEN.aes16, key)).toEqual({ password: 'pässwörd 密码', n: 1 });
+  });
+
+  it('gives back the text unchanged when it does not decrypt under the key', () => {
+    const wrongKey = Buffer.from('fedcba9876543210', 'ascii');
+    expect(openSealedReply(CRYPTOJS_GOLDEN.aes16, wrongKey)).toBe(CRYPTOJS_GOLDEN.aes16);
+    expect(openSealedReply('ok', wrongKey)).toBe('ok');
   });
 });

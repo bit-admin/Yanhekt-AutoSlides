@@ -18,8 +18,7 @@
  *
  * Nothing here logs codes, passwords, phone values, or cookies.
  */
-import { constants, publicEncrypt } from "node:crypto";
-import CryptoJS from "crypto-js";
+import { constants, createCipheriv, createDecipheriv, createHash, publicEncrypt } from "node:crypto";
 import { BODY_LIMITS, readTextLimited } from "./body";
 import { buildYanhe2Session, decodeYanhe2Claims, parseInfoSimple, type Yanhe2Profile } from "../../shared/yanhe2Session";
 import { AITA_ORIGIN, aitaHeaders } from "./yanhe2";
@@ -73,7 +72,26 @@ const CLIENT_HEADERS: Record<string, string> = {
 };
 
 const GUARD_KEY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-const ECB_PKCS7 = { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 } as const;
+
+/**
+ * AES-ECB with PKCS7 padding (Node's default), Base64 out; the CAS page does
+ * the same with CryptoJS, and node:crypto gives the same bytes. Key size picks
+ * AES-128/192/256.
+ */
+function encryptEcb(key: Buffer, plaintext: string): string {
+  const cipher = createCipheriv(ecbAlgorithm(key), key, null);
+  return Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]).toString("base64");
+}
+
+function ecbAlgorithm(key: Buffer): string {
+  if (key.length !== 16 && key.length !== 24 && key.length !== 32) {
+    throw new Error(`The login page published an encryption key of an unexpected length (${key.length} bytes).`);
+  }
+  return `aes-${key.length * 8}-ecb`;
+}
+
+/** Strict UTF-8: a wrong key gives bytes that are not text, which count as no answer. */
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
 
 /**
@@ -393,7 +411,7 @@ function noEngineRiskFields(html: string, pageKey: string): Record<string, strin
 
 function encryptFormValue(pageKey: string, plaintext: string): string {
   if (!pageKey) throw new Error("The login page did not publish an encryption key.");
-  return CryptoJS.AES.encrypt(plaintext, CryptoJS.enc.Base64.parse(pageKey), ECB_PKCS7).toString();
+  return encryptEcb(Buffer.from(pageKey, "base64"), plaintext);
 }
 
 /**
@@ -412,14 +430,14 @@ function buildGuardHeaders(): Record<string, string> {
 
   return {
     "Csrf-Key": key,
-    "Csrf-Value": CryptoJS.MD5(CryptoJS.enc.Latin1.parse(mixed)).toString(CryptoJS.enc.Hex),
+    "Csrf-Value": createHash("md5").update(mixed, "latin1").digest("hex"),
   };
 }
 
 interface SealedEnvelope {
   body: string;
   keyHeader: string;
-  sessionKey: CryptoJS.lib.WordArray;
+  sessionKey: Buffer;
 }
 
 /**
@@ -431,10 +449,10 @@ interface SealedEnvelope {
 function sealJsonEnvelope(value: unknown): SealedEnvelope {
   const keyBytes = crypto.getRandomValues(new Uint8Array(16));
   const keyBase64 = bytesToBase64(keyBytes);
-  const sessionKey = CryptoJS.enc.Base64.parse(keyBase64);
+  const sessionKey = Buffer.from(keyBytes);
 
   return {
-    body: CryptoJS.AES.encrypt(JSON.stringify(value), sessionKey, ECB_PKCS7).toString(),
+    body: encryptEcb(sessionKey, JSON.stringify(value)),
     // The header carries the Base64 *text* of the key, not its raw bytes.
     keyHeader: publicEncrypt(
       { key: ENVELOPE_PUBLIC_KEY, padding: constants.RSA_PKCS1_PADDING },
@@ -449,7 +467,7 @@ function sealJsonEnvelope(value: unknown): SealedEnvelope {
  * ciphertext inside a JSON string, or plain JSON — so unwrap opportunistically
  * and stop as soon as no further progress is possible.
  */
-function openSealedReply(payload: string, sessionKey: CryptoJS.lib.WordArray): unknown {
+function openSealedReply(payload: string, sessionKey: Buffer): unknown {
   let current: unknown = payload;
 
   for (let round = 0; round < 4; round++) {
@@ -464,11 +482,9 @@ function openSealedReply(payload: string, sessionKey: CryptoJS.lib.WordArray): u
 
     let decrypted = "";
     try {
-      decrypted = CryptoJS.AES.decrypt(
-        typeof parsed === "string" ? parsed : current,
-        sessionKey,
-        ECB_PKCS7,
-      ).toString(CryptoJS.enc.Utf8);
+      const decipher = createDecipheriv(ecbAlgorithm(sessionKey), sessionKey, null);
+      const sealed = Buffer.from(typeof parsed === "string" ? parsed : current, "base64");
+      decrypted = UTF8.decode(Buffer.concat([decipher.update(sealed), decipher.final()]));
     } catch {
       return current;
     }

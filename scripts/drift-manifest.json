@@ -66,6 +66,6 @@
     "autoslides/src/main/platform/courseIndex/localSearch.ts": "5f3b73e3374bc2ee61e43b21a397aa7609306dccf9865fffb1ea7a1d8bc1b086",
     "web/src/lib/courseIndex/searchRank.ts": "569f77edadaaa8e547ffcb552233f0e4fc963d7facfd07d1116fa3b426954cad",
     "autoslides/src/shared/crypto.ts": "5ae08680ca466835c5b25b2854b124e9ae1ce0977d311484031b6bfffb0a8410",
-    "web/src/lib/yanhektSignature.ts": "d766ba36147fae55a05a697c35980c6641bd28df65cd8364b448fe8479db29b1"
+    "web/src/lib/yanhektSignature.ts": "879d070bdd6f0f9ecb199a5c903cfb1616a0cab8afa62c04536bf92a404a2f49"
   }
 }

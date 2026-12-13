@@ -6,7 +6,7 @@ import { addSignatureToUrl, encryptVideoUrl, getClientSignature, getVideoSignatu
  *
  * The same formulas are re-implemented in another runtime that cannot import
  * this module (drift group `yanhektCrypto`, scripts/check-drift.mjs):
- *   - web/src/lib/yanhektSignature.ts (crypto-js MD5) → web/src/lib/yanhekt.test.ts
+ *   - web/src/lib/yanhektSignature.ts (node:crypto MD5 in the Worker) → web/src/lib/yanhekt.test.ts
  * Two more send only the finished client signature, as hardcoded hex:
  *   - share/src/lib/yanhekt.ts   → share/src/lib/copies.test.ts
  *   - indexer/src/yanhekt.ts     → indexer/src/yanhekt.test.ts

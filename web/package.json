@@ -28,7 +28,6 @@
     "@pdf-lib/fontkit": "^1.1.1",
     "@pdf-lib/upng": "^1.0.1",
     "@techstark/opencv-js": "^4.12.0-release.1",
-    "crypto-js": "^4.2.0",
     "fflate": "^0.8.3",
     "hls.js": "^1.7.1",
     "hono": "^4.13.18",
@@ -39,7 +38,6 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261006.1",
-    "@types/crypto-js": "^4.2.2",
     "@types/node": "^22.20.1",
     "@vitejs/plugin-vue": "^6.0.2",
     "playwright": "^1.61.0",
