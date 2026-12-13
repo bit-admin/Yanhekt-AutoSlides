@@ -1,9 +1,9 @@
 import { API_PATHS } from '@common/serviceUrls';
 import { httpClient, httpFetch, isHttpError } from '@main/infra/http';
-import Bottleneck from 'bottleneck';
 import { ConfigService } from '@main/platform/configService';
 import { apiBaseHeaders, apiOrigin } from '@main/platform/apiHost';
 import { createLogger } from '@main/infra/logger';
+import { RateLimiter, type RateLimiterSettings } from './rateLimiter';
 import {
   BUILTIN_TEMP_UNAVAILABLE_MODEL,
   parseBuiltinModelResponse,
@@ -209,7 +209,7 @@ export type { BuiltinModelInfo, BuiltinModelState };
 
 export class LLMApiService {
   private configService: ConfigService;
-  private limiter: Bottleneck;
+  private limiter: RateLimiter;
   // Session-scoped: models that returned quota_exceeded in this app session.
   // Keyed by `${providerScope}::${modelName}`. Cleared on launch and on config changes.
   private exhaustedModels: Set<string> = new Set();
@@ -219,8 +219,9 @@ export class LLMApiService {
 
   constructor(configService: ConfigService) {
     this.configService = configService;
-    const settings = this.resolveLimiterSettings();
-    this.limiter = this.createLimiter(settings.rateLimit, settings.maxConcurrent, settings.minTime);
+    this.limiter = new RateLimiter(this.limiterSettings(), {
+      onDepleted: () => log.info('Rate limit reservoir depleted, waiting for refresh'),
+    });
   }
 
   private resolveLimiterSettings(): AIRequestSettings {
@@ -247,35 +248,16 @@ export class LLMApiService {
     );
   }
 
-  private createLimiter(rateLimit: number, maxConcurrent: number, minTime: number): Bottleneck {
-    const limiter = new Bottleneck({
-      maxConcurrent,
-      minTime,
-      reservoir: rateLimit,
-      reservoirRefreshAmount: rateLimit,
-      reservoirRefreshInterval: RATE_LIMIT_RESERVOIR_REFRESH_MS
-    });
-
-    limiter.on('depleted', () => {
-      log.info('Rate limit reservoir depleted, waiting for refresh');
-    });
-
-    return limiter;
+  private limiterSettings(): RateLimiterSettings {
+    const { rateLimit, maxConcurrent, minTime } = this.resolveLimiterSettings();
+    return { maxConcurrent, minTime, perWindow: rateLimit, windowMs: RATE_LIMIT_RESERVOIR_REFRESH_MS };
   }
 
+  /** Queued requests move to the new limits too; running ones finish as they are. */
   updateRateLimitConfig(): void {
-    const { rateLimit, maxConcurrent, minTime } = this.resolveLimiterSettings();
-    // Bottleneck 2.19.x can leave queued jobs stuck at reservoir=0 forever after
-    // updateSettings() touches reservoir settings. Recreate the limiter so the
-    // refresh timer is definitely installed; already-scheduled jobs continue on
-    // the previous limiter instance.
-    this.limiter = this.createLimiter(rateLimit, maxConcurrent, minTime);
-    log.debug('Rate limit config updated', {
-      rateLimit,
-      maxConcurrent,
-      minTime,
-      reservoirRefreshInterval: RATE_LIMIT_RESERVOIR_REFRESH_MS
-    });
+    const settings = this.limiterSettings();
+    this.limiter.update(settings);
+    log.debug('Rate limit config updated', settings);
   }
 
   getRateLimit(): number {
@@ -502,10 +484,10 @@ export class LLMApiService {
   }
 
   /**
-   * Make one OpenAI-compatible chat completion request. Rate-limited via Bottleneck.
+   * Make one OpenAI-compatible chat completion request, through the rate limiter.
    * Automatically retries transient rate-limit errors (429 generic, 502 upstream) with
    * exponential backoff + jitter, honoring Retry-After when present. Retries hold the
-   * Bottleneck slot so concurrent callers don't pile on during the backoff.
+   * limiter slot so concurrent callers don't pile on during the backoff.
    *
    * Returns LLMResult — typed errors, never thrown.
    */
