@@ -7,15 +7,9 @@ directories:
   buildResources: resources
   output: out/make
 
-# Asar configuration - unpack native modules
-asar: true
-asarUnpack:
-  - "**/*.node"
-  - "**/sharp/**/*"
-  - "**/@img/**/*"
-
-# Native module rebuild
-npmRebuild: true
+# Every make script passes --prepackaged: Forge has already built the app
+# (asar, fuses, resources; forge.config.ts), so electron-builder only wraps it
+# in installers and writes the update metadata. No asar or rebuild keys here.
 
 # autoslides://course/<id> and autoslides://session/<id> (src/shared/deepLink.ts).
 # NSIS writes the Windows registry keys (removed on uninstall); Linux gets

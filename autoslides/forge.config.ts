@@ -2,7 +2,6 @@ import type { ForgeConfig } from '@electron-forge/shared-types';
 import { VitePlugin } from '@electron-forge/plugin-vite';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
-import { AutoUnpackNativesPlugin } from '@electron-forge/plugin-auto-unpack-natives';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -35,11 +34,11 @@ const isDev = process.argv.some(arg => arg.includes('electron-forge-start'));
 
 const config: ForgeConfig = {
   packagerConfig: {
+    // app.asar holds only the Vite output (.vite/). sharp, libvips and the
+    // Sparkle bridge ship as extraResource, outside the archive; the onnxruntime
+    // and OpenCV wasm load from inside it.
     asar: {
-      // onnxruntime-web's ort-wasm/ pair stays inside app.asar: minimatch
-      // skips the `.vite/` dot segment, so an `ort-wasm/**` pattern here never
-      // matched and every release so far has loaded the pair from the archive.
-      unpack: '**/{*.node,sharp/**/*,@img/**/*}'
+      unpack: '**/*.node'
     },
     name: 'AutoSlides',
     executableName: process.platform === 'linux' ? 'autoslides' : 'AutoSlides',
@@ -115,8 +114,8 @@ const config: ForgeConfig = {
       // macOS in-place updates: pinned Sparkle plus the bridge the main
       // process loads from Contents/Resources. postPackage copies the
       // framework into Contents/Frameworks.
+      // (Sparkle was prepared above, before the notices.)
       if (platform === 'darwin') {
-        execFileSync(process.execPath, [SPARKLE_SCRIPT, 'prepare'], { stdio: 'inherit' });
         execFileSync(process.execPath, [SPARKLE_SCRIPT, 'build', '--arch', arch], { stdio: 'inherit' });
         extra.push(SPARKLE_BRIDGE);
       }
@@ -225,10 +224,6 @@ const config: ForgeConfig = {
         },
       ],
     }),
-    // Auto-unpack native modules from asar (packaging only — during dev
-    // the modules are loaded directly from node_modules, and this plugin
-    // also overrides the start command which conflicts with VitePlugin)
-    ...(!isDev ? [new AutoUnpackNativesPlugin({})] : []),
     // Fuses are used to enable/disable various Electron functionality
     // at package time, before code signing the application
     // Only include during packaging to avoid plugin conflict with VitePlugin during dev
