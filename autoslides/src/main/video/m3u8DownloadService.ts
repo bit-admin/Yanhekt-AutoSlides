@@ -3,17 +3,17 @@ import { ensureWritableOutputDir } from '@main/infra/outputDir';
 import { expandTilde } from '@main/infra/pathUtils';
 import path from 'path';
 import type { AxiosInstance } from 'axios';
-import { isHttpCancel } from '@main/infra/http';
+import { isHttpCancel, isHttpError } from '@main/infra/http';
 import { spawn } from 'child_process';
 import { pipeline } from 'stream/promises';
 import { FFmpegService } from '@main/infra/ffmpegService';
 import { ConfigService } from '@main/platform/configService';
 import { IntranetMappingService, type IntranetRoute } from '@main/platform/intranetMappingService';
 import { ApiClient } from '@main/platform/apiClient';
-import { encryptVideoUrl, getVideoSignature, addSignatureToUrl } from '@common/crypto';
 import { formatEmptyRecording, formatSegmentsMissing, isEmptyMediaPlaylist, parseRecordingProblem } from '@common/recordingProblems';
 import { createIntranetAxios, type IntranetAxiosBundle } from '@main/infra/intranetTransport';
 import { createLogger } from '@main/infra/logger';
+import { ProxyAuth } from './videoProxy/proxyAuth';
 import { COPYRIGHT_LONG, COPYRIGHT_SHORT } from '@common/copyrightNotice';
 import { ensureCopyrightNotice } from '@main/infra/copyrightNoticeFile';
 
@@ -78,12 +78,14 @@ export interface DownloadOverrides {
  * the same for both.
  */
 export interface HlsRequestSigner {
-  /** Called once before the first request: fetch a token, start a refresh timer. */
+  /** Called once before the first request: fetch whatever signing needs. */
   prepare(): Promise<void>;
   /** The playlist URL as it is first requested. */
   playlistUrl(url: string): string;
-  /** The URL to request now. May throw for a URL it will not sign. */
-  sign(url: string): string;
+  /** The URL to request now. May reject for a URL it will not sign. */
+  sign(url: string): Promise<string>;
+  /** The server answered 403 to `signedUrl`: drop whatever signed it, so the next `sign` starts afresh. */
+  rejected?(signedUrl: string): void;
   /** Headers for every request. */
   headers(): Record<string, string>;
   /** Extra request options, e.g. `maxRedirects: 0` where a signature must not follow a redirect. */
@@ -92,12 +94,13 @@ export interface HlsRequestSigner {
   dispose(): void;
 }
 
-/** Yanhekt's CDN: path encryption, a video token, and a signature renewed every 10 s. */
+/**
+ * Yanhekt's CDN: path encryption, a video token and a per-request signature.
+ * The token lives about 10 minutes, so it comes from the same `ProxyAuth` as
+ * playback: renewed after `videoTokenRefreshSeconds`, and dropped on a 403.
+ */
 class YanhektHlsSigner implements HlsRequestSigner {
-  private token: string | null = null;
-  private timestamp = '';
-  private signature = '';
-  private timer: NodeJS.Timeout | null = null;
+  private readonly auth: ProxyAuth;
   private readonly baseHeaders: Record<string, string> = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.3",
     "Origin": "https://www.yanhekt.cn",
@@ -108,54 +111,49 @@ class YanhektHlsSigner implements HlsRequestSigner {
   };
 
   constructor(
-    private readonly apiClient: ApiClient,
+    apiClient: ApiClient,
     private readonly configService: ConfigService,
     private readonly loginToken: string,
-  ) {}
-
-  async prepare(): Promise<void> {
-    if (!this.token) {
-      try {
-        this.token = await this.apiClient.getVideoToken(this.loginToken);
-      } catch (error) {
-        log.error("Error getting token:", error);
-        throw new Error("获取 Token 失败", { cause: error });
-      }
-      // No login token (the command line downloader) is anonymous too: an
-      // empty `Bearer ` header is not the same as no header.
-      if (this.loginToken && !this.configService.getPreferAnonymousApiRequests()) {
-        this.baseHeaders["Authorization"] = "Bearer " + this.loginToken;
-      }
-    }
-    this.renew();
-    if (!this.timer) this.timer = setInterval(() => this.renew(), 10000);
+  ) {
+    this.auth = new ProxyAuth(apiClient, configService);
+    this.auth.setLoginToken(loginToken);
   }
 
-  private renew(): void {
-    const sigData = getVideoSignature();
-    this.timestamp = sigData.timestamp;
-    this.signature = sigData.signature;
+  async prepare(): Promise<void> {
+    try {
+      await this.auth.refreshTokenAndSignature();
+    } catch (error) {
+      log.error("Error getting token:", error);
+      throw new Error("获取 Token 失败", { cause: error });
+    }
+    // No login token (the command line downloader) is anonymous too: an
+    // empty `Bearer ` header is not the same as no header.
+    if (this.loginToken && !this.configService.getPreferAnonymousApiRequests()) {
+      this.baseHeaders["Authorization"] = "Bearer " + this.loginToken;
+    }
   }
 
   playlistUrl(url: string): string {
-    return encryptVideoUrl(url);
+    return this.auth.encryptURL(url);
   }
 
-  sign(url: string): string {
-    if (!this.token) throw new Error("获取 Token 失败");
-    return addSignatureToUrl(url, this.token, this.timestamp, this.signature);
+  async sign(url: string): Promise<string> {
+    const { videoToken, timestamp, signature } = await this.auth.refreshTokenAndSignature();
+    if (!videoToken) throw new Error("获取 Token 失败");
+    return this.auth.addSignatureForUrl(url, videoToken, timestamp!, signature!);
+  }
+
+  rejected(signedUrl: string): void {
+    // Only the token that was refused: one another worker has just fetched stays.
+    const token = /[?&]Xvideo_Token=([^&]*)/.exec(signedUrl)?.[1];
+    if (token !== undefined) this.auth.invalidateToken(token);
   }
 
   headers(): Record<string, string> {
     return this.baseHeaders;
   }
 
-  dispose(): void {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-  }
+  dispose(): void { /* nothing started: the token is renewed on demand */ }
 }
 
 export class M3u8DownloadService {
@@ -436,7 +434,7 @@ class M3u8Downloader {
 
   private async getM3u8Info(m3u8Url: string, numRetries: number): Promise<void> {
     try {
-      const url = this.signer.sign(m3u8Url);
+      const url = await this.signer.sign(m3u8Url);
 
       const axiosInstance = this.getAxiosInstance();
       const response = await axiosInstance.get(url, {
@@ -448,6 +446,7 @@ class M3u8Downloader {
       });
 
       if (response.status !== 200) {
+        if (response.status === 403) this.signer.rejected?.(url);
         throw new Error(`Failed to get m3u8 info: ${response.status}`);
       }
 
@@ -609,7 +608,7 @@ class M3u8Downloader {
         return;
       }
 
-      const tsUrl = this.signer.sign(tsUrlOriginal.split('\n')[0]);
+      const tsUrl = await this.signer.sign(tsUrlOriginal.split('\n')[0]);
       const axiosInstance = this.getAxiosInstance();
       const response = await axiosInstance.get(tsUrl, {
         ...this.signer.requestOptions,
@@ -626,6 +625,8 @@ class M3u8Downloader {
         this.progressCallback({ current: this.successSum, total: this.tsSum, phase: 0 });
       } else if (numRetries > 0 && !this.shouldStop) {
         response.data?.destroy?.();
+        // An expired video token: the retry signs with a fresh one.
+        if (response.status === 403) this.signer.rejected?.(tsUrl);
         await this.downloadTs(tsUrlOriginal, outputPath, numRetries - 1);
       } else {
         response.data?.destroy?.();
@@ -686,6 +687,7 @@ class M3u8Downloader {
   }
 
   private async downloadKey(keyLine: string, numRetries: number): Promise<string | null> {
+    let keyRequestUrl: string | null = null;
     try {
       const match = keyLine.match(/URI=['"].*?['"]/);
       if (!match) return null;
@@ -702,7 +704,8 @@ class M3u8Downloader {
         trueKeyUrl = this.url.substring(0, this.url.lastIndexOf('/') + 1) + mayKeyUrl;
       }
 
-      const signedUrl = this.signer.sign(trueKeyUrl);
+      const signedUrl = await this.signer.sign(trueKeyUrl);
+      keyRequestUrl = signedUrl;
 
       const axiosInstance = this.getAxiosInstance();
       const response = await axiosInstance.get(signedUrl, {
@@ -719,6 +722,7 @@ class M3u8Downloader {
       return `${keyLine.split(midPart)[0]}URI="./${this.name}/key"${keyLine.split(midPart)[1] || ''}`;
     } catch (error) {
       log.error("Error downloading key:", error);
+      if (keyRequestUrl && isHttpError(error) && error.response?.status === 403) this.signer.rejected?.(keyRequestUrl);
 
       const keyPath = path.join(this.workDir, 'key');
       if (fs.existsSync(keyPath)) {

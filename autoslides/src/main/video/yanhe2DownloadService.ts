@@ -58,7 +58,7 @@ class Yanhe2HlsSigner implements HlsRequestSigner {
     return url;
   }
 
-  sign(url: string): string {
+  async sign(url: string): Promise<string> {
     // The playlist is the server's, but only aita's own `/play/` tree gets the account's signature.
     if (!isYanhe2PlayUrl(url)) throw new Error('Yanhe 2.0 playlist names a file outside /play/');
     return signYanhe2PlayUrl(url, this.identity, Date.now());

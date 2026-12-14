@@ -50,8 +50,13 @@ export class ProxyAuth {
     this.loginToken = token;
   }
 
-  /** Drop the cached video token so the next request fetches a fresh one. */
-  invalidateToken(): void {
+  /**
+   * Drop the cached video token so the next request fetches a fresh one. Given
+   * the token a request was refused with, drop it only if it is still the
+   * cached one: many requests refused together then fetch one new token.
+   */
+  invalidateToken(rejected?: string): void {
+    if (rejected !== undefined && this.tokenCache.videoToken !== rejected) return;
     this.tokenCache.videoToken = null;
   }
 
