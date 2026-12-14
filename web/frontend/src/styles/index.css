@@ -48,3 +48,8 @@ a {
 a:hover {
   text-decoration: underline;
 }
+
+/* Mourning mode on Home (App.vue sets the class): black and white. */
+html.mourning {
+  filter: grayscale(1);
+}

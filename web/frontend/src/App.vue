@@ -98,7 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watchEffect } from 'vue'
 import { useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
 import ConfirmHost from './components/ConfirmHost.vue'
 import FirstRunNotice from './components/FirstRunNotice.vue'
@@ -113,6 +113,7 @@ import { navigationStore, type NavTarget } from './stores/navigationStore'
 import { dialogStore } from './stores/dialogStore'
 import { onSlideStoreOutdated } from './lib/slideStore'
 import { i18n } from './i18n'
+import { mourningLine } from './lib/mourning'
 
 const { isSidebarCollapsed, activeNav, navigate } = navigationStore
 
@@ -125,6 +126,13 @@ const moreOpen = ref(false)
 
 const route = useRoute()
 const isFullPage = computed(() => route.meta.fullPage === true)
+
+// Mourning mode: Home only, the whole page in black and white. On the root
+// element, where a filter does not trap fixed-position dialogs.
+const mourning = mourningLine() !== null
+watchEffect(() => {
+  document.documentElement.classList.toggle('mourning', mourning && route.name === 'home')
+})
 
 // Notes + Slides need full-page KeepAlive so deep links share one instance.
 const FULLPAGE_CACHE_NAMES = ['NotesPage', 'SlidesPage']

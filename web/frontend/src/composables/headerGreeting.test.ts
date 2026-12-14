@@ -1,51 +1,91 @@
 import { describe, expect, it } from 'vitest'
-import { HEADER_GREETINGS, pickHeaderGreeting } from './headerGreeting'
+import { HEADER_GREETINGS, moonAge, pickHeaderGreeting } from './headerGreeting'
 
-// 2026-12-07 is a Monday.
-const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0, 0)
+const at = (month: number, day: number, hour: number) => new Date(2026, month - 1, day, hour, 0, 0)
 
 const MOONLIT = '今夜は月が綺麗ですね'
+const STARS = '星が綺麗ですね'
+
+/** Every line the pick can give at `now`, with the share of rolls it got. */
+const shares = (now: Date): Map<string, number> => {
+  const counts = new Map<string, number>()
+  const n = 1000
+  for (let i = 0; i < n; i++) {
+    const { text } = pickHeaderGreeting(now, () => i / n)
+    counts.set(text, (counts.get(text) ?? 0) + 1 / n)
+  }
+  return counts
+}
 
 describe('pickHeaderGreeting', () => {
-  it('draws only from general, the hour and the weekday', () => {
-    const seen = new Set<string>()
-    for (let i = 0; i < 200; i++) seen.add(pickHeaderGreeting(at(7, 9), () => i / 200).text)
-    expect(seen.has('Good morning')).toBe(true)
-    expect(seen.has('Happy Monday')).toBe(true)
-    expect(seen.has('Welcome')).toBe(true)
-    expect(seen.has('Good evening')).toBe(false)
-    expect(seen.has('Happy Friday')).toBe(false)
+  it('waits for each line’s hour and season', () => {
+    // 2026-04-08 is a Wednesday, at dawn in spring.
+    const spring = shares(at(4, 8, 5))
+    expect(spring.has('春はあけぼの')).toBe(true)
+    expect(spring.has('冬はつとめて')).toBe(false)
+    expect(spring.has(MOONLIT)).toBe(false)
+    expect(spring.has('Golden afternoon')).toBe(false)
+
+    // 2026-10-14 is a Wednesday, an autumn evening.
+    const autumn = shares(at(10, 14, 18))
+    expect(autumn.has('秋は夕暮れ')).toBe(true)
+    expect(autumn.has('Season of mists')).toBe(true)
+    expect(autumn.has('If Winter comes…')).toBe(false)
   })
 
-  it('has no time greeting between 4 and 5 a.m.', () => {
-    for (let i = 0; i < 100; i++) {
-      const { text } = pickHeaderGreeting(at(7, 4), () => i / 100)
-      expect(['Good morning', 'Hello, night owl', MOONLIT]).not.toContain(text)
+  it('keeps the moon line out at night, brighter at the full moon', () => {
+    // 2026-12-24 is near the full moon; 2026-12-09 is neither full nor new.
+    expect(moonAge(at(12, 24, 23))).toBeGreaterThan(13)
+    expect(moonAge(at(12, 24, 23))).toBeLessThan(16.5)
+    const full = shares(at(12, 24, 23)).get(MOONLIT) ?? 0
+    const plain = shares(at(12, 9, 23)).get(MOONLIT) ?? 0
+    expect(plain).toBeGreaterThan(0)
+    expect(full).toBeGreaterThan(plain * 2)
+  })
+
+  it('brings the stars out on moonless nights', () => {
+    // 2026-12-09 is about a new moon.
+    const age = moonAge(at(12, 9, 23))
+    expect(Math.min(age, 29.53 - age)).toBeLessThan(1.5)
+    const newMoon = shares(at(12, 9, 23)).get(STARS) ?? 0
+    const fullMoon = shares(at(12, 24, 23)).get(STARS) ?? 0
+    expect(newMoon).toBeGreaterThan(fullMoon * 2)
+  })
+
+  it('answers the full moon with the reply, and only then', () => {
+    expect(shares(at(12, 24, 23)).has('月はずっと綺麗でしたよ')).toBe(true)
+    expect(shares(at(12, 9, 23)).has('月はずっと綺麗でしたよ')).toBe(false)
+    expect(shares(at(12, 24, 10)).has('月はずっと綺麗でしたよ')).toBe(false)
+  })
+
+  it('always has a line to give', () => {
+    for (let month = 1; month <= 12; month++) {
+      for (let hour = 0; hour < 24; hour++) {
+        const texts = HEADER_GREETINGS.map((g) => g.text)
+        expect(texts).toContain(pickHeaderGreeting(at(month, 15, hour), () => 0).text)
+        expect(texts).toContain(pickHeaderGreeting(at(month, 15, hour), () => 0.999999).text)
+      }
     }
   })
 
-  it('returns a pool entry at the ends of the roll', () => {
-    const texts = HEADER_GREETINGS.map((g) => g.text)
-    expect(texts).toContain(pickHeaderGreeting(at(13, 23), () => 0).text)
-    expect(texts).toContain(pickHeaderGreeting(at(13, 23), () => 0.999999).text)
-  })
-
-  it('tags the Japanese night line as ja and leaves English untagged', () => {
-    const seen = new Map<string, string | undefined>()
+  it('tags Japanese as ja and leaves English untagged', () => {
+    const night = at(12, 24, 23)
     for (let i = 0; i < 200; i++) {
-      const g = pickHeaderGreeting(at(7, 23), () => i / 200)
-      seen.set(g.text, g.lang)
+      const g = pickHeaderGreeting(night, () => i / 200)
+      if (g.text === MOONLIT) expect(g.lang).toBe('ja')
+      if (g.text === 'Bright star') expect(g.lang).toBeUndefined()
     }
-    expect(seen.has(MOONLIT)).toBe(true)
-    expect(seen.get(MOONLIT)).toBe('ja')
-    expect(seen.get('Hello, night owl')).toBeUndefined()
   })
 
-  it('keeps every greeting short and nameless, English unless tagged', () => {
+  it('keeps every line short and nameless, English unless tagged', () => {
     for (const g of HEADER_GREETINGS) {
-      expect(g.text.length).toBeLessThanOrEqual(20)
       expect(g.text).not.toContain('{name}')
-      if (!g.lang) expect(g.text).toMatch(/^[\x20-\x7e]+$/)
+      if (g.lang === 'ja') {
+        expect(g.text.length).toBeLessThanOrEqual(11)
+      } else {
+        expect(g.text.length).toBeLessThanOrEqual(24)
+        expect(g.text).toMatch(/^[\x20-\x7e…]+$/)
+      }
     }
   })
 })

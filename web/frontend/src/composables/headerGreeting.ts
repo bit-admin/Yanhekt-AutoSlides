@@ -1,19 +1,28 @@
 /**
- * The short serif greeting to the right of the header search on Home.
- * English (one Japanese easter egg, tagged `lang: 'ja'` so it gets Japanese
- * glyphs, not Chinese) and never with a name: a short subset of the desktop
- * app's greetings, picked from the hour and the weekday.
+ * The short serif line to the right of the header search on Home: easter
+ * eggs, quotes in English and Japanese that mean more than they say
+ * (Japanese tagged `lang: 'ja'` so it gets Japanese glyphs, not Chinese),
+ * never with a name. Each line waits for its moment: the hour, the season,
+ * the moon.
  */
 
-type Bucket =
-  | 'general'
-  | 'morning' | 'afternoon' | 'evening' | 'night'
-  | 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
+type Time = 'dawn' | 'morning' | 'afternoon' | 'evening' | 'night'
+type Moon = 'full' | 'new'
+
+interface When {
+  /** Any of these hours' buckets. */
+  time?: readonly Time[]
+  /** Any of these months, 1–12. */
+  months?: readonly number[]
+  /** Within a day and a half of this phase. */
+  moon?: Moon
+}
 
 interface HeaderGreeting {
   text: string
-  bucket: Bucket
   weight: number
+  /** Every condition given must hold; none given means any time. */
+  when?: When
   /** Set when the text is not English; the line carries it as `lang`. */
   lang?: 'ja'
 }
@@ -23,49 +32,112 @@ export interface PickedGreeting {
   lang?: 'ja'
 }
 
+const SPRING = [3, 4, 5]
+const SUMMER = [6, 7, 8]
+const AUTUMN = [9, 10, 11]
+const WINTER = [12, 1, 2]
+
+/**
+ * Quotes that say more than their words, for those who know them. Each
+ * comment gives the source and what the line means between the lines.
+ */
 export const HEADER_GREETINGS: readonly HeaderGreeting[] = [
-  { text: 'Welcome', bucket: 'general', weight: 1 },
-  { text: 'Hey there', bucket: 'general', weight: 1 },
-  { text: "What's new?", bucket: 'general', weight: 1 },
-  { text: 'Back at it!', bucket: 'general', weight: 1 },
-  { text: 'Ready to learn?', bucket: 'general', weight: 1 },
-  { text: 'Never stop learning', bucket: 'general', weight: 1 },
+  // Any time.
+  // The Princess Bride: what Westley says every time he means "I love you".
+  { text: 'As you wish', weight: 2 },
+  // The Outsiders (from Frost's "Nothing Gold Can Stay"): stay as you are.
+  { text: 'Stay gold', weight: 1 },
+  // Soseki's first novel, by the man the moon line is told of.
+  { text: '吾輩は猫である', weight: 1, lang: 'ja' },
+  // The tea ceremony: this meeting will not come again, so treasure it.
+  { text: '一期一会', weight: 1, lang: 'ja' },
 
-  { text: 'Good morning', bucket: 'morning', weight: 2 },
-  { text: 'Good afternoon', bucket: 'afternoon', weight: 2 },
-  { text: 'How was your day?', bucket: 'afternoon', weight: 1 },
-  { text: 'Good evening', bucket: 'evening', weight: 2 },
-  { text: 'Evening', bucket: 'evening', weight: 1 },
-  { text: 'Hello, night owl', bucket: 'night', weight: 4 },
-  { text: '今夜は月が綺麗ですね', bucket: 'night', weight: 10, lang: 'ja' },
+  // The Pillow Book: each season's loveliest hour, at that hour.
+  { text: '春はあけぼの', weight: 8, lang: 'ja', when: { time: ['dawn'], months: SPRING } },
+  { text: '夏は夜', weight: 8, lang: 'ja', when: { time: ['night'], months: SUMMER } },
+  { text: '秋は夕暮れ', weight: 8, lang: 'ja', when: { time: ['evening'], months: AUTUMN } },
+  { text: '冬はつとめて', weight: 8, lang: 'ja', when: { time: ['dawn'], months: WINTER } },
 
-  { text: 'Happy Monday', bucket: 'monday', weight: 1 },
-  { text: 'Happy Tuesday', bucket: 'tuesday', weight: 1 },
-  { text: 'Happy Wednesday', bucket: 'wednesday', weight: 1 },
-  { text: 'Happy Thursday', bucket: 'thursday', weight: 1 },
-  { text: 'Happy Friday', bucket: 'friday', weight: 3 },
-  { text: 'Happy Saturday!', bucket: 'saturday', weight: 3 },
-  { text: 'Happy Sunday', bucket: 'sunday', weight: 3 },
-  { text: 'Sunday session?', bucket: 'sunday', weight: 3 },
+  // Morning.
+  // Romeo and Juliet: "It is the east, and Juliet is the sun", said of her.
+  { text: 'Juliet is the sun', weight: 2, when: { time: ['dawn', 'morning'] } },
+  // Meng Haoran, as Japan reads him: spring sleep that misses the dawn (you overslept).
+  { text: '春眠暁を覚えず', weight: 3, lang: 'ja', when: { time: ['morning'], months: SPRING } },
+
+  // Afternoon.
+  // Lewis Carroll: the boat trip on which he first told Alice's story.
+  { text: 'Golden afternoon', weight: 2, when: { time: ['afternoon'] } },
+  // Sonnet 18, "… to a summer's day?": you are lovelier.
+  { text: 'Shall I compare thee…', weight: 3, when: { time: ['afternoon'], months: SUMMER } },
+
+  // Evening and night: the moon line and its family. Soseki is said to
+  // have rendered "I love you" as 月が綺麗ですね; the replies and the other
+  // skies grew around it.
+  // The sunset: I want to know you better.
+  { text: '夕日が綺麗ですね', weight: 3, lang: 'ja', when: { time: ['evening'] } },
+  // The moon: I love you. Out every night, brightest near the full moon.
+  { text: '今夜は月が綺麗ですね', weight: 5, lang: 'ja', when: { time: ['night'] } },
+  { text: '今夜は月が綺麗ですね', weight: 15, lang: 'ja', when: { time: ['evening', 'night'], moon: 'full' } },
+  // The reply: I have loved you all along.
+  { text: '月はずっと綺麗でしたよ', weight: 4, lang: 'ja', when: { time: ['night'], moon: 'full' } },
+  // The stars: you do not know how I feel. They come out on moonless nights.
+  { text: '星が綺麗ですね', weight: 2, lang: 'ja', when: { time: ['night'] } },
+  { text: '星が綺麗ですね', weight: 8, lang: 'ja', when: { time: ['night'], moon: 'new' } },
+  // Keats, to Fanny Brawne: "Bright star, would I were stedfast as thou art".
+  { text: 'Bright star', weight: 2, when: { time: ['night'] } },
+  // Peter Pan: "… and straight on till morning", the way to Neverland.
+  { text: 'Second star to the right', weight: 2, when: { time: ['night'] } },
+  // Gone with the Wind's last line: whatever today was, there is tomorrow.
+  { text: 'Tomorrow is another day', weight: 2, when: { time: ['evening', 'night'] } },
+
+  // Seasons, any hour.
+  // The oldest English round: summer is coming in.
+  { text: 'Sumer is icumen in', weight: 2, when: { months: [5, 6] } },
+  // Keats, To Autumn: "… and mellow fruitfulness".
+  { text: 'Season of mists', weight: 1, when: { months: AUTUMN } },
+  // Shelley, Ode to the West Wind: "… can Spring be far behind?"
+  { text: 'If Winter comes…', weight: 1, when: { months: WINTER } },
 ]
 
-const DAYS: readonly Bucket[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+/** The hour's bucket. */
+const timeOf = (hour: number): Time => {
+  if (hour >= 4 && hour < 7) return 'dawn'
+  if (hour >= 7 && hour < 12) return 'morning'
+  if (hour >= 12 && hour < 17) return 'afternoon'
+  if (hour >= 17 && hour < 21) return 'evening'
+  return 'night'
+}
 
-/** The hour's bucket; 4–5 a.m. has none, so only general and day greetings. */
-const timeBucket = (hour: number): Bucket | null => {
-  if (hour >= 5 && hour < 12) return 'morning'
-  if (hour >= 12 && hour < 18) return 'afternoon'
-  if (hour >= 18 && hour < 21) return 'evening'
-  if (hour >= 21 || hour < 4) return 'night'
+/** A new moon (2000-01-06 18:14 UTC) and the mean synodic month. */
+const NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14)
+const SYNODIC_DAYS = 29.530588853
+const MOON_SLACK_DAYS = 1.5
+
+/** Days since the last new moon, 0 to the synodic month. */
+export const moonAge = (now: Date): number => {
+  const days = (now.getTime() - NEW_MOON_MS) / 86_400_000
+  return ((days % SYNODIC_DAYS) + SYNODIC_DAYS) % SYNODIC_DAYS
+}
+
+const moonOf = (now: Date): Moon | null => {
+  const age = moonAge(now)
+  if (Math.abs(age - SYNODIC_DAYS / 2) <= MOON_SLACK_DAYS) return 'full'
+  if (age <= MOON_SLACK_DAYS || age >= SYNODIC_DAYS - MOON_SLACK_DAYS) return 'new'
   return null
+}
+
+const holds = (when: When | undefined, now: Date): boolean => {
+  if (!when) return true
+  const month = now.getMonth() + 1
+  if (when.time && !when.time.includes(timeOf(now.getHours()))) return false
+  if (when.months && !when.months.includes(month)) return false
+  if (when.moon && moonOf(now) !== when.moon) return false
+  return true
 }
 
 /** `random` returns [0, 1), as Math.random does. */
 export const pickHeaderGreeting = (now: Date, random: () => number = Math.random): PickedGreeting => {
-  const active = new Set<Bucket>(['general', DAYS[now.getDay()]])
-  const time = timeBucket(now.getHours())
-  if (time) active.add(time)
-  const pool = HEADER_GREETINGS.filter((g) => active.has(g.bucket))
+  const pool = HEADER_GREETINGS.filter((g) => holds(g.when, now))
   const total = pool.reduce((sum, g) => sum + g.weight, 0)
   let roll = random() * total
   let picked = pool[pool.length - 1]

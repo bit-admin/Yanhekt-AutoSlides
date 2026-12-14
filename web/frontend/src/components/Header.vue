@@ -89,6 +89,7 @@
       <span
         v-if="route.name === 'home' && !isMobile && isLoggedIn"
         class="header-greeting"
+        :class="{ 'header-greeting--mourning': greeting.mourning }"
         :lang="greeting.lang"
       ><span class="header-greeting-text">{{ greeting.text }}</span></span>
 
@@ -231,13 +232,18 @@ import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
 import { pickHeaderGreeting } from '../composables/headerGreeting'
+import { mourningLine } from '../lib/mourning'
 import { useEdgeCountry } from '../composables/edgeCountry'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const { navigate, toggleSidebar } = navigationStore
 
 // Picked once per page load, so it does not change while the user is here.
-const greeting = pickHeaderGreeting(new Date())
+// Mourning mode's line takes its place.
+const mourningText = mourningLine()
+const greeting: { text: string; lang?: 'ja'; mourning?: boolean } = mourningText
+  ? { text: mourningText, mourning: true }
+  : pickHeaderGreeting(new Date())
 
 // Region marker beside the logo (mainland China shows HK).
 const edgeCountry = useEdgeCountry()
@@ -528,6 +534,12 @@ onUnmounted(() => {
   font-family: 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho, 'Noto Serif CJK JP', 'Noto Serif JP', serif;
   font-style: normal;
   letter-spacing: 0;
+}
+
+/* Mourning mode's line: upright and in no particular language, since a
+   slanted CJK face is a synthetic oblique. */
+.header-greeting--mourning {
+  font-style: normal;
 }
 
 @media (max-width: 1399px) {

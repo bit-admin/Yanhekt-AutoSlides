@@ -15,6 +15,11 @@ declare const __DEMO__: boolean;
  */
 declare const __PLACEMENT__: import("./lib/connection/placement").StampedPlacement;
 
+interface ImportMetaEnv {
+  /** Mourning mode's line (`lib/mourning.ts`); unset or blank is off. */
+  readonly VITE_MOURNING_LINE?: string;
+}
+
 declare module "*.vue" {
   import type { DefineComponent } from "vue";
   const component: DefineComponent<object, object, unknown>;

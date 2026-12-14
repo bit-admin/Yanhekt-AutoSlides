@@ -52,6 +52,8 @@ npm run deploy              # build + wrangler deploy
 
 `npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo build must run second.
 
+**Mourning mode** is a build-time setting: build with `VITE_MOURNING_LINE` set (in the shell or `web/frontend/.env.local`) and Home turns black and white, with that line in place of the header greeting. Unset or blank is off; the demo build ignores it. Turning it on or off means rebuilding and deploying.
+
 Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/**` and `shared/**`; `vitest.setup.ts` shims `localStorage` because modules read it at import time. They cover the resume seal, the Yanhekt golden signature, the `/api/yanhekt` and `/api/yanhe2` gates and allowlists (`createApp().request` + a stubbed `fetch`), the recorded-media routes (stubbed `caches` + `fetch`), the Index API (search, ranking, params and Yanhekt details against an in-memory `node:sqlite`), short links, and much of the SPA's logic.
 
 ---
