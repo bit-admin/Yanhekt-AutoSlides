@@ -5,6 +5,7 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { SLIDE_CLASSIFIER_RELEASE } from './src/main/ai/slideClassifierRelease';
 
@@ -22,6 +23,17 @@ function sparklePublicKey(): string {
   const { keys } = JSON.parse(fs.readFileSync(keysFile, 'utf8')) as { keys: { publicKey: string }[] };
   const der = crypto.createPublicKey(keys[0].publicKey).export({ format: 'der', type: 'spki' });
   return der.subarray(-32).toString('base64');
+}
+
+// The macOS code-signing identity (name or SHA-1 hash): $AUTOSLIDES_MAC_SIGN_IDENTITY
+// in CI, else ~/.config/autoslides/mac-sign-identity.txt on a local Mac, else
+// '-' (ad-hoc). See postPackage.
+function macSignIdentity(): string {
+  const fromEnv = process.env.AUTOSLIDES_MAC_SIGN_IDENTITY?.trim();
+  if (fromEnv) return fromEnv;
+  const file = path.join(os.homedir(), '.config/autoslides/mac-sign-identity.txt');
+  const fromFile = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
+  return fromFile || '-';
 }
 
 const SPARKLE_SCRIPT = path.join(__dirname, 'scripts/sparkle.mjs');
@@ -126,12 +138,19 @@ const config: ForgeConfig = {
     // signature is invalid ("Info.plist=not bound", identifier
     // com.github.Electron). macOS privacy protection then cannot attribute a
     // Downloads prompt or grant to the app and denies with EPERM. Re-sign the
-    // whole bundle ad-hoc and refuse to ship one that fails strict verification.
+    // whole bundle and refuse to ship one that fails strict verification.
     //
-    // No hardened runtime: ad-hoc signing plus library validation would reject
-    // the unpacked native modules. An ad-hoc identity still changes every
-    // release, so macOS may ask for folder access again after an update — only
-    // a Developer ID certificate avoids that.
+    // macSignIdentity() names a code-signing identity in the keychain search
+    // list (the release workflow imports the project's self-signed
+    // certificate; a local Mac has it in the login keychain). The same certificate on
+    // every release keeps the app's designated requirement stable, so macOS
+    // keeps folder grants and keychain access across updates. Without one, the
+    // bundle is signed ad-hoc, whose identity changes every build. Neither
+    // passes Gatekeeper; that needs a Developer ID and notarisation.
+    //
+    // No hardened runtime: library validation needs a Team ID, which neither
+    // ad-hoc nor a self-signed certificate has, and would reject the unpacked
+    // native modules.
     postPackage: async (_forgeConfig, { platform, arch, outputPaths }) => {
       for (const outputPath of outputPaths) {
         const appPath = path.join(outputPath, 'AutoSlides.app');
@@ -168,14 +187,22 @@ const config: ForgeConfig = {
             if (!fs.existsSync(source)) throw new Error(`postPackage: Electron's ${from} is missing next to the app`);
             fs.copyFileSync(source, path.join(resources, to));
           }
-          // ditto keeps the framework's symlinks. The re-sign below covers it
-          // ad-hoc; Sparkle only needs the new app's signature to be valid.
+          // ditto keeps the framework's symlinks. The re-sign below covers it;
+          // Sparkle only needs the new app's signature to be valid.
           const frameworks = path.join(appPath, 'Contents/Frameworks');
           execFileSync('ditto', [
             path.join(__dirname, 'vendor/sparkle/Sparkle.framework'),
             path.join(frameworks, 'Sparkle.framework'),
           ], { stdio: 'inherit' });
-          execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], { stdio: 'inherit' });
+          const identity = macSignIdentity();
+          // No secure timestamp: that comes from Apple's timestamp service,
+          // for Apple-issued certificates only.
+          execFileSync('codesign', ['--force', '--deep', '--timestamp=none', '--sign', identity, appPath], { stdio: 'inherit' });
+          if (identity !== '-') {
+            // The designated requirement in the build log: it must name the
+            // same certificate hash from release to release.
+            execFileSync('codesign', ['--display', '--requirements', '-', appPath], { stdio: 'inherit' });
+          }
           execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath], { stdio: 'inherit' });
         }
       }

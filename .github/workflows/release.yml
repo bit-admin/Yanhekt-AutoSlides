@@ -204,10 +204,40 @@ jobs:
         INDEX_CLIENT_IDENTITY: ${{ secrets.INDEX_CLIENT_IDENTITY }}
       run: npm run index-bundle
 
+    # The project's self-signed code-signing certificate, as a base64 .p12
+    # (MAC_SIGN_P12) and its password (MAC_SIGN_P12_PASSWORD), goes into a
+    # throwaway keychain; postPackage signs with it through
+    # AUTOSLIDES_MAC_SIGN_IDENTITY (its SHA-1 hash). Without the secret the
+    # app is signed ad-hoc, as before. It is not a Developer ID, so users
+    # still strip quarantine themselves (README).
+    - name: Import macOS signing certificate
+      env:
+        MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+        MAC_SIGN_P12_PASSWORD: ${{ secrets.MAC_SIGN_P12_PASSWORD }}
+      run: |
+        if [ -z "$MAC_SIGN_P12" ]; then
+          echo "::warning::MAC_SIGN_P12 is not set; the app is signed ad-hoc"
+          exit 0
+        fi
+        keychain="$RUNNER_TEMP/autoslides-signing.keychain-db"
+        keychain_password="$(openssl rand -hex 24)"
+        p12="$RUNNER_TEMP/autoslides-signing.p12"
+        security create-keychain -p "$keychain_password" "$keychain"
+        security set-keychain-settings -lut 21600 "$keychain"
+        security unlock-keychain -p "$keychain_password" "$keychain"
+        printf '%s' "$MAC_SIGN_P12" | base64 --decode > "$p12"
+        security import "$p12" -k "$keychain" -P "$MAC_SIGN_P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+        rm -f "$p12"
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+        security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+        # Self-signed, so not trusted: find-identity without -v still lists it.
+        hashes="$(security find-identity -p codesigning "$keychain" | awk '/^ *[0-9]+\)/ { print $2 }' | sort -u)"
+        count="$(printf '%s\n' "$hashes" | grep -c . || true)"
+        [ "$count" -eq 1 ] || { echo "::error::expected one code-signing identity in MAC_SIGN_P12, found $count"; exit 1; }
+        echo "AUTOSLIDES_MAC_SIGN_IDENTITY=$hashes" >> "$GITHUB_ENV"
+
     - name: Build DMG
       # Same transient-500 exposure as the Windows job — see the note there.
-      # Forge's postPackage hook re-signs the app ad-hoc; there is no
-      # Developer ID, so users strip quarantine themselves (README).
       working-directory: autoslides
       env:
         CSC_IDENTITY_AUTO_DISCOVERY: false

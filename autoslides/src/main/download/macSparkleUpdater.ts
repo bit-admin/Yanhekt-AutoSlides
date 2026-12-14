@@ -10,7 +10,8 @@
 //   version when the release has one, else the full DMG.
 // - Sparkle checks the archive's EdDSA signature against SUPublicEDKey, the
 //   project's update signing key (forge.config.ts). It requires the new app's
-//   code signature to be valid, not to match, so ad-hoc builds update.
+//   code signature to be valid, not to match, so ad-hoc builds update and
+//   the move from ad-hoc to the self-signed certificate is allowed.
 // - Once extracted, Sparkle's installer waits and installs when the app
 //   quits. "Restart to Update" asks it to install now and relaunch.
 // - Sparkle's own windows never show: the bridge

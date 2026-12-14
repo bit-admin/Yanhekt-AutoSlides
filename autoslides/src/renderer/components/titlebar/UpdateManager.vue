@@ -91,8 +91,10 @@
             <p v-if="releaseInfo?.inPlaceUpdate" class="complete-hint">
               {{ $t('titlebar.updateModal.installsOnQuit') }}
             </p>
-            <!-- Each release has a new ad-hoc signature, so the keychain asks
-                 again for the key that encrypts saved cookies. -->
+            <!-- An ad-hoc signature changes every release, so the keychain asks
+                 again for the key that encrypts saved cookies. A release
+                 signed with the same certificate as the installed one does
+                 not ask, but the first signed update still does. -->
             <p v-if="isMacOS" class="complete-hint">
               {{ $t('titlebar.updateModal.macKeychainNotice') }}
             </p>

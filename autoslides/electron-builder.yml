@@ -21,7 +21,7 @@ protocols:
       - autoslides
 
 # macOS configuration (npm run make:mac). The app comes from Forge, whose
-# postPackage hook already re-signs it ad-hoc (forge.config.ts); identity null
+# postPackage hook already re-signs it (forge.config.ts); identity null
 # keeps electron-builder from signing it again.
 mac:
   target:
