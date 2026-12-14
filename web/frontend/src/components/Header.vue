@@ -26,6 +26,7 @@
           </svg>
         </div>
         <span class="logo-text">AutoSlides</span>
+        <span v-if="edgeCountry" class="logo-country">{{ edgeCountry }}</span>
       </div>
     </div>
 
@@ -230,12 +231,16 @@ import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
 import { pickHeaderGreeting } from '../composables/headerGreeting'
+import { useEdgeCountry } from '../composables/edgeCountry'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const { navigate, toggleSidebar } = navigationStore
 
 // Picked once per page load, so it does not change while the user is here.
 const greeting = pickHeaderGreeting(new Date())
+
+// Region marker beside the logo (mainland China shows HK).
+const edgeCountry = useEdgeCountry()
 
 // Desktop-only (hidden on mobile, where the bottom nav takes over): the
 // hamburger collapses/expands the sidebar rail.
@@ -447,6 +452,17 @@ onUnmounted(() => {
   /* The font's box sits high: drop it so the ink centres on the icon. */
   margin-top: 0.25rem;
   color: var(--text-primary);
+}
+
+/* The region marker, as YouTube does it: small, muted, raised to the
+   wordmark's cap height and tucked against its last letter. */
+.logo-country {
+  align-self: flex-start;
+  margin-top: 0.125rem;
+  margin-left: 0.0625rem;
+  font-size: 0.625rem;
+  line-height: 1;
+  color: var(--text-secondary);
 }
 
 /* Centered Pill Search Bar */
