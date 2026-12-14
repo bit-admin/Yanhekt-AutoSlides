@@ -127,7 +127,12 @@
       <!-- Queue status + full-width progress sit above the footer (Slides progress strip). -->
       <div v-if="queue.hasWork.value" class="queue-status">
         <div class="queue-status-main">
-          <template v-if="activeJob">
+          <template v-if="batch.total > 1 && batch.running > 0">
+            <span class="queue-label">{{ $t('lectures.makingVideos') }}</span>
+            <span class="queue-name" :title="runningNames">{{ $t('lectures.makingVideosDone', { done: batch.done, total: batch.total }) }}</span>
+            <span class="queue-pct">{{ batch.percent }}%</span>
+          </template>
+          <template v-else-if="activeJob">
             <span class="queue-label">{{ $t('lectures.makingVideo') }}</span>
             <span class="queue-name" :title="activeJob.target.displayName">{{ activeJob.target.displayName }}</span>
             <span class="queue-pct">{{ activeJob.progress }}%</span>
@@ -141,12 +146,12 @@
         </div>
         <div class="queue-status-actions">
           <button
-            v-if="activeJob"
+            v-if="batch.running > 0"
             type="button"
             class="btn"
             @click="() => queue.cancelCurrent()"
           >
-            {{ queue.queuedCount.value > 0 ? $t('lectures.cancelAllVideos', { count: queue.queuedCount.value + 1 }) : $t('lectures.cancelMakeVideo') }}
+            {{ pendingVideos > 1 ? $t('lectures.cancelAllVideos') : $t('lectures.cancelMakeVideo') }}
           </button>
         </div>
       </div>
@@ -169,7 +174,14 @@
         </div>
       </div>
       <div
-        v-if="activeJob"
+        v-if="batch.total > 1 && batch.running > 0"
+        class="progress-bar-container"
+        :title="`${runningNames} — ${batch.percent}%`"
+      >
+        <div class="footer-progress-fill" :style="{ width: `${batch.percent}%` }"></div>
+      </div>
+      <div
+        v-else-if="activeJob"
         class="progress-bar-container"
         :title="`${activeJob.target.displayName} — ${activeJob.progress}%`"
       >
@@ -286,6 +298,9 @@ const {
 } = useLectureLibrary(videos, subtitles)
 
 const activeJob = computed(() => queue.activeJob.value)
+const batch = computed(() => queue.batch.value)
+const pendingVideos = computed(() => batch.value.running + queue.queuedCount.value)
+const runningNames = computed(() => queue.runningJobs.value.map((job) => job.target.displayName).join('\n'))
 
 const showLibraryLoading = computed(() => {
   if (isLoading.value && videos.value.length === 0) return true
@@ -361,9 +376,9 @@ const openRename = () => {
   showRenameModal.value = true
 }
 
-const onMakeVideoStart = (options: SlideVideoOptions) => {
+const onMakeVideoStart = (options: SlideVideoOptions, parallel: number) => {
   if (!canMakeVideo.value) return
-  const added = queue.enqueue(selectedSlideVideos.value.targets, options)
+  const added = queue.enqueue(selectedSlideVideos.value.targets, options, parallel)
   if (added === 0) {
     void window.electronAPI.dialog?.showMessageBox?.({ type: 'info', message: t('lectures.makeVideoAlreadyQueued') })
   }

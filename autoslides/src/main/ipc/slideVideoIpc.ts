@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { IpcServices } from './types';
 import { expandTilde, hasTraversalSegment, isPathInsideRoot } from '@main/infra/pathUtils';
@@ -10,8 +11,10 @@ import {
   SLIDE_VIDEO_AUDIO_BITRATES,
   SLIDE_VIDEO_AUDIO_FILTERS,
   SLIDE_VIDEO_CRFS,
+  SLIDE_VIDEO_MAX_PARALLEL,
   SLIDE_VIDEO_REPEATS,
   SLIDE_VIDEO_RESOLUTIONS,
+  slideVideoEncoderThreads,
   type SlideVideoOptions,
 } from '@common/slideVideo';
 import { isLectureAudioExt, isLectureVideoExt } from '@common/lectureVideoNaming';
@@ -25,6 +28,20 @@ export interface SlideVideoRequest {
   /** The session's classroom mic `.aac`, when one is on disk. */
   micPath?: string | null;
   options?: Partial<SlideVideoOptions>;
+  /** The queue's id for this video, echoed on its progress events. */
+  jobId?: string;
+  /** How many videos the queue makes at once (sets each one's encoder threads). */
+  parallel?: number;
+}
+
+/** Cores and memory, for the Make Video menu's choice of how many at once. */
+export interface SlideVideoCapacity {
+  cores: number;
+  totalMemoryBytes: number;
+}
+
+function cpuCount(): number {
+  return typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
 }
 
 function normalizeOptions(raw: Partial<SlideVideoOptions> | undefined): SlideVideoOptions {
@@ -66,9 +83,15 @@ export function registerSlideVideoIpcHandlers(services: IpcServices): void {
     const audioPath = options.audioSource === 'mic' ? mic ?? screen : screen ?? mic;
     if (!audioPath) throw new Error('No screen recording or classroom mic audio for this session');
 
+    const jobId = typeof request.jobId === 'string' ? request.jobId.slice(0, 100) : undefined;
+    const parallel = Number.isInteger(request.parallel)
+      ? Math.min(SLIDE_VIDEO_MAX_PARALLEL, Math.max(1, request.parallel!))
+      : 1;
+    const encoderThreads = slideVideoEncoderThreads(parallel, cpuCount());
+
     try {
-      return await slideVideoService.make({ slidesFolder: folder, timeline, audioPath, options }, (progress) => {
-        if (!event.sender.isDestroyed()) event.sender.send('slideVideo:progress', progress);
+      return await slideVideoService.make({ slidesFolder: folder, timeline, audioPath, options, encoderThreads }, (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send('slideVideo:progress', { ...progress, jobId });
       });
     } catch (error) {
       if (!(error instanceof SlideVideoCancelledError)) log.error('Slide video failed:', folder, error);
@@ -78,4 +101,8 @@ export function registerSlideVideoIpcHandlers(services: IpcServices): void {
 
   ipcMain.handle('slideVideo:cancel', async () => slideVideoService.cancel());
   ipcMain.handle('slideVideo:isActive', async () => slideVideoService.isActive());
+  ipcMain.handle('slideVideo:capacity', async (): Promise<SlideVideoCapacity> => ({
+    cores: cpuCount(),
+    totalMemoryBytes: os.totalmem(),
+  }));
 }

@@ -38,7 +38,7 @@
     </div>
 
     <div class="make-video-actions">
-      <WorkspaceExportOptions :label="`CRF ${options.crf} · ${options.audioBitrateKbps} kbps`" :disabled="!isSelectMode">
+      <WorkspaceExportOptions :label="optionsLabel" :disabled="!isSelectMode">
         <template #icon>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h3m4 0h9M9 3v6m8 0v6m-6 0v6"/>
@@ -64,6 +64,25 @@
             </label>
           </div>
         </div>
+
+        <div
+          v-if="parallelPlan && parallelPlan.choices.length > 1"
+          class="export-menu-section"
+          role="radiogroup"
+          :aria-label="$t('lectures.makeVideoParallel')"
+          :title="$t('lectures.makeVideoParallelHint')"
+        >
+          <span class="export-menu-section-label">{{ $t('lectures.makeVideoParallel') }}</span>
+          <div class="mode-segmented">
+            <label v-for="count in parallelPlan.choices" :key="count" class="mode-option">
+              <input type="radio" name="slide-video-parallel" :checked="count === parallel" :value="count" @change="chosenParallel = count" />
+              <span>{{ count }}</span>
+            </label>
+          </div>
+          <p v-if="parallel > parallelPlan.recommended" class="parallel-warning" role="status">
+            {{ $t('lectures.makeVideoParallelWarning', { count: parallelPlan.recommended }) }}
+          </p>
+        </div>
       </WorkspaceExportOptions>
 
       <div :title="$t(actionHintKey)">
@@ -72,7 +91,7 @@
           class="btn btn--primary"
           :disabled="!canMakeVideo"
           :aria-describedby="skipNoticeId"
-          @click="emit('start', { ...options })"
+          @click="emit('start', { ...options }, parallel)"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2" y="5" width="14" height="14" rx="2"/>
@@ -86,7 +105,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   DEFAULT_SLIDE_VIDEO_OPTIONS,
@@ -94,6 +113,7 @@ import {
   SLIDE_VIDEO_CRFS,
   SLIDE_VIDEO_REPEATS,
   SLIDE_VIDEO_RESOLUTIONS,
+  slideVideoParallelPlan,
   type SlideVideoOptions,
 } from '@common/slideVideo'
 import WorkspaceExportOptions from '../shell/WorkspaceExportOptions.vue'
@@ -105,11 +125,36 @@ const props = defineProps<{
   skipNoticeId?: string
 }>()
 const emit = defineEmits<{
-  (e: 'start', options: SlideVideoOptions): void
+  (e: 'start', options: SlideVideoOptions, parallel: number): void
 }>()
 
 // Like the Slides export row, these options are only kept for the page session.
 const options = reactive<SlideVideoOptions>({ ...DEFAULT_SLIDE_VIDEO_OPTIONS })
+
+// How many videos at once: the recommendation for this machine and resolution
+// until the user picks a number. Never saved (owner).
+const capacity = ref<{ cores: number; totalMemoryBytes: number } | null>(null)
+const chosenParallel = ref<number | null>(null)
+const parallelPlan = computed(() =>
+  capacity.value ? slideVideoParallelPlan(capacity.value.cores, capacity.value.totalMemoryBytes, options.resolution) : null,
+)
+const parallel = computed(() => {
+  const plan = parallelPlan.value
+  if (!plan) return 1
+  return chosenParallel.value != null && plan.choices.includes(chosenParallel.value) ? chosenParallel.value : plan.recommended
+})
+const optionsLabel = computed(() => {
+  const label = `CRF ${options.crf} · ${options.audioBitrateKbps} kbps`
+  return parallel.value > 1 ? `${label} · ${t('lectures.makeVideoParallelShort', { count: parallel.value })}` : label
+})
+
+onMounted(async () => {
+  try {
+    capacity.value = await window.electronAPI.slideVideo.capacity()
+  } catch {
+    capacity.value = null // one at a time, as before
+  }
+})
 const actionHintKey = computed(() => {
   if (!props.isSelectMode) return 'lectures.makeVideoSelectFirst'
   return props.canMakeVideo ? 'lectures.makeVideoHelp' : 'lectures.makeVideoNeeds'
@@ -128,6 +173,14 @@ const repeatLabel = (seconds: number): string =>
 <style scoped>
 .export-bar {
   flex-shrink: 0;
+}
+
+.parallel-warning {
+  max-width: 16rem;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-warning);
 }
 
 .video-config {

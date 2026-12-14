@@ -280,6 +280,8 @@ export function slideVideoFfmpegArgs(input: {
   height: number
   durationSeconds: number
   options: SlideVideoOptions
+  /** x264 threads; null or absent lets x264 choose (one per core). */
+  encoderThreads?: number | null
 }): string[] {
   const { width: w, height: h, options } = input
   const metadataInput = input.audioPath ? 2 : 1
@@ -303,7 +305,9 @@ export function slideVideoFfmpegArgs(input: {
       'format=yuv420p',
     ].join(','),
     '-fps_mode', 'vfr',
-    '-c:v', 'libx264', '-preset', 'slow', '-tune', 'stillimage', '-crf', String(options.crf),
+    '-c:v', 'libx264',
+    ...(input.encoderThreads ? ['-threads:v', String(input.encoderThreads)] : []),
+    '-preset', 'slow', '-tune', 'stillimage', '-crf', String(options.crf),
     '-bf', '0',
     // Keyframes come from scene cuts (slide changes); repeats are tiny P-frames.
     '-x264-params', 'keyint=600:min-keyint=1:scenecut=40',
@@ -324,4 +328,52 @@ export function slideVideoFfmpegArgs(input: {
   }
   args.push('-t', input.durationSeconds.toFixed(3), '-movflags', '+faststart', input.outputPath)
   return args
+}
+
+// --- Several videos at once ----------------------------------------------------
+// One video's audio (speech filters, then Opus) runs on one core whatever the
+// machine, so a batch uses more cores by making several videos at once. Each
+// FFmpeg also holds frames for x264: about 0.5 GB at 1080p with few encoder
+// threads, about 0.8 GB with x264's default of one thread per core.
+
+/** The most videos made at once that the menu offers. */
+export const SLIDE_VIDEO_MAX_PARALLEL = 8
+/** Choices offered, before the machine's limit. */
+const SLIDE_VIDEO_PARALLEL_STEPS = [1, 2, 3, 4, 6, 8]
+/** Peak memory of one video at 1080p with few encoder threads, rounded up. */
+const JOB_MEMORY_1080P = 0.6 * 1024 ** 3
+/** Share of the machine's memory the recommendation may plan on. */
+const MEMORY_SHARE = 0.25
+
+/** Estimated peak memory of one video, by output height ('source' is planned as 1080p, the usual slide size). */
+export function slideVideoJobMemoryBytes(resolution: SlideVideoResolution): number {
+  const height = resolution === 'source' ? 1080 : Number(resolution)
+  return Math.max(0.25 * 1024 ** 3, JOB_MEMORY_1080P * (height / 1080) ** 2)
+}
+
+export interface SlideVideoParallelPlan {
+  /** Half the cores, at most 4, and no more than a quarter of the memory allows. */
+  recommended: number
+  /** What the menu offers: up to one fewer than the cores (at most 8), always including `recommended`. */
+  choices: number[]
+}
+
+export function slideVideoParallelPlan(cores: number, totalMemoryBytes: number, resolution: SlideVideoResolution): SlideVideoParallelPlan {
+  const safeCores = Math.max(1, Math.floor(cores) || 1)
+  const memoryLimit = Math.max(1, Math.floor((totalMemoryBytes * MEMORY_SHARE) / slideVideoJobMemoryBytes(resolution)))
+  const recommended = Math.max(1, Math.min(4, Math.floor(safeCores / 2), memoryLimit))
+  const ceiling = Math.max(recommended, Math.min(SLIDE_VIDEO_MAX_PARALLEL, safeCores - 1))
+  const choices = SLIDE_VIDEO_PARALLEL_STEPS.filter((n) => n <= ceiling)
+  if (!choices.includes(recommended)) choices.push(recommended)
+  return { recommended, choices: choices.sort((a, b) => a - b) }
+}
+
+/**
+ * x264 threads for each video when `parallel` run at once: their share of half
+ * the cores, at least 2 (fewer threads hold fewer frames). One at a time keeps
+ * x264's own choice, so a single video is made exactly as before.
+ */
+export function slideVideoEncoderThreads(parallel: number, cores: number): number | null {
+  if (!(parallel > 1)) return null
+  return Math.max(2, Math.floor(Math.max(1, cores) / 2 / parallel))
 }

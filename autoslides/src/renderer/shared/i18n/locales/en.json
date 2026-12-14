@@ -1555,7 +1555,7 @@
     "yanhe2Curriculum": "Curriculum"
   },
   "lectures": {
-    "cancelAllVideos": "Cancel All ({count})",
+    "cancelAllVideos": "Cancel All",
     "videosCancelled": "Cancelled {count} video. | Cancelled {count} videos.",
     "refresh": "Refresh",
     "select": "Select",
@@ -1696,7 +1696,13 @@
       "otherApp": "Other…",
       "showInFinder": "Show in Finder",
       "showInFolder": "Show in Folder"
-    }
+    },
+    "makeVideoParallel": "Videos at Once",
+    "makeVideoParallelHint": "How many videos are made at the same time. Each one’s audio uses about one processor core.",
+    "makeVideoParallelWarning": "More than {count} at once may slow this computer down or run it short of memory.",
+    "makeVideoParallelShort": "{count} at once",
+    "makingVideos": "Making videos",
+    "makingVideosDone": "{done} of {total} done"
   },
   "developer": {
     "singleMode": "Frame",

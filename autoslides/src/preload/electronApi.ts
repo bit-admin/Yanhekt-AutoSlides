@@ -327,12 +327,23 @@ export interface SlideVideoRequest {
   /** The session's classroom mic `.aac`, when one is on disk. */
   micPath?: string | null;
   options?: Partial<SlideVideoOptions>;
+  /** The queue's id for this video, echoed on its progress events. */
+  jobId?: string;
+  /** How many videos the queue makes at once. */
+  parallel?: number;
 }
 
 export interface SlideVideoProgress {
   phase: 'preparing' | 'encoding' | 'finishing';
   /** 0–100. */
   percent: number;
+  /** The request's `jobId`. */
+  jobId?: string;
+}
+
+export interface SlideVideoCapacity {
+  cores: number;
+  totalMemoryBytes: number;
 }
 
 export interface SlideVideoResult {
@@ -767,6 +778,8 @@ export interface ElectronAPI {
     make: (request: SlideVideoRequest) => Promise<SlideVideoResult>;
     cancel: () => Promise<boolean>;
     isActive: () => Promise<boolean>;
+    /** Cores and total memory, for choosing how many videos to make at once. */
+    capacity: () => Promise<SlideVideoCapacity>;
     onProgress: (callback: (progress: SlideVideoProgress) => void) => () => void;
   };
 

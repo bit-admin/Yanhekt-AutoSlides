@@ -6,7 +6,10 @@ import {
   planSlideVideo,
   slideVideoCanvas,
   slideVideoConcatList,
+  slideVideoEncoderThreads,
   slideVideoFfmpegArgs,
+  slideVideoJobMemoryBytes,
+  slideVideoParallelPlan,
   slideVideoMetadata,
   slideVideoOrigin,
   slideVideoSegments,
@@ -180,5 +183,53 @@ describe('FFmpeg inputs', () => {
     expect(parseFfmpegProbe(stderr)).toEqual({ durationSeconds: 5940.12, hasAudio: true })
     expect(parseFfmpegProbe('Duration: N/A\n  Stream #0:0: Video: png')).toEqual({ durationSeconds: null, hasAudio: false })
     expect(lastFfmpegTime('size=1kB time=00:00:01.00 x\rsize=2kB time=01:02:03.50 x')).toBe(3723.5)
+  })
+})
+
+describe('several videos at once', () => {
+  const GB = 1024 ** 3
+
+  it('recommends half the cores, at most 4, within a quarter of the memory', () => {
+    expect(slideVideoParallelPlan(10, 16 * GB, '1080').recommended).toBe(4)
+    expect(slideVideoParallelPlan(4, 16 * GB, '1080').recommended).toBe(2)
+    expect(slideVideoParallelPlan(18, 32 * GB, 'source').recommended).toBe(4)
+    // 8 GB: a quarter is 2 GB, three 1080p videos at 0.6 GB.
+    expect(slideVideoParallelPlan(10, 8 * GB, '1080').recommended).toBe(3)
+    // Smaller output holds less.
+    expect(slideVideoParallelPlan(10, 4 * GB, '720').recommended).toBeGreaterThan(slideVideoParallelPlan(10, 4 * GB, '1080').recommended)
+    expect(slideVideoParallelPlan(1, 1 * GB, '1080').recommended).toBe(1)
+  })
+
+  it('offers up to one fewer than the cores, at most 8, always with the recommendation', () => {
+    expect(slideVideoParallelPlan(10, 16 * GB, '1080').choices).toEqual([1, 2, 3, 4, 6, 8])
+    expect(slideVideoParallelPlan(4, 16 * GB, '1080').choices).toEqual([1, 2, 3])
+    expect(slideVideoParallelPlan(5, 16 * GB, '1080').choices).toEqual([1, 2, 3, 4])
+    expect(slideVideoParallelPlan(1, 16 * GB, '1080').choices).toEqual([1])
+    expect(slideVideoParallelPlan(2, 16 * GB, '1080').choices).toEqual([1])
+  })
+
+  it('plans 1080p memory from the measured peak, scaled by output size', () => {
+    expect(slideVideoJobMemoryBytes('1080')).toBeCloseTo(0.6 * GB)
+    expect(slideVideoJobMemoryBytes('source')).toBe(slideVideoJobMemoryBytes('1080'))
+    expect(slideVideoJobMemoryBytes('480')).toBe(0.25 * GB)
+  })
+
+  it('gives each video a share of half the cores when several run, and leaves one alone to x264', () => {
+    expect(slideVideoEncoderThreads(1, 10)).toBeNull()
+    expect(slideVideoEncoderThreads(2, 18)).toBe(4)
+    expect(slideVideoEncoderThreads(4, 10)).toBe(2)
+    expect(slideVideoEncoderThreads(8, 4)).toBe(2)
+  })
+
+  it('passes encoder threads to x264 only when set', () => {
+    const base = {
+      concatPath: '/t/s.ffconcat', audioPath: null, metadataPath: '/t/m.txt', outputPath: '/o.mp4',
+      width: 1920, height: 1080, durationSeconds: 10, options: DEFAULT_SLIDE_VIDEO_OPTIONS,
+    }
+    expect(slideVideoFfmpegArgs(base)).not.toContain('-threads:v')
+    expect(slideVideoFfmpegArgs({ ...base, encoderThreads: null })).toEqual(slideVideoFfmpegArgs(base))
+    const args = slideVideoFfmpegArgs({ ...base, encoderThreads: 2 })
+    expect(args[args.indexOf('-threads:v') + 1]).toBe('2')
+    expect(args.indexOf('-threads:v')).toBe(args.indexOf('-c:v') + 2)
   })
 })

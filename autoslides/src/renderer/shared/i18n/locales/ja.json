@@ -1555,7 +1555,7 @@
     "yanhe2Curriculum": "カリキュラム"
   },
   "lectures": {
-    "cancelAllVideos": "すべてキャンセル（{count}）",
+    "cancelAllVideos": "すべてキャンセル",
     "videosCancelled": "{count} 本の動画をキャンセルしました。",
     "refresh": "更新",
     "select": "選択",
@@ -1696,7 +1696,13 @@
       "otherApp": "その他…",
       "showInFinder": "Finder で表示",
       "showInFolder": "フォルダーで表示"
-    }
+    },
+    "makeVideoParallel": "同時作成数",
+    "makeVideoParallelHint": "同時に作成する動画の数です。各動画の音声処理はプロセッサのコアを約 1 つ使います。",
+    "makeVideoParallelWarning": "{count} 本を超えて同時に作成すると、コンピュータの動作が遅くなったり、メモリが不足したりすることがあります。",
+    "makeVideoParallelShort": "同時 {count} 本",
+    "makingVideos": "動画を作成中",
+    "makingVideosDone": "{total} 本中 {done} 本完了"
   },
   "developer": {
     "singleMode": "フレーム",

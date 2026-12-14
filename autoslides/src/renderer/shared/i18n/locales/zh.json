@@ -1555,7 +1555,7 @@
     "yanhe2Curriculum": "课程"
   },
   "lectures": {
-    "cancelAllVideos": "全部取消（{count}）",
+    "cancelAllVideos": "全部取消",
     "videosCancelled": "已取消 {count} 个视频。",
     "refresh": "刷新",
     "select": "选择",
@@ -1696,7 +1696,13 @@
       "otherApp": "其他…",
       "showInFinder": "在访达中显示",
       "showInFolder": "在文件夹中显示"
-    }
+    },
+    "makeVideoParallel": "同时生成",
+    "makeVideoParallelHint": "同时生成的视频数量。每个视频的音频处理约占用一个处理器核心。",
+    "makeVideoParallelWarning": "同时超过 {count} 个可能会让电脑变慢或内存不足。",
+    "makeVideoParallelShort": "同时 {count} 个",
+    "makingVideos": "正在生成视频",
+    "makingVideosDone": "已完成 {done}/{total}"
   },
   "developer": {
     "singleMode": "画面",

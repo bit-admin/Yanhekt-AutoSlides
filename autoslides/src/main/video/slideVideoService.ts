@@ -28,6 +28,7 @@ import {
   slideVideoOrigin,
   slideVideoSegments,
   sortSlideImages,
+  SLIDE_VIDEO_MAX_PARALLEL,
   type SlideVideoOptions,
   type SlideVideoProbe,
 } from '@common/slideVideo';
@@ -47,6 +48,8 @@ export interface SlideVideoJob {
   /** Audio file (screen recording or mic `.aac`), already chosen and checked by the caller. */
   audioPath: string | null;
   options: SlideVideoOptions;
+  /** x264 threads, set when several videos are made at once; null lets x264 choose. */
+  encoderThreads?: number | null;
 }
 
 export interface SlideVideoResult {
@@ -63,6 +66,12 @@ export class SlideVideoCancelledError extends Error {
 }
 
 let tempCounter = 0;
+
+/** One video being made: its current FFmpeg and whether Cancel was pressed. */
+interface SlideVideoRun {
+  child: ChildProcessWithoutNullStreams | null;
+  cancelRequested: boolean;
+}
 
 /** PNG width/height from the IHDR chunk; other formats through sharp. */
 async function readImageSize(filePath: string): Promise<{ width: number; height: number } | null> {
@@ -108,37 +117,46 @@ export function blackPng(width: number, height: number): Buffer {
   ]);
 }
 
+/**
+ * Makes slide videos, several at once when the queue asks (each its own
+ * FFmpeg, up to `SLIDE_VIDEO_MAX_PARALLEL`). Cancel stops all of them.
+ */
 export class SlideVideoService {
-  private child: ChildProcessWithoutNullStreams | null = null;
-  private running = false;
-  private cancelRequested = false;
+  private readonly runs = new Set<SlideVideoRun>();
+  /** Folders being made now: two runs must never write the same video. */
+  private readonly folders = new Set<string>();
 
   constructor(private ffmpegService: FFmpegService) {}
 
   isActive(): boolean {
-    return this.running;
+    return this.runs.size > 0;
   }
 
   cancel(): boolean {
-    if (!this.running) return false;
-    this.cancelRequested = true;
-    try {
-      this.child?.kill('SIGKILL');
-    } catch {
-      // already gone
+    if (this.runs.size === 0) return false;
+    for (const run of this.runs) {
+      run.cancelRequested = true;
+      try {
+        run.child?.kill('SIGKILL');
+      } catch {
+        // already gone
+      }
     }
     return true;
   }
 
   async make(job: SlideVideoJob, onProgress: (progress: SlideVideoProgress) => void): Promise<SlideVideoResult> {
-    if (this.running) throw new Error('A slide video is already being made');
-    this.running = true;
-    this.cancelRequested = false;
-
     const folder = path.resolve(job.slidesFolder);
+    if (this.runs.size >= SLIDE_VIDEO_MAX_PARALLEL) throw new Error('Too many slide videos are being made at once');
+    if (this.folders.has(folder)) throw new Error('This slide video is already being made');
+    const run: SlideVideoRun = { child: null, cancelRequested: false };
+    this.runs.add(run);
+    this.folders.add(folder);
+
     const outputPath = path.join(path.dirname(folder), slideVideoFileName(path.basename(folder)));
-    const partialPath = path.join(path.dirname(outputPath), `.${path.basename(outputPath, '.mp4')}.${process.pid}-${++tempCounter}.partial.mp4`);
-    const workDir = path.join(app.getPath('temp'), 'AutoSlides', `slide-video-${process.pid}-${tempCounter}`);
+    const tempId = ++tempCounter;
+    const partialPath = path.join(path.dirname(outputPath), `.${path.basename(outputPath, '.mp4')}.${process.pid}-${tempId}.partial.mp4`);
+    const workDir = path.join(app.getPath('temp'), 'AutoSlides', `slide-video-${process.pid}-${tempId}`);
 
     try {
       const ffmpeg = this.ffmpegService.getFfmpegPath();
@@ -156,7 +174,7 @@ export class SlideVideoService {
       // --- audio sets the length -----------------------------------------------
       let endSeconds: number | null = null;
       if (job.audioPath) {
-        const probe = await this.probeAudio(ffmpeg, job.audioPath);
+        const probe = await this.probeAudio(run, ffmpeg, job.audioPath);
         if (!probe.hasAudio) throw new Error(`No audio track in ${path.basename(job.audioPath)}`);
         endSeconds = probe.durationSeconds;
       }
@@ -172,7 +190,7 @@ export class SlideVideoService {
         repeatSeconds: job.options.repeatSeconds,
       });
       if (!plan.entries.length) throw new Error('Nothing to encode');
-      this.checkCancelled();
+      this.checkCancelled(run);
 
       // --- canvas: the most common slide size ----------------------------------
       const sizes = await Promise.all(
@@ -197,7 +215,7 @@ export class SlideVideoService {
       }));
       const title = path.basename(folder).replace(/^slides_/, '');
       await fs.promises.writeFile(metadataPath, slideVideoMetadata(title, plan.chapters));
-      this.checkCancelled();
+      this.checkCancelled(run);
 
       // --- encode -----------------------------------------------------------------
       const args = slideVideoFfmpegArgs({
@@ -209,17 +227,18 @@ export class SlideVideoService {
         height: canvas.height,
         durationSeconds: plan.durationSeconds,
         options: job.options,
+        encoderThreads: job.encoderThreads,
       });
       log.info('Making slide video', outputPath, `${canvas.width}x${canvas.height}`, `${plan.entries.length} frames`);
       onProgress({ phase: 'encoding', percent: 0 });
-      await this.run(ffmpeg, args, (seconds) => {
+      await this.run(run, ffmpeg, args, (seconds) => {
         onProgress({ phase: 'encoding', percent: Math.min(99, Math.floor((seconds / plan.durationSeconds) * 100)) });
       });
-      this.checkCancelled();
+      this.checkCancelled(run);
 
       // --- check, then publish ------------------------------------------------------
       onProgress({ phase: 'finishing', percent: 99 });
-      const made = parseFfmpegProbe(await this.probe(ffmpeg, partialPath));
+      const made = parseFfmpegProbe(await this.probe(run, ffmpeg, partialPath));
       const tolerance = Math.max(2, plan.durationSeconds * 0.02);
       if (made.durationSeconds == null || Math.abs(made.durationSeconds - plan.durationSeconds) > tolerance) {
         throw new Error(
@@ -231,24 +250,23 @@ export class SlideVideoService {
       onProgress({ phase: 'finishing', percent: 100 });
       return { outputPath, durationSeconds: plan.durationSeconds, chapters: plan.chapters.length };
     } catch (error) {
-      if (this.cancelRequested) throw new SlideVideoCancelledError();
+      if (run.cancelRequested) throw new SlideVideoCancelledError();
       throw error;
     } finally {
       await fs.promises.rm(partialPath, { force: true }).catch(() => undefined);
       await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => undefined);
-      this.child = null;
-      this.running = false;
-      this.cancelRequested = false;
+      this.runs.delete(run);
+      this.folders.delete(folder);
     }
   }
 
-  private checkCancelled(): void {
-    if (this.cancelRequested) throw new SlideVideoCancelledError();
+  private checkCancelled(run: SlideVideoRun): void {
+    if (run.cancelRequested) throw new SlideVideoCancelledError();
   }
 
   /** `ffmpeg -i` prints the container header; no ffprobe needed. */
-  private async probe(ffmpeg: string, filePath: string): Promise<string> {
-    return (await this.run(ffmpeg, ['-hide_banner', '-nostdin', '-i', filePath], undefined, true)).stderr;
+  private async probe(run: SlideVideoRun, ffmpeg: string, filePath: string): Promise<string> {
+    return (await this.run(run, ffmpeg, ['-hide_banner', '-nostdin', '-i', filePath], undefined, true)).stderr;
   }
 
   /**
@@ -256,14 +274,15 @@ export class SlideVideoService {
    * header length is only an estimate from the bitrate; read it through
    * instead (stream copy, no decoding).
    */
-  private async probeAudio(ffmpeg: string, filePath: string): Promise<SlideVideoProbe> {
-    const header = parseFfmpegProbe(await this.probe(ffmpeg, filePath));
+  private async probeAudio(run: SlideVideoRun, ffmpeg: string, filePath: string): Promise<SlideVideoProbe> {
+    const header = parseFfmpegProbe(await this.probe(run, ffmpeg, filePath));
     if (!header.hasAudio || path.extname(filePath).toLowerCase() !== '.aac') return header;
-    const scan = await this.run(ffmpeg, ['-hide_banner', '-nostdin', '-i', filePath, '-map', '0:a:0', '-c', 'copy', '-f', 'null', '-']);
+    const scan = await this.run(run, ffmpeg, ['-hide_banner', '-nostdin', '-i', filePath, '-map', '0:a:0', '-c', 'copy', '-f', 'null', '-']);
     return { hasAudio: true, durationSeconds: lastFfmpegTime(scan.stderr) ?? header.durationSeconds };
   }
 
   private run(
+    run: SlideVideoRun,
     executable: string,
     args: string[],
     onTime?: (seconds: number) => void,
@@ -271,7 +290,9 @@ export class SlideVideoService {
   ): Promise<{ stderr: string }> {
     return new Promise((resolve, reject) => {
       const child = spawn(executable, args, { windowsHide: true });
-      this.child = child;
+      run.child = child;
+      // Cancel pressed while no FFmpeg was running: stop this one at once.
+      if (run.cancelRequested) child.kill('SIGKILL');
       let stderr = '';
       child.stdout.resume();
       child.stderr.on('data', (data: Buffer) => {
@@ -284,12 +305,12 @@ export class SlideVideoService {
         }
       });
       child.on('error', (error) => {
-        this.child = null;
-        reject(this.cancelRequested ? new SlideVideoCancelledError() : error);
+        run.child = null;
+        reject(run.cancelRequested ? new SlideVideoCancelledError() : error);
       });
       child.on('close', (code, signal) => {
-        this.child = null;
-        if (this.cancelRequested) {
+        run.child = null;
+        if (run.cancelRequested) {
           reject(new SlideVideoCancelledError());
         } else if (code === 0 || allowFailure) {
           resolve({ stderr });

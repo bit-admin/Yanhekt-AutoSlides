@@ -1555,7 +1555,7 @@
     "yanhe2Curriculum": "커리큘럼"
   },
   "lectures": {
-    "cancelAllVideos": "모두 취소({count})",
+    "cancelAllVideos": "모두 취소",
     "videosCancelled": "동영상 {count}개를 취소했습니다.",
     "refresh": "새로고침",
     "select": "선택",
@@ -1696,7 +1696,13 @@
       "otherApp": "기타…",
       "showInFinder": "Finder에서 보기",
       "showInFolder": "폴더에서 보기"
-    }
+    },
+    "makeVideoParallel": "동시 생성 수",
+    "makeVideoParallelHint": "동시에 만드는 동영상 수입니다. 각 동영상의 오디오 처리에 프로세서 코어를 약 하나 사용합니다.",
+    "makeVideoParallelWarning": "동시에 {count}개를 넘으면 컴퓨터가 느려지거나 메모리가 부족해질 수 있습니다.",
+    "makeVideoParallelShort": "동시 {count}개",
+    "makingVideos": "동영상 생성 중",
+    "makingVideosDone": "{total}개 중 {done}개 완료"
   },
   "developer": {
     "singleMode": "프레임",

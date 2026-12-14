@@ -4,6 +4,7 @@ import type {
   ElectronAPI,
   LiveStreamInput,
   RecordedSessionInput,
+  SlideVideoCapacity,
   SlideVideoProgress,
   SlideVideoRequest,
   SlideVideoResult,
@@ -33,6 +34,7 @@ export const slideVideo: ElectronAPI['slideVideo'] = {
   make: (request: SlideVideoRequest) => invoke('slideVideo:make', request) as Promise<SlideVideoResult>,
   cancel: () => invoke('slideVideo:cancel') as Promise<boolean>,
   isActive: () => invoke('slideVideo:isActive') as Promise<boolean>,
+  capacity: () => invoke('slideVideo:capacity') as Promise<SlideVideoCapacity>,
   onProgress: (callback: (progress: SlideVideoProgress) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, progress: SlideVideoProgress) => callback(progress);
     ipcRenderer.on('slideVideo:progress', handler);
