@@ -66,19 +66,42 @@ function resizeImageData(imageData: ImageData, newWidth: number, newHeight: numb
   return ctx.getImageData(0, 0, newWidth, newHeight);
 }
 
-/**
- * Apply Discrete Cosine Transform (DCT)
- */
-function applyDCT(pixels: Uint8ClampedArray, size: number): number[] {
-  const coeffs: number[] = [];
-  const pi_div_2s = Math.PI / (2 * size);
+/** cos((2x + 1)·u·π / 2N) for u < keep, x < size, row-major by u. */
+const cosineTables = new Map<string, Float64Array>();
 
-  for (let u = 0; u < size; u++) {
-    for (let v = 0; v < size; v++) {
+function cosineTable(size: number, keep: number): Float64Array {
+  const key = `${size}:${keep}`;
+  let table = cosineTables.get(key);
+  if (!table) {
+    const pi_div_2s = Math.PI / (2 * size);
+    table = new Float64Array(keep * size);
+    for (let u = 0; u < keep; u++) {
+      for (let x = 0; x < size; x++) {
+        table[u * size + x] = Math.cos((2 * x + 1) * u * pi_div_2s);
+      }
+    }
+    cosineTables.set(key, table);
+  }
+  return table;
+}
+
+/**
+ * 2D DCT-II of a size×size image (red channel of RGBA), only the top-left
+ * keep×keep coefficients, row-major (`u * keep + v`). Each coefficient is the
+ * same expression, summed in the same order, as the full transform, so the
+ * values are bit-identical to it and stored hashes stay valid.
+ */
+export function applyDCT(pixels: Uint8ClampedArray, size: number, keep: number): number[] {
+  const cos = cosineTable(size, keep);
+  const coeffs: number[] = [];
+
+  for (let u = 0; u < keep; u++) {
+    for (let v = 0; v < keep; v++) {
       let sum = 0;
       for (let x = 0; x < size; x++) {
+        const cosX = cos[u * size + x];
         for (let y = 0; y < size; y++) {
-          sum += pixels[(y * size + x) * 4] * Math.cos((2 * x + 1) * u * pi_div_2s) * Math.cos((2 * y + 1) * v * pi_div_2s);
+          sum += pixels[(y * size + x) * 4] * cosX * cos[v * size + y];
         }
       }
       const c_u = u === 0 ? 1 / Math.sqrt(2) : 1;
@@ -114,16 +137,8 @@ function calculatePerceptualHash256(imageData: ImageData): bigint {
   // Resize to DCT dimensions
   const resized = resizeImageData(grayscale, dctSideDim, dctSideDim);
 
-  // Apply DCT
-  const dctCoeffs = applyDCT(resized.data, dctSideDim);
-
-  // Extract low-frequency coefficients (top-left hashSideDim x hashSideDim)
-  const lowFreqCoeffs: number[] = [];
-  for (let u = 0; u < hashSideDim; u++) {
-    for (let v = 0; v < hashSideDim; v++) {
-      lowFreqCoeffs.push(dctCoeffs[u * dctSideDim + v]);
-    }
-  }
+  // Low-frequency DCT coefficients (top-left hashSideDim x hashSideDim)
+  const lowFreqCoeffs = applyDCT(resized.data, dctSideDim, hashSideDim);
 
   // Remove DC component (first coefficient)
   const acCoeffs = lowFreqCoeffs.slice(1);
