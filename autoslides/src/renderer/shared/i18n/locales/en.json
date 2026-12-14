@@ -1689,7 +1689,14 @@
     "makeVideoRepeatOff": "Off",
     "makeVideoRepeatSeconds": "Every {count} s",
     "makeVideoRepeatMinutes": "Every {count} min",
-    "makeVideoRepeatHint": "Show the current slide again at this interval. Some players show the next slide after a seek; repeats keep them close. Off = one frame per slide change (smallest)."
+    "makeVideoRepeatHint": "Show the current slide again at this interval. Some players show the next slide after a seek; repeats keep them close. Off = one frame per slide change (smallest).",
+    "fileMenu": {
+      "open": "Open",
+      "openWith": "Open With",
+      "otherApp": "Other…",
+      "showInFinder": "Show in Finder",
+      "showInFolder": "Show in Folder"
+    }
   },
   "developer": {
     "singleMode": "Frame",

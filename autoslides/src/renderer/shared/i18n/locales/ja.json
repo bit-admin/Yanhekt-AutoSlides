@@ -1689,7 +1689,14 @@
     "makeVideoRepeatOff": "オフ",
     "makeVideoRepeatSeconds": "{count} 秒ごと",
     "makeVideoRepeatMinutes": "{count} 分ごと",
-    "makeVideoRepeatHint": "この間隔で現在のスライドを再表示します。シーク後に次のスライドを表示するプレーヤーでも、近い位置に保てます。オフ = スライドの切り替えごとに 1 フレーム（最小）。"
+    "makeVideoRepeatHint": "この間隔で現在のスライドを再表示します。シーク後に次のスライドを表示するプレーヤーでも、近い位置に保てます。オフ = スライドの切り替えごとに 1 フレーム（最小）。",
+    "fileMenu": {
+      "open": "開く",
+      "openWith": "このアプリケーションで開く",
+      "otherApp": "その他…",
+      "showInFinder": "Finder で表示",
+      "showInFolder": "フォルダーで表示"
+    }
   },
   "developer": {
     "singleMode": "フレーム",

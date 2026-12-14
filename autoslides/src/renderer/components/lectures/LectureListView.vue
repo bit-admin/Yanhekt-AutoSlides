@@ -127,6 +127,7 @@
               }"
               :title="item.name"
               @click="!isSelectMode && emit('open', item.path)"
+              @contextmenu.prevent="!isSelectMode && emit('menu', item.path)"
             >
               <input
                 v-if="isSelectMode"
@@ -237,6 +238,7 @@ const emit = defineEmits<{
   (e: 'toggle-selection', path: string): void
   (e: 'select-group', paths: string[]): void
   (e: 'open', path: string): void
+  (e: 'menu', path: string): void
 }>()
 
 const fileKindLabels: Record<LectureListFileKind, string> = {

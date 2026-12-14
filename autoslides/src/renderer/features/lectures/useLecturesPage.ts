@@ -12,6 +12,7 @@ import { createLogger } from '@shared/utils/logger'
 import { SlideVideoQueue } from '@shared/services/slideVideoQueue'
 import { buildLectureListGroups, isRenamableLectureFile } from './lectureListModel'
 import { slideVideoTargets } from './slideVideoModel'
+import type { LectureFileMenuLabels } from '@common/lectureFileMenu'
 
 const log = createLogger('LecturesPage')
 
@@ -217,6 +218,14 @@ export function useLecturesPage() {
     await window.electronAPI.lectures.openExternally(filePath)
   }
 
+  const showFileMenu = async (filePath: string, labels: LectureFileMenuLabels) => {
+    try {
+      await window.electronAPI.lectures.showFileMenu(filePath, labels)
+    } catch (error) {
+      log.warn('File menu failed:', error instanceof Error ? error.message : String(error))
+    }
+  }
+
   return {
     videos,
     subtitles,
@@ -243,6 +252,7 @@ export function useLecturesPage() {
     openOutputDirectory,
     reveal,
     openExternally,
+    showFileMenu,
     formatBytes,
   }
 }

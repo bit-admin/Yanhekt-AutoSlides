@@ -1,15 +1,20 @@
-import { ipcMain, shell } from 'electron';
+import { BrowserWindow, Menu, dialog, ipcMain, shell, type MenuItemConstructorOptions } from 'electron';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { expandTilde, hasTraversalSegment, isPathInsideRoot } from '@main/infra/pathUtils';
 import { readOutputDir } from '@main/infra/outputDir';
 import { LECTURE_MEDIA_EXTENSIONS, LECTURE_SUBTITLE_EXTENSIONS } from '@common/lectureVideoNaming';
 import { SLIDE_IMAGE_PATTERN } from '@common/slideVideo';
 import { SLIDE_TIMELINE_FILENAME } from '@common/sidecars';
+import type { LectureFileMenuLabels } from '@common/lectureFileMenu';
+import { installedVideoPlayers } from '@main/platform/videoPlayerApps';
 import type { IpcServices } from './types';
 import { createLogger } from '@main/infra/logger';
 
 const log = createLogger('LecturesIpc');
+const execFileAsync = promisify(execFile);
 
 // Shared with asmediaProtocol and the renderer's bucketing so a format can
 // never be scannable but unplayable (or vice versa). Includes the mic .aac.
@@ -202,6 +207,74 @@ export function registerLecturesIpcHandlers(services: IpcServices): void {
       throw error;
     }
   });
+
+  /**
+   * The List row's right-click menu: Open, Open With (macOS, media files only)
+   * and Show in Finder / Folder. Built here so it is the system's own menu;
+   * the renderer sends only the path and the words. Answers when it closes.
+   */
+  ipcMain.handle(
+    'lectures:showFileMenu',
+    async (event, filePath: string, labels: LectureFileMenuLabels): Promise<void> => {
+      assertNoTraversal(filePath);
+      const outputDir = expandTilde(configService.getConfig().outputDirectory);
+      if (!isPathInsideRoot(outputDir, filePath)) {
+        throw new Error('Path is outside the output directory');
+      }
+      const target = path.resolve(filePath);
+      const stat = await fs.promises.stat(target).catch(() => null);
+      if (!stat) return;
+      const label = (value: unknown) => String(value ?? '').slice(0, 100);
+      const window = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+
+      const openWithApp = async (appPath: string) => {
+        try {
+          await execFileAsync('open', ['-a', appPath, target]);
+        } catch (error) {
+          log.error('Failed to open lecture file with an app:', error);
+        }
+      };
+      const pickApp = async () => {
+        const options: Electron.OpenDialogOptions = {
+          defaultPath: '/Applications',
+          properties: ['openFile'],
+          filters: [{ name: 'Applications', extensions: ['app'] }],
+        };
+        const picked = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+        const appPath = picked.filePaths[0];
+        if (picked.canceled || !appPath || path.extname(appPath).toLowerCase() !== '.app') return;
+        await openWithApp(appPath);
+      };
+
+      const items: MenuItemConstructorOptions[] = [
+        {
+          label: label(labels?.open),
+          click: () => {
+            void shell.openPath(target).then((result) => {
+              if (result) log.error('Failed to open lecture file:', result);
+            });
+          },
+        },
+      ];
+      if (process.platform === 'darwin' && stat.isFile() && MEDIA_EXTENSIONS.has(path.extname(target).toLowerCase())) {
+        const players: MenuItemConstructorOptions[] = installedVideoPlayers().map((app) => ({
+          label: app.name,
+          click: () => void openWithApp(app.path),
+        }));
+        if (players.length > 0) players.push({ type: 'separator' });
+        players.push({ label: label(labels?.otherApp), click: () => void pickApp() });
+        items.push({ label: label(labels?.openWith), submenu: players });
+      }
+      items.push(
+        { type: 'separator' },
+        { label: label(labels?.showInFolder), click: () => shell.showItemInFolder(target) },
+      );
+
+      await new Promise<void>((resolve) => {
+        Menu.buildFromTemplate(items).popup({ window, callback: () => resolve() });
+      });
+    },
+  );
 
   /** A lecture's subtitle file as text, for the Lectures player; null when it cannot be read. */
   ipcMain.handle('lectures:readSubtitles', async (_event, filePath: string): Promise<string | null> => {

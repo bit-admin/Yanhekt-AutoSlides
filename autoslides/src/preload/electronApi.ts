@@ -13,6 +13,7 @@
  */
 import type { GuestEvent, GuestKind, GuestMenuState, GuestRect } from '@common/guestView';
 import type { PinRequest } from '@common/pins';
+import type { LectureFileMenuLabels } from '@common/lectureFileMenu';
 import type { DevApiRequest, DevApiResponse } from '@common/devApi';
 import type { DevDownloadPrepared, DevPlaybackResult } from '@common/devPlayback';
 import type { DevSsoControl, DevSsoSnapshot, DevSsoStartRequest } from '@common/devSso';
@@ -776,6 +777,8 @@ export interface ElectronAPI {
     reveal: (filePath: string) => Promise<void>;
     openOutputDirectory: () => Promise<void>;
     openExternally: (filePath: string) => Promise<void>;
+    /** The List row's right-click menu (Open, Open With on macOS, Show in Finder / Folder); answers when it closes. */
+    showFileMenu: (filePath: string, labels: LectureFileMenuLabels) => Promise<void>;
     /** The text of a subtitle file in the output folder, or null when it cannot be read. */
     readSubtitles: (filePath: string) => Promise<string | null>;
     getPoster: (filePath: string, seekSeconds?: number) => Promise<string | null>;

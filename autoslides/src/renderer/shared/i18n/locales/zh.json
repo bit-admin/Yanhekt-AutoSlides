@@ -1689,7 +1689,14 @@
     "makeVideoRepeatOff": "关闭",
     "makeVideoRepeatSeconds": "每 {count} 秒",
     "makeVideoRepeatMinutes": "每 {count} 分钟",
-    "makeVideoRepeatHint": "按此间隔重复显示当前幻灯片。有些播放器跳转后会显示下一张幻灯片，重复帧能让它们接近正确位置。关闭 = 每次切换只有一帧（体积最小）。"
+    "makeVideoRepeatHint": "按此间隔重复显示当前幻灯片。有些播放器跳转后会显示下一张幻灯片，重复帧能让它们接近正确位置。关闭 = 每次切换只有一帧（体积最小）。",
+    "fileMenu": {
+      "open": "打开",
+      "openWith": "打开方式",
+      "otherApp": "其他…",
+      "showInFinder": "在访达中显示",
+      "showInFolder": "在文件夹中显示"
+    }
   },
   "developer": {
     "singleMode": "画面",

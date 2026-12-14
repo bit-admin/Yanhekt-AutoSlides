@@ -1689,7 +1689,14 @@
     "makeVideoRepeatOff": "끔",
     "makeVideoRepeatSeconds": "{count}초마다",
     "makeVideoRepeatMinutes": "{count}분마다",
-    "makeVideoRepeatHint": "이 간격으로 현재 슬라이드를 다시 보여 줍니다. 탐색 후 다음 슬라이드를 보여 주는 플레이어에서도 가까운 위치를 유지합니다. 끔 = 슬라이드가 바뀔 때마다 한 프레임(가장 작음)."
+    "makeVideoRepeatHint": "이 간격으로 현재 슬라이드를 다시 보여 줍니다. 탐색 후 다음 슬라이드를 보여 주는 플레이어에서도 가까운 위치를 유지합니다. 끔 = 슬라이드가 바뀔 때마다 한 프레임(가장 작음).",
+    "fileMenu": {
+      "open": "열기",
+      "openWith": "다음으로 열기",
+      "otherApp": "기타…",
+      "showInFinder": "Finder에서 보기",
+      "showInFolder": "폴더에서 보기"
+    }
   },
   "developer": {
     "singleMode": "프레임",

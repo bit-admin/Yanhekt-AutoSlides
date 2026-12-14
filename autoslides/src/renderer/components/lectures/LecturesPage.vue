@@ -107,6 +107,7 @@
           @toggle-selection="toggleSelection"
           @select-group="selectGroup"
           @open="openExternally"
+          @menu="openFileMenu"
         />
 
         <LectureLibraryView
@@ -225,6 +226,16 @@ import PageErrorNotice from '../shell/PageErrorNotice.vue'
 export type LecturesViewMode = 'list' | 'library'
 
 const { t } = useI18n()
+const isMac = navigator.userAgent.includes('Mac')
+
+function openFileMenu(filePath: string) {
+  void showFileMenu(filePath, {
+    open: t('lectures.fileMenu.open'),
+    openWith: t('lectures.fileMenu.openWith'),
+    otherApp: t('lectures.fileMenu.otherApp'),
+    showInFolder: t(isMac ? 'lectures.fileMenu.showInFinder' : 'lectures.fileMenu.showInFolder'),
+  })
+}
 
 /** Session-only Library|List toggle (not AppConfig). Opens on Library. */
 const viewMode = ref<LecturesViewMode>('library')
@@ -253,6 +264,7 @@ const {
   openOutputDirectory,
   reveal,
   openExternally,
+  showFileMenu,
   formatBytes,
 } = useLecturesPage()
 

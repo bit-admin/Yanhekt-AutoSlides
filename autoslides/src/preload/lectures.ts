@@ -1,5 +1,6 @@
 import { invoke } from './invoke';
 import type { ElectronAPI, LectureSlideFolderInfo } from './electronApi';
+import type { LectureFileMenuLabels } from '@common/lectureFileMenu';
 
 export type LectureVideoFileInfo = {
   name: string;
@@ -24,6 +25,8 @@ export const lectures: ElectronAPI['lectures'] = {
     invoke('lectures:openOutputDirectory') as Promise<void>,
   openExternally: (filePath: string) =>
     invoke('lectures:openExternally', filePath) as Promise<void>,
+  showFileMenu: (filePath: string, labels: LectureFileMenuLabels) =>
+    invoke('lectures:showFileMenu', filePath, labels) as Promise<void>,
   readSubtitles: (filePath: string) =>
     invoke('lectures:readSubtitles', filePath) as Promise<string | null>,
   getPoster: (filePath: string, seekSeconds?: number) =>
