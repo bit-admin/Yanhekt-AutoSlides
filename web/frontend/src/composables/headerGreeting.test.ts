@@ -58,6 +58,19 @@ describe('pickHeaderGreeting', () => {
     expect(shares(at(12, 24, 10)).has('月はずっと綺麗でしたよ')).toBe(false)
   })
 
+  it('ends the morning at 9 and gives 9 to noon only the lines for any hour', () => {
+    // 2026-04-08, spring: the morning lines are out at 8, gone at 10.
+    expect(shares(at(4, 8, 8)).has('Juliet is the sun')).toBe(true)
+    expect(shares(at(4, 8, 9)).has('Juliet is the sun')).toBe(false)
+    expect(shares(at(4, 8, 10)).has('春眠暁を覚えず')).toBe(false)
+    expect(shares(at(4, 8, 12)).has('Golden afternoon')).toBe(true)
+  })
+
+  it('keeps As you wish rare, even when only the lines for any hour are out', () => {
+    expect(shares(at(12, 9, 10)).get('As you wish') ?? 0).toBeLessThan(0.2)
+    expect(shares(at(12, 9, 23)).get('As you wish') ?? 0).toBeLessThan(0.05)
+  })
+
   it('always has a line to give', () => {
     for (let month = 1; month <= 12; month++) {
       for (let hour = 0; hour < 24; hour++) {
