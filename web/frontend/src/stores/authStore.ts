@@ -14,6 +14,7 @@ import {
 import { invalidateAll } from "../lib/requestCache";
 import { setSignInRecheck } from "../lib/workerFetch";
 import { parseBookmarkletReturn, RETURN_PARAMS, type BookmarkletReturn } from "../lib/bookmarkletReturn";
+import { isSupportPath } from "../lib/supportLaunch";
 import { getYanhe2Profile, verifyYanhe2, type Yanhe2Verification } from "../lib/yanhe2Api";
 import type { Yanhe2Session } from "../../../shared/yanhe2Session";
 import {
@@ -387,11 +388,13 @@ function takePendingSignIn(): BookmarkletReturn | null {
  * Startup, synchronous: a sign-in link (`?token=`, or `?v=2&token=…` with the
  * Yanhe 2.0 fields) is stashed for the login form to fill in — never adopted
  * here. Its parameters are removed so no session sits in the address bar or
- * history.
+ * history. Not on Contact Support's page, whose link is not a sign-in.
  */
 function consumeUrlToken(): void {
   const url = new URL(window.location.href);
   if (!url.searchParams.has("token")) return;
+  // Contact Support's link carries a one-off token of its own (lib/supportLaunch.ts).
+  if (isSupportPath(url.pathname)) return;
   const parsed = parseBookmarkletReturn(url.searchParams);
   for (const key of RETURN_PARAMS) url.searchParams.delete(key);
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);

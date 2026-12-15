@@ -225,6 +225,10 @@ export const privacyDoc: LegalDoc = {
           en: "**6.6 Connection page.** The Connection page looks up the public registry record for your IP address directly from APNIC (and, if APNIC does not answer, from rdap.org). Opening that page reveals your IP address to those services in the ordinary course of making the request. No other page of the Service contacts them.",
           zh: "**連接頁面。** 「連接」頁面會直接向 APNIC（如 APNIC 無回應，則改向 rdap.org）查詢閣下 IP 位址的公開註冊記錄。開啟該頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。本服務的其他頁面不會與其聯絡。",
         },
+        {
+          en: "**6.7 Contact Support.** When you send a message through Contact Support, the Service checks your sign-in with the Platform and emails your message to the Developer, together with your name, your account number and basic details about the app you are writing about. The Developer's reply goes to your school email address. Nothing is sent until you choose to send it, and the Service keeps no copy.",
+          zh: "**聯絡支援。** 閣下透過「聯絡支援」發送訊息時，本服務會向平台核實閣下的登入狀態，並以電郵將閣下的訊息，連同閣下的姓名、帳戶編號及所涉應用的基本資料，發送予開發者。開發者的回覆會寄往閣下的學校電郵地址。在閣下選擇發送前，不會傳送任何內容；本服務亦不會保留副本。",
+        },
       ],
     },
     {

@@ -6,6 +6,7 @@
  * autoslides/src/main/platform/apiClient.ts.
  */
 import { getClientSignature } from "./yanhektSignature";
+import { fetchUpstream, isUpstreamFailure } from "./upstream";
 import type { YanhektUser } from "../../shared/login";
 
 const BASE_HEADERS: Record<string, string> = {
@@ -73,4 +74,39 @@ export async function verifyToken(
   } catch {
     return { valid: false, userData: null };
   }
+}
+
+/** What Yanhekt said about a token: its account, a refusal, or nothing at all. */
+export type AccountCheck =
+  | { kind: "account"; badge: string; nickname: string }
+  | { kind: "refused" }
+  | { kind: "unreachable" };
+
+/**
+ * Look a token's account up on `/v1/user`, telling a refused token (Yanhekt
+ * answered with a non-zero code, or with no badge) from one that could not be
+ * checked (network, timeout, not JSON). `fetchFn` is for tests.
+ */
+export async function checkAccount(
+  token: string,
+  options: { caller?: AbortSignal; timeoutMs: number },
+  fetchFn: typeof fetch = fetch,
+): Promise<AccountCheck> {
+  const response = await fetchUpstream(
+    (signal) => fetchFn("https://cbiz.yanhekt.cn/v1/user", { headers: createHeaders(token), signal }),
+    options,
+  );
+  if (isUpstreamFailure(response)) return { kind: "unreachable" };
+  let data: { code?: number | string; data?: { badge?: unknown; nickname?: unknown } } | null;
+  try {
+    data = (await response.json()) as typeof data;
+  } catch {
+    return { kind: "unreachable" };
+  }
+  if (!data || typeof data !== "object" || data.code === undefined) return { kind: "unreachable" };
+  if (data.code !== 0 && data.code !== "0") return { kind: "refused" };
+  const badge = typeof data.data?.badge === "string" ? data.data.badge.trim() : String(data.data?.badge ?? "").trim();
+  if (!badge) return { kind: "refused" };
+  const nickname = typeof data.data?.nickname === "string" ? data.data.nickname : "";
+  return { kind: "account", badge, nickname };
 }

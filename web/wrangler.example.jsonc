@@ -91,6 +91,18 @@
   //   { "binding": "AI_SERVICE", "service": "your-ai-worker" }
   // ],
 
+  // Optional. Contact Support (/api/support*): signed-in users' messages,
+  // sent by email from <their badge>@SUPPORT_FROM_DOMAIN to SUPPORT_TO, with
+  // Reply-To their school address. SUPPORT_FROM_DOMAIN must be onboarded for
+  // Cloudflare Email Sending, and SUPPORT_TO must be a verified destination
+  // address (free, and within no sending quota). Add both to "vars" above.
+  // Any of the three unset → those routes 503.
+  // "send_email": [
+  //   { "name": "SUPPORT_MAIL", "allowed_destination_addresses": ["support@example.com"] }
+  // ],
+  //   "SUPPORT_TO": "support@example.com",
+  //   "SUPPORT_FROM_DOMAIN": "notify.example.com",
+
   // Off: the Worker keeps no request logs (sign-in requests pass through it).
   "observability": {
     "enabled": false

@@ -23,6 +23,18 @@
         </svg>
       </button>
       <div class="menu-link-flyout-panel">
+        <button type="button" class="signin-option" @click="openSupport">
+          <svg class="signin-option-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
+            <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
+          </svg>
+          <span>{{ $t('titlebar.contactSupport') }}</span>
+          <svg class="menu-link-external" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6"/>
+            <path d="M10 14L21 3"/>
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          </svg>
+        </button>
         <button type="button" class="signin-option" @click="openFeedbackIssue">
           <svg class="signin-option-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"/>
@@ -256,6 +268,15 @@ const openAutoSlidesWeb = async () => {
     await window.electronAPI.shell.openAutoSlidesWeb()
   } catch (error) {
     log.error('Failed to open AutoSlides Web:', error)
+  }
+}
+
+/** Contact Support in the browser; main adds this app's details and the account's token. */
+const openSupport = async () => {
+  try {
+    await window.electronAPI.shell.openSupport()
+  } catch (error) {
+    log.error('Failed to open Contact Support:', error)
   }
 }
 

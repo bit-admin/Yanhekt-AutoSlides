@@ -76,6 +76,7 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `POST /api/ai/classify` | `routes/aiProxy.ts` | Builtin AI. The browser sends only `{ mode: "single" \| "batch", images: [base64 PNG, …] }` (`single` exactly one image, `batch` 1–4; else 400); the Worker writes the chat-completions body itself (prompt from `src/lib/aiPrompt.ts`, a byte copy of the frontend's `lib/ai/prompt.ts`; `max_tokens` 100, temperature 0, no stream, thinking off) and sends it to the `AI_SERVICE` Worker's `/v1/chat/completions` (service binding) with only `Content-Type`/`Accept`, never cookies or the Authorization header. The service's chat-completions answer comes back as it is (errors too). Other `/api/ai` paths 404, other methods 405. Unbound → 503 |
 | `GET /api/index/*` | `routes/courseIndex.ts` | The Index API over D1 `YANHEKT_DB` ([below](#index-api), contract [index-api.md](index-api.md)). Unbound → 503 |
 | `/api/share/shorten`, `/api/share/get`, `/api/share/meta` | `routes/shortLinks.ts` | Slide-share short links in KV `SHARE_KV` and lecture details ([below](#slide-share-short-links)). Unbound KV → 503 |
+| `GET /api/support/identity`, `POST /api/support` | `routes/support.ts` | Contact Support: a signed-in user's message, sent to the team by email ([below](#contact-support)). Mail service not set up → 503 |
 | `GET /hls/playlist.m3u8`, `GET /hls/segment` | `routes/recordedMedia.ts` | Recorded HLS signed and streamed by this Worker ([below](#recorded-media)). Any other path under `/hls/` is a plain-text 404 |
 
 Login routes sit **outside** the Yanhekt Bearer gate. Request bodies are capped (`lib/body.ts` `BODY_LIMITS`), and every upstream fetch goes through `lib/upstream.ts` `fetchUpstream` (a header deadline, tied to the request's abort signal).
@@ -128,6 +129,21 @@ Query strings are forwarded **verbatim** (PHP-style `semesters[]=`). Non-GET bod
 | `GET` | `/api/share/meta?courseId=&sessionId=` | `{ ok, meta }`, edge-cached 3600 s |
 
 `lib/lectureMeta.ts` reads titles from Yanhekt anonymously. When the Index stands in for an unavailable course and Yanhekt supplied no session title, it uses `第N次课` if the session is in that course's indexed list (`N` is its 1-based position in ascending session id order, not an official title or week number). KV `SHARE_KV` holds short links only.
+
+### Contact Support
+
+`routes/support.ts`, wire types in `web/shared/support.ts`. Both routes take the Yanhekt token as `Authorization: Bearer` and look the account up on Yanhekt's `/v1/user` themselves, so the name, the badge and the reply address never come from the request; neither sets a cookie or stores anything.
+
+| Method | Path | Behaviour |
+|---|---|---|
+| `GET` | `/api/support/identity` | `{ name, badge, replyTo }`, `replyTo` being `<badge>@bit.edu.cn` |
+| `POST` | `/api/support` | `{ product: "web" \| "desktop", category, subject, message, client? }` → `{ reference }`. Subject one line, at most 120 characters; message 10–5000; `client` (app version, OS, architecture, Electron, browser, language, time zone) is optional and anything malformed in it is dropped. The body is checked before Yanhekt is asked |
+
+Errors are `{ error }`: `bad-token` 401 (Yanhekt refused the token), `unsupported-account` 403 (the badge cannot make a mail address), `bad-request` 400 with `field`, `rate-limited` 429, `upstream-unavailable` 502 (Yanhekt unreachable), `send-failed` 502, `unavailable` 503.
+
+The email goes out through the `send_email` binding `SUPPORT_MAIL`, from `<badge>@SUPPORT_FROM_DOMAIN` (a domain onboarded for Cloudflare Email Sending) with the writer's name, to `SUPPORT_TO` (a verified destination address, which costs nothing and counts against no quota), Reply-To `<badge>@bit.edu.cn`. The subject carries the app, the category and the reference (`[AutoSlides Desktop · Bug] … (#ABCD2345)`); text and HTML bodies carry the same content, everything typed escaped in the HTML. Any of the three unset → both routes 503.
+
+The page is `/support` (`components/support/SupportPage.vue`), opened in its own tab from the Feedback modal and from the desktop app's Feedback menu. The desktop link is `/support?token=…&app=desktop&version=…&os=…&arch=…&electron=…`: the token is that account's own, for this page only. It is read at startup (`lib/supportLaunch.ts`), taken out of the address bar, held in memory and never stored or used to sign the browser in (the sign-in link intake skips `/support`). Without one, the page uses the browser's own sign-in. The page shows who is writing, says a maintainer replies to the school address (which the user must have activated) and lists what goes with the message.
 
 ### Sign-in
 

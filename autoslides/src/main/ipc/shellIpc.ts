@@ -1,7 +1,7 @@
-import { BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { CommunityWindow } from '@main/platform/communityWindow';
 import { createLogger } from '@main/infra/logger';
-import { webAppSignInUrl } from '@main/platform/webAppLink';
+import { supportFormUrl, webAppSignInUrl } from '@main/platform/webAppLink';
 import type { IpcServices } from './types';
 const log = createLogger('ShellIpc');
 
@@ -57,6 +57,22 @@ export function registerShellIpcHandlers({ configService }: Pick<IpcServices, 'c
       return { success: true };
     } catch (error) {
       log.error('Failed to open AutoSlides Web:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  });
+
+  // Built here too: the link carries the Yanhekt token, for that page's one message.
+  ipcMain.handle('shell:openSupport', async () => {
+    try {
+      await shell.openExternal(supportFormUrl(configService, {
+        version: app.getVersion(),
+        os: process.platform,
+        arch: process.arch,
+        electron: process.versions.electron ?? '',
+      }));
+      return { success: true };
+    } catch (error) {
+      log.error('Failed to open Contact Support:', error);
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
     }
   });

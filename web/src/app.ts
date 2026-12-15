@@ -17,6 +17,7 @@ import { recordedMediaRouter } from "./routes/recordedMedia";
 import { aiProxyRouter } from "./routes/aiProxy";
 import { courseIndexRouter } from "./routes/courseIndex";
 import { shortLinksRouter } from "./routes/shortLinks";
+import { supportRouter } from "./routes/support";
 
 /**
  * `combinedSso` lets a password sign-in also mint a Yanhe 2.0 session from the
@@ -32,6 +33,8 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
   app.route("/api/index", courseIndexRouter);
   // Slide-share short links for the /v1 viewer (on the share hostname) and the desktop app.
   app.route("/api/share", shortLinksRouter);
+  // Contact Support: a signed-in user's message, sent to the team by email.
+  app.route("/api/support", supportRouter);
   app.route("/api", createLoginRouter(combinedSso));
   // Recorded HLS, signed here.
   app.route(HLS_PREFIX, recordedMediaRouter);

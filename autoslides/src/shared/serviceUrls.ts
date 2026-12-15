@@ -41,6 +41,9 @@ export const EXTRACTOR_REPO = 'bit-admin/AutoSlides-Extractor';
 export const EXTRACTOR_REPO_URL = `https://github.com/${EXTRACTOR_REPO}`;
 export const EXTRACTOR_RELEASES_URL = `${EXTRACTOR_REPO_URL}/releases`;
 
+/** Contact Support on the web service: a message to the team, sent by email (Feedback menu). */
+export const SUPPORT_URL = `${WEB_ORIGIN}/support`;
+
 /** Desktop Apps page on the web service: the app's official website (menus). */
 export const APPS_URL = `${WEB_ORIGIN}/apps`;
 /** Documentation on the web service: the menus and Settings → AI (custom service guides). */
@@ -64,6 +67,33 @@ export const API_PATHS = {
 
 /** Host name only, for copy such as "the AutoSlides Index at search.…". */
 export const INDEX_HOST = new URL(INDEX_ORIGIN).host;
+
+/** What the support page is told about this app. */
+export interface SupportAppDetails {
+  version: string;
+  /** `process.platform`. */
+  os: string;
+  /** `process.arch`. */
+  arch: string;
+  electron: string;
+}
+
+/**
+ * Contact Support, with this app's details and, when signed in, the Yanhekt
+ * token: the page uses it to check who is writing and to send that one
+ * message, and never signs the browser in with it. Signed out: no token, and
+ * the page asks for a sign-in. Build it in main (`platform/webAppLink.ts`).
+ */
+export function webSupportUrl(token: string | null, details: SupportAppDetails): string {
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  params.set('app', 'desktop');
+  params.set('version', details.version);
+  params.set('os', details.os);
+  params.set('arch', details.arch);
+  params.set('electron', details.electron);
+  return `${SUPPORT_URL}?${params}`;
+}
 
 /**
  * AutoSlides Web, signed in when a Yanhekt token is given: the web fills its

@@ -130,6 +130,8 @@
   },
   "feedback": {
     "close": "Close",
+    "contactSupport": "Contact Support",
+    "contactSupportDesc": "Write to the team here. A maintainer replies to your BIT email address.",
     "joinQq": "Join the QQ Group",
     "joinQqDesc": "Chat with other users and the team in the AutoSlides community.",
     "lead": "Found a bug, or have a suggestion? Pick whichever suits you.",
@@ -792,6 +794,115 @@
       "roleRegistrant": "Registrant",
       "roleBilling": "Billing",
       "roleNoc": "NOC"
+    }
+  },
+  "support": {
+    "pageTitle": "Contact Support",
+    "eyebrow": "Help & feedback",
+    "title": "Contact Support",
+    "lead": "Found a bug, stuck on something, or have an idea? Tell us here. A maintainer reads every message and replies by email.",
+    "checking": "Checking your sign-in…",
+    "backToWeb": "Back to AutoSlides Web",
+    "signIn": "Sign In",
+    "tryAgain": "Try Again",
+    "emailInstead": "Email Us Instead",
+    "productLabel": "Which App?",
+    "products": {
+      "web": "Web App",
+      "webDesc": "AutoSlides Web, in your browser.",
+      "desktop": "Desktop App",
+      "desktopDesc": "AutoSlides for macOS, Windows or Linux."
+    },
+    "categoryLabel": "Topic",
+    "categories": {
+      "bug": "Something's broken",
+      "question": "Question",
+      "suggestion": "Suggestion",
+      "account": "Sign-in and account",
+      "other": "Something else"
+    },
+    "subjectLabel": "Subject",
+    "subjectPlaceholder": {
+      "bug": "e.g. Extraction stops after the first slide",
+      "question": "e.g. Can I download a whole course at once?",
+      "suggestion": "e.g. Export slides as one PDF",
+      "account": "e.g. The texted code never arrives",
+      "other": "A few words about your message"
+    },
+    "messageLabel": "Message",
+    "messagePlaceholder": {
+      "bug": "What happened, and what did you expect instead? If you can, list the steps that make it happen again, and the course or lecture it happened on.",
+      "question": "What would you like to know?",
+      "suggestion": "What would you like AutoSlides to do, and how would it help you?",
+      "account": "What happens when you sign in? Include any message you see.",
+      "other": "Tell us what's on your mind."
+    },
+    "versionHint": "Please mention your app version (in About AutoSlides) in the message.",
+    "send": "Send Message",
+    "sending": "Sending…",
+    "hints": {
+      "subject": "Add a subject to send.",
+      "messageShort": "Write at least {min} characters to send.",
+      "tooLong": "Shorten your subject or message to send.",
+      "ready": "Sent by email to the AutoSlides team."
+    },
+    "sendingAs": "Sending As",
+    "fromDesktop": "Signed in from AutoSlides Desktop",
+    "replyNotice": "A maintainer will reply to {address}, your BIT email address. If you haven't {activate} yet, please do that first, or our reply won't reach you.",
+    "activateLink": "activated your BIT email",
+    "included": {
+      "title": "Included With Your Message",
+      "lead": "Sent along so we can help without asking twice.",
+      "account": "Account",
+      "app": "App",
+      "browser": "Browser",
+      "language": "Language",
+      "timeZone": "Time zone",
+      "versionMissing": "version not given"
+    },
+    "elsewhere": {
+      "title": "Other Ways to Reach Us",
+      "docs": "Documentation",
+      "docsDesc": "Guides for both apps; the answer may already be there.",
+      "issue": "Open an Issue",
+      "issueDesc": "Report it on GitHub, where anyone can follow along.",
+      "qq": "Join the QQ Group",
+      "qqDesc": "Chat with other users and the team."
+    },
+    "sent": {
+      "title": "Message Sent",
+      "text": "Thanks for writing. A maintainer will reply to {address}.",
+      "reference": "Reference",
+      "another": "Write Another"
+    },
+    "blocked": {
+      "signedOut": {
+        "title": "Sign In to Contact Support",
+        "text": "We reply to your BIT email address, so we need to know who's writing. Sign in with your campus account and you'll come straight back here."
+      },
+      "expired": {
+        "title": "Your Desktop Sign-In Has Expired",
+        "text": "Sign in again in AutoSlides and reopen Contact Support from the Feedback menu, or sign in here."
+      },
+      "unreachable": {
+        "title": "Couldn't Check Your Sign-In",
+        "text": "Yanhekt didn't answer. Check your connection and try again."
+      },
+      "unavailable": {
+        "title": "Contact Support Isn't Available",
+        "text": "Messages can't be sent from here right now. You can still email us or open an issue on GitHub."
+      },
+      "unsupported": {
+        "title": "We Can't Reply to This Account",
+        "text": "This account has no BIT email address we can reply to. Please email us instead."
+      }
+    },
+    "errors": {
+      "rateLimited": "You've sent a couple of messages just now. Wait a minute and try again.",
+      "network": "Couldn't reach AutoSlides Web. Check your connection and try again.",
+      "upstream": "Yanhekt didn't answer while we checked your sign-in. Try again in a moment.",
+      "badRequest": "The message wasn't accepted. Check the subject and message, then try again.",
+      "sendFailed": "Your message couldn't be sent. Try again in a moment, or email us at {email}."
     }
   }
 }

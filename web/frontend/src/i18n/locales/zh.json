@@ -130,6 +130,8 @@
   },
   "feedback": {
     "close": "关闭",
+    "contactSupport": "联系支持",
+    "contactSupportDesc": "在这里写信给我们，维护者会回复到你的北理工邮箱。",
     "joinQq": "加入 QQ 交流群",
     "joinQqDesc": "在 AutoSlides 社区与其他同学和我们交流。",
     "lead": "遇到问题，或有功能建议？选择你方便的方式。",
@@ -792,6 +794,115 @@
       "roleRegistrant": "注册人",
       "roleBilling": "账务",
       "roleNoc": "NOC"
+    }
+  },
+  "support": {
+    "pageTitle": "联系支持",
+    "eyebrow": "帮助与反馈",
+    "title": "联系支持",
+    "lead": "遇到问题、卡在某一步，或有新的想法？在这里告诉我们。维护者会阅读每一条消息，并通过邮件回复。",
+    "checking": "正在检查登录状态…",
+    "backToWeb": "返回 AutoSlides 网页版",
+    "signIn": "登录",
+    "tryAgain": "重试",
+    "emailInstead": "改为发送邮件",
+    "productLabel": "哪个应用？",
+    "products": {
+      "web": "网页版",
+      "webDesc": "在浏览器中使用的 AutoSlides 网页版。",
+      "desktop": "桌面版",
+      "desktopDesc": "适用于 macOS、Windows 和 Linux 的 AutoSlides。"
+    },
+    "categoryLabel": "类型",
+    "categories": {
+      "bug": "功能故障",
+      "question": "使用问题",
+      "suggestion": "功能建议",
+      "account": "登录与账号",
+      "other": "其他"
+    },
+    "subjectLabel": "主题",
+    "subjectPlaceholder": {
+      "bug": "例如：提取到第一张幻灯片后就停止了",
+      "question": "例如：可以一次下载整门课程吗？",
+      "suggestion": "例如：把幻灯片导出为一个 PDF",
+      "account": "例如：一直收不到短信验证码",
+      "other": "用几个字概括你的消息"
+    },
+    "messageLabel": "内容",
+    "messagePlaceholder": {
+      "bug": "发生了什么？你原本期望看到什么？如果可以，请写下能重现问题的步骤，以及出问题的课程或课时。",
+      "question": "你想了解什么？",
+      "suggestion": "你希望 AutoSlides 做什么？它会怎样帮到你？",
+      "account": "登录时发生了什么？请附上你看到的提示。",
+      "other": "写下你想说的。"
+    },
+    "versionHint": "请在内容中注明应用版本（可在“关于 AutoSlides”中查看）。",
+    "send": "发送",
+    "sending": "正在发送…",
+    "hints": {
+      "subject": "填写主题后即可发送。",
+      "messageShort": "内容至少需要 {min} 个字。",
+      "tooLong": "请缩短主题或内容后再发送。",
+      "ready": "将通过邮件发送给 AutoSlides 团队。"
+    },
+    "sendingAs": "发送身份",
+    "fromDesktop": "已通过 AutoSlides 桌面版登录",
+    "replyNotice": "维护者会回复到你的北理工邮箱 {address}。如果还没有{activate}，请先激活，否则会收不到回复。",
+    "activateLink": "激活北理工邮箱",
+    "included": {
+      "title": "随消息一并发送",
+      "lead": "附上这些信息，我们就不必再来回询问。",
+      "account": "账号",
+      "app": "应用",
+      "browser": "浏览器",
+      "language": "语言",
+      "timeZone": "时区",
+      "versionMissing": "未提供版本"
+    },
+    "elsewhere": {
+      "title": "其他联系方式",
+      "docs": "使用文档",
+      "docsDesc": "两个应用的使用指南，答案可能已经在里面。",
+      "issue": "提交 Issue",
+      "issueDesc": "在 GitHub 上公开反馈，任何人都可以关注进展。",
+      "qq": "加入 QQ 交流群",
+      "qqDesc": "与其他同学和我们交流。"
+    },
+    "sent": {
+      "title": "已发送",
+      "text": "感谢你的来信。维护者会回复到 {address}。",
+      "reference": "编号",
+      "another": "再写一封"
+    },
+    "blocked": {
+      "signedOut": {
+        "title": "登录后联系支持",
+        "text": "我们会回复到你的北理工邮箱，所以需要知道是谁在写信。使用校园账号登录后会直接回到这里。"
+      },
+      "expired": {
+        "title": "桌面版登录已过期",
+        "text": "请在 AutoSlides 中重新登录，再从“反馈”菜单打开联系支持；也可以在这里登录。"
+      },
+      "unreachable": {
+        "title": "无法检查登录状态",
+        "text": "延河课堂没有响应。请检查网络连接后重试。"
+      },
+      "unavailable": {
+        "title": "联系支持暂不可用",
+        "text": "目前无法从这里发送消息。你仍然可以给我们发邮件，或在 GitHub 上提交 Issue。"
+      },
+      "unsupported": {
+        "title": "无法回复此账号",
+        "text": "此账号没有可供回复的北理工邮箱，请改为给我们发送邮件。"
+      }
+    },
+    "errors": {
+      "rateLimited": "你刚刚已经发送了几条消息，请稍等一分钟再试。",
+      "network": "无法连接 AutoSlides 网页版。请检查网络连接后重试。",
+      "upstream": "检查登录状态时延河课堂没有响应，请稍后再试。",
+      "badRequest": "消息未被接受。请检查主题和内容后重试。",
+      "sendFailed": "消息发送失败。请稍后再试，或发邮件到 {email}。"
     }
   }
 }

@@ -30,6 +30,7 @@ const DocsArticlePage = () => import("../components/docs/DocsArticlePage.vue");
 const LegalPage = () => import("../components/legal/LegalPage.vue");
 const ImageComparisonPage = () => import("../components/lab/ImageComparisonPage.vue");
 const ConnectionPage = () => import("../components/ConnectionPage.vue");
+const SupportPage = () => import("../components/support/SupportPage.vue");
 
 // Routes are the source of truth for navigation; navigationStore is a thin
 // façade over this instance. Exported as a module singleton so the singleton
@@ -192,6 +193,16 @@ export const router = createRouter({
       path: "/connection",
       component: ConnectionPage,
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "connection.pageTitle" },
+    },
+    {
+      // Contact Support: a message to the team, sent by email. Opened in its own
+      // tab from the Feedback modal and from the desktop app, whose link brings
+      // a one-off token (lib/supportLaunch.ts). The page checks the sign-in
+      // itself (the browser's own only when no such token came).
+      name: "support",
+      path: "/support",
+      component: SupportPage,
+      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "support.pageTitle" },
     },
     {
       // Route names match LegalDocId — the legal sidebar links by name.

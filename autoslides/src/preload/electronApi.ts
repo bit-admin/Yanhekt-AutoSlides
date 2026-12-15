@@ -953,6 +953,8 @@ export interface ElectronAPI {
     openExternal: (url: string) => Promise<void>;
     /** AutoSlides Web, signed in with the current Yanhekt token and, if live, the Yanhe 2.0 JWT. Main builds the link. */
     openAutoSlidesWeb: () => Promise<{ success: boolean; error?: string }>;
+    /** Contact Support on the web, with this app's details and the current Yanhekt token. Main builds the link. */
+    openSupport: () => Promise<{ success: boolean; error?: string }>;
     openPath: (filePath: string) => Promise<{ success: boolean; error?: string }>;
     /** macOS Files & Folders privacy pane; resolves unsuccessful elsewhere. */
     openPrivacySettings: () => Promise<{ success: boolean; error?: string }>;

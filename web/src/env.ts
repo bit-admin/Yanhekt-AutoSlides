@@ -14,6 +14,10 @@
  * - SHARE_KV: slide-share short links. Unset → `/api/share/*` 503.
  * - AI_SERVICE: the builtin AI Worker (service binding) behind `/api/ai/*`.
  *   Unbound → 503.
+ * - SUPPORT_MAIL / SUPPORT_TO / SUPPORT_FROM_DOMAIN: Contact Support
+ *   (`/api/support*`): a send_email binding, the address messages go to (a
+ *   verified destination of the account) and the domain onboarded for sending.
+ *   Any unset → 503.
  */
 import type { IndexDb } from "./lib/courseIndex/d1";
 
@@ -28,4 +32,10 @@ export interface Env {
   SHARE_KV?: KVNamespace;
   /** Builtin AI Worker, serving `/v1/chat/completions`. Unbound → `/api/ai/*` 503. */
   AI_SERVICE?: Fetcher;
+  /** Sends Contact Support messages. Unbound → `/api/support*` 503. */
+  SUPPORT_MAIL?: SendEmail;
+  /** Where Contact Support messages go. Unset → 503. */
+  SUPPORT_TO?: string;
+  /** The sending domain; messages come from `<badge>@` it. Unset → 503. */
+  SUPPORT_FROM_DOMAIN?: string;
 }

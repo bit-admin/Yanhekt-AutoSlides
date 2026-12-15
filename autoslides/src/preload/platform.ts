@@ -248,6 +248,7 @@ export const shell: ElectronAPI['shell'] = {
   openCommunity: () => invoke('shell:openCommunity'),
   openExternal: (url: string) => invoke('shell:openExternal', url),
   openAutoSlidesWeb: () => invoke('shell:openAutoSlidesWeb'),
+  openSupport: () => invoke('shell:openSupport'),
   openPath: (filePath: string) => invoke('shell:openPath', filePath),
   openPrivacySettings: () => invoke('shell:openPrivacySettings'),
 };

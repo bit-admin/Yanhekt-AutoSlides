@@ -251,6 +251,7 @@ npm run deploy                             # 构建并发布
 - `services`（`AI_SERVICE`）— 内置 AI：绑定一个提供 OpenAI 兼容 `POST /v1/chat/completions` 的 Worker，只开放 `POST /api/ai/classify`。浏览器只发送图片（`{ mode, images }`），提示词和请求参数由本 Worker 填写后发给它的 `/v1/chat/completions`，不带 Cookie 和登录 Token；`/api/ai` 下的其他路径返回 404；未绑定时返回 503。
 - `d1_databases`（`YANHEKT_DB`，由 [`../indexer`](../indexer) 写入的 `yanhekt-index`）与 `INDEX_TERMS` — 课程索引 API `/api/index/*`；未绑定时返回 503。
 - `kv_namespaces`（`SHARE_KV`）— 幻灯片分享短链接 `/api/share/*`；未绑定时返回 503。
+- `send_email`（`SUPPORT_MAIL`）与 `SUPPORT_TO`、`SUPPORT_FROM_DOMAIN` — 联系支持 `/api/support*`：已登录用户的消息以邮件发出，发件人为 `<学号>@SUPPORT_FROM_DOMAIN`（需在 Cloudflare Email Sending 中接入该域名），收件人为 `SUPPORT_TO`（需为账号已验证的目标地址），回复地址为 `<学号>@bit.edu.cn`。三者缺一时返回 503。
 - `routes` 里的两条路径路由 — 把索引站与分享页所在域名上的 `/api/index/*`、`/api/share/*` 交给本 Worker（这两个站点本身是 [`../share`](../share) 的纯静态 Worker）。不部署 `../share` 就删掉这两条。
 
 录播签名、缓存与观看进度的实现说明见 [`../docs/web.md`](../docs/web.md#recorded-media)。

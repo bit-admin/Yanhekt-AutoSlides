@@ -6,6 +6,23 @@
         <h3 id="feedback-title" class="dialog-title">{{ $t('feedback.title') }}</h3>
         <p class="dialog-help">{{ $t('feedback.lead') }}</p>
 
+        <div class="feedback-grid">
+          <button type="button" class="feedback-row" @click="openSupport">
+            <span class="feedback-row-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+              </svg>
+            </span>
+            <span class="feedback-row-text">
+              <span class="feedback-row-title">{{ $t('feedback.contactSupport') }}</span>
+              <span class="feedback-row-desc">{{ $t('feedback.contactSupportDesc') }}</span>
+            </span>
+            <svg class="feedback-row-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+
           <button type="button" class="feedback-row" @click="openIssue">
             <span class="feedback-row-icon">
               <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -52,6 +69,8 @@
             </svg>
           </button>
 
+        </div>
+
         <div class="dialog-actions">
           <button type="button" class="btn dialog-btn" @click="emit('close')">{{ $t('feedback.close') }}</button>
         </div>
@@ -62,15 +81,20 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
+import { router } from '../router'
 
 const emit = defineEmits<{ close: [] }>()
 
-const ISSUE_URL = 'https://github.com/bit-admin/Yanhekt-AutoSlides/issues/new'
-const CONTACT_EMAIL = 'support@yanhekt.org'
-const QQ_GROUP_URL = 'https://qm.qq.com/cgi-bin/qm/qr?k=46c1-VkItO41Shd6vayUxoUUAwzGxYS2&jump_from=webapi&qr=1'
+import { CONTACT_EMAIL, ISSUE_URL, QQ_GROUP_URL, SUPPORT_PATH } from '../lib/feedbackLinks'
 
 const openIssue = () => {
   window.open(ISSUE_URL, '_blank', 'noopener,noreferrer')
+  emit('close')
+}
+
+/** Its own tab, like the other full pages: whatever is playing here keeps playing. */
+const openSupport = () => {
+  window.open(router.resolve(SUPPORT_PATH).href, '_blank', 'noopener')
   emit('close')
 }
 
@@ -124,12 +148,27 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 <style scoped>
 .feedback-modal {
-  width: min(26rem, calc(100vw - 2rem));
+  width: min(42rem, calc(100vw - 2rem));
+}
+
+/* Two by two; one column once the cards would get cramped. */
+.feedback-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .feedback-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .feedback-row {
   display: flex;
   align-items: center;
+  height: 100%;
+  box-sizing: border-box;
   gap: 0.75rem;
   width: 100%;
   padding: 0.75rem;

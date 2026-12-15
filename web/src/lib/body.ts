@@ -60,6 +60,8 @@ export const BODY_LIMITS = {
   playlist: 4 * 1024 * 1024,
   /** A campus SSO page or JSON answer. */
   ssoPage: 2 * 1024 * 1024,
+  /** A Contact Support message: a subject, at most 5,000 characters and a few details. */
+  support: 64 * 1024,
 } as const;
 
 export function tooLarge(maxBytes: number): Response {

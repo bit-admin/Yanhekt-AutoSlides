@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { WEB_ORIGIN } from '@common/serviceUrls';
+import { SUPPORT_URL, WEB_ORIGIN } from '@common/serviceUrls';
 import type { StoredYanhe2Session } from './configService';
-import { webAppSignInUrl } from './webAppLink';
+import { supportFormUrl, webAppSignInUrl } from './webAppLink';
 
 const NOW = 1_800_000_000_000;
 const TOKEN = 'a'.repeat(32);
@@ -40,5 +40,31 @@ describe('webAppSignInUrl', () => {
   it('opens the bare origin when signed out', () => {
     expect(webAppSignInUrl(config(null, 'u1', {}), NOW)).toBe(WEB_ORIGIN);
     expect(webAppSignInUrl(undefined, NOW)).toBe(WEB_ORIGIN);
+  });
+});
+
+describe('supportFormUrl', () => {
+  const details = { version: '5.3.1', os: 'darwin', arch: 'arm64', electron: '45.4.1' };
+
+  it('opens the support page with the token and this app\'s details', () => {
+    const url = new URL(supportFormUrl(config(TOKEN, 'u1', {}), details));
+    expect(`${url.origin}${url.pathname}`).toBe(SUPPORT_URL);
+    expect([...url.searchParams]).toEqual([
+      ['token', TOKEN],
+      ['app', 'desktop'],
+      ['version', '5.3.1'],
+      ['os', 'darwin'],
+      ['arch', 'arm64'],
+      ['electron', '45.4.1'],
+    ]);
+  });
+
+  it('sends no Yanhe 2.0 JWT, and no token when signed out', () => {
+    expect(supportFormUrl(config(TOKEN, 'u1', {}), details)).not.toContain(JWT);
+    for (const cfg of [config(null, 'u1', {}), undefined]) {
+      const url = new URL(supportFormUrl(cfg, details));
+      expect(url.searchParams.has('token')).toBe(false);
+      expect(url.searchParams.get('app')).toBe('desktop');
+    }
   });
 });

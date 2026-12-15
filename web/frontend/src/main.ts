@@ -3,6 +3,7 @@ import App from "./App.vue";
 import { i18n } from "./i18n";
 import { router } from "./router";
 import { authStore } from "./stores/authStore";
+import { captureSupportLaunch } from "./lib/supportLaunch";
 import { initSettings } from "./stores/settingsStore";
 // Side-effect import: registers the subscription-list refresh on authStore's
 // onIdentityReady hook. Named here rather than left to whichever component
@@ -20,6 +21,9 @@ initSettings();
 // pendingSignIn for the login form to fill in, never auto-adopted — so the
 // router never sees a session in the URL.
 authStore.consumeUrlToken();
+// Contact Support's link (from the desktop app) brings a one-off token of its
+// own, for that page only: kept in memory, out of the address bar.
+captureSupportLaunch();
 
 // A stored session is verified on the first navigation that can show it, not
 // at startup: standalone pages (Apps, legal, Lab, Slides) set meta.skipSession

@@ -1,4 +1,4 @@
-import { webAppUrl } from '@common/serviceUrls';
+import { webAppUrl, webSupportUrl, type SupportAppDetails } from '@common/serviceUrls';
 import type { ConfigService } from './configService';
 
 type LinkConfig = Pick<ConfigService, 'getAuthToken' | 'getCurrentAccountBadge' | 'getYanhe2Session'>;
@@ -16,4 +16,13 @@ export function webAppSignInUrl(config: LinkConfig | undefined, now = Date.now()
   const session = badge ? config.getYanhe2Session(badge) : null;
   const live = session?.jwt && session.userId && session.expiresAt > now ? session.jwt : null;
   return webAppUrl(token, live);
+}
+
+/**
+ * The Contact Support link: this app's details and the current account's
+ * Yanhekt token (none when signed out). Built in main like the link above, so
+ * the token never passes through a renderer.
+ */
+export function supportFormUrl(config: Pick<ConfigService, 'getAuthToken'> | undefined, details: SupportAppDetails): string {
+  return webSupportUrl(config?.getAuthToken() ?? null, details);
 }

@@ -16,6 +16,7 @@
 
 import * as demo from "./demoData";
 import { demoSignIn, demoYanhe2 } from "./demoYanhe2";
+import { campusAddress } from "../../../shared/support";
 
 type Fetch = typeof window.fetch;
 
@@ -181,6 +182,12 @@ function siteRoutes(path: string, params: URLSearchParams, body: unknown): Respo
     });
   }
 
+  // Contact Support: the demo account, and a send that goes nowhere.
+  if (path === "/api/support/identity") {
+    const user = demo.demoUser();
+    return json({ name: user.nickname, badge: user.badge, replyTo: campusAddress(user.badge) ?? "" });
+  }
+  if (path === "/api/support") return json({ reference: "DEMO2026" });
   if (path === "/api/ai/classify") return aiCompletion(body);
   // The course index (earlier-term search, session-id fallback).
   if (path === "/api/index/search") {
