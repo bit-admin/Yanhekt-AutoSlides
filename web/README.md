@@ -261,7 +261,7 @@ npm run deploy                             # 构建并发布
 <p>Copyright © 2026 bit-admin.</p>
 <p>
 <a href="https://github.com/bit-admin/Yanhekt-AutoSlides">GitHub</a> •
-<a href="mailto:info@ruc.edu.kg">Email</a> •
+<a href="mailto:info@yanhekt.org">Email</a> •
 <a href="https://www.yanhekt.org/docs">Docs</a>
 </p>
 </div>

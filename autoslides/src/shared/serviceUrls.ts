@@ -31,7 +31,7 @@ export const SHARE_ORIGIN = 'https://share.yanhekt.org';
 export const INDEX_ORIGIN = 'https://search.yanhekt.org';
 
 /** Support address, shown in About and used for feedback mail. */
-export const SUPPORT_EMAIL = 'info@ruc.edu.kg';
+export const SUPPORT_EMAIL = 'support@yanhekt.org';
 
 /** GitHub `owner/name`: releases (app updates, course index) and issues. */
 export const GITHUB_REPO = 'bit-admin/Yanhekt-AutoSlides';

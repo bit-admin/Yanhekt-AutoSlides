@@ -31,8 +31,8 @@ export const privacyDoc: LegalDoc = {
       zh: "本《私隱政策》（下稱「本政策」）說明閣下使用位於 www.yanhekt.org 的 AutoSlides 網頁服務（下稱「本服務」，由 AutoSlides 開發者提供）時，資料的處理方式。本政策構成《條款及細則》及《版權及知識產權聲明》的一部分，並應與其一併閱讀。",
     },
     {
-      en: 'In this Policy, "Developer" means the creator and operator of the Service (contact: info@ruc.edu.kg); "Platform" means the Yanhe Classroom (Yanhekt) systems of the Beijing Institute of Technology; and "User" means you. Capitalised terms not defined here have the meaning given in the Terms where applicable.',
-      zh: "在本政策中，「開發者」指本服務的創作者及營運者（聯絡：info@ruc.edu.kg）；「平台」指北京理工大學的延河課堂（Yanhekt）系統；「用戶」指閣下。本政策未定義的大寫用語，在適用情況下具有《條款及細則》所賦予的涵義。",
+      en: 'In this Policy, "Developer" means the creator and operator of the Service (contact: info@yanhekt.org); "Platform" means the Yanhe Classroom (Yanhekt) systems of the Beijing Institute of Technology; and "User" means you. Capitalised terms not defined here have the meaning given in the Terms where applicable.',
+      zh: "在本政策中，「開發者」指本服務的創作者及營運者（聯絡：info@yanhekt.org）；「平台」指北京理工大學的延河課堂（Yanhekt）系統；「用戶」指閣下。本政策未定義的大寫用語，在適用情況下具有《條款及細則》所賦予的涵義。",
     },
     {
       en: "**In short:** the Service has no user accounts of its own and no database of User profiles. Your sign-in token, your settings, and the slides you extract are stored in your own browser by default. AI filtering (changeable in Settings) can send slide images to the AI provider you choose. Notes are saved on the Platform, where images you add to notes are publicly accessible. The Service itself does not keep a server-side archive of your extracted slides or your school password after the login request that needs them completes. If you choose Keep Me Signed In, a sealed copy of your school sign-in is kept in your browser instead (section 3.2).",
@@ -328,8 +328,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**語言。** 本政策的中英版本如有任何歧義，概以英文版本為準。",
         },
         {
-          en: "**11.3 Contact.** For questions about this Policy or about personal data processed by the Service, please contact info@ruc.edu.kg. For Platform storage configuration, takedown of Platform-hosted objects, or institutional data-protection processes, contact the Platform or your institution; the Developer cannot delete or reconfigure Platform buckets.",
-          zh: "**聯絡。** 如對本政策或本服務所處理的個人資料有任何疑問，請聯絡 info@ruc.edu.kg。有關平台儲存配置、平台託管物件的下架，或機構資料保護程序，請聯絡平台或閣下所屬機構；開發者無法刪除或重新配置平台儲存桶。",
+          en: "**11.3 Contact.** For questions about this Policy or about personal data processed by the Service, please contact info@yanhekt.org. For Platform storage configuration, takedown of Platform-hosted objects, or institutional data-protection processes, contact the Platform or your institution; the Developer cannot delete or reconfigure Platform buckets.",
+          zh: "**聯絡。** 如對本政策或本服務所處理的個人資料有任何疑問，請聯絡 info@yanhekt.org。有關平台儲存配置、平台託管物件的下架，或機構資料保護程序，請聯絡平台或閣下所屬機構；開發者無法刪除或重新配置平台儲存桶。",
         },
       ],
     },

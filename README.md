@@ -811,7 +811,7 @@ node scripts/check-drift.mjs --update   # 移植完成（或有意保持分叉�
     <br>使用手机 QQ 扫码，加入 AutoSlides 社区。
   </p>
 
-- **电子邮件**：[info@ruc.edu.kg](mailto:info@ruc.edu.kg)
+- **电子邮件**：[info@yanhekt.org](mailto:info@yanhekt.org)
 - **问题反馈**：[GitHub Issues](https://github.com/bit-admin/Yanhekt-AutoSlides/issues)
 
 应用内也可以从用户菜单的 `反馈问题` 加入 QQ 群、发送邮件或提交问题。反馈问题时请附上日志文件（`设置 > 一般 > 打开日志文件夹`）。
@@ -822,7 +822,7 @@ node scripts/check-drift.mjs --update   # 移植完成（或有意保持分叉�
 <p>Copyright © 2026 bit-admin.</p>
 <p>
 <a href="https://github.com/bit-admin/Yanhekt-AutoSlides">GitHub</a> •
-<a href="mailto:info@ruc.edu.kg">Email</a> •
+<a href="mailto:info@yanhekt.org">Email</a> •
 <a href="https://www.yanhekt.org/docs">Docs</a>
 </p>
 </div>

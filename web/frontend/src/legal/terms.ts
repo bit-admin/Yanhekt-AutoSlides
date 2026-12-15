@@ -45,8 +45,8 @@ export const termsDoc: LegalDoc = {
           zh: '**「內容」** 指於平台上或透過平台提供的所有課程資源及相關資料，包括但不限於影片、文檔、圖像、音訊檔案、幻燈片、逐字稿及筆記，無論屬直播、錄播或平台上的用戶生成內容。',
         },
         {
-          en: '**1.4 "Developer"** refers to the creator and owner of the Software (contact: info@ruc.edu.kg).',
-          zh: '**「開發者」** 指本軟件的創作者及擁有人（聯絡：info@ruc.edu.kg）。',
+          en: '**1.4 "Developer"** refers to the creator and owner of the Software (contact: info@yanhekt.org).',
+          zh: '**「開發者」** 指本軟件的創作者及擁有人（聯絡：info@yanhekt.org）。',
         },
         {
           en: '**1.5 "User"** refers to any natural person who accesses or uses the Software.',
@@ -412,8 +412,8 @@ export const termsDoc: LegalDoc = {
           zh: "**不可抗力。** 對於因其合理控制以外的情況（包括網絡或平台中斷、第三方供應商故障、政府行為、自然災害或戰爭）所導致的任何不履行或延誤，開發者概不負責。",
         },
         {
-          en: "**14.8 Contact.** For technical or legal inquiries regarding these Terms or the Software, please contact info@ruc.edu.kg.",
-          zh: "**聯絡。** 如對本條款或本軟件有技術或法律查詢，請聯絡 info@ruc.edu.kg。",
+          en: "**14.8 Contact.** For technical or legal inquiries regarding these Terms or the Software, please contact info@yanhekt.org.",
+          zh: "**聯絡。** 如對本條款或本軟件有技術或法律查詢，請聯絡 info@yanhekt.org。",
         },
       ],
     },

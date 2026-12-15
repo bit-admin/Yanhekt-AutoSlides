@@ -66,7 +66,7 @@ import { onMounted, onUnmounted } from 'vue'
 const emit = defineEmits<{ close: [] }>()
 
 const ISSUE_URL = 'https://github.com/bit-admin/Yanhekt-AutoSlides/issues/new'
-const CONTACT_EMAIL = 'info@ruc.edu.kg'
+const CONTACT_EMAIL = 'support@yanhekt.org'
 const QQ_GROUP_URL = 'https://qm.qq.com/cgi-bin/qm/qr?k=46c1-VkItO41Shd6vayUxoUUAwzGxYS2&jump_from=webapi&qr=1'
 
 const openIssue = () => {

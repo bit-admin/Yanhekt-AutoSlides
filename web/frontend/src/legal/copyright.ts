@@ -222,8 +222,8 @@ export const copyrightDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**7.1 Good-faith notices.** If you are a copyright owner or an authorised agent and believe that material made available **through the Software in a manner controlled by the Developer** infringes your rights, you may send a notice to info@ruc.edu.kg with, to the extent reasonably available:",
-          zh: "**善意通知。** 如閣下為版權擁有人或獲授權代理人，並認為**透過本軟件、且由開發者所控制的方式**提供的材料侵犯閣下的權利，可將通知寄至 info@ruc.edu.kg，並在合理可得的範圍內提供：",
+          en: "**7.1 Good-faith notices.** If you are a copyright owner or an authorised agent and believe that material made available **through the Software in a manner controlled by the Developer** infringes your rights, you may send a notice to info@yanhekt.org with, to the extent reasonably available:",
+          zh: "**善意通知。** 如閣下為版權擁有人或獲授權代理人，並認為**透過本軟件、且由開發者所控制的方式**提供的材料侵犯閣下的權利，可將通知寄至 info@yanhekt.org，並在合理可得的範圍內提供：",
         },
         {
           en: "a. Identification of the copyrighted work claimed to have been infringed (or a representative list if multiple works are covered by one notice);",
@@ -279,8 +279,8 @@ export const copyrightDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**8.1 User response.** If the Developer restricts the User's access to the Software or removes material the Developer hosts based on a rights-holder notice, the User may send a response to info@ruc.edu.kg identifying the material, explaining in good faith why the User believes the restriction was mistaken (for example a misidentification or authorised use), and providing contact details.",
-          zh: "**用戶回應。** 如開發者基於權利持有人通知而限制用戶對本軟件的存取，或移除開發者所託管的材料，用戶可向 info@ruc.edu.kg 發送回應，指明該材料、善意解釋為何認為該限制有誤（例如誤認或屬獲授權使用），並提供聯絡資料。",
+          en: "**8.1 User response.** If the Developer restricts the User's access to the Software or removes material the Developer hosts based on a rights-holder notice, the User may send a response to info@yanhekt.org identifying the material, explaining in good faith why the User believes the restriction was mistaken (for example a misidentification or authorised use), and providing contact details.",
+          zh: "**用戶回應。** 如開發者基於權利持有人通知而限制用戶對本軟件的存取，或移除開發者所託管的材料，用戶可向 info@yanhekt.org 發送回應，指明該材料、善意解釋為何認為該限制有誤（例如誤認或屬獲授權使用），並提供聯絡資料。",
         },
         {
           en: "**8.2 No automatic reinstatement.** The Developer may consider the response in good faith but is not obliged to reinstate access or material, and may maintain restrictions where risk of ongoing infringement remains. Disputes about Platform-hosted Content must still be resolved with the Platform or the rights holder as appropriate.",
@@ -317,8 +317,8 @@ export const copyrightDoc: LegalDoc = {
         zh: "變更、語言及聯絡",
       },
       summary: {
-        en: "Material updates change the date above; English prevails; contact info@ruc.edu.kg.",
-        zh: "重大更新會更改上方日期；以英文為準；聯絡 info@ruc.edu.kg。",
+        en: "Material updates change the date above; English prevails; contact info@yanhekt.org.",
+        zh: "重大更新會更改上方日期；以英文為準；聯絡 info@yanhekt.org。",
       },
       paragraphs: [
         {
@@ -330,8 +330,8 @@ export const copyrightDoc: LegalDoc = {
           zh: "**語言。** 本聲明的中英版本如有任何歧義，概以英文版本為準。",
         },
         {
-          en: "**10.3 Contact.** For questions about this Notice, or to submit a rights-holder notice under section 7, contact info@ruc.edu.kg. For removal of material hosted only on the Platform, contact the Platform or the relevant institution.",
-          zh: "**聯絡。** 如對本聲明有疑問，或須按第 7 節提交權利持有人通知，請聯絡 info@ruc.edu.kg。如要求移除僅託管於平台上的材料，請聯絡平台或相關機構。",
+          en: "**10.3 Contact.** For questions about this Notice, or to submit a rights-holder notice under section 7, contact info@yanhekt.org. For removal of material hosted only on the Platform, contact the Platform or the relevant institution.",
+          zh: "**聯絡。** 如對本聲明有疑問，或須按第 7 節提交權利持有人通知，請聯絡 info@yanhekt.org。如要求移除僅託管於平台上的材料，請聯絡平台或相關機構。",
         },
       ],
     },

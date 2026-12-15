@@ -172,7 +172,7 @@ import { loadRdap, readRdap, type RdapRecord } from '../lib/connection/rdap'
 
 defineOptions({ name: 'ConnectionPage' })
 
-const SUPPORT_EMAIL = 'info@ruc.edu.kg'
+const SUPPORT_EMAIL = 'support@yanhekt.org'
 
 const { t, locale } = useI18n()
 
