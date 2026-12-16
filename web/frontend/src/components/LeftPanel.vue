@@ -183,8 +183,7 @@
             <RouterLink class="legal-link" :to="{ name: 'privacy' }">{{ $t('legal.privacy') }}</RouterLink>
             <RouterLink class="legal-link" :to="{ name: 'copyright' }">{{ $t('legal.copyright') }}</RouterLink>
           </nav>
-          <p class="legal-notice">{{ $t('legal.notice') }}</p>
-          <p class="legal-copyright">© {{ COPYRIGHT_YEAR }} {{ COPYRIGHT_HOLDER }}</p>
+          <LegalFinePrint class="legal-fine-print" />
         </div>
 
         <!-- Collapsed/Mini Navigator (YouTube Style) -->
@@ -255,7 +254,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import FeedbackModal from './FeedbackModal.vue'
-import { COPYRIGHT_HOLDER, COPYRIGHT_YEAR } from '../legal/meta'
+import LegalFinePrint from './LegalFinePrint.vue'
 import { navigationStore } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
 import { subscribedRecordedCourses, openSubscribedCourse, removeSubscribedCourse } from '../composables/subscribedCourses'
@@ -530,19 +529,8 @@ const openGitHub = () => {
   text-decoration: underline;
 }
 
-.legal-notice {
-  margin: 0.75rem 0.375rem 0;
-  padding: 0 0.75rem;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-.legal-copyright {
-  margin: 0.625rem 0.375rem 0.5rem;
-  padding: 0 0.75rem;
-  font-size: 0.6875rem;
-  color: var(--text-muted);
+.legal-fine-print {
+  margin: 0.75rem 0.375rem 0.5rem;
 }
 
 .nav-item span {

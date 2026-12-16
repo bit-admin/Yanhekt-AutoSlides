@@ -136,8 +136,7 @@
           <RouterLink class="mms-link" :to="{ name: 'copyright' }" @click="$emit('close')">{{ $t('legal.copyright') }}</RouterLink>
         </nav>
 
-        <p class="mms-notice">{{ $t('legal.notice') }}</p>
-        <p class="mms-copyright">© {{ COPYRIGHT_YEAR }} {{ COPYRIGHT_HOLDER }}</p>
+        <LegalFinePrint class="mms-fine-print" />
       </div>
     </div>
 
@@ -149,7 +148,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import FeedbackModal from './FeedbackModal.vue'
-import { COPYRIGHT_HOLDER, COPYRIGHT_YEAR } from '../legal/meta'
+import LegalFinePrint from './LegalFinePrint.vue'
 import { navigationStore, type NavTarget } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
@@ -382,18 +381,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   text-decoration: none;
 }
 
-.mms-notice {
+.mms-fine-print {
   margin: 0.75rem 0 0;
-  padding: 0 0.75rem;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-.mms-copyright {
-  margin: 0.625rem 0 0;
-  padding: 0 0.75rem;
-  font-size: 0.6875rem;
-  color: var(--text-muted);
 }
 </style>
