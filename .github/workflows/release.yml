@@ -32,7 +32,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup Node.js
       uses: actions/setup-node@v7
@@ -47,7 +47,7 @@ jobs:
         npm ci
 
     - name: Cache pinned media archives
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: autoslides/.cache/media-tools
         key: media-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('autoslides/scripts/media-tools/manifest.json') }}
@@ -96,7 +96,7 @@ jobs:
         AUTOSLIDES_CLIENT_KEY: ${{ secrets.AUTOSLIDES_CLIENT_KEY }}
 
     - name: Upload Windows artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: release-windows
         # latest.yml + .blockmap feed the in-place updater (windowsAutoUpdater.ts).
@@ -112,7 +112,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup Node.js
       uses: actions/setup-node@v7
@@ -127,7 +127,7 @@ jobs:
         npm ci
 
     - name: Cache pinned media archives
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: autoslides/.cache/media-tools
         key: media-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('autoslides/scripts/media-tools/manifest.json') }}
@@ -162,7 +162,7 @@ jobs:
         exit 1
 
     - name: Upload Linux artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: release-linux
         path: |
@@ -177,7 +177,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup Node.js
       uses: actions/setup-node@v7
@@ -192,7 +192,7 @@ jobs:
         npm ci
 
     - name: Cache pinned media archives
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: autoslides/.cache/media-tools
         key: media-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('autoslides/scripts/media-tools/manifest.json') }}
@@ -273,7 +273,7 @@ jobs:
         ls -la out/sparkle
 
     - name: Upload macOS artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: release-macos
         # sparkle/ holds appcast.xml and any .delta files.
@@ -291,10 +291,10 @@ jobs:
     steps:
     # Only for the signing script and the app's key list.
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Download build artifacts
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         path: artifacts
 
@@ -316,7 +316,7 @@ jobs:
           artifacts/release-macos/make/*.dmg
 
     - name: Create draft release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@v3
       with:
         # Pass the PAT as the `token` input, not as env GITHUB_TOKEN: the input
         # defaults to github.token and wins over the env, so an env-only PAT is

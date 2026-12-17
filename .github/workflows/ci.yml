@@ -21,7 +21,7 @@ jobs:
       run:
         working-directory: autoslides
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -32,7 +32,7 @@ jobs:
 
       - run: npm ci
       - name: Cache pinned media archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: autoslides/.cache/media-tools
           key: media-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('autoslides/scripts/media-tools/manifest.json') }}
@@ -58,7 +58,7 @@ jobs:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -89,7 +89,7 @@ jobs:
       run:
         working-directory: indexer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -124,7 +124,7 @@ jobs:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -150,7 +150,7 @@ jobs:
       run:
         working-directory: autoslides
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -160,7 +160,7 @@ jobs:
 
       - run: npm ci
       - name: Cache pinned media archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: autoslides/.cache/media-tools
           key: media-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('autoslides/scripts/media-tools/manifest.json') }}

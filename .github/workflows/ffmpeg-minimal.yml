@@ -48,11 +48,11 @@ jobs:
         if: matrix.container
         run: command -v tar && command -v gzip && command -v zip || dnf -y install tar gzip zip
       # The container has no git; checkout falls back to the REST API.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Restore the built binary
         id: out
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             autoslides/vendor/ffmpeg-build/out/${{ matrix.target }}
@@ -64,7 +64,7 @@ jobs:
       - name: Restore build tools
         id: tools
         if: steps.out.outputs.cache-hit != 'true' && matrix.target != 'darwin-arm64'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .build-tools
           key: ffmpeg-minimal-tools-v1-${{ matrix.target }}-${{ matrix.os }}-${{ matrix.container || 'host' }}-${{ hashFiles('.github/workflows/ffmpeg-minimal.yml') }}
@@ -93,7 +93,7 @@ jobs:
         run: autoslides/scripts/ffmpeg-minimal/apt-cached.sh "$GITHUB_WORKSPACE/.build-tools/debs" gcc-mingw-w64-x86-64-win32 nasm pkg-config zip
       - name: Save build tools
         if: steps.out.outputs.cache-hit != 'true' && matrix.target != 'darwin-arm64' && steps.tools.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .build-tools
           key: ${{ steps.tools.outputs.cache-primary-key }}
@@ -103,7 +103,7 @@ jobs:
 
       - name: Cache source archives
         if: steps.out.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: autoslides/vendor/ffmpeg-build/src
           key: ffmpeg-minimal-src-${{ hashFiles('autoslides/scripts/ffmpeg-minimal/build.sh') }}
@@ -115,7 +115,7 @@ jobs:
 
       - name: Save the built binary
         if: steps.out.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             autoslides/vendor/ffmpeg-build/out/${{ matrix.target }}
@@ -126,14 +126,14 @@ jobs:
         working-directory: autoslides/vendor/ffmpeg-build/out/${{ matrix.target }}
         run: zip -r -X "$GITHUB_WORKSPACE/ffmpeg-minimal-${{ matrix.target }}.zip" .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ffmpeg-minimal-${{ matrix.target }}
           path: ffmpeg-minimal-${{ matrix.target }}.zip
           if-no-files-found: error
 
       # Every pinned archive (zlib comes from the non-mac builds): the Corresponding Source.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.target == 'linux-x64'
         with:
           name: ffmpeg-minimal-sources
@@ -144,7 +144,7 @@ jobs:
     name: test clips
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The full build the manifest already pins (GitHub-hosted, checksum-verified), not apt's.
       - name: Full FFmpeg for making clips
         run: |
@@ -159,7 +159,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/full/ffmpeg"
           "$RUNNER_TEMP/full/ffmpeg" -hide_banner -version | head -1
       - run: autoslides/scripts/ffmpeg-minimal/make-inputs.sh "$RUNNER_TEMP/full/ffmpeg" "$RUNNER_TEMP/inputs"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ffmpeg-test-clips
           path: ${{ runner.temp }}/inputs
@@ -188,15 +188,15 @@ jobs:
     env:
       PYTHON: ${{ matrix.os == 'windows-latest' && 'python' || 'python3' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ffmpeg-minimal-${{ matrix.target }}
           path: build
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ffmpeg-test-clips
           path: inputs
@@ -223,8 +223,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.release_tag }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: ffmpeg-minimal-*
           path: dist
