@@ -68,6 +68,8 @@ export interface UseSlideExtractionReturn {
   slideExtractorInstance: ShallowRef<SlideExtractionHandle | null>
   extractorInstanceId: Ref<string | null>
   extractedSlides: Ref<ExtractedSlide[]>
+  /** Name of the `slides_*` folder the latest start writes to; null before the first. */
+  slidesFolderName: Ref<string | null>
   videoElementProvider: ShallowRef<(() => HTMLVideoElement | null) | null>
 
   // Methods
@@ -104,6 +106,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
     `${modeNow()}_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`
   )
   const extractedSlides = ref<ExtractedSlide[]>([])
+  const slidesFolderName = ref<string | null>(null)
   // Direct accessor to THIS PlaybackPage's own <video> element, attached by the
   // component after useVideoPlayer is created (see PlaybackPage wiring order).
   // Passed into the pipeline so concurrent tabs each capture their own element
@@ -311,6 +314,8 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
         // The other mode's slides are in another folder: they leave the gallery.
         if (lastMode && lastMode !== input.mode) extractedSlides.value = []
         lastMode = input.mode
+        // Set before the run, whose first status already reports it running.
+        slidesFolderName.value = input.outputPath?.split('/').at(-1) ?? null
         const handle = await slideExtractionManager.run(input, {
           onStatusChanged: (status) => {
             slideExtractionStatus.value = {
@@ -420,6 +425,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
     slideExtractorInstance,
     extractorInstanceId,
     extractedSlides,
+    slidesFolderName,
     videoElementProvider,
 
     // Methods

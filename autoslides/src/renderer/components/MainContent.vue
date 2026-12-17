@@ -153,6 +153,7 @@
           v-if="tab.yanhe2"
           :session="tab.yanhe2.session"
           :account="tab.yanhe2.account"
+          :tabId="tab.id"
           :isVisible="tabStore.state.activeTabId === tab.id"
           @back="handleTabBack(tab.id)"
         />

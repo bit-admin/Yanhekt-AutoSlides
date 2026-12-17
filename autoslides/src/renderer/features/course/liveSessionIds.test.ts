@@ -11,7 +11,6 @@ vi.mock('@shared/services/authService', () => ({ tokenManager: { getToken: () =>
 import {
   clearLiveSessionIds,
   knownLiveCourseNumber,
-  knownLiveSessionId,
   rememberLiveSessionId,
   resolveLiveSessionId,
 } from './liveSessionIds'
@@ -28,7 +27,6 @@ describe('liveSessionIds', () => {
     expect(await resolveLiveSessionId(788727)).toBe('920698')
     expect(await resolveLiveSessionId('788727')).toBe('920698')
     expect(lookup).toHaveBeenCalledTimes(1)
-    expect(knownLiveSessionId(788727)).toBe('920698')
   })
 
   it('reads the detail once even when the row carried the id, for the course number', async () => {
@@ -57,7 +55,7 @@ describe('liveSessionIds', () => {
     expect(await resolveLiveSessionId('788727')).toBe('920698')
   })
 
-  it('gives up after the timeout, and notes keep what naming used', async () => {
+  it('gives up after the timeout, and the next extraction uses the late answer', async () => {
     vi.useFakeTimers()
     let answer: (value: { sessionId: string | null; courseNumber: string | null }) => void = () => {}
     lookup.mockReturnValue(new Promise((resolve) => { answer = resolve }))
@@ -66,17 +64,15 @@ describe('liveSessionIds', () => {
     expect(await naming).toBeUndefined()
     answer({ sessionId: '920698', courseNumber: 'K-0001' })
     await vi.runAllTimersAsync()
-    // The folder was named without it, so the note must be too.
-    expect(knownLiveSessionId('788727')).toBeUndefined()
-    // The next extraction uses it.
     expect(await resolveLiveSessionId('788727')).toBe('920698')
-    expect(knownLiveSessionId('788727')).toBe('920698')
+    expect(lookup).toHaveBeenCalledTimes(1)
   })
 
   it('ignores missing and non-numeric ids', async () => {
     rememberLiveSessionId('788727', 'abc')
-    expect(knownLiveSessionId('788727')).toBeUndefined()
     expect(await resolveLiveSessionId(undefined)).toBeUndefined()
     expect(lookup).not.toHaveBeenCalled()
+    lookup.mockResolvedValue(null)
+    expect(await resolveLiveSessionId('788727')).toBeUndefined()
   })
 })

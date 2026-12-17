@@ -11,9 +11,7 @@
  * live id only.
  *
  * Extraction awaits `resolveLiveSessionId` before it builds the folder name.
- * The watch note is created after extraction starts and reads
- * `knownLiveSessionId`, which returns what that naming used (even if a
- * timed-out lookup finished later), so the folder and the note always agree.
+ * The watch note takes its ids from that folder name, so the two always agree.
  */
 
 import { ApiClient } from '@shared/services/apiClient'
@@ -25,8 +23,6 @@ const known = new Map<string, string>()
 const numbers = new Map<string, string>()
 /** Broadcasts whose detail was read: asked once, even when a row already gave the session id. */
 const read = new Set<string>()
-/** What the last `resolveLiveSessionId` call handed to naming, per broadcast. */
-const used = new Map<string, string | undefined>()
 const inflight = new Map<string, Promise<string | undefined>>()
 
 /** How long naming waits for the lookup before going ahead without it. */
@@ -46,29 +42,16 @@ export function rememberLiveSessionId(
 }
 
 /**
- * The session id naming should use now, without a request: what the last
- * `resolveLiveSessionId` returned for this broadcast, else any known id.
- */
-export function knownLiveSessionId(liveId: string | number | null | undefined): string | undefined {
-  const key = keyOf(liveId)
-  return used.has(key) ? used.get(key) : known.get(key)
-}
-
-/**
  * The session id for a broadcast, looked up once. Resolves undefined when the
  * lookup fails or takes longer than {@link LOOKUP_TIMEOUT_MS}; never rejects.
  */
 export function resolveLiveSessionId(liveId: string | number | null | undefined): Promise<string | undefined> {
   const key = keyOf(liveId)
   if (!key) return Promise.resolve(undefined)
-  const settle = (value: string | undefined): string | undefined => {
-    used.set(key, value)
-    return value
-  }
   // A session id from the row is good for naming, but only the detail has the
   // course number, so it is read once per broadcast either way.
   const hit = known.get(key)
-  if (hit && read.has(key)) return Promise.resolve(settle(hit))
+  if (hit && read.has(key)) return Promise.resolve(hit)
 
   let lookup = inflight.get(key)
   if (!lookup) {
@@ -89,7 +72,7 @@ export function resolveLiveSessionId(liveId: string | number | null | undefined)
   })
   // A slow or failed detail still names with the id the row gave, if any.
   return Promise.race([lookup, timeout])
-    .then((value) => settle(value ?? known.get(key)))
+    .then((value) => value ?? known.get(key))
     .finally(() => clearTimeout(timer))
 }
 
@@ -103,6 +86,5 @@ export function clearLiveSessionIds(): void {
   known.clear()
   numbers.clear()
   read.clear()
-  used.clear()
   inflight.clear()
 }

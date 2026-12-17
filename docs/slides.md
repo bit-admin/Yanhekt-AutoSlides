@@ -116,4 +116,4 @@ The desktop does not edit Yanhekt notes. Course Sync is the one desktop feature 
 
 ### Watch extraction vs Watch Notes
 
-`trigger: 'watch'` folders are incomplete by nature (`isWatchExtraction`). Watch **Notes** are a separate path, gated by post-processing, and follow `watchNotesProvider` (Obsidian or Notion) on desktop. The web has no Watch Notes.
+`trigger: 'watch'` folders are incomplete by nature (`isWatchExtraction`). Watch **Notes** are a separate path, gated by post-processing, and follow `watchNotesProvider` (Obsidian or Notion) on desktop, in the Yanhekt and Yanhe 2.0 players alike. The web has no Watch Notes.

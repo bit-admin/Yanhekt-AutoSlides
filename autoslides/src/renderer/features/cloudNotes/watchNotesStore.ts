@@ -3,10 +3,9 @@ import { configStore } from '@shared/services/configStore'
 import { layoutStore } from '@shared/services/layoutStore'
 import { rightPanelStore, setRightPanelTab } from '@shared/services/rightPanelStore'
 import { createLogger } from '@shared/utils/logger'
-import { buildSlideFolderName, SLIDE_FOLDER_PREFIX, type LectureIdentity } from '@common/lectureNaming'
+import { parseLectureIds, SLIDE_FOLDER_PREFIX, type LectureIdentity } from '@common/lectureNaming'
 import { formatToolFolderName } from '@shared/utils/toolWindowFolders'
 import { tabStore } from '@features/course/tabStore'
-import { knownLiveSessionId } from '@features/course/liveSessionIds'
 import { obsidianWatchSink, createLectureNote, chooseNote, setObsidianPaused } from './obsidianWatchSink'
 import { notionWatchSink, choosePage, setNotionPaused } from './notionWatchSink'
 import type { WatchNotesProviderId } from '@common/watchNotesProviders'
@@ -62,45 +61,22 @@ function deliver(entry: WatchNoteEntry, slides: KeptSlide[]): void {
 }
 
 /**
- * Name for the note, derived from the same builder that names the extraction
- * folder, then stripped for display: the `slides_` prefix and the id block
- * removed from an underscore-joined, sanitized "<course>_<session>" — e.g.
- * "泛函分析_第1周_星期三_第2大节". `sanitizeFileName` turns the session title's
- * spaces into underscores, mirroring the folder on disk.
- *
- * This used to re-implement the folder template by hand and had already drifted
- * (it applied the `section_group_title` fallback in recorded mode too, where
- * the folder builder gates it on live). Going through the shared builder keeps
- * note and folder in lockstep by construction.
+ * The note's name and ids, read from the folder the extraction writes to, so
+ * note and folder agree whatever the lecture is (Yanhekt or Yanhe 2.0, live or
+ * recorded). The name drops the `slides_` prefix and the id block, e.g.
+ * "泛函分析_第1周_星期三_第2大节". A live folder carries a session id too, so its
+ * note title reads `c…s…`, same as the recording's note.
  */
-function deriveNoteNaming(tabId: string): {
+function deriveNoteNaming(slidesFolderName: string | null, tabTitle: string): {
   displayName: string
   identity: LectureIdentity
   slidesFolderName: string
 } {
-  const tab = tabStore.state.tabs.find((t) => t.id === tabId)
-  if (!tab) return { displayName: 'AutoSlides', identity: {}, slidesFolderName: `${SLIDE_FOLDER_PREFIX}AutoSlides` }
-  const session = tab.session as { title?: string; session_id?: string | number } | null
-  // Live: `course.id` is a broadcast id and `course.courseId` the real course —
-  // same split as useSlideExtraction, so the note title matches the folder.
-  // The session id is the one extraction named its folder with (it starts
-  // first); the note title then reads `c…s…`, same as the recording's note.
-  const isLive = tab.mode === 'live'
-  const identity: LectureIdentity = isLive
-    ? { courseId: tab.course?.courseId, sessionId: knownLiveSessionId(tab.course?.id), liveId: tab.course?.id }
-    : { courseId: tab.course?.id, sessionId: session?.session_id }
-  const folderName = buildSlideFolderName(
-    {
-      courseTitle: tab.course?.title,
-      sessionTitle: session?.title,
-      sectionGroupTitle: isLive ? tab.course?.session?.section_group_title : undefined,
-    },
-    identity,
-  )
+  const folderName = slidesFolderName ?? ''
   const name = formatToolFolderName(folderName)
   return {
-    displayName: name && name !== 'slides' ? name : tab.title || 'AutoSlides',
-    identity,
+    displayName: name && name !== 'slides' ? name : tabTitle || 'AutoSlides',
+    identity: parseLectureIds(folderName),
     // A lecture with neither titles nor ids yields bare `slides`; file providers
     // need a `slides_…` name.
     slidesFolderName: folderName.startsWith(SLIDE_FOLDER_PREFIX) ? folderName : `${SLIDE_FOLDER_PREFIX}AutoSlides`,
@@ -124,9 +100,8 @@ export function watchSyncActive(): boolean {
   }
 }
 
-function newEntry(tabId: string, instanceId: string): WatchNoteEntry {
-  const { displayName, identity, slidesFolderName } = deriveNoteNaming(tabId)
-  const base = { tabId, instanceId, displayName, identity, slidesFolderName }
+function newEntry(tabId: string, instanceId: string, naming: ReturnType<typeof deriveNoteNaming>): WatchNoteEntry {
+  const base = { tabId, instanceId, ...naming }
   const external = { status: 'awaiting' as const, target: null, items: [], paused: false, lastError: null }
   return configStore.watchNotesProvider === 'notion'
     ? { ...base, ...external, provider: 'notion' }
@@ -134,25 +109,34 @@ function newEntry(tabId: string, instanceId: string): WatchNoteEntry {
 }
 
 /**
- * Called by PlaybackPage the moment slide extraction actually starts. Creates (or
- * reuses) this tab's watch note and switches the right panel to the Notes tab.
- * No-op unless the tab is a manual watch tab and watch notes are enabled.
+ * Called by a playback page (useWatchNotes) the moment slide extraction actually
+ * starts. Creates (or reuses) this tab's watch note and switches the right panel
+ * to the Notes tab. No-op unless the tab is a manual watch tab and watch notes
+ * are enabled.
  */
-export async function onExtractionStarted(tabId: string, instanceId: string): Promise<void> {
+export async function onExtractionStarted(
+  tabId: string,
+  instanceId: string,
+  slidesFolderName: string | null,
+): Promise<void> {
   const tab = tabStore.state.tabs.find((t) => t.id === tabId)
   if (!tab || tab.origin !== 'manual') return
   if (!watchSyncActive()) return
 
+  const naming = deriveNoteNaming(slidesFolderName, tab.title)
   const existing = state.entries[tabId]
   if (existing) {
     // New extraction run on the same tab: stale un-cleared slides from the
     // previous run will never get a pass event — drop them.
     if (existing.instanceId !== instanceId) pendingSlides.delete(tabId)
     existing.instanceId = instanceId
+    // A Yanhe 2.0 tab can go from the live class to its recording. A note
+    // already chosen stays; one chosen from now on gets the current name.
+    Object.assign(existing, naming)
     return
   }
 
-  state.entries[tabId] = newEntry(tabId, instanceId)
+  state.entries[tabId] = newEntry(tabId, instanceId, naming)
   // Mutate through the reactive proxy, not the raw object — writes to the raw
   // target bypass the proxy's set trap and the panel never sees the status flip.
   const stored = state.entries[tabId]
@@ -162,6 +146,15 @@ export async function onExtractionStarted(tabId: string, instanceId: string): Pr
   setRightPanelTab('notes')
 
   await sinkFor(stored).open(stored)
+}
+
+/**
+ * A task took over a tab the student had been watching: its slides are not
+ * watch notes, so the entry stops listening until they watch again.
+ */
+export function onTaskStarted(tabId: string): void {
+  const entry = state.entries[tabId]
+  if (entry) entry.instanceId = ''
 }
 
 function onSlideExtracted(event: Event): void {
@@ -238,7 +231,7 @@ function onSlidesClearedEvent(event: Event): void {
 }
 
 /**
- * Called by PlaybackPage when extraction stops (after any in-flight pass has
+ * Called by a playback page (useWatchNotes) when extraction stops (after any in-flight pass has
  * finished flushing). Remaining buffered slides never got a completed pass —
  * drop them rather than send unverified captures. Kept slides in an external
  * provider's queue stay: they are verified, visible, and wait for a note or Resume.
@@ -341,6 +334,7 @@ export function seedWatchNoteEntry(entry: WatchNoteEntry): void {
 
 export const watchNotesStore = {
   onExtractionStarted,
+  onTaskStarted,
   onExtractionStopped,
   activeEntry,
   notesTabAvailable,

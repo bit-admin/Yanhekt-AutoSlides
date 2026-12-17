@@ -690,7 +690,7 @@ import { streamFallbackMessageKey } from '@features/video/streamFallback'
 import { layoutStore } from '@shared/services/layoutStore'
 import { DUAL_STREAM_KEY, useVideoPlayer, type DualAudioSource } from '@features/video/useVideoPlayer'
 import { useSlideExtraction, type Course, type Session } from '@features/video/useSlideExtraction'
-import { watchNotesStore } from '@features/cloudNotes/watchNotesStore'
+import { useWatchNotes } from '@features/cloudNotes/useWatchNotes'
 import { usePlaybackStreamUrl } from '@features/video/usePlaybackStreamUrl'
 import { usePostProcessing } from '@features/download/usePostProcessing'
 import { useTaskQueue } from '@features/download/useTaskQueue'
@@ -793,26 +793,16 @@ const slideExtraction = useSlideExtraction({
   isTaskExtraction: () => taskQueue.isTaskMode.value
 })
 
-// When the user starts extraction while watching (manual tab), hand off to the
-// watch-notes store: it opens this tab's Obsidian or Notion queue and reveals
-// the right-panel Notes tab. Gated inside the store (manual origin + watch-sync on).
-watch(
-  () => slideExtraction.slideExtractionStatus.value.isRunning,
-  (running, was) => {
-    const instanceId = slideExtraction.extractorInstanceId.value
-    if (running && !was && props.tabId && instanceId) {
-      void watchNotesStore.onExtractionStarted(props.tabId, instanceId)
-    } else if (!running && was && props.tabId) {
-      // Extraction stopped: let any in-flight post-processing pass finish (its
-      // onPassCompleted still releases cleared slides to the note), then drop
-      // buffered slides that never got a completed pass behind them.
-      const tabId = props.tabId
-      void whenPostProcessingIdle().then(() => {
-        watchNotesStore.onExtractionStopped(tabId)
-      })
-    }
-  }
-)
+// Extraction started while watching also feeds this tab's watch note. The
+// getters read composables created below, long after setup.
+const watchNotes = useWatchNotes({
+  tabId: () => props.tabId,
+  instanceId: () => slideExtraction.extractorInstanceId.value,
+  slidesFolderName: () => slideExtraction.slidesFolderName.value,
+  isExtracting: () => slideExtraction.slideExtractionStatus.value.isRunning,
+  isPostProcessing: () => postProcessing.isPostProcessing.value,
+  isTask: () => taskQueue.isTaskMode.value,
+})
 
 // Initialize slide gallery composable
 const slideGallery = useSlideGallery({
@@ -889,32 +879,8 @@ const postProcessing = usePostProcessing({
   slideExtractorInstance: slideExtraction.slideExtractorInstance,
   deleteSlide: slideGallery.deleteSlide,
   getExtractorInstanceId: () => slideExtraction.extractorInstanceId.value,
-  // Broadcast each completed pass so watchNotesStore can release the buffered
-  // note uploads for slides post-processing kept (and drop the trashed ones).
-  onPassCompleted: ({ kept, removed }) => {
-    window.dispatchEvent(new CustomEvent('slidesPostProcessed', {
-      detail: {
-        instanceId: slideExtraction.extractorInstanceId.value,
-        mode: props.mode,
-        kept,
-        removed
-      }
-    }))
-  }
+  onPassCompleted: watchNotes.onPassCompleted,
 })
-
-// Resolves once no post-processing pass is in flight (immediately if idle).
-const whenPostProcessingIdle = (): Promise<void> => {
-  if (!postProcessing.isPostProcessing.value) return Promise.resolve()
-  return new Promise(resolve => {
-    const stopWatch = watch(postProcessing.isPostProcessing, (busy) => {
-      if (!busy) {
-        stopWatch()
-        resolve()
-      }
-    })
-  })
-}
 
 // Initialize task queue composable
 const taskQueue = useTaskQueue({

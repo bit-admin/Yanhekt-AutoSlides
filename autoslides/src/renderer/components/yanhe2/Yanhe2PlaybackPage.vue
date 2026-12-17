@@ -501,7 +501,8 @@
 // mode here, live or recorded; task mode when the queue drives a recording),
 // filed under the same lecture on Yanhekt. Under a recording also the slides
 // Yanhe 2.0 detected itself, to look at, copy and save, and its transcript.
-// No notes and no watch-position report.
+// Slides extracted while watching also feed the tab's watch note. No
+// watch-position report.
 import { computed, onMounted, onUnmounted, ref, shallowRef, toRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { beijingClock, beijingDate, type Yanhe2CalendarSession } from '@common/yanhe2Calendar'
@@ -512,6 +513,7 @@ import { useYanhe2Player, YANHE2_BOTH_STREAMS, type Yanhe2StreamChoice } from '@
 import { useYanhe2Captions, yanhe2TranscriptView as transcriptView } from '@features/yanhe2/useYanhe2Captions'
 import { useYanhe2Slides } from '@features/yanhe2/useYanhe2Slides'
 import { useYanhe2TaskDriver } from '@features/yanhe2/useYanhe2TaskDriver'
+import { useWatchNotes } from '@features/cloudNotes/useWatchNotes'
 import { usePostProcessing } from '@features/download/usePostProcessing'
 import { useSlideExtraction, type Course, type ExtractionLecture, type Session } from '@features/video/useSlideExtraction'
 import { useSlideGallery } from '@features/video/useSlideGallery'
@@ -548,6 +550,7 @@ const props = defineProps<{
   session: Yanhe2CalendarSession
   /** The AutoSlides account (badge) whose Yanhe 2.0 session plays it. */
   account: string
+  tabId: string
   isVisible: boolean
 }>()
 
@@ -771,11 +774,22 @@ const slideGallery = useSlideGallery({
 })
 const { selectedSlide, openSlideModal, closeSlideModal, deleteSlide, clearAllSlides, formatSlideTime } = slideGallery
 
+// Watch notes, as in the Yanhekt player. The getters read what is created below.
+const watchNotes = useWatchNotes({
+  tabId: () => props.tabId,
+  instanceId: () => slideExtraction.extractorInstanceId.value,
+  slidesFolderName: () => slideExtraction.slidesFolderName.value,
+  isExtracting: () => slideExtraction.slideExtractionStatus.value.isRunning,
+  isPostProcessing: () => postProcessing.isPostProcessing.value,
+  isTask: () => taskDriver.isTaskMode.value,
+})
+
 const postProcessing = usePostProcessing({
   extractedSlides,
   slideExtractorInstance: slideExtraction.slideExtractorInstance,
   deleteSlide,
   getExtractorInstanceId: () => slideExtraction.extractorInstanceId.value,
+  onPassCompleted: watchNotes.onPassCompleted,
 })
 const { isPostProcessing, postProcessStatus, executePostProcessing } = postProcessing
 

@@ -49,6 +49,15 @@ describe('useSlideExtraction with a looked-up lecture', () => {
     expect(h.record).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'recorded' }))
   })
 
+  it('knows the folder name by the time the run reports itself running', async () => {
+    const e = extraction({ value: 'recorded' }, async () => RECORDED)
+    let atRun: string | null = null
+    h.run.mockImplementation(async () => { atRun = e.slidesFolderName.value; return handle() })
+    expect(e.slidesFolderName.value).toBeNull()
+    await switchTo(e, true)
+    expect(atRun).toBe('slides_泛函分析_第4周_星期一_第4大节__c80101s900101')
+  })
+
   it('names a live class with its broadcast id too, at 1x', async () => {
     await switchTo(extraction({ value: 'live' }, async () => ({ ...RECORDED, liveId: '760101' })), true)
     expect(folder()).toBe('/out/slides_泛函分析_第4周_星期一_第4大节__c80101s900101l760101')
