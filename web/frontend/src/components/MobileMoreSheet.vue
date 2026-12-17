@@ -136,7 +136,7 @@
           <RouterLink class="mms-link" :to="{ name: 'copyright' }" @click="$emit('close')">{{ $t('legal.copyright') }}</RouterLink>
         </nav>
 
-        <LegalFinePrint class="mms-fine-print" />
+        <LegalFinePrint class="mms-fine-print" @navigate="$emit('close')" />
       </div>
     </div>
 

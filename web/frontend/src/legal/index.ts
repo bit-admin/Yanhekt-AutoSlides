@@ -1,4 +1,5 @@
 import { copyrightDoc } from "./copyright";
+import { crossBorderDoc } from "./crossBorder";
 import { privacyDoc } from "./privacy";
 import { termsDoc } from "./terms";
 import type { LegalDoc, LegalDocId } from "./types";
@@ -10,6 +11,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
   termsDoc,
   privacyDoc,
   copyrightDoc,
+  crossBorderDoc,
 ];
 
 export const legalDoc = (id: LegalDocId): LegalDoc =>

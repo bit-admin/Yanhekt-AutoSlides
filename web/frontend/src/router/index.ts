@@ -229,6 +229,13 @@ export const router = createRouter({
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "legal.copyright" },
     },
     {
+      name: "cross-border",
+      path: "/cross-border-disclosure",
+      component: LegalPage,
+      props: { docId: "cross-border" },
+      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "legal.crossBorder" },
+    },
+    {
       name: "player-live",
       path: "/player/live/:courseId",
       component: PlayerRoute,
