@@ -8,6 +8,9 @@
  * 2026-10-21): what Yanhekt does not have is dropped from the name, and Yanhe
  * 2.0's own titles fill in.
  *
+ * A class being watched live is looked for among Yanhekt's broadcasts
+ * (`findLive`): the session list `find` reads holds recorded sessions only.
+ *
  * It also finds a whole course on the other site, in either direction, for the
  * session pages' "find this course on …" button.
  *
@@ -19,17 +22,18 @@
  * only (since 2026-10), so earlier terms need the index.
  */
 import { isHttpError } from '@main/infra/http';
-import type { CourseData, SessionData } from '@common/apiTypes';
+import type { CourseData, LiveDetailIds, LiveStream, SessionData } from '@common/apiTypes';
+import { parseSessionTitle } from '@common/lectureNaming';
 import type { SlideMetadataSource } from '@common/sidecars/metadata';
 import type { Yanhe2CourseTwinResult, YanhektCourseTwinResult } from '@common/yanhe2CourseTwin';
-import type { Yanhe2SubtitleTarget } from '@common/yanhe2Subtitles';
+import type { Yanhe2ExtractionTarget } from '@common/yanhe2Extraction';
 import type { ApiClient } from '../apiClient';
 import type { ConfigService } from '../configService';
 import type { CourseLookup } from '../courseIndex/courseLookup';
 import { courseTermKey, termKeyOf } from '@common/searchSources';
 import { createLogger } from '@main/infra/logger';
 import type { Yanhe2Service } from './yanhe2Service';
-import { pickTwinSession } from './yanhe2Twin';
+import { pickTwinLive, pickTwinSession } from './yanhe2Twin';
 
 const log = createLogger('Yanhe2Twin');
 
@@ -44,7 +48,7 @@ export interface Yanhe2Twin {
   course: CourseData | null;
   session: SessionData | null;
   /** Ids are '' where Yanhekt had none. */
-  target: Yanhe2SubtitleTarget;
+  target: Yanhe2ExtractionTarget;
   /** The registrar's course number (Yanhe 2.0 `kcwybm`), known with or without Yanhekt; '' if aita has none. */
   courseNumber: string;
 }
@@ -62,10 +66,13 @@ export function twinMetadataSource({ course, session, target, courseNumber }: Ya
   const professors = Array.isArray(course.professors) ? course.professors.filter((name) => typeof name === 'string') : [];
   const classrooms = Array.isArray(course.classrooms) ? course.classrooms.map((room) => room.name).filter(Boolean) : [];
   // Week and day are the Yanhekt session's; without it they are not known.
-  const weekNumber = session ? Number(session.week_number) : NaN;
-  const day = session ? Number(session.day) : NaN;
+  // A live class has no session row; its title names both, as in Yanhekt's own live folders.
+  const named = session ? null : parseSessionTitle(target.sessionTitle);
+  const weekNumber = session ? Number(session.week_number) : named?.weekNumber ?? NaN;
+  const day = session ? Number(session.day) : named?.day ?? NaN;
   return {
     courseId: target.courseId,
+    liveId: target.liveId || undefined,
     courseTitle: target.courseTitle,
     courseNumber: number,
     sessionId: target.sessionId || undefined,
@@ -89,7 +96,25 @@ export type Yanhe2TwinFound =
   | { kind: 'network' }
   | { kind: 'failed' };
 
+/** Enough for every coming broadcast of one course. */
+const LIVE_PAGE_SIZE = 100;
+
+/** A Yanhekt broadcast and its detail, checked to be the course asked for. */
+interface TwinBroadcast {
+  row: LiveStream;
+  liveId: string;
+  courseId: string;
+  detail: LiveDetailIds;
+}
+
 export class Yanhe2TwinResolver {
+  /**
+   * Broadcasts found, by course number and start. Yanhekt's live list drops a
+   * class once it ends, and an extraction switched back on after that must go
+   * on in the folder it began.
+   */
+  private readonly broadcasts = new Map<string, TwinBroadcast>();
+
   constructor(
     private readonly yanhe2Service: Yanhe2Service,
     private readonly apiClient: ApiClient,
@@ -136,6 +161,111 @@ export class Yanhe2TwinResolver {
         },
         courseNumber: courseCode || '',
       },
+    };
+  }
+
+  /**
+   * {@link find} for a class being watched live: the Yanhekt broadcast of it,
+   * with the session behind that broadcast, under the names Yanhekt's own live
+   * extraction uses. Without a broadcast the course alone is kept, as in
+   * `find`. `session` is always null: Yanhekt has no session row yet.
+   */
+  async findLive(account: string, query: unknown): Promise<Yanhe2TwinFound> {
+    const key = await this.yanhe2Service.getTwinKey(account, query);
+    if (key.kind !== 'ok') return { kind: key.kind };
+    const { courseCode, startAt, term } = key.data;
+
+    let course: CourseData | null = null;
+    let broadcast: TwinBroadcast | null = null;
+    const token = this.configService.getAuthToken();
+    if (courseCode && token) {
+      const asked = await Promise.allSettled([
+        this.courseLookup.findCourse({ number: courseCode }, term, token),
+        this.broadcastOf(courseCode, startAt, token),
+      ]);
+      for (const answer of asked) {
+        if (answer.status === 'fulfilled') continue;
+        const error: unknown = answer.reason;
+        if (isHttpError(error) && !error.response) return { kind: 'network' };
+        log.warn('Yanhekt lookup for a live Yanhe 2.0 class failed:', error instanceof Error ? error.message : error);
+      }
+      if (asked[0].status === 'fulfilled') course = asked[0].value;
+      if (asked[1].status === 'fulfilled') broadcast = asked[1].value;
+    }
+
+    if (!broadcast) {
+      log.debug('No Yanhekt broadcast for a live Yanhe 2.0 class; filing under', course ? 'the course only' : 'Yanhe 2.0 titles');
+      return {
+        kind: 'ok',
+        data: {
+          course,
+          session: null,
+          target: {
+            courseId: course ? String(course.id) : '',
+            courseTitle: course?.name_zh || key.data.courseTitle,
+            sessionId: '',
+            sessionTitle: key.data.sessionTitle,
+          },
+          courseNumber: courseCode || '',
+        },
+      };
+    }
+
+    const { row, liveId, courseId, detail } = broadcast;
+    // The course the number finds is the broadcast's; it also has the teachers and the college.
+    const facts = course && String(course.id) === courseId ? course : this.courseOfBroadcast(broadcast, courseCode, term);
+    return {
+      kind: 'ok',
+      data: {
+        course: facts.classrooms?.length
+          ? facts
+          : { ...facts, classrooms: (detail.classrooms ?? []).map((name) => ({ name })) },
+        session: null,
+        target: {
+          courseId,
+          courseTitle: row.title || facts.name_zh || key.data.courseTitle,
+          sessionId: detail.sessionId ?? '',
+          sessionTitle: row.session?.section_group_title || key.data.sessionTitle,
+          liveId,
+        },
+        courseNumber: courseCode,
+      },
+    };
+  }
+
+  /** The broadcast of that course starting at that second, or null. Throws when Yanhekt does not answer. */
+  private async broadcastOf(courseCode: string, startAt: number, token: string): Promise<TwinBroadcast | null> {
+    const cacheKey = `${courseCode}@${startAt}`;
+    const known = this.broadcasts.get(cacheKey);
+    if (known) return known;
+
+    const listed = await this.apiClient.searchLiveList(token, courseCode, 1, LIVE_PAGE_SIZE);
+    const row = pickTwinLive(listed.data ?? [], startAt);
+    const liveId = String(row?.id ?? '');
+    const courseId = String(row?.session?.course_id ?? '');
+    if (!row || !/^\d+$/.test(liveId) || !/^\d+$/.test(courseId)) return null;
+
+    // List rows carry no number, and the keyword matches titles too: the detail says whose broadcast it is.
+    const detail = await this.apiClient.readLiveDetail(liveId, token);
+    if (!detail || detail.courseNumber !== courseCode) return null;
+    const found: TwinBroadcast = { row, liveId, courseId, detail };
+    if (detail.sessionId) this.broadcasts.set(cacheKey, found);
+    return found;
+  }
+
+  /** What a broadcast alone says about its course, for when the course lookup found none. */
+  private courseOfBroadcast({ row, courseId }: TwinBroadcast, courseCode: string, term: string | null): CourseData {
+    const [schoolYear, semester] = /^(\d{4}-\d{4})-([12])$/.exec(term ?? '')?.slice(1) ?? ['', ''];
+    const teacher = row.session?.professor?.name;
+    return {
+      id: courseId,
+      number: courseCode,
+      name_zh: row.title,
+      professors: teacher ? [teacher] : [],
+      classrooms: [],
+      school_year: schoolYear,
+      semester,
+      college_name: '',
     };
   }
 

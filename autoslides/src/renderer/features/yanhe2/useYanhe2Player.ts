@@ -2,7 +2,7 @@
  * Yanhe 2.0 playback for one session: ask main what there is to play, then
  * attach either one stream to one `<video>`, or camera + screen to a pair.
  *
- * Playback only. No slide extraction, no notes, no watch-position report
+ * Playback only. Slide extraction is the page's; no notes, no watch-position report
  * (aita's own `learn-record` is a write and is never called).
  *
  * Both Streams works like the Yanhekt player's: the screen is the master

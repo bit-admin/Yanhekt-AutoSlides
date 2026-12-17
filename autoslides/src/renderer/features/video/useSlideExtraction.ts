@@ -7,7 +7,7 @@ import {
 } from '@shared/processing'
 import { ssimThresholdService } from '@shared/services/ssimThresholdService'
 import { recordRecordedExtraction } from '@shared/services/slideMetadataClient'
-import { buildSlideFolderName, parseSessionTitle } from '@common/lectureNaming'
+import { buildSlideFolderName, LIVE_FOLDER_MARK, parseSessionTitle } from '@common/lectureNaming'
 import type { SlideMetadataSource } from '@common/slideMetadataTypes'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('VideoSlideExtraction');
@@ -29,8 +29,11 @@ import type { SessionData } from '@common/apiTypes'
 /** Recorded session row from /v1/course (alias kept for existing importers). */
 export type Session = SessionData
 
+type ExtractionMode = 'live' | 'recorded'
+
 export interface UseSlideExtractionOptions {
-  mode: 'live' | 'recorded'
+  /** A function where one page can show either: read at each start. */
+  mode: ExtractionMode | (() => ExtractionMode)
   course: Ref<Course | null>
   session: Ref<Session | null>
   currentPlaybackRate: Ref<number>
@@ -40,10 +43,10 @@ export interface UseSlideExtractionOptions {
   // start so it can reference a sibling composable created after this one.
   isTaskExtraction?: () => boolean
   // A lecture that is not a Yanhekt course/session pair (a Yanhe 2.0
-  // recording): asked at each start for the folder's identity and its
-  // metadata, in place of `course` / `session`. Null means it could not be
-  // had, and extraction does not start.
-  resolveLecture?: () => Promise<ExtractionLecture | null>
+  // recording or live class): asked at each start for the folder's identity
+  // and its metadata, in place of `course` / `session`. Null means it could
+  // not be had, and extraction does not start.
+  resolveLecture?: (mode: ExtractionMode) => Promise<ExtractionLecture | null>
 }
 
 /** Where a resolved lecture's slides go and what its `metadata.json` says. */
@@ -53,6 +56,8 @@ export interface ExtractionLecture {
   /** '' when there is none: the folder name then leaves it out. */
   courseId: string
   sessionId: string
+  /** Live only: the Yanhekt broadcast id, when there is one. */
+  liveId?: string
   source: SlideMetadataSource
 }
 
@@ -78,7 +83,8 @@ export interface UseSlideExtractionReturn {
 }
 
 export function useSlideExtraction(options: UseSlideExtractionOptions) {
-  const { mode, course, session, currentPlaybackRate, isTaskExtraction, resolveLecture } = options
+  const { course, session, currentPlaybackRate, isTaskExtraction, resolveLecture } = options
+  const modeNow = (): ExtractionMode => (typeof options.mode === 'function' ? options.mode() : options.mode)
 
   // State
   const isSlideExtractionEnabled = ref(false)
@@ -95,7 +101,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   // the SAME course share mode + courseId, so a `${mode}_${courseId}_${Date.now()}`
   // id could collide (same ms) and make both tabs reuse one shared pipeline.
   const extractorInstanceId = ref<string | null>(
-    `${mode}_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`
+    `${modeNow()}_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`
   )
   const extractedSlides = ref<ExtractedSlide[]>([])
   // Direct accessor to THIS PlaybackPage's own <video> element, attached by the
@@ -104,6 +110,11 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   // instead of falling back to a global-DOM querySelector that can match another
   // tab's <video>.
   const videoElementProvider = shallowRef<(() => HTMLVideoElement | null) | null>(null)
+
+  // Every switch on or off takes a new number: a start whose lookup is still
+  // out when the switch moves again must not run.
+  let startTicket = 0
+  let lastMode: ExtractionMode | null = null
 
   // Event handlers stored for cleanup
   let slideExtractedHandler: ((event: CustomEvent) => Promise<void>) | null = null
@@ -132,7 +143,8 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   const buildExtractionInput = async (): Promise<SlideExtractionInput> => {
     const config = configStore
     const outputDir = config.outputDirectory || '~/Downloads/AutoSlides'
-    if (resolveLecture) return buildResolvedInput(outputDir)
+    const mode = modeNow()
+    if (resolveLecture) return buildResolvedInput(outputDir, mode)
 
     // Course titles are not unique, so the folder carries the course/session
     // ids — otherwise two same-titled lectures resolve to one path and this
@@ -231,13 +243,24 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   }
 
   // The same input for a lecture named by `resolveLecture`: the folder a
-  // Yanhekt extraction of it would use, and the metadata it was given.
-  const buildResolvedInput = async (outputDir: string): Promise<SlideExtractionInput> => {
-    const lecture = await resolveLecture!()
+  // Yanhekt extraction of it would use, and the metadata it was given. A live
+  // class without a broadcast id is marked in its name instead, so its slides
+  // never join those of the recording; a session id would claim that
+  // recording's extraction as done, so it stays out too.
+  const buildResolvedInput = async (outputDir: string, mode: ExtractionMode): Promise<SlideExtractionInput> => {
+    const lecture = await resolveLecture!(mode)
     if (!lecture) throw new Error('The lecture could not be looked up')
+    const unmatchedLive = mode === 'live' && !lecture.liveId
     const folderName = buildSlideFolderName(
-      { courseTitle: lecture.courseTitle, sessionTitle: lecture.sessionTitle },
-      { courseId: lecture.courseId, sessionId: lecture.sessionId },
+      {
+        courseTitle: lecture.courseTitle,
+        sessionTitle: unmatchedLive
+          ? [lecture.sessionTitle, LIVE_FOLDER_MARK].filter(Boolean).join('_')
+          : lecture.sessionTitle,
+      },
+      unmatchedLive
+        ? { courseId: lecture.courseId }
+        : { courseId: lecture.courseId, sessionId: lecture.sessionId, liveId: lecture.liveId },
     )
     const slideOutputPath = `${outputDir}/${folderName}`
     await window.electronAPI.slideExtraction.ensureDirectory(slideOutputPath)
@@ -257,7 +280,8 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
       videoElementProvider: videoElementProvider.value ?? undefined,
       outputPath: slideOutputPath,
       courseInfo: { courseName: lecture.courseTitle, sessionTitle: lecture.sessionTitle, mode },
-      initialPlaybackRate: Number(currentPlaybackRate.value),
+      // Live always plays at 1x, whatever rate a recording was left at.
+      initialPlaybackRate: mode === 'live' ? 1 : Number(currentPlaybackRate.value),
       classrooms: classrooms.length > 0 ? classrooms : null,
     }
   }
@@ -279,9 +303,14 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
 
   // Toggle slide extraction
   const toggleSlideExtraction = async () => {
+    const ticket = ++startTicket
     if (isSlideExtractionEnabled.value) {
       try {
         const input = await buildExtractionInput()
+        if (ticket !== startTicket) return
+        // The other mode's slides are in another folder: they leave the gallery.
+        if (lastMode && lastMode !== input.mode) extractedSlides.value = []
+        lastMode = input.mode
         const handle = await slideExtractionManager.run(input, {
           onStatusChanged: (status) => {
             slideExtractionStatus.value = {
@@ -292,6 +321,11 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
             }
           },
         })
+        if (ticket !== startTicket) {
+          // Switched off while it was starting.
+          handle?.stop()
+          return
+        }
         if (!handle) {
           isSlideExtractionEnabled.value = false
           return
@@ -300,7 +334,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
         updateSlideExtractionStatus()
       } catch (error) {
         log.error('Failed to start slide extraction:', error)
-        isSlideExtractionEnabled.value = false
+        if (ticket === startTicket) isSlideExtractionEnabled.value = false
       }
     } else {
       // Stop slide extraction
@@ -328,7 +362,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   const onSlideExtracted = async (event: CustomEvent) => {
     const { slide, instanceId, mode: eventMode } = event.detail
     // Only handle events from our instance
-    if (instanceId === extractorInstanceId.value && eventMode === mode) {
+    if (instanceId === extractorInstanceId.value && eventMode === modeNow()) {
       extractedSlides.value.push(slide)
       updateSlideExtractionStatus()
     }
@@ -338,7 +372,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
   const onSlidesCleared = (event: CustomEvent) => {
     const { instanceId, mode: eventMode } = event.detail
     // Only handle events from our instance
-    if (instanceId === extractorInstanceId.value && eventMode === mode) {
+    if (instanceId === extractorInstanceId.value && eventMode === modeNow()) {
       extractedSlides.value = []
       updateSlideExtractionStatus()
     }
@@ -364,6 +398,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
 
   // Cleanup slide extraction
   const cleanupSlideExtraction = () => {
+    startTicket++
     // Stop slide extraction if running
     if (isSlideExtractionEnabled.value && slideExtractorInstance.value) {
       slideExtractorInstance.value.stop()

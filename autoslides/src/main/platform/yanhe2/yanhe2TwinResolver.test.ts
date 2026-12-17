@@ -81,6 +81,94 @@ describe('Yanhe2TwinResolver.find', () => {
   });
 });
 
+describe('Yanhe2TwinResolver.findLive', () => {
+  // As the live list answers for a course number: this class and the next one.
+  const ROW = {
+    id: 760101, title: '泛函分析', status: 1, schedule_started_at: '2026-09-21 15:15:00', schedule_ended_at: '2026-09-21 17:40:00',
+    session: { course_id: 80101, section_group_title: '第4周 星期一 第4大节', professor: { name: '林知远' } },
+  };
+  const NEXT = { ...ROW, id: 760102, status: 2, schedule_started_at: '2026-09-23 15:15:00' };
+  const DETAIL = { sessionId: '900101', courseNumber: 'K-0001', classrooms: ['明理楼A302'] };
+  const networkError = () => Object.assign(new Error('socket hang up'), { isAxiosError: true });
+
+  function live(options: { token?: string; course?: unknown; rows?: unknown[]; detail?: unknown; courseError?: unknown; listError?: unknown; detailError?: unknown } = {}) {
+    const fail = (error: unknown) => { if (error) throw error; };
+    const yanhe2Service = { getTwinKey: vi.fn(async () => ({ kind: 'ok', data: KEY })) };
+    const apiClient = {
+      searchLiveList: vi.fn(async () => { fail(options.listError); return { data: options.rows ?? [NEXT, ROW] }; }),
+      readLiveDetail: vi.fn(async () => { fail(options.detailError); return 'detail' in options ? options.detail : DETAIL; }),
+      getCourseSessions: vi.fn(),
+    };
+    const courseLookup = { findCourse: vi.fn(async () => { fail(options.courseError); return 'course' in options ? options.course : COURSE; }) };
+    const configService = { getAuthToken: () => ('token' in options ? options.token : 'cbiz-token') };
+    const made = new Yanhe2TwinResolver(yanhe2Service as never, apiClient as never, configService as never, courseLookup as never);
+    return { made, apiClient, options };
+  }
+  const targetOf = async (made: Yanhe2TwinResolver) => {
+    const found = await made.findLive('1120000000', query);
+    if (found.kind !== 'ok') throw new Error(found.kind);
+    return found.data.target;
+  };
+  const MATCHED = {
+    courseId: '80101', courseTitle: '泛函分析', sessionId: '900101', sessionTitle: '第4周 星期一 第4大节', liveId: '760101',
+  };
+  const COURSE_ONLY = { courseId: '80101', courseTitle: '泛函分析（Yanhekt）', sessionId: '', sessionTitle: '2026-09-21 第8-10节' };
+
+  it('finds the broadcast by course number and start, and its session, under the names of a Yanhekt live folder', async () => {
+    const { made, apiClient } = live();
+    expect(await targetOf(made)).toEqual(MATCHED);
+    expect(apiClient.searchLiveList).toHaveBeenCalledWith('cbiz-token', 'K-0001', 1, expect.any(Number));
+    expect(apiClient.readLiveDetail).toHaveBeenCalledWith('760101', 'cbiz-token');
+    // The session list does not hold a class in progress.
+    expect(apiClient.getCourseSessions).not.toHaveBeenCalled();
+  });
+
+  it('writes the live id, the week and day, and the classrooms into the metadata', async () => {
+    const found = await live().made.findLive('1120000000', query);
+    if (found.kind !== 'ok') throw new Error(found.kind);
+    expect(twinMetadataSource(found.data)).toMatchObject({
+      courseId: '80101', sessionId: '900101', liveId: '760101', courseNumber: 'K-0001', weekNumber: 4, day: 1, classrooms: ['明理楼A302'],
+    });
+  });
+
+  it('stands on the broadcast alone when the course lookup finds nothing', async () => {
+    const found = await live({ course: null }).made.findLive('1120000000', query);
+    if (found.kind !== 'ok') throw new Error(found.kind);
+    expect(found.data.target).toEqual(MATCHED);
+    expect(twinMetadataSource(found.data)).toMatchObject({ professors: ['林知远'], schoolYear: '2026-2027', semester: '1' });
+  });
+
+  it('keeps the course alone when no broadcast is surely this class', async () => {
+    expect(await targetOf(live({ rows: [] }).made)).toEqual(COURSE_ONLY);
+    expect(await targetOf(live({ rows: [NEXT] }).made)).toEqual(COURSE_ONLY);
+    expect(await targetOf(live({ rows: [ROW, { ...ROW, id: 760103 }] }).made)).toEqual(COURSE_ONLY);
+    expect(await targetOf(live({ detail: { ...DETAIL, courseNumber: 'K-0002' } }).made)).toEqual(COURSE_ONLY);
+    expect(await targetOf(live({ detail: null }).made)).toEqual(COURSE_ONLY);
+    expect(await targetOf(live({ listError: new Error('busy') }).made)).toEqual(COURSE_ONLY);
+  });
+
+  it('keeps Yanhe 2.0 titles when nothing is found or Yanhekt is signed out', async () => {
+    const bare = { courseId: '', courseTitle: '泛函分析', sessionId: '', sessionTitle: '2026-09-21 第8-10节' };
+    expect(await targetOf(live({ course: null, rows: [] }).made)).toEqual(bare);
+    const signedOut = live({ token: '' });
+    expect(await targetOf(signedOut.made)).toEqual(bare);
+    expect(signedOut.apiClient.searchLiveList).not.toHaveBeenCalled();
+  });
+
+  it('stops on a network failure at any step', async () => {
+    for (const failure of ['courseError', 'listError', 'detailError']) {
+      expect(await live({ [failure]: networkError() }).made.findLive('1120000000', query)).toEqual({ kind: 'network' });
+    }
+  });
+
+  it('keeps the broadcast it found after the live list drops the class', async () => {
+    const { made, options } = live();
+    await targetOf(made);
+    options.rows = [];
+    expect(await targetOf(made)).toEqual(MATCHED);
+  });
+});
+
 describe('twinMetadataSource', () => {
   it('keeps the registrar number from Yanhe 2.0, with or without the Yanhekt course', async () => {
     const found = await resolver().find('1120000000', query);

@@ -136,8 +136,8 @@ registrar number comes from the course index.
 |---|---|---|---|
 | `GET /v1/user` | bearer | — | `verifyToken` |
 | `GET /v1/cas/logout` | bearer | — | `revokeToken` |
-| `GET /v2/live/list` | anonymous-ok (bearer for the account's own) | — | Home, Live search |
-| `GET /v1/live` | anonymous-ok | — | live session id + registrar number |
+| `GET /v2/live/list` | anonymous-ok (bearer for the account's own) | — | Home, Live search, Yanhe 2.0 live twin (by registrar number) |
+| `GET /v1/live` | anonymous-ok | — | live session id + registrar number (live extraction, Yanhe 2.0 live twin) |
 | `GET /v2/course/list` | anonymous-ok | not listed | Search, `search`, D9 |
 | `GET /v2/course/private/list` | bearer | not listed | enrolled courses, `mine` |
 | `GET /v1/course/subscription/list`, `POST/DELETE /v1/course/subscription` | bearer | not listed | Pinned sync |
@@ -195,6 +195,7 @@ Starting from **a course**:
 | CLI `course <id>`, `download --course` | course id; then the detail (or the index) | the detail's term to `getCourseSessions` |
 | CLI mic of a `--course` row or by-id lecture (`resolveStreamUrl`) | the lecture | the row's `audio_url` / the lookup's `audioUrl`; else `CourseRef` |
 | Yanhe 2.0 twin (`yanhe2TwinResolver`) | the Yanhekt course found for the aita course | its term (else aita's) to `getCourseSessions` |
+| Yanhe 2.0 live twin (`findLive`) | the aita course's number, the class's start | the number to `searchLiveList`, then the broadcast id to `readLiveDetail`; never the session list, which lacks a class in progress |
 | Pinned / enrolled title fill (`getCourseDetailOrIndex`) | the pin / cloud entry | course id + its term when it has one |
 | Share link titles (`getLectureTitles`) | course id, session id from the link | both (no term in a link) |
 | Search page index cards (`CourseLookup` → `getCourseDetail`) | index row | course id + the row's term |

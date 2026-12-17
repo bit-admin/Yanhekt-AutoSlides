@@ -36,10 +36,16 @@ export class SlideExtractionManager {
   /**
    * Get or create a pipeline for the given mode/instanceId.
    * Use when you need a stable reference but are not ready to start a run yet.
+   * A pipeline's mode is fixed, so an instance that changes mode (a live class
+   * reopened as its recording in the same tab) gets a new one.
    */
   getPipeline(mode: SlideExtractionMode, instanceId?: string): SlideExtractionPipeline {
     const key = instanceId ?? mode;
     let pipeline = this.pipelines.get(key);
+    if (pipeline && pipeline.mode !== mode) {
+      this.remove(key);
+      pipeline = undefined;
+    }
     if (!pipeline) {
       pipeline = new SlideExtractionPipeline(mode, instanceId);
       this.pipelines.set(key, pipeline);

@@ -19,7 +19,7 @@ answer is judged**, and **which route a request takes**.
 | Sender | `yanhe2/yanhe2Http.ts` | The only code that sends aita JSON: the path tables (§2), headers (`Authorization: Bearer`, `Accept`, `tenant-id`), `maxRedirects: 0`, read vs write effect, and the answer kinds (§3). |
 | Endpoints + parsers | `yanhe2Api.ts`, `yanhe2Calendar.ts`, `yanhe2Curriculum.ts`, `yanhe2Search.ts`, `yanhe2Playback.ts`, `yanhe2Slides.ts`, `yanhe2Transcript.ts`, `yanhe2Bookmarks.ts` | One feature each: build the params, call the sender, parse the body into plain rows (`@common/yanhe2*`). Parsers are pure and unit-tested; bodies are never logged (names, badges, phone). |
 | Front | `yanhe2/yanhe2Service.ts` | The one object the rest of main asks. Checks renderer input, reads with the account's live session (`read`), and turns a refused token into the expired marker (`settle`, §3). |
-| Cross-site | `yanhe2/yanhe2TwinResolver.ts` | The Yanhekt lecture of a Yanhe 2.0 one (registrar number `kcwybm` = Yanhekt `number`, then the start time): asks `Yanhe2Service` and the Yanhekt `ApiClient`, never a URL. |
+| Cross-site | `yanhe2/yanhe2TwinResolver.ts` | The Yanhekt lecture of a Yanhe 2.0 one (registrar number `kcwybm` = Yanhekt `number`, then the start time; for a class being watched live, the broadcast on Yanhekt's live list with that number and start): asks `Yanhe2Service` and the Yanhekt `ApiClient`, never a URL. |
 
 The renderer never asks aita itself; it goes through IPC (`ipc/yanhe2Ipc.ts`)
 to `Yanhe2Service`. The four page reads (day, week, my courses, course

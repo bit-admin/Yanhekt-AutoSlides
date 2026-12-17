@@ -294,6 +294,15 @@ Number(aita class_begin) === unix(cbiz started_at, read as +08:00)
 
 One day can have several offerings with the same title. On the sample day the Functional Analysis day list has three: `200101`, `200102` and `200103`. The third one's code is `20261-17-1709901-1781234567890`, and it still equals its cbiz `number`. Room code (`SKJSM` = `location`) plus start time plus teacher staff number is another set of fields you can cross-check. It is not a separate key.
 
+**A class in progress** is not in cbiz's session list, signed in or not (that list holds recorded sessions only), so it cannot be aligned this way. cbiz's live list can: its `keyword` also matches the course's `number`, and the rows carry the schedule.
+
+```
+GET https://cbiz.yanhekt.cn/v2/live/list?page=1&page_size=100&keyword=<kcwybm>
+Number(aita class_begin) === unix(cbiz schedule_started_at, read as +08:00)
+```
+
+The answer holds that course's current and coming broadcasts, so the start time is needed to pick one. The row gives the broadcast id and `session.course_id`; `GET /v1/live?id=` then gives `session.id` and `course.number`, which confirms the course. Once the class ends the row leaves the list.
+
 The recording path `…/<date>/<assetId>/<n>/…` is the same on both sides (cbiz through `/v1/video`'s `vga`, aita through `get-sub-info`'s `playurl`). Each side only shows it after its own authenticated detail call.
 
 ### 4.3 Coverage

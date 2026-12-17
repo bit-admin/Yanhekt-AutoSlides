@@ -188,6 +188,8 @@ export interface SessionDownloadInfo {
 export interface LiveDetailIds {
   sessionId: string | null;
   courseNumber: string | null;
+  /** Room names of the course; absent when the answer lists none. */
+  classrooms?: string[];
 }
 
 export interface CourseInfoResponse {

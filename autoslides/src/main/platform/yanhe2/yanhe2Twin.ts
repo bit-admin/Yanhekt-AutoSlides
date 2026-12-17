@@ -11,10 +11,15 @@
  *      Beijing time, is the Yanhe 2.0 start.
  *
  * Step 2 needs the Yanhekt sign-in: an anonymous session list is empty.
+ *
+ * A class in progress is not on that session list (it holds recorded sessions
+ * only), so a live one is found on Yanhekt's live list instead, which takes
+ * the number as its keyword too; the broadcast's detail then names the session.
+ *
  * Either step finding nothing is an answer, not an error. Nothing here guesses:
  * what is not found is left out, and Yanhe 2.0's own titles stand in for it.
  */
-import type { CourseData, SessionData } from '@common/apiTypes';
+import type { CourseData, LiveStream, SessionData } from '@common/apiTypes';
 import { beijingDate, lessonRange } from '@common/yanhe2Calendar';
 
 /** What the join needs from Yanhe 2.0. */
@@ -65,5 +70,12 @@ export function pickTwinCourse(rows: CourseData[], courseCode: string): CourseDa
 export function pickTwinSession(sessions: SessionData[], startAt: number): SessionData | null {
   if (!startAt) return null;
   const matches = sessions.filter((session) => yanhektStartSeconds(session.started_at) === startAt);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/** The one broadcast scheduled to start at that second: the list also holds the course's coming ones. */
+export function pickTwinLive(rows: LiveStream[], startAt: number): LiveStream | null {
+  if (!startAt) return null;
+  const matches = rows.filter((row) => yanhektStartSeconds(row.schedule_started_at) === startAt);
   return matches.length === 1 ? matches[0] : null;
 }

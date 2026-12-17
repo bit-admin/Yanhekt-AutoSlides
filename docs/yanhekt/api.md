@@ -346,6 +346,8 @@ Xdomain-Client: web_user
 
 `page`, `page_size` (desktop default 16), optional `keyword`, optional `user_relationship_type` (`0` / omitted = public catalog, **anonymous-ok**; `1` = personal, **auth**, unauth → empty array).
 
+`keyword` matches broadcast titles, and also the course's registrar `number`, although rows do not carry it: a number answers with that course's current and coming broadcasts. `GET /v1/live?id=` confirms the number.
+
 Public catalog is a paginator (thousands of rows). A row:
 
 ```json
@@ -574,12 +576,12 @@ Ids and personal fields below are fictional / redacted; field **names and types*
 - Because the v1 row already has `session.course_id` and a rich `course`, the per-course title lookup `/v1/course?id=` ([§5](#5-catalog-course-session-live)) is unnecessary when paging the v1 live list — though we still call v2 for the public list, so that lookup stays.
 - `status`: same `0=ended, 1=live, 2=upcoming` as the v2 row; prefer the schedule timestamps.
 
-**What a sample of the public lists showed** (anonymous, at night, so nothing was live):
+**What samples of the public lists showed** (anonymous, at night and during evening classes):
 
 - **`session_id` is correct.** For rows sampled across the list, `GET /v1/course/session?session_id=<session_id>&with_video=true` matched the live row on course id (`session.course_id` = `course.id` = `source_id` = session `course_id`), course title, `section_group_title`, `location`, schedule start/end, and the session's nested `live.id` pointed back to the live id. It is the only way to learn a live's session id **before** the class: `/v2` rows carry none.
-- **Both public lists hold only upcoming rows.** Every row was `status: 2`, scheduled from that day to about 10 days out. Ended lectures are not listed. `status=1` filter → empty (nothing live); **`status=0` filter on `/v1` → `12131113`** (rejected).
+- **Both public lists hold only current and upcoming rows.** At night every row was `status: 2`, scheduled from that day to about 10 days out; during class hours the running ones are there with `status: 1`. Ended lectures are not listed. `status=1` on `/v1` filters to the running ones (empty at night); **`status=0` filter on `/v1` → `12131113`** (rejected).
 - **v1 lists fewer rows than v2** (about 6% fewer). Every v1 id is in v2; the v2-only rows look the same (`visibility: 3`, `type: 0`, `source_type: 1`), so the reason is unknown. For a v2-only row, `GET /v1/live?id=` still returns `session_id` and `session.id`. **Switching the list wholesale to v1 drops lectures;** keep v2 for the list and resolve the session id from v1 (match by live id, or the per-id detail).
-- An upcoming session already exists by id, with `video_ids: []`. The recording attaches after the class (the sample video's `created_at` is about a minute after `ended_at`), so re-read the session later for `video_ids`. Not yet observed: a live-now or just-ended row, and `video_ids` filling in.
+- An upcoming session already exists by id, with `video_ids: []`. The recording attaches after the class (the sample video's `created_at` is about a minute after `ended_at`), so re-read the session later for `video_ids`. The same holds during class: session-by-id answers with `video_ids: []` and the nested `live` (`status: 1`, the same id as the live row). **The course's session list leaves the session out until it is recorded** (`/v1` with a token), so a class in progress is found only through the live list or its ids. Not yet observed: a just-ended row, and `video_ids` filling in.
 
 **`GET /v1/course/graph/list`** (unused by us) — bare array, anonymous, grouped by college. Each element is `{ college: { code, name }, list: [ course… ] }` where each `list[]` course is a graph-flavoured row (`class_number`, `credit`, `duration`, `comment`, `graph: { graph_gid }`, `professors` as **strings**). v1 returned one more college group than v2 (16 vs 15) on the probe; we read neither.
 

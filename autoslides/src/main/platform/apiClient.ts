@@ -305,20 +305,32 @@ export class ApiClient {
    */
   async getLiveDetail(liveId: string, token: string): Promise<LiveDetailIds | null> {
     try {
-      const response = await this.endpoints.liveDetail(token, liveId);
-      if (response.code !== 0 && response.code !== '0') return null;
-      const id = response.data?.session?.id;
-      const text = id == null ? '' : String(id).trim();
-      const course = response.data?.course;
-      const sessionCourse = response.data?.session?.course_id;
-      // The number only when the course is the session's (it always was in samples).
-      const sameCourse = course?.id != null && (sessionCourse == null || String(course.id) === String(sessionCourse));
-      const number = sameCourse && course?.number != null ? String(course.number).trim() : '';
-      return { sessionId: /^\d+$/.test(text) ? text : null, courseNumber: number || null };
+      return await this.readLiveDetail(liveId, token);
     } catch (error: unknown) {
       log.warn('Failed to look up the session of live', liveId, error);
       return null;
     }
+  }
+
+  /** {@link getLiveDetail} for a caller that tells "no answer" apart: a failed request throws. */
+  async readLiveDetail(liveId: string, token: string): Promise<LiveDetailIds | null> {
+    const response = await this.endpoints.liveDetail(token, liveId);
+    if (response.code !== 0 && response.code !== '0') return null;
+    const id = response.data?.session?.id;
+    const text = id == null ? '' : String(id).trim();
+    const course = response.data?.course;
+    const sessionCourse = response.data?.session?.course_id;
+    // The course's facts only when the course is the session's (it always was in samples).
+    const sameCourse = course?.id != null && (sessionCourse == null || String(course.id) === String(sessionCourse));
+    const number = sameCourse && course?.number != null ? String(course.number).trim() : '';
+    const rooms = sameCourse && Array.isArray(course?.classrooms)
+      ? course.classrooms.map((room) => room?.name?.trim()).filter((name): name is string => !!name)
+      : [];
+    return {
+      sessionId: /^\d+$/.test(text) ? text : null,
+      courseNumber: number || null,
+      ...(rooms.length > 0 ? { classrooms: rooms } : {}),
+    };
   }
 
   /**

@@ -292,8 +292,9 @@
                them to the task queue) or its transcript. The view switch sits on the
                right; it opens on Server Slides when Yanhe 2.0 has slides, otherwise
                on Slide Extraction. A running extraction (a task's too) always shows
-               its own gallery, and the switch is hidden meanwhile. -->
-          <div v-if="isRecording" class="slide-gallery">
+               its own gallery, and the switch is hidden meanwhile. A live class has
+               neither server slides nor a transcript: extraction only, no switch. -->
+          <div v-if="isRecording || canWatchExtractLive" class="slide-gallery">
             <div class="gallery-header server-slides-header">
               <div class="server-slides-main">
                 <template v-if="galleryView === 'extraction'">
@@ -401,7 +402,7 @@
 
                 <!-- The Search page's segmented control. Server Transcript only on a lecture
                      that has one. Hidden while extraction runs: the view is then its gallery. -->
-                <div v-if="!isSlideExtractionEnabled" class="mode-switch">
+                <div v-if="isRecording && !isSlideExtractionEnabled" class="mode-switch">
                   <button
                     type="button"
                     :class="['mode-pill', { active: galleryView === 'extraction' }]"
@@ -495,11 +496,12 @@
 <script setup lang="ts">
 // A Yanhe 2.0 session opened from the Calendar or Curriculum, or by a task.
 // Looks like PlaybackPage and shares its player chrome. One stream, or camera +
-// screen side by side (Both Streams), driven by the same control bar. Under a
-// recording: slide extraction from the screen stream, as in the Yanhekt player
-// (watch mode here, task mode when the queue drives it), filed under the same
-// lecture on Yanhekt; the slides Yanhe 2.0 detected itself, to look at, copy
-// and save; and its transcript. No notes and no watch-position report.
+// screen side by side (Both Streams), driven by the same control bar. Under
+// it: slide extraction from the screen stream, as in the Yanhekt player (watch
+// mode here, live or recorded; task mode when the queue drives a recording),
+// filed under the same lecture on Yanhekt. Under a recording also the slides
+// Yanhe 2.0 detected itself, to look at, copy and save, and its transcript.
+// No notes and no watch-position report.
 import { computed, onMounted, onUnmounted, ref, shallowRef, toRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { beijingClock, beijingDate, type Yanhe2CalendarSession } from '@common/yanhe2Calendar'
@@ -699,6 +701,9 @@ const downloadSubtitles = () => {
 // Downloading what is on screen, like the Recorded player: the stream shown,
 // or camera + screen under Both Streams. The room camera is not offered.
 const isRecording = computed(() => !problem.value && playback.value?.mode === 'recorded')
+// A live class with a screen stream: its slides can be extracted while watching.
+const hasScreen = computed(() => streams.value.some((stream) => stream.type === 'screen'))
+const canWatchExtractLive = computed(() => !problem.value && playback.value?.mode === 'live' && hasScreen.value)
 const downloadKinds = computed<Yanhe2DownloadKind[]>(() => {
   if (isDualSelected.value) return ['camera', 'screen']
   const type = currentStream.value?.type
@@ -725,13 +730,14 @@ const downloadCurrent = () => {
 // switch goes back off with a message box (a task's row says it instead).
 let extractionRefusal: string | null = null
 const notify = (message: string) => void window.electronAPI.dialog?.showMessageBox?.({ type: 'info', message })
-const resolveLecture = async (): Promise<ExtractionLecture | null> => {
+const resolveLecture = async (extractionMode: 'live' | 'recorded'): Promise<ExtractionLecture | null> => {
   extractionRefusal = null
   try {
     // Plain strings only: nothing reactive crosses the bridge.
     const prepared = await yanhe2Bridge().prepareExtraction(props.account, {
       courseId: props.session.courseId,
       subId: props.session.subId,
+      live: extractionMode === 'live',
     })
     if (prepared.kind === 'ok') return { ...prepared.target, source: prepared.source }
     extractionRefusal = t(`yanhe2Playback.extractionRefused.${prepared.kind}`)
@@ -744,7 +750,9 @@ const resolveLecture = async (): Promise<ExtractionLecture | null> => {
 }
 
 const slideExtraction = useSlideExtraction({
-  mode: 'recorded',
+  // What is playing, not what the row said: a tab opened before class or
+  // reloaded after it changes from one to the other.
+  mode: () => mode.value,
   course: ref<Course | null>(null),
   session: ref<Session | null>(null),
   currentPlaybackRate: playbackRate,
@@ -793,15 +801,15 @@ watch(canExtract, (ok) => {
   if (!ok) stopExtraction()
 })
 watch(playbackRate, (rate) => {
-  if (isSlideExtractionEnabled.value) slideExtraction.slideExtractorInstance.value?.setPlaybackRate(Number(rate))
+  if (isSlideExtractionEnabled.value && mode.value === 'recorded') {
+    slideExtraction.slideExtractorInstance.value?.setPlaybackRate(Number(rate))
+  }
 })
 
 // Each slide joins the gallery; while watching, each one also gets a
 // post-processing pass, as in the Yanhekt player (a task's run once at the end).
-const isOurs = (event: Event) => {
-  const detail = (event as CustomEvent).detail
-  return detail?.instanceId === slideExtraction.extractorInstanceId.value && detail?.mode === 'recorded'
-}
+const isOurs = (event: Event) =>
+  (event as CustomEvent).detail?.instanceId === slideExtraction.extractorInstanceId.value
 const onSlideExtracted = async (event: Event) => {
   if (!isOurs(event)) return
   extractedSlides.value.push((event as CustomEvent).detail.slide)
@@ -823,7 +831,7 @@ const taskDriver = useYanhe2TaskDriver({
   videoPlayer,
   loading,
   problem,
-  hasScreen: computed(() => streams.value.some((stream) => stream.type === 'screen')),
+  hasScreen,
   onScreen: canExtract,
   selectScreen: () => selectStream('screen'),
   setPlaybackRate,
@@ -840,7 +848,7 @@ const { isTaskRunning } = taskDriver
 type GalleryView = 'extraction' | 'server' | 'transcript'
 const pickedView = ref<'extraction' | 'server' | null>(null)
 const galleryView = computed<GalleryView>(() => {
-  if (isTaskRunning.value || isSlideExtractionEnabled.value) return 'extraction'
+  if (isTaskRunning.value || isSlideExtractionEnabled.value || !isRecording.value) return 'extraction'
   if (transcriptView.value && hasTranscript.value) return 'transcript'
   if (pickedView.value) return pickedView.value
   const hasServerSlides = slidesState.value === 'loading' || (slidesState.value === 'ready' && serverSlides.value.length > 0)
@@ -924,9 +932,9 @@ watch(masterVideo, (video) => {
       perf.stopSilentAudio()
     }
   }
-  // A stall holds the extraction's clock, as in the Yanhekt player.
+  // A stall holds a recorded extraction's clock, as in the Yanhekt player.
   const onWaiting = () => {
-    if (isSlideExtractionEnabled.value) slideExtraction.slideExtractorInstance.value?.pauseForBuffering()
+    if (isSlideExtractionEnabled.value && mode.value === 'recorded') slideExtraction.slideExtractorInstance.value?.pauseForBuffering()
   }
   const onCanPlay = () => {
     if (isSlideExtractionEnabled.value) slideExtraction.slideExtractorInstance.value?.resumeAfterBuffering()

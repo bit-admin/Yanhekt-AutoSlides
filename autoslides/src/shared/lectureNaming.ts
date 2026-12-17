@@ -147,6 +147,14 @@ export function formatLectureDisplayName(name: string): string {
   return stripLectureIds(stripped);
 }
 
+/**
+ * Ends the title part of a live extraction's folder when there is no broadcast
+ * id to tell it from the recorded extraction of the same lecture (a Yanhe 2.0
+ * class Yanhekt is not broadcasting): `slides_<course>_<session>_直播[__c<id>]`.
+ * With a broadcast id the `l<id>` does that, and the mark is not used.
+ */
+export const LIVE_FOLDER_MARK = '直播';
+
 export interface LectureNameParts {
   courseTitle?: string | null;
   sessionTitle?: string | null;

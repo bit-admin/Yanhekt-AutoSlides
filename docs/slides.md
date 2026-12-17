@@ -38,6 +38,8 @@ AI dispatch in watch mode is **arity-based**: one image → single-image endpoin
 
 **Queues and snapshots.** Downloads and tasks carry the session they were queued with (`SessionSnapshot`, `shared/services/sessionSnapshot.ts`): its stream URLs are what a download fetches, a task's playback tab is built from it, and its course facts fill `metadata.json`. Nothing is looked up by session id afterwards. Live tabs build their stream from the tab's course (`liveStreamOf`). Orchestration: `taskCoordinator.ts` (abortable start), `extractionMachine.ts` + `extractionOrchestrator.ts` (single writer). Cancelling a download aborts its post-processing.
 
+**Yanhe 2.0 in the player.** Recorded and live classes extract from the screen stream through the same composable (`useSlideExtraction` with `resolveLecture`; the mode is read at each start, since one tab can go from live to recorded). A live class is filed as Yanhekt's own live extraction of it, `…__c<course>s<session>l<live>`. One Yanhekt is not broadcasting has no `l<live>` to keep it apart from the recording, so its name ends in `_直播` and leaves the session id out (`slides_<course>_<session>_直播[__c<course>]`).
+
 **Other sources.** Yanhe 2.0 **Save Slides** writes the server's slide images into the Yanhekt twin's folder through the task queue as an external task (all or nothing, `extractor: 'yanhe2'`, `timeline.json` with no offset). Web Capture extracts from any page in its guest view, without sidecars.
 
 ---

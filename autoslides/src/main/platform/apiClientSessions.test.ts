@@ -239,6 +239,19 @@ describe('getLiveSessionId', () => {
     expect(calls[0]).toBe('https://cbiz.yanhekt.cn/v1/live?id=788727&with_session=true&with_course=true');
   });
 
+  it('names the classrooms, and readLiveDetail lets a failed request through', async () => {
+    const { client } = answering({
+      code: 0,
+      data: { session: { id: 1, course_id: 70101 }, course: { id: 70101, number: 'K-0001', classrooms: [{ name: '明理楼A302' }, {}] } },
+    });
+    expect((await client.getLiveDetail('1', 'tok'))?.classrooms).toEqual(['明理楼A302']);
+
+    const failing = new ApiClient();
+    cbizStub(failing).makeRequest = async () => { throw new Error('socket hang up'); };
+    expect(await failing.getLiveDetail('1', 'tok')).toBeNull();
+    await expect(failing.readLiveDetail('1', 'tok')).rejects.toThrow('socket hang up');
+  });
+
   it('leaves out what is missing, and a number of another course', async () => {
     expect(await answering({ code: 12131011, message: '直播不存在' }).client.getLiveDetail('1', 'tok')).toBeNull();
     expect(await answering({ code: 0, data: { session: null, course: null } }).client.getLiveDetail('1', 'tok'))

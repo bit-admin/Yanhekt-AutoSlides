@@ -50,7 +50,7 @@ export interface LiveListBody extends CbizBody {
 export interface LiveDetailBody extends CbizBody {
   data?: {
     session?: { id?: number | string; course_id?: number | string } | null;
-    course?: { id?: number | string; number?: string | null } | null;
+    course?: { id?: number | string; number?: string | null; classrooms?: Array<{ name?: string }> | null } | null;
   } | null;
 }
 
