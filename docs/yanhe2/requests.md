@@ -83,6 +83,18 @@ not a failed read.
 
 Anything carrying the JWT or a `/play/` signature keeps `maxRedirects: 0`.
 
+**What each request carries.** Only what aita checks for it ([api.md](api.md) §2.2, §6.3, §6.4), except that live requests send the Referer without it being known to be checked. No cookie goes out with any of these; the `_token` cookie is read once, at sign-in, to get the JWT.
+
+| Request | Bearer (JWT) | `t` in the query | Referer |
+|---|---|---|---|
+| JSON | yes | — | — |
+| Recording playlist, segment, MP4 (`/play/`) | — | yes, one per path | yes |
+| Mic AAC (`/play/…/SubAudio/`) | — | — | yes |
+| Live playlist, segment (`/live/`) | yes | yes, one per path | yes |
+| Slide image (`/ai-nginx/`) | — | — | — |
+
+Settings → Network "Anonymous API requests" (`preferAnonymousApiRequests`) applies to Yanhekt only. Nothing here reads it: whatever identifies the account is required, and `t` names the account even where no JWT is sent.
+
 ## 5. Enforced
 
 - **ESLint `YANHE2_BAN`** (`autoslides/eslint.config.mjs`) refuses an

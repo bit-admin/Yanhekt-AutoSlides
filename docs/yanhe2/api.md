@@ -1120,6 +1120,10 @@ There are two walls, and not every file type needs both:
 - **Referer.** Its host must be `yanhekt.cn` or a subdomain (`https://aita.yanhekt.cn/`, `https://www.yanhekt.cn/`, `https://cbiz.yanhekt.cn/` and `http://aita.yanhekt.cn/` all give 200). `https://example.com/` or no Referer gives an nginx 403, before the file is looked up. `Origin` alone does not count. User-Agent does not matter.
 - **`t`.** Required for `.m3u8`, `.ts` and `.mp4`. Not required for `.jpg` thumbnails or `.aac`, but those still get 403 without a Referer.
 
+With `t` and a Referer, a recording's playlist and segments need no Bearer and no cookie.
+
+**Host** is not a wall but must be `aita.yanhekt.cn`. On the campus address `10.0.11.240`, the same signed playlist request with `Host: www.yanhekt.cn` or `Host: 10.0.11.240` gets a success status (206 to a Range request) with a `text/html` page, not a 403. A client that connects by address has to set `Host` itself, and should check that the body is a playlist (`#EXTM3U`) and not go by the status alone.
+
 | `ts` relative to the signer's clock | Result |
 |-|-|
 | −3 hours | 200 |

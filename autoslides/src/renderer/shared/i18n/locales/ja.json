@@ -559,7 +559,7 @@
     "proxyCustomUrlDescription": "「カスタム」に設定したすべてのグループが使います。http://、https://、socks5:// のいずれかに、ホストとポートを付けて入力します。",
     "proxyCustomUrlInvalid": "プロキシのアドレスではありません。修正するまで、これらのリクエストはプロキシを使わずに接続します。",
     "preferAnonymousApiRequests": "匿名 API リクエスト",
-    "preferAnonymousApiRequestsDescription": "可能な場合、公開カタログ・検索・コースメタデータ・ビデオトークンのリクエストからログイントークンを省略します。個人リスト、セッション一覧、購読、ノート、アカウント系 API は引き続きトークンを送信します。",
+    "preferAnonymousApiRequestsDescription": "可能な場合、公開カタログ・検索・コースメタデータ・ビデオトークンのリクエストからログイントークンを省略します。個人リスト、セッション一覧、購読、ノート、アカウント系 API は引き続きトークンを送信します。延河課堂に適用されます。",
     "preferAnonymousApiRequestsEnable": "可能な場合は匿名リクエストを送信する",
     "cancel": "キャンセル",
     "save": "保存",

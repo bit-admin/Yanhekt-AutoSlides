@@ -559,7 +559,7 @@
     "proxyCustomUrlDescription": "所有设为“自定义”的分组都使用此地址：http://、https:// 或 socks5://，并带主机和端口。",
     "proxyCustomUrlInvalid": "这不是有效的代理地址。修正之前，这些请求将不经代理直接连接。",
     "preferAnonymousApiRequests": "匿名 API 请求",
-    "preferAnonymousApiRequestsDescription": "在可行时，对公开目录、搜索、课程元数据和视频令牌请求省略登录令牌。个人列表、课时列表、订阅、笔记和账户相关接口仍会发送令牌。",
+    "preferAnonymousApiRequestsDescription": "在可行时，对公开目录、搜索、课程元数据和视频令牌请求省略登录令牌。个人列表、课时列表、订阅、笔记和账户相关接口仍会发送令牌。适用于延河课堂。",
     "preferAnonymousApiRequestsEnable": "尽可能发送匿名请求",
     "cancel": "取消",
     "save": "保存",

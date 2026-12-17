@@ -61,7 +61,9 @@ it('fetches a fresh video token when segments are refused with an expired one, o
   try {
     const name = 'test-recording';
     const segmentUrls: string[] = [];
-    const get = vi.fn(async (url: string) => {
+    const sentHeaders: Record<string, string>[] = [];
+    const get = vi.fn(async (url: string, config: { headers: Record<string, string> }) => {
+      sentHeaders.push({ ...config.headers });
       if (!url.includes('segment')) {
         return { status: 200, data: '#EXTM3U\n#EXTINF:4.0,\nsegment0.ts\n#EXTINF:4.0,\nsegment1.ts\n#EXT-X-ENDLIST\n', request: {} };
       }
@@ -93,6 +95,15 @@ it('fetches a fresh video token when segments are refused with an expired one, o
     const fresh = segmentUrls.filter(url => url.includes('Xvideo_Token=fresh-token&'));
     expect(fresh).toHaveLength(2);
     expect(segmentUrls).toHaveLength(4);
+
+    // The login token is for the video token request; the CDN never sees it,
+    // with "prefer anonymous" off as here or on.
+    expect(getVideoToken).toHaveBeenCalledWith('login-token');
+    expect(sentHeaders).toHaveLength(5);
+    for (const headers of sentHeaders) {
+      expect(Object.keys(headers).map(name => name.toLowerCase())).not.toContain('authorization');
+      expect(JSON.stringify(headers)).not.toContain('login-token');
+    }
   } finally {
     await rm(outputDirectory, { recursive: true, force: true });
   }

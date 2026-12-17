@@ -559,7 +559,7 @@
     "proxyCustomUrlDescription": "Used by every group set to Custom: http://, https:// or socks5:// with a host and port.",
     "proxyCustomUrlInvalid": "This is not a proxy address. Until it is fixed, those requests connect without a proxy.",
     "preferAnonymousApiRequests": "Anonymous API requests",
-    "preferAnonymousApiRequestsDescription": "When possible, omit the login token on public catalogue, search, course metadata, and video-token requests. Personal lists, session lists, subscriptions, notes, and account APIs still send your token.",
+    "preferAnonymousApiRequestsDescription": "When possible, omit the login token on public catalogue, search, course metadata, and video-token requests. Personal lists, session lists, subscriptions, notes, and account APIs still send your token. Applies to Yanhekt.",
     "preferAnonymousApiRequestsEnable": "If possible, send anonymous requests",
     "cancel": "Cancel",
     "save": "Save",

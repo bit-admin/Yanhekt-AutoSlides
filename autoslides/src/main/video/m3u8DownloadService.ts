@@ -98,6 +98,8 @@ export interface HlsRequestSigner {
  * Yanhekt's CDN: path encryption, a video token and a per-request signature.
  * The token lives about 10 minutes, so it comes from the same `ProxyAuth` as
  * playback: renewed after `videoTokenRefreshSeconds`, and dropped on a 403.
+ * The login token goes to the API for that video token only, never to the CDN,
+ * which does not ask for it.
  */
 class YanhektHlsSigner implements HlsRequestSigner {
   private readonly auth: ProxyAuth;
@@ -110,11 +112,7 @@ class YanhektHlsSigner implements HlsRequestSigner {
     "Xclient-Version": "v1",
   };
 
-  constructor(
-    apiClient: ApiClient,
-    private readonly configService: ConfigService,
-    private readonly loginToken: string,
-  ) {
+  constructor(apiClient: ApiClient, configService: ConfigService, loginToken: string) {
     this.auth = new ProxyAuth(apiClient, configService);
     this.auth.setLoginToken(loginToken);
   }
@@ -125,11 +123,6 @@ class YanhektHlsSigner implements HlsRequestSigner {
     } catch (error) {
       log.error("Error getting token:", error);
       throw new Error("获取 Token 失败", { cause: error });
-    }
-    // No login token (the command line downloader) is anonymous too: an
-    // empty `Bearer ` header is not the same as no header.
-    if (this.loginToken && !this.configService.getPreferAnonymousApiRequests()) {
-      this.baseHeaders["Authorization"] = "Bearer " + this.loginToken;
     }
   }
 
