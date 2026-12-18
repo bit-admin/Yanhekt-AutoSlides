@@ -84,8 +84,8 @@
     <!-- Right column: the greeting centred in the room between the search and
          the controls, then the controls (hidden when mobile search is active). -->
     <div class="masthead-end" v-show="!showMobileSearch">
-      <!-- Home only, signed in: a short serif greeting. `lang` gives the
-           Japanese line Japanese glyphs. -->
+      <!-- Home only, signed in: a short serif greeting. `lang` gives a
+           Japanese or Chinese line its own glyphs. -->
       <span
         v-if="route.name === 'home' && !isMobile && isLoggedIn"
         class="header-greeting"
@@ -231,7 +231,7 @@ import { useSearchPage } from '../composables/useSearchPage'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
-import { pickHeaderGreeting } from '../composables/headerGreeting'
+import { pickHeaderGreeting, type GreetingLang } from '../composables/headerGreeting'
 import { mourningLine } from '../lib/mourning'
 import { useEdgeCountry } from '../composables/edgeCountry'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
@@ -241,7 +241,7 @@ const { navigate, toggleSidebar } = navigationStore
 // Picked once per page load, so it does not change while the user is here.
 // Mourning mode's line takes its place.
 const mourningText = mourningLine()
-const greeting: { text: string; lang?: 'ja'; mourning?: boolean } = mourningText
+const greeting: { text: string; lang?: GreetingLang; mourning?: boolean } = mourningText
   ? { text: mourningText, mourning: true }
   : pickHeaderGreeting(new Date())
 
@@ -532,6 +532,13 @@ onUnmounted(() => {
    slanted Mincho is a synthetic oblique. */
 .header-greeting:lang(ja) {
   font-family: 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho, 'Noto Serif CJK JP', 'Noto Serif JP', serif;
+  font-style: normal;
+  letter-spacing: 0;
+}
+
+/* The Chinese line, the same way: the Song (Ming) faces, Traditional, upright. */
+.header-greeting:lang(zh) {
+  font-family: 'Songti TC', 'Noto Serif CJK TC', 'Noto Serif TC', 'Source Han Serif TC', PMingLiU, MingLiU, serif;
   font-style: normal;
   letter-spacing: 0;
 }

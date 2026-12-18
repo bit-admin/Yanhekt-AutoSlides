@@ -81,13 +81,27 @@ describe('pickHeaderGreeting', () => {
     }
   })
 
-  it('tags Japanese as ja and leaves English untagged', () => {
-    const night = at(12, 24, 23)
-    for (let i = 0; i < 200; i++) {
-      const g = pickHeaderGreeting(night, () => i / 200)
+  it('tags Japanese as ja, Chinese as zh-Hant, and leaves English untagged', () => {
+    // 2026-10-14, an autumn night: the moon line, 此秋聲也 and Bright star are all out.
+    const night = at(10, 14, 23)
+    const seen = new Set<string>()
+    for (let i = 0; i < 1000; i++) {
+      const g = pickHeaderGreeting(night, () => i / 1000)
+      seen.add(g.text)
       if (g.text === MOONLIT) expect(g.lang).toBe('ja')
+      if (g.text === '此秋聲也') expect(g.lang).toBe('zh-Hant')
       if (g.text === 'Bright star') expect(g.lang).toBeUndefined()
     }
+    expect(seen).toContain(MOONLIT)
+    expect(seen).toContain('此秋聲也')
+    expect(seen).toContain('Bright star')
+  })
+
+  it('keeps the Lantern Festival line for its full moon', () => {
+    // 2026-03-03 is the Lantern Festival, at the full moon; 2026-03-17 is near the new moon.
+    expect(shares(at(3, 3, 19)).has('月上柳梢頭')).toBe(true)
+    expect(shares(at(3, 17, 19)).has('月上柳梢頭')).toBe(false)
+    expect(shares(at(12, 24, 19)).has('月上柳梢頭')).toBe(false)
   })
 
   it('keeps every line short and nameless, English unless tagged', () => {
@@ -95,6 +109,10 @@ describe('pickHeaderGreeting', () => {
       expect(g.text).not.toContain('{name}')
       if (g.lang === 'ja') {
         expect(g.text.length).toBeLessThanOrEqual(11)
+      } else if (g.lang === 'zh-Hant') {
+        // One line of verse or prose, Han characters only: no punctuation.
+        expect(g.text.length).toBeLessThanOrEqual(11)
+        expect(g.text).toMatch(/^[\u4e00-\u9fff]+$/)
       } else {
         expect(g.text.length).toBeLessThanOrEqual(24)
         expect(g.text).toMatch(/^[\x20-\x7e…]+$/)
