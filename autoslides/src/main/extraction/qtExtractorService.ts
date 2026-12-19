@@ -441,7 +441,9 @@ export class QtExtractorService {
           resolve(result);
           return;
         }
-        const msg = lastError ? `${lastError.category}: ${lastError.message}` : `AutoSlidesExtractor exited with code ${code}`;
+        // The message alone: it is what the download row shows.
+        const msg = lastError?.message || `AutoSlides Extractor exited with code ${code}`;
+        log.error(`Extraction failed (${lastError?.category ?? 'no error event'}, code ${code}):`, msg);
         handlers.onError?.(msg, lastError?.category);
         reject(new Error(msg));
       });

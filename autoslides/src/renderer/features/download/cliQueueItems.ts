@@ -1,3 +1,4 @@
+import { queueErrorText } from '@common/recordingProblems'
 import type {
   CliDownloadState,
   CliDownloadUpdate,
@@ -64,7 +65,7 @@ export function extractionOf(item: DownloadItem, job: PostProcessJob | undefined
   return {
     state: status,
     progress: item.extractionProgress ?? 0,
-    ...(item.extractionError ? { error: String(item.extractionError) } : {}),
+    ...(item.extractionError ? { error: queueErrorText(String(item.extractionError)) } : {}),
     slidesDir: item.slidesDir ? String(item.slidesDir) : null,
     postProcessing: job ? postProcessingOf(job) : null,
   }

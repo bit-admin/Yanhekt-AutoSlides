@@ -284,14 +284,21 @@ export class ExtractionOrchestrator {
           chunkSize: 100
         }
       )
+      // A failed or cancelled run resolves too. Settle it before any folder is
+      // read: one left on the item by an earlier run is not this run's output.
+      if (!result.success) {
+        this.apply(item, result.cancelled || this.isCancelled(item)
+          ? { type: 'CANCEL' }
+          : { type: 'EXTRACT_FAILED', error: result.error })
+        return
+      }
       slidesDir = result.slidesDir || item.slidesDir
       item.slidesDir = slidesDir
     } catch (err) {
-      // The IPC handler resolves with { success: false, cancelled: true } for cancellation
-      // but the renderer-side promise wrapper throws. Distinguish via item state —
-      // cancelExtraction() may have flipped the status reactively while we awaited.
+      // Only a broken IPC call rejects. cancelExtraction() may have flipped the
+      // status while we awaited.
       const message = err instanceof Error ? err.message : String(err)
-      if (this.isCancelled(item) || message === 'cancelled') {
+      if (this.isCancelled(item)) {
         this.apply(item, { type: 'CANCEL' })
         return
       }

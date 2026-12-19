@@ -125,6 +125,23 @@ describe('cancelling a Qt extraction', () => {
 });
 
 describe('finishing a Qt extraction', () => {
+  it('fails with the message the Extractor gave, or its exit code when it gave none', async () => {
+    const told = start('job-told');
+    await probed();
+    await spawnedCount(1);
+    childAt(0).stderr.write('[mov,mp4] moov atom not found\n');
+    childAt(0).stderr.write(`${JSON.stringify({ event: 'error', category: 'processing_failed', message: 'Failed to open video for analysis', exitCode: 4 })}\n`);
+    await tick();
+    childAt(0).emit('close', 4);
+    expect(await told).toEqual({ error: 'Failed to open video for analysis' });
+
+    const silent = start('job-silent');
+    await probed();
+    await spawnedCount(2);
+    childAt(1).emit('close', 2);
+    expect(await silent).toEqual({ error: 'AutoSlides Extractor exited with code 2' });
+  });
+
   it('counts a "done" line that arrives after the process exited but before its output closed', async () => {
     const run = start('job-6');
     await probed();

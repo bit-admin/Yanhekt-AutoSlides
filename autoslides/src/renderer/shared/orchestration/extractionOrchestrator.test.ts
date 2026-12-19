@@ -18,19 +18,23 @@ import type { DownloadItem } from '@shared/services/downloadService'
 
 let releaseList: (files: string[]) => void
 const cancelExtraction = vi.fn(async () => true)
+const runExtraction = vi.fn()
+const listSlides = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
+  runExtraction.mockResolvedValue({ success: true, slideCount: 1, slidesDir: '/out/slides_a' })
+  listSlides.mockImplementation(() => new Promise<string[]>((resolve) => { releaseList = resolve }))
   vi.stubGlobal('window', {
     electronAPI: {
       qtExtractor: {
-        runExtraction: async () => ({ success: true, slidesDir: '/out/slides_a' }),
+        runExtraction,
         cancelExtraction,
         onProgress: () => {},
         onSlidesExtracted: () => {},
       },
       slideExtraction: {
-        listSlides: () => new Promise<string[]>((resolve) => { releaseList = resolve }),
+        listSlides,
       },
     },
   })
@@ -89,6 +93,45 @@ describe('cancelling a download while its slides are post-processed', () => {
     await orchestrator.cancelExtraction(item.id)
     expect(item.extractionStatus).toBe('cancelled')
     expect(pp.abortJob).toHaveBeenCalledWith('job-1')
+  })
+})
+
+describe('a run that gave no slides', () => {
+  const settled = async (patch: Partial<DownloadItem> = {}) => {
+    const orchestrator = new ExtractionOrchestrator()
+    const item = { ...makeItem(), ...patch } as DownloadItem
+    orchestrator.setJobProvider(() => [item])
+    await runOne(orchestrator, item)
+    return item
+  }
+
+  it('shows the reason the Extractor gave', async () => {
+    runExtraction.mockResolvedValue({ success: false, error: 'Failed to open video for analysis' })
+    const item = await settled()
+    expect(item.extractionStatus).toBe('error')
+    expect(item.extractionError).toBe('Failed to open video for analysis')
+  })
+
+  it('does not go on with a folder an earlier run left on the item', async () => {
+    runExtraction.mockResolvedValue({ success: false, error: 'Video file not found: /out/a.mp4' })
+    const item = await settled({ slidesDir: '/out/slides_old' })
+    expect(item.extractionStatus).toBe('error')
+    expect(item.extractionError).toBe('Video file not found: /out/a.mp4')
+    expect(listSlides).not.toHaveBeenCalled()
+  })
+
+  it('is cancelled, not failed, when the run was cancelled', async () => {
+    runExtraction.mockResolvedValue({ success: false, cancelled: true })
+    const item = await settled()
+    expect(item.extractionStatus).toBe('cancelled')
+    expect(item.extractionError).toBeFalsy()
+  })
+
+  it('reports a broken IPC call and a success without a folder', async () => {
+    runExtraction.mockRejectedValue(new Error('IPC closed'))
+    expect((await settled()).extractionError).toBe('IPC closed')
+    runExtraction.mockResolvedValue({ success: true, slideCount: 0, slidesDir: '' })
+    expect((await settled()).extractionError).toBe('Extractor did not report a slides directory')
   })
 })
 

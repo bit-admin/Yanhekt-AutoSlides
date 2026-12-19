@@ -834,7 +834,11 @@ export interface ElectronAPI {
         downsampleHeight: number;
         chunkSize?: number;
       }
-    ) => Promise<{ slideCount: number; slidesDir: string }>;
+    ) => Promise<
+      | { success: true; slideCount: number; slidesDir: string }
+      | { success: false; cancelled: true }
+      | { success: false; cancelled?: false; error: string }
+    >;
     cancelExtraction: (extractionId: string) => Promise<boolean>;
     applyColorReduction: (slidesDir: string) => Promise<{ processed: number }>;
     onProgress: (callback: (extractionId: string, percent: number) => void) => () => void;
