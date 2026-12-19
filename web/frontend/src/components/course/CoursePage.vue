@@ -5,7 +5,7 @@
     </div>
 
     <div ref="contentEl" class="content custom-scrollbar" @scroll="handleScroll">
-      <div v-if="errorMessage" class="error-message">
+      <div v-if="errorMessage && courses.length === 0" class="error-message">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/>
           <line x1="15" y1="9" x2="9" y2="15"/>
@@ -25,7 +25,7 @@
 
       <NoCoursesEmpty v-else-if="!errorMessage && hasFetched && courses.length === 0" />
 
-      <template v-else-if="!errorMessage && courses.length > 0">
+      <template v-else-if="courses.length > 0">
         <div class="video-grid">
           <div
             v-for="course in paginatedCourses"
@@ -40,6 +40,7 @@
                 :src="resolveCourseCover(course.imageUrl)"
                 class="video-thumbnail"
                 alt=""
+                loading="lazy"
                 @error="markCoverFailed(course.id)"
               />
               <div v-else class="video-thumbnail-placeholder">
@@ -79,8 +80,18 @@
         </div>
 
         <!-- Infinite scroll loading spinner -->
-        <div v-if="isLoading && courses.length > 0" class="scroll-loading">
+        <div v-if="isLoading" class="scroll-loading">
           <div class="spinner mini-spinner"></div>
+        </div>
+
+        <!-- A later page failed: the cards stay, scrolling asks again -->
+        <div v-else-if="errorMessage" class="error-message error-message--more" role="status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="15" y1="9" x2="9" y2="15"/>
+            <line x1="9" y1="9" x2="15" y2="15"/>
+          </svg>
+          <span>{{ errorMessage }}</span>
         </div>
       </template>
     </div>
@@ -96,6 +107,7 @@ import { authStore } from '../../stores/authStore'
 import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, getAvatarBg, getInitials } from '../../composables/courseCover'
 import { courseDisplayTitle, academicTermLabel, courseTitleSizeClass } from '../../i18n/displayNames'
 import { useKeepScroll } from '../../composables/useKeepScroll'
+import { nearEnd } from '../../lib/listPager'
 import NoCoursesEmpty from './NoCoursesEmpty.vue'
 
 defineOptions({ name: 'CoursePage' })
@@ -137,9 +149,7 @@ const {
 
 const handleScroll = (event: Event) => {
   const target = event.target as HTMLElement
-  if (target.scrollHeight - target.scrollTop <= target.clientHeight + 100) {
-    loadMore()
-  }
+  if (nearEnd(target)) loadMore()
 }
 
 const refresh = () => {
@@ -227,6 +237,10 @@ const getLiveBadgeClass = (status?: number) => {
   justify-content: center;
   color: var(--text-muted);
   font-size: 0.875rem;
+}
+
+.error-message--more {
+  margin: 1.5rem 0 0;
 }
 
 .loading-state {

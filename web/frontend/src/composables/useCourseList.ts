@@ -4,6 +4,7 @@ import {
   type LiveStream,
   type CourseData,
 } from "../lib/api";
+import { appendNew, createListPager } from "../lib/listPager";
 import { authStore } from "../stores/authStore";
 import { openCourse } from "./courseSelection";
 import { localeTag } from "../i18n";
@@ -168,8 +169,6 @@ export interface UseCourseListOptions {
 export interface UseCourseListReturn {
   isLoading: Ref<boolean>;
   courses: Ref<Course[]>;
-  currentPage: Ref<number>;
-  totalPages: Ref<number>;
   errorMessage: Ref<string>;
   paginatedCourses: ComputedRef<Course[]>;
   fetchPersonalCourses: () => Promise<void>;
@@ -182,12 +181,11 @@ export interface UseCourseListReturn {
 export function useCourseList(options: UseCourseListOptions): UseCourseListReturn {
   const { mode, t } = options;
 
-  const coursesPerPage = 16;
+  // Only the live list is paged; the other two load whole.
+  const pager = createListPager();
 
   const isLoading = ref(false);
   const courses = ref<Course[]>([]);
-  const currentPage = ref(1);
-  const totalPages = ref(1);
   const errorMessage = ref("");
 
   const paginatedCourses = computed(() => courses.value);
@@ -207,21 +205,15 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
     isLoading.value = true;
     errorMessage.value = "";
 
-    if (resetPage) {
-      currentPage.value = 1;
-    }
+    if (resetPage) pager.reset();
 
     try {
       if (mode.value === "live") {
-        const response = await getPersonalLiveList(token, currentPage.value, coursesPerPage);
+        const request = pager.next();
+        const response = await getPersonalLiveList(token, request.page, request.pageSize);
         const transformed = response.data.map(transformLiveStreamToCourse);
-        if (resetPage) {
-          courses.value = transformed;
-        } else {
-          courses.value = [...courses.value, ...transformed];
-        }
-        totalPages.value = response.last_page;
-        currentPage.value = response.current_page;
+        courses.value = appendNew(resetPage ? [] : courses.value, transformed);
+        pager.loaded(request, response.current_page < response.last_page);
       } else if (mode.value === "subscriptions") {
         // The stored list (every term) at once, then after a sync if one was due.
         const shown = () =>
@@ -232,16 +224,12 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
         const ok = await syncSubscribedCoursesFromServer({ maxAgeMs: REFRESH_MAX_AGE_MS });
         if (authStore.token.value !== token) return;
         courses.value = shown();
-        totalPages.value = 1;
-        currentPage.value = 1;
         if (!ok && !courses.value.length) throw new Error("Failed to fetch subscriptions");
       } else {
         // Every term at once: the stored list first, then the refreshed one.
         const owner = authStore.userId.value;
         const stored = storedEnrolledCourses(owner);
         if (stored.length) courses.value = stored;
-        totalPages.value = 1;
-        currentPage.value = 1;
         const result = await refreshEnrolledCourses(token, owner);
         if (authStore.token.value !== token || mode.value !== "recorded") return;
         courses.value = result.courses;
@@ -254,8 +242,11 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
     } catch (error: unknown) {
       console.error("Failed to fetch personal courses:", error);
       errorMessage.value = (error instanceof Error && error.message) || "Failed to fetch personal courses";
+      // A later page that fails leaves the cards already shown.
       if (resetPage) {
         courses.value = [];
+      } else {
+        pager.failed();
       }
     } finally {
       isLoading.value = false;
@@ -263,8 +254,7 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
   };
 
   const loadMore = async () => {
-    if (isLoading.value || currentPage.value >= totalPages.value) return;
-    currentPage.value += 1;
+    if (isLoading.value || !pager.canLoadMore()) return;
     await fetchPersonalCourses(false);
   };
 
@@ -279,8 +269,6 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
   return {
     isLoading,
     courses,
-    currentPage,
-    totalPages,
     errorMessage,
     paginatedCourses,
     fetchPersonalCourses,

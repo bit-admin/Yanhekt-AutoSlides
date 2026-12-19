@@ -29,7 +29,7 @@
     </div>
 
     <div class="content custom-scrollbar" @scroll="handleScroll">
-      <div v-if="errorMessage" class="error-message">
+      <div v-if="errorMessage && results.length === 0" class="error-message">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/>
           <line x1="15" y1="9" x2="9" y2="15"/>
@@ -47,7 +47,7 @@
 
       <NoCoursesEmpty v-else-if="!errorMessage && hasSearched && results.length === 0" />
 
-      <template v-else-if="!errorMessage && hasSearched">
+      <template v-else-if="results.length > 0">
         <div class="video-grid">
           <div
             v-for="course in results"
@@ -62,6 +62,7 @@
                 :src="resolveCourseCover(course.imageUrl)"
                 class="video-thumbnail"
                 alt=""
+                loading="lazy"
                 @error="markCoverFailed(course.id)"
               />
               <div v-else class="video-thumbnail-placeholder">
@@ -101,8 +102,18 @@
         </div>
 
         <!-- Infinite scroll loading spinner -->
-        <div v-if="isLoading && results.length > 0" class="scroll-loading">
+        <div v-if="isLoading" class="scroll-loading">
           <div class="spinner mini-spinner"></div>
+        </div>
+
+        <!-- A later page failed: the cards stay, scrolling asks again -->
+        <div v-else-if="errorMessage" class="error-message error-message--more" role="status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="15" y1="9" x2="9" y2="15"/>
+            <line x1="9" y1="9" x2="15" y2="15"/>
+          </svg>
+          <span>{{ errorMessage }}</span>
         </div>
       </template>
     </div>
@@ -115,6 +126,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useSearchPage } from '../../composables/useSearchPage'
 import { getCourseStatusText } from '../../composables/useCourseList'
+import { nearEnd } from '../../lib/listPager'
 import SemesterSelect from './SemesterSelect.vue'
 import NoCoursesEmpty from './NoCoursesEmpty.vue'
 import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, getAvatarBg, getInitials } from '../../composables/courseCover'
@@ -155,9 +167,7 @@ watch(
 
 const handleScroll = (event: Event) => {
   const target = event.target as HTMLElement
-  if (target.scrollHeight - target.scrollTop <= target.clientHeight + 100) {
-    loadMore()
-  }
+  if (nearEnd(target)) loadMore()
 }
 
 const getLiveBadgeClass = (status?: number) => {
@@ -249,6 +259,10 @@ const getLiveBadgeClass = (status?: number) => {
   color: var(--danger-bright);
   font-size: 0.875rem;
   flex-shrink: 0;
+}
+
+.error-message--more {
+  margin: 1.5rem 0 0;
 }
 
 .loading-state {

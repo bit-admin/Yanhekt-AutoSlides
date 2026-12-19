@@ -7,6 +7,7 @@ import {
   type SemesterOption,
 } from "../lib/api";
 import { IndexError, searchIndex, type IndexCourse } from "../lib/indexApi";
+import { appendNew, createListPager } from "../lib/listPager";
 import { authStore } from "../stores/authStore";
 import { router } from "../router";
 import { openCourse } from "./courseSelection";
@@ -15,7 +16,6 @@ import { transformLiveStreamToCourse, transformCourseDataToCourse, type Course }
 // Ported from the desktop app's features/course/useSearchPage.ts.
 
 const SEARCH_DEBOUNCE_MS = 400;
-const RESULTS_PER_PAGE = 16;
 
 // Module-singleton search state: the left-panel search bar writes the keyword,
 // SearchPage.vue renders the results, and results persist across navigation.
@@ -30,8 +30,7 @@ const semesterInitialized = ref(false);
 /** An i18n key explaining an empty Index search (too short, term not indexed, Index down). */
 const notice = ref("");
 const results = ref<Course[]>([]);
-const currentPage = ref(1);
-const totalPages = ref(1);
+const pager = createListPager();
 const isLoading = ref(false);
 const errorMessage = ref("");
 const hasSearched = ref(false);
@@ -103,9 +102,8 @@ const executeSearch = async (resetPage = true) => {
     return;
   }
 
-  if (resetPage) {
-    currentPage.value = 1;
-  }
+  if (resetPage) pager.reset();
+  const request = pager.next();
 
   lastExecutedKey = searchKey(mode.value, keyword.value);
   reflectQueryInUrl();
@@ -118,52 +116,44 @@ const executeSearch = async (resetPage = true) => {
 
   try {
     if (mode.value === "live") {
-      const response = await searchLiveList(token, keyword.value.trim(), currentPage.value, RESULTS_PER_PAGE);
+      const response = await searchLiveList(token, keyword.value.trim(), request.page, request.pageSize);
       if (seq !== requestSeq) return;
       const transformed = response.data.map(transformLiveStreamToCourse);
-      if (resetPage) {
-        results.value = transformed;
-      } else {
-        results.value = [...results.value, ...transformed];
-      }
-      totalPages.value = response.last_page;
-      currentPage.value = response.current_page;
-      } else if (isIndexTerm()) {
-      // The Index answers every match at once; pages of RESULTS_PER_PAGE are cut
-      // here so each card's Yanhekt reads happen only once it is shown.
+      results.value = appendNew(resetPage ? [] : results.value, transformed);
+      pager.loaded(request, response.current_page < response.last_page);
+    } else if (isIndexTerm()) {
+      // The Index answers every match at once; the pages are cut here.
       if (resetPage) {
         const found = await searchPastTerm(keyword.value.trim(), selectedTerm.value!);
         if (seq !== requestSeq) return;
         indexMatches = found;
-        totalPages.value = Math.max(1, Math.ceil(found.length / RESULTS_PER_PAGE));
       }
-      const start = (currentPage.value - 1) * RESULTS_PER_PAGE;
-      const page = indexMatches.slice(start, start + RESULTS_PER_PAGE).map(indexCourseToCourse);
-      results.value = resetPage ? page : [...results.value, ...page];
+      const end = request.offset + request.pageSize;
+      const page = indexMatches.slice(request.offset, end).map(indexCourseToCourse);
+      results.value = appendNew(resetPage ? [] : results.value, page);
+      pager.loaded(request, end < indexMatches.length);
     } else {
       const tagId = availableSemesters.value.find((s) => s.key === selectedTerm.value)?.tagId;
       const response = await getCourseList(token, {
         keyword: keyword.value.trim(),
         semesters: tagId != null ? [tagId] : [],
-        page: currentPage.value,
-        pageSize: RESULTS_PER_PAGE,
+        page: request.page,
+        pageSize: request.pageSize,
       });
       if (seq !== requestSeq) return;
       const transformed = response.data.map(transformCourseDataToCourse);
-      if (resetPage) {
-        results.value = transformed;
-      } else {
-        results.value = [...results.value, ...transformed];
-      }
-      totalPages.value = response.last_page;
-      currentPage.value = response.current_page;
+      results.value = appendNew(resetPage ? [] : results.value, transformed);
+      pager.loaded(request, response.current_page < response.last_page);
     }
   } catch (error: unknown) {
     if (seq !== requestSeq) return;
     console.error("Search failed:", error);
     errorMessage.value = (error instanceof Error && error.message) || "Failed to search courses";
+    // A later page that fails leaves the results already shown.
     if (resetPage) {
       results.value = [];
+    } else {
+      pager.failed();
     }
   } finally {
     if (seq === requestSeq) {
@@ -221,8 +211,10 @@ const searchPastTerm = async (q: string, term: string): Promise<IndexCourse[]> =
 };
 
 const loadMore = async () => {
-  if (isLoading.value || currentPage.value >= totalPages.value) return;
-  currentPage.value += 1;
+  // A changed keyword or term is about to search again: a page asked for now
+  // would put its results under the old ones and cancel that search.
+  if (debounceTimer !== null) return;
+  if (isLoading.value || !pager.canLoadMore()) return;
   await executeSearch(false);
 };
 
@@ -346,8 +338,6 @@ export function useSearchPage() {
     selectedTerm,
     notice,
     results,
-    currentPage,
-    totalPages,
     isLoading,
     errorMessage,
     hasSearched,
