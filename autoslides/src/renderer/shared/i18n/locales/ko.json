@@ -564,6 +564,7 @@
     "cancel": "취소",
     "save": "저장",
     "applied": "적용됨",
+    "appliedLater": "적용됨. 진행 중인 작업은 이전 설정을 유지합니다.",
     "discarded": "취소됨",
     "ai": {
       "serviceSettings": "AI 서비스 설정",

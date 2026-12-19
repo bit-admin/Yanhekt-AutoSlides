@@ -65,6 +65,7 @@
 // Cancel, and discard when the user navigates away without choosing either.
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { useSettingsContext } from '@features/settings/settingsContext'
+import { readSavedSettings, runningWorkKeepsOld } from '@features/settings/keptByRunningWork'
 import { navigationStore } from '@features/course/navigationStore'
 import GeneralSettingsTab from './tabs/GeneralSettingsTab.vue'
 import ImageProcessingSettingsTab from './tabs/ImageProcessingSettingsTab.vue'
@@ -77,7 +78,9 @@ const { advanced } = useSettingsContext()
 
 // Brief footer confirmation that Cancel/Save actually ran — the handlers already
 // work, but without this the sticky buttons feel dead after click.
-type FooterFeedback = 'applied' | 'discarded'
+// `appliedLater`: saved, but work in progress finishes with the old values. One
+// line however many settings changed.
+type FooterFeedback = 'applied' | 'appliedLater' | 'discarded'
 const footerFeedback = ref<FooterFeedback | null>(null)
 const isSaving = ref(false)
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null
@@ -146,8 +149,11 @@ const onSave = async () => {
   if (isSaving.value) return
   isSaving.value = true
   try {
+    const before = await readSavedSettings().catch(() => null)
     await advanced.commitSettings()
-    showFooterFeedback('applied')
+    const after = before && await readSavedSettings().catch(() => null)
+    if (before && after && runningWorkKeepsOld(before, after)) showFooterFeedback('appliedLater', 5000)
+    else showFooterFeedback('applied')
   } finally {
     isSaving.value = false
   }
@@ -256,7 +262,8 @@ onUnmounted(() => {
   animation: settings-feedback-in 0.15s ease-out;
 }
 
-.settings-footer-feedback.applied {
+.settings-footer-feedback.applied,
+.settings-footer-feedback.appliedLater {
   color: var(--success);
 }
 
