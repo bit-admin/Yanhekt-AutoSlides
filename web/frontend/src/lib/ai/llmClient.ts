@@ -4,9 +4,9 @@
 // no model-chain fallback and no Bottleneck — a module-level promise chain
 // serializes requests with a fixed spacing instead.
 //
-// Retry contract (kept from desktop): 429/502 are retried here with exponential
-// backoff honoring Retry-After; the pipeline above must NOT re-retry those. An
-// empty-choices 2xx gets one retry. 503 and other statuses fail fast.
+// Retry contract (kept from desktop): a 429 is retried here with exponential
+// backoff honoring Retry-After; the pipeline above must NOT re-retry it. An
+// empty-choices 2xx gets one retry. Every other status fails fast.
 
 import { createLogger } from '../logger';
 import { workerFetch } from '../workerFetch';
@@ -15,7 +15,6 @@ const log = createLogger('LLMClient');
 
 export type AIErrorKind =
   | 'rate_limited'
-  | 'upstream_rate_limited'
   | 'auth_failed'
   | 'cloudflare_blocked'
   | 'timeout'
@@ -30,7 +29,7 @@ export interface LLMError {
   kind: AIErrorKind;
   status?: number;
   message: string;
-  /** Parsed Retry-After delay (ms), when the provider sent one on a 429/502. */
+  /** Parsed Retry-After delay (ms), when the provider sent one on a 429. */
   retryAfterMs?: number;
 }
 
@@ -105,7 +104,6 @@ function looksLikeCloudflareChallenge(body: string): boolean {
 function classifyHttpError(status: number, body: string): LLMError {
   const message = `HTTP ${status}: ${body.slice(0, 300)}`;
   if (status === 429) return { kind: 'rate_limited', status, message };
-  if (status === 502) return { kind: 'upstream_rate_limited', status, message };
   if (status === 401) return { kind: 'auth_failed', status, message };
   if (status === 403) {
     return looksLikeCloudflareChallenge(body)
@@ -221,7 +219,7 @@ async function attemptChatCompletion(req: ChatImageRequest): Promise<LLMResult> 
 
 /**
  * One classification request. Queued (sequential, spaced) and transparently
- * retried on 429/502 and on a single empty-choices response.
+ * retried on a 429 and on a single empty-choices response.
  */
 export function chatCompletionWithImage(req: ChatImageRequest): Promise<LLMResult> {
   return enqueue(async () => {
@@ -232,7 +230,7 @@ export function chatCompletionWithImage(req: ChatImageRequest): Promise<LLMResul
       if (result.ok) return result;
 
       const { kind, message } = result.error;
-      if ((kind === 'rate_limited' || kind === 'upstream_rate_limited') && attempt < MAX_TRANSPORT_RETRIES) {
+      if (kind === 'rate_limited' && attempt < MAX_TRANSPORT_RETRIES) {
         const delay = backoffDelay(attempt, result.error.retryAfterMs ?? null);
         log.warn(`${kind} (attempt ${attempt + 1}/${MAX_TRANSPORT_RETRIES}), retrying in ${Math.round(delay)}ms`);
         await sleep(delay);

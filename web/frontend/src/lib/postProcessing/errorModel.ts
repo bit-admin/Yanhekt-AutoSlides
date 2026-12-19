@@ -4,8 +4,8 @@
 // split-batch path in phase 3, not to retry.
 //
 // Cardinal rule preserved from desktop: the transport (llmClient) already
-// retries `rate_limited` / `upstream_rate_limited` with backoff, so those are
-// retryable=false here. Only `network` and `timeout` are pipeline-retryable.
+// retries `rate_limited` with backoff, so it is retryable=false here. Only
+// `network` and `timeout` are pipeline-retryable.
 
 import type { AIErrorKind } from './types'
 
@@ -49,7 +49,6 @@ export function errorInfoFromKind(kind: AIErrorKind, message: string): ErrorInfo
     case 'timeout':
       return { type: kind, message, retryable: true, kind }
     case 'rate_limited':
-    case 'upstream_rate_limited':
       // Transport already retried with backoff — don't re-retry here.
       return { type: '429', message, retryable: false, kind }
     case 'auth_failed':

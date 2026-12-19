@@ -4,7 +4,7 @@
 //
 // Trash moves happen IMMEDIATELY after each batch resolves, so a stall in
 // batch N never loses batches 1..N-1's classifications. Retry policy kept from
-// desktop: the transport already retried 429/502 internally, so this layer
+// desktop: the transport already retried a 429 internally, so this layer
 // only re-tries genuine network/timeout failures (MAX_RETRIES=2). A 413 splits
 // the batch instead.
 //
