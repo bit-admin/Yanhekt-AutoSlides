@@ -1,15 +1,20 @@
 import { ipcMain } from 'electron';
+import type { ClassificationPrompts } from '@common/types';
 import type { IpcServices } from './types';
 
 export function registerAiIpcHandlers(services: IpcServices): void {
   const { aiFilteringService } = services;
 
-  ipcMain.handle('ai:classifySingleImage', async (_event, base64Image: string, token?: string, modelOverride?: string) => {
-    return aiFilteringService.classifySingleImage(base64Image, token, modelOverride);
+  ipcMain.handle('ai:classifySingleImage', async (_event, base64Image: string, token?: string, modelOverride?: string, prompts?: ClassificationPrompts) => {
+    return aiFilteringService.classifySingleImage(base64Image, token, modelOverride, prompts);
   });
 
-  ipcMain.handle('ai:classifyMultipleImages', async (_event, base64Images: string[], token?: string, modelOverride?: string) => {
-    return aiFilteringService.classifyMultipleImages(base64Images, token, modelOverride);
+  ipcMain.handle('ai:classifyMultipleImages', async (_event, base64Images: string[], token?: string, modelOverride?: string, prompts?: ClassificationPrompts) => {
+    return aiFilteringService.classifyMultipleImages(base64Images, token, modelOverride, prompts);
+  });
+
+  ipcMain.handle('ai:getClassificationPrompts', async (_event, distinguish: boolean) => {
+    return aiFilteringService.getClassificationPrompts(distinguish === true);
   });
 
   ipcMain.handle('ai:getBuiltinModelInfo', async () => {

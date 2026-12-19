@@ -8,7 +8,6 @@
       >
         <TaskQueuePanel
           :highlighted-task-id="highlightedTaskId"
-          :auto-post-processing="autoPostProcessing"
         />
       </div>
 
@@ -19,7 +18,6 @@
       >
         <DownloadQueuePanel
           :highlighted-download-id="highlightedDownloadId"
-          :auto-post-processing="autoPostProcessing"
         />
       </div>
 
@@ -35,10 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { createLogger } from '@shared/utils/logger';
-const log = createLogger('RightPanel');
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
-import { configStore } from '@shared/services/configStore'
 import { rightPanelStore } from '@shared/services/rightPanelStore'
 import TaskQueuePanel from './TaskQueuePanel.vue'
 import DownloadQueuePanel from './DownloadQueuePanel.vue'
@@ -46,7 +41,6 @@ import WatchNotesPanel from './WatchNotesPanel.vue'
 
 type Tab = 'task' | 'download'
 
-const autoPostProcessing = ref<boolean>(true)
 const highlightedTaskId = ref<string | null>(null)
 const highlightedDownloadId = ref<string | null>(null)
 const HIGHLIGHT_DURATION_MS = 1500
@@ -133,12 +127,6 @@ const handleTaskSwitch = (event: Event) => {
 onMounted(() => {
   window.addEventListener('switchToDownload', handleDownloadSwitch)
   window.addEventListener('switchToTask', handleTaskSwitch)
-
-  try {
-    autoPostProcessing.value = configStore.autoPostProcessing !== undefined ? configStore.autoPostProcessing : true
-  } catch (error) {
-    log.error('Failed to load autoPostProcessing config:', error)
-  }
 })
 
 onUnmounted(() => {

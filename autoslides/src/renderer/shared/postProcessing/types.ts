@@ -1,3 +1,5 @@
+import type { ClassificationPrompts, MlClassifierThresholds } from '@common/types'
+
 // Shared types for the unified post-processing pipeline.
 //
 // The pipeline runs the same three-phase workflow (duplicate-pHash, exclusion-pHash,
@@ -205,6 +207,17 @@ export interface ClassifierCallbacks {
     token?: string,
   ) => Promise<UnifiedSingleClassificationResult>
 }
+
+/** How one run classifies, fixed when the run starts. */
+export interface ClassifierSettings {
+  mode: 'llm' | 'ml'
+  thresholds: MlClassifierThresholds
+  distinguishMaybeSlide: boolean
+  /** Set for `llm`. */
+  prompts?: ClassificationPrompts
+}
+
+export type ClassifierFactory = (settings: ClassifierSettings) => ClassifierCallbacks
 
 export interface PostProcessingContext {
   signal?: AbortSignal

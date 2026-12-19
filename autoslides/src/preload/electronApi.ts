@@ -27,6 +27,7 @@ import type {
   ProxySettings,
   CampusProbeResult,
   AIFilteringConfig,
+  ClassificationPrompts,
   PHashExclusionItem,
   SlideExtractionConfig,
   TrashEntry,
@@ -923,7 +924,8 @@ export interface ElectronAPI {
   };
 
   slideExtraction: {
-    saveSlide: (outputPath: string, filename: string, imageBuffer: Uint8Array) => Promise<SlideOperationResponse>;
+    /** `reduceColors`: write an indexed (128-colour) PNG. */
+    saveSlide: (outputPath: string, filename: string, imageBuffer: Uint8Array, reduceColors: boolean) => Promise<SlideOperationResponse>;
     ensureDirectory: (path: string) => Promise<SlideOperationResponse>;
     deleteSlide: (outputPath: string, filename: string) => Promise<SlideOperationResponse>;
     moveToInAppTrash: (outputPath: string, filename: string, metadata: TrashMetadata) => Promise<SlideOperationResponse>;
@@ -1017,13 +1019,17 @@ export interface ElectronAPI {
     classifySingleImage: (
       base64Image: string,
       token?: string,
-      modelOverride?: string
+      modelOverride?: string,
+      prompts?: ClassificationPrompts
     ) => Promise<AIFilteringResult>;
     classifyMultipleImages: (
       base64Images: string[],
       token?: string,
-      modelOverride?: string
+      modelOverride?: string,
+      prompts?: ClassificationPrompts
     ) => Promise<AIFilteringResult>;
+    /** What a run that starts now sends with each of its requests. */
+    getClassificationPrompts: (distinguish: boolean) => Promise<ClassificationPrompts>;
     /** GET /v1/model: needs no sign-in. Rejects with 'cloudflareBlocked' or 'fetchFailed'. */
     getBuiltinModelInfo: () => Promise<{
       model: string;

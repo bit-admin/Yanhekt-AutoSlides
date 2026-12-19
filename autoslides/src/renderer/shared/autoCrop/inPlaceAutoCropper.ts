@@ -3,14 +3,13 @@
 // page and applies via crop.apply(..., autoCropped=true, isAutomated=true) so
 // metadata gets review.cropped without the human `edited` latch.
 
-import { configStore } from '@shared/services/configStore'
 import { decodeBufferToImageData } from '@shared/utils/imageDecode'
 import { createLogger } from '@shared/utils/logger'
 import {
   createAutoCropWorkerClient,
   type AutoCropWorkerClient,
 } from './autoCropWorkerClient'
-import type { DetectConfig, DetectorMode } from '../workers/autoCrop.worker'
+import type { DetectConfig } from '../workers/autoCrop.worker'
 
 const log = createLogger('InPlaceAutoCropper')
 
@@ -20,16 +19,8 @@ export interface InPlaceAutoCropper {
   destroy(): void
 }
 
-function readDetectConfig(): Partial<DetectConfig> {
-  const slideCfg = configStore.slideExtraction
-  return {
-    mode: (slideCfg?.autoCropDetectorMode as DetectorMode | undefined) ?? 'canny_then_yolo',
-    canny: slideCfg?.autoCrop,
-    yolo: slideCfg?.autoCropYolo,
-  }
-}
-
-export function createInPlaceAutoCropper(): InPlaceAutoCropper {
+/** `detectConfig`: the run's own detector parameters, used for every image of it. */
+export function createInPlaceAutoCropper(detectConfig: Partial<DetectConfig>): InPlaceAutoCropper {
   let client: AutoCropWorkerClient | null = null
 
   return {
@@ -38,7 +29,6 @@ export function createInPlaceAutoCropper(): InPlaceAutoCropper {
         if (!client) {
           client = createAutoCropWorkerClient()
         }
-        const detectConfig = readDetectConfig()
         const buffer = await window.electronAPI.slideExtraction.readImageBuffer(imagePath)
         const imageData = await decodeBufferToImageData(buffer)
         const response = await client.detectBbox(imageData, false, detectConfig)

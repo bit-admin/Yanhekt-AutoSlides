@@ -146,7 +146,7 @@ renderer/
 
 **Stores (singletons):**
 
-- `configStore` (`shared/services/`): reactive `AppConfig`, seeded by `loadConfig()`, kept in sync by `config:onUpdate`.
+- `configStore` (`shared/services/`): reactive `AppConfig`, seeded by `loadConfig()`, kept in sync by `config:onUpdate`. Pages and players read it live. Work does not: each step (playing a task, a download, an extraction, a post-processing run) takes its settings once, when it starts, and keeps them to its end; the renderer's steps read theirs through `stepSettings.ts`. Only the connection to the AI service is read per request, so a corrected key rescues a run. `features/settings/settingTiming.ts` gives every setting its timing (a new one does not compile without), and Save uses it to say when work in progress keeps the old settings.
 - `tabStore` (`features/course/`): playback tabs. `activeTabId === null` means the persistent **Info tab**. Manual tabs cap at `maxManualTabs`; task tabs at `parallelTasks`; `isPlaybackTabClosable` is the one close rule.
 - `navigationStore` (`features/course/`): the Info tab's page (`NavTarget`: Home, Live, Recorded, Search, the Yanhe 2.0 Calendar and Curriculum, Slides, Lectures, Developer, Web Capture, Yuketang, Settings).
 - `rightPanelStore`: `task` | `download` | `notes` (the watch-notes panel, `WatchNotesPanel` → `ExternalNotePanel`, with its append queue).

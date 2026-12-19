@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { ssimThresholdService, type SsimPresetType } from '@shared/services/ssimThresholdService'
+import { SSIM_PRESET_VALUES, ssimThresholdService, type SsimPresetType } from '@shared/services/ssimThresholdService'
 import { configStore } from '@shared/services/configStore'
 import { followOutsideChange } from './followOutsideChange'
 import type { AutoCropDetectorMode, AutoCropModelInfoView, DownsamplingPreset } from './settingsTypes'
@@ -177,11 +177,14 @@ export function useImageProcessingSettings() {
       tempAutoPostProcessingLive.value = autoPostProcessingLive.value
 
       isUpdatingProgrammatically = true
-      ssimThreshold.value = slideConfig.ssimThreshold || ssimThresholdService.getThresholdValue('adaptive')
+      const savedPresetMode = slideConfig.ssimPresetMode || 'adaptive'
+      // Adaptive has no stored value: the field shows what the lecture last opened gets.
+      ssimThreshold.value = savedPresetMode === 'adaptive'
+        ? ssimThresholdService.getThresholdValue('adaptive')
+        : slideConfig.ssimThreshold || SSIM_PRESET_VALUES.normal
       tempSsimThreshold.value = ssimThreshold.value
       isUpdatingProgrammatically = false
 
-      const savedPresetMode = slideConfig.ssimPresetMode || 'adaptive'
       savedSsimPreset.value = savedPresetMode
       ssimPreset.value = savedPresetMode
 
@@ -249,7 +252,7 @@ export function useImageProcessingSettings() {
 
   const save = async () => {
     const imageProcessingResult = await window.electronAPI.config.setSlideImageProcessingParams({
-      ssimThreshold: tempSsimThreshold.value,
+      ssimThreshold: ssimPreset.value === 'adaptive' ? SSIM_PRESET_VALUES.normal : tempSsimThreshold.value,
       ssimPresetMode: ssimPreset.value,
       pHashThreshold: tempPHashThreshold.value,
       enableDownsampling: tempEnableDownsampling.value,
@@ -257,7 +260,7 @@ export function useImageProcessingSettings() {
       downsampleHeight: tempDownsampleHeight.value,
       enablePngColorReduction: tempEnablePngColorReduction.value
     })
-    ssimThreshold.value = imageProcessingResult.ssimThreshold
+    ssimThreshold.value = ssimPreset.value === 'adaptive' ? tempSsimThreshold.value : imageProcessingResult.ssimThreshold
     savedSsimPreset.value = ssimPreset.value
     pHashThreshold.value = imageProcessingResult.pHashThreshold || tempPHashThreshold.value
     enableDownsampling.value = tempEnableDownsampling.value
@@ -387,7 +390,9 @@ export function useImageProcessingSettings() {
     isUpdatingProgrammatically = false
   }
 
-  const onAdaptiveThresholdChanged = async (event: CustomEvent) => {
+  // Display only: each extraction works out its own adaptive threshold
+  // (`stepSettings.ssimThresholdFor`), so nothing is saved here.
+  const onAdaptiveThresholdChanged = (event: CustomEvent) => {
     const { newThreshold, classrooms } = event.detail
 
     // Keyed on the saved preset: an unsaved preset edit must not stop (or start)
@@ -403,16 +408,6 @@ export function useImageProcessingSettings() {
         updateThresholdProgrammatically(newThreshold)
       }
       ssimThreshold.value = newThreshold
-
-      try {
-        const imageProcessingResult = await window.electronAPI.config.setSlideImageProcessingParams({
-          ssimThreshold: newThreshold,
-          ssimPresetMode: savedSsimPreset.value
-        })
-        log.debug('Classroom-based SSIM threshold saved to config:', imageProcessingResult.ssimThreshold)
-      } catch (error) {
-        log.error('Failed to save classroom-based SSIM threshold to config:', error)
-      }
     }
   }
 

@@ -1,4 +1,4 @@
-import { ref, type Ref, type ShallowRef, type ComputedRef } from 'vue'
+import { computed, ref, watch, type Ref, type ShallowRef, type ComputedRef } from 'vue'
 import type Hls from 'hls.js'
 import { configStore } from '@shared/services/configStore'
 import { createLogger } from '@shared/utils/logger';
@@ -19,7 +19,7 @@ let playbackHolderSeq = 0
 export interface UsePerformanceOptimizationReturn {
   // State
   isDocumentVisible: Ref<boolean>
-  preventSystemSleep: Ref<boolean>
+  preventSystemSleep: ComputedRef<boolean>
   keepAliveInterval: Ref<NodeJS.Timeout | null>
   wakeLock: Ref<WakeLockSentinel | null>
   performanceMonitorInterval: Ref<NodeJS.Timeout | null>
@@ -43,7 +43,6 @@ export interface UsePerformanceOptimizationReturn {
   setupEventListeners: () => void
   removeEventListeners: () => void
   cleanupAll: () => Promise<void>
-  initConfig: () => Promise<void>
 }
 
 export function usePerformanceOptimization(options: UsePerformanceOptimizationOptions): UsePerformanceOptimizationReturn {
@@ -52,7 +51,10 @@ export function usePerformanceOptimization(options: UsePerformanceOptimizationOp
 
   // State
   const isDocumentVisible = ref(true)
-  const preventSystemSleep = ref(false)
+  // Between requestPowerManagement and releasePowerManagement, which the page
+  // calls as playback starts and stops, whatever the setting says.
+  let playing = false
+  const preventSystemSleep = computed(() => configStore.preventSystemSleep !== false)
   const keepAliveInterval = ref<NodeJS.Timeout | null>(null)
   const wakeLock = ref<WakeLockSentinel | null>(null)
   const performanceMonitorInterval = ref<NodeJS.Timeout | null>(null)
@@ -193,6 +195,7 @@ export function usePerformanceOptimization(options: UsePerformanceOptimizationOp
 
   // Power management integration
   const requestPowerManagement = async () => {
+    playing = true
     if (!preventSystemSleep.value) {
       log.debug('System sleep prevention disabled (preventSystemSleep is off)')
       return
@@ -207,6 +210,11 @@ export function usePerformanceOptimization(options: UsePerformanceOptimizationOp
   }
 
   const releasePowerManagement = async () => {
+    playing = false
+    await allowSleep()
+  }
+
+  const allowSleep = async () => {
     try {
       await window.electronAPI.powerManagement?.allowSleep?.(powerHolderId)
       log.debug('System sleep prevention released')
@@ -306,15 +314,21 @@ export function usePerformanceOptimization(options: UsePerformanceOptimizationOp
     removeEventListeners()
   }
 
-  const initConfig = async () => {
-    try {
-      const config = configStore
-      preventSystemSleep.value = config.preventSystemSleep !== undefined ? config.preventSystemSleep : true
-      log.debug('Performance optimization setting (preventSystemSleep):', preventSystemSleep.value)
-    } catch (error) {
-      log.error('Failed to load performance optimization config:', error)
+  // A change in Settings reaches a video that is already playing.
+  watch(preventSystemSleep, (wanted) => {
+    if (!wanted) {
+      stopKeepAlive()
+      stopPerformanceMonitoring()
+      releaseWakeLock()
+      void allowSleep()
+      return
     }
-  }
+    if (document.hidden) startPerformanceMonitoring()
+    if (!playing) return
+    startKeepAlive()
+    void requestWakeLock()
+    void requestPowerManagement()
+  })
 
   return {
     // State
@@ -342,7 +356,6 @@ export function usePerformanceOptimization(options: UsePerformanceOptimizationOp
     stopSilentAudio,
     setupEventListeners,
     removeEventListeners,
-    cleanupAll,
-    initConfig
+    cleanupAll
   }
 }

@@ -174,6 +174,20 @@ export interface AIFilteringConfig {
   mlClassifierCustomModelName: string | null;
 }
 
+/**
+ * The two prompts of one AI filtering run. Read when the run starts and sent
+ * back with each of its requests, so a prompt or class-set change made
+ * meanwhile applies to the next run.
+ */
+export interface ClassificationPrompts {
+  /** The prompts name `may_be_slide_edit` as a third class, and replies may use it. */
+  distinguish: boolean;
+  /** Asks for `{"classification": …}`. */
+  single: string;
+  /** Asks for `{"image_0": …, …}`. */
+  batch: string;
+}
+
 // A signed-in account remembered for quick account switching. Keyed by `badge`
 // (the Yanhekt user id from verifyToken). `badge === ''` marks a pre-migration
 // placeholder seeded from the legacy single `authToken`; it is reconciled to a

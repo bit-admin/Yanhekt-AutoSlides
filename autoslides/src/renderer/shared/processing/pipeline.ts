@@ -10,7 +10,6 @@
  * from `./manager.ts`.
  */
 
-import { ssimThresholdService, type SsimPresetType } from '@shared/services/ssimThresholdService';
 import { ChangeDetector } from './changeDetection';
 import { buildVideoSelector, captureFrame, getVideoElement, isVideoAccessible, validateImageData } from './frameSource';
 import { IntervalTable } from './intervalTable';
@@ -19,8 +18,8 @@ import { slideProcessorService } from './workerHelpers';
 import type {
   CourseInfo,
   ExtractedSlide,
+  ExtractionSettings,
   SlideExtractionAdapter,
-  SlideExtractionConfig,
   SlideExtractionHandle,
   SlideExtractionInput,
   SlideExtractionMode,
@@ -35,14 +34,16 @@ import {
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('ProcessingPipeline');
 
-const DEFAULT_CONFIG: SlideExtractionConfig = {
+/** Before the first run only: every run brings its own settings. */
+const INITIAL_SETTINGS: ExtractionSettings = {
   checkInterval: 2000,
   enableDoubleVerification: true,
   verificationCount: 2,
-  ssimThreshold: 0.999,
+  ssimThreshold: 0.9987,
   enableDownsampling: true,
   downsampleWidth: 480,
   downsampleHeight: 270,
+  reducePngColors: true,
 };
 
 /** The run a frame was taken for; a frame finishes against this, not against whatever runs now. */
@@ -52,6 +53,7 @@ interface FrameRun {
   outputPath: string | null;
   courseInfo: CourseInfo | null;
   recordTimeline: boolean;
+  reducePngColors: boolean;
 }
 
 export class SlideExtractionPipeline implements SlideExtractionHandle {
@@ -92,14 +94,14 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
   private isBuffering = false;
   private isPausedDueToBuffering = false;
 
-  private config: SlideExtractionConfig = { ...DEFAULT_CONFIG };
-  private ssimPresetMode: SsimPresetType | undefined;
+  /** This run's settings; `checkInterval` follows the playback rate. */
+  private config: ExtractionSettings = { ...INITIAL_SETTINGS };
   private currentPlaybackRate = 1;
-  private intervalTable = new IntervalTable(DEFAULT_CONFIG.checkInterval);
+  private intervalTable = new IntervalTable(INITIAL_SETTINGS.checkInterval);
 
   private detector = new ChangeDetector(slideProcessorService, {
-    enableDoubleVerification: DEFAULT_CONFIG.enableDoubleVerification,
-    verificationCount: DEFAULT_CONFIG.verificationCount,
+    enableDoubleVerification: INITIAL_SETTINGS.enableDoubleVerification,
+    verificationCount: INITIAL_SETTINGS.verificationCount,
   });
 
   private outputPath: string | null = null;
@@ -115,10 +117,10 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
   /**
    * Start (or restart) an extraction run.
    *
-   * Resolves classroom-based threshold context, loads user config, applies
-   * overrides, syncs the worker, and schedules the capture loop or arms the
-   * pushed-frame path. Returns false if extraction is already running or no
-   * <video> element is available (for source mode `video`).
+   * Takes the run's settings from the input, syncs the worker, and schedules
+   * the capture loop or arms the pushed-frame path. Returns false if extraction
+   * is already running or no <video> element is available (for source mode
+   * `video`).
    */
   async run(input: SlideExtractionInput, adapter: SlideExtractionAdapter = {}): Promise<boolean> {
     if (this.phase !== 'idle') {
@@ -150,27 +152,12 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
     this.videoElementProvider = input.videoElementProvider ?? null;
     this.warnedVideoUnavailable = false;
 
-    await this.loadConfigFromService();
-    if (superseded()) return false;
-
-    if (input.configOverrides) {
-      this.config = { ...this.config, ...input.configOverrides };
-    }
-
-    // Resolve the classroom-adaptive threshold for THIS run, purely from the
-    // run's own classrooms — no shared singleton state, so concurrent
-    // extractions can't corrupt each other's threshold. Only applies when the
-    // user picked the adaptive preset and no explicit override was supplied.
-    // Passing an array (never null) keeps the resolution off the singleton's
-    // `currentClassrooms` fallback.
-    if (this.ssimPresetMode === 'adaptive' && input.configOverrides?.ssimThreshold === undefined) {
-      this.config.ssimThreshold = ssimThresholdService.getThresholdValue('adaptive', input.classrooms ?? []);
-    }
-
-    if (input.initialPlaybackRate !== undefined) {
-      this.currentPlaybackRate = input.initialPlaybackRate;
-      this.config.checkInterval = this.intervalTable.getIntervalForRate(input.initialPlaybackRate);
-    }
+    this.intervalTable.setBaseInterval(input.settings.checkInterval);
+    if (input.initialPlaybackRate !== undefined) this.currentPlaybackRate = input.initialPlaybackRate;
+    this.config = {
+      ...input.settings,
+      checkInterval: this.intervalTable.getIntervalForRate(this.currentPlaybackRate),
+    };
 
     await this.syncWorkerConfig();
     if (superseded()) return false;
@@ -361,19 +348,6 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
     return this.outputPath;
   }
 
-  async reloadConfig(): Promise<void> {
-    await this.loadConfigFromService();
-    await this.syncWorkerConfig();
-    this.detector.setWorkerConfig(this.currentWorkerConfig());
-    this.detector.updateConfig({
-      enableDoubleVerification: this.config.enableDoubleVerification,
-      verificationCount: this.config.verificationCount,
-    });
-    if (this.isRunning && this.sourceMode === 'video') {
-      this.scheduleCaptureLoop();
-    }
-  }
-
   destroy(): void {
     this.halt(false);
     this.extractedSlides = [];
@@ -493,6 +467,7 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
       outputPath: this.outputPath,
       courseInfo: this.courseInfo,
       recordTimeline: this.shouldRecordTimeline(),
+      reducePngColors: this.config.reducePngColors,
     };
 
     const mediaTime = this.readMediaTime();
@@ -540,6 +515,7 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
     const result = await saveSlide(imageData, {
       outputPath: run.outputPath,
       courseInfo: run.courseInfo,
+      reducePngColors: run.reducePngColors,
     });
     if (!result) return;
     // The file is written. It belongs to its run if that run is still going or
@@ -573,33 +549,6 @@ export class SlideExtractionPipeline implements SlideExtractionHandle {
     window.dispatchEvent(event);
     run.adapter.onSlideExtracted?.(result.slide);
     if (this.generation === run.generation) this.emitStatus();
-  }
-
-  private async loadConfigFromService(): Promise<void> {
-    try {
-      const slideConfig = await window.electronAPI.config.getSlideExtractionConfig();
-      if (!slideConfig) return;
-
-      this.ssimPresetMode = slideConfig.ssimPresetMode;
-
-      const newBaseInterval = slideConfig.checkInterval ?? DEFAULT_CONFIG.checkInterval;
-      this.intervalTable.setBaseInterval(newBaseInterval);
-
-      const correctInterval = this.intervalTable.getIntervalForRate(this.currentPlaybackRate);
-
-      this.config = {
-        checkInterval: correctInterval,
-        enableDoubleVerification: slideConfig.enableDoubleVerification !== false,
-        verificationCount: slideConfig.verificationCount ?? DEFAULT_CONFIG.verificationCount,
-        ssimThreshold: slideConfig.ssimThreshold ?? DEFAULT_CONFIG.ssimThreshold,
-        enableDownsampling:
-          slideConfig.enableDownsampling !== undefined ? slideConfig.enableDownsampling : DEFAULT_CONFIG.enableDownsampling,
-        downsampleWidth: slideConfig.downsampleWidth ?? DEFAULT_CONFIG.downsampleWidth,
-        downsampleHeight: slideConfig.downsampleHeight ?? DEFAULT_CONFIG.downsampleHeight,
-      };
-    } catch (error) {
-      log.error('Failed to load slide extraction config:', error);
-    }
   }
 
   /** The SSIM/downsample slice of this run's config, forwarded per-message. */

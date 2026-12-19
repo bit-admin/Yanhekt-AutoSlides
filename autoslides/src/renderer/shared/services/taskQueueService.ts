@@ -1,4 +1,4 @@
-import { reactive, computed } from 'vue'
+import { reactive, computed, watch } from 'vue'
 import { PostProcessingService, type PostProcessJob } from './postProcessingService'
 import { configStore } from './configStore'
 import { TaskCoordinator, type TaskContext, type Yanhe2TaskSource, isTaskCancelled } from '@shared/orchestration/taskCoordinator'
@@ -63,6 +63,12 @@ class TaskQueueService {
     isProcessing: false,
     activeTaskIds: []
   })
+
+  constructor() {
+    // A raised limit starts waiting tasks at once, as the download limit does.
+    // A lowered one stops nothing: running tasks finish.
+    watch(() => configStore.parallelTasks, () => this.fillSlots())
+  }
 
   // Computed properties for easy access
   get tasks() {

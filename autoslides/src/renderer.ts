@@ -38,12 +38,9 @@ import { installLogCapture } from './renderer/shared/utils/logCapture';
 import { PostProcessingService } from './renderer/shared/services/postProcessingService';
 
 const log = createLogger('Renderer');
-import {
-  classifyMultipleImages,
-  classifySingleImage,
-} from './renderer/features/ai/slideClassificationService';
+import { createClassifier } from './renderer/features/ai/slideClassificationService';
 
-PostProcessingService.setClassifier({ classifyMultipleImages, classifySingleImage });
+PostProcessingService.setClassifierFactory(createClassifier);
 
 // Platform class for CSS gating (e.g. the macOS vibrancy sidebar needs
 // transparent backgrounds that would render white on Windows).

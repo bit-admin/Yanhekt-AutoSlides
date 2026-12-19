@@ -9,6 +9,8 @@ import type { ClassificationValue } from '@shared/postProcessing/types'
 import { slideProcessorService } from '@shared/processing/workerHelpers'
 import { tokenManager } from '@shared/services/authService'
 import { configStore } from '@shared/services/configStore'
+import { ssimThresholdFor } from '@shared/services/stepSettings'
+import { ssimThresholdService } from '@shared/services/ssimThresholdService'
 import { bytesToImageBitmap, imageBitmapToImageData } from '@shared/utils/imageDecode'
 import { createLogger } from '@shared/utils/logger'
 import { createPHashWorkerClient } from '@shared/workers/pHashWorkerClient'
@@ -375,7 +377,7 @@ export function useDeveloperLab() {
       const enableDownsampling = slideCfg?.enableDownsampling !== false
       const downsampleWidth = slideCfg?.downsampleWidth ?? 480
       const downsampleHeight = slideCfg?.downsampleHeight ?? 270
-      const threshold = slideCfg?.ssimThreshold ?? 0.9987
+      const threshold = ssimThresholdFor(slideCfg, ssimThresholdService.getCurrentClassrooms())
       const config = JSON.parse(JSON.stringify({
         ssimThreshold: threshold,
         enableDownsampling,

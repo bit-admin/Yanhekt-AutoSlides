@@ -185,7 +185,7 @@
         <div v-else class="course-row custom-scrollbar">
           <div
             v-for="course in liveStreams"
-            :key="course.id"
+            :key="`${previewRound}|${course.id}`"
             v-press="courseDisplayTitle(course)"
             class="preview-card"
             v-intersect="() => loadThumbnail('live', course)"
@@ -232,7 +232,7 @@
         <div v-else class="course-row custom-scrollbar">
           <div
             v-for="course in recordings"
-            :key="course.id"
+            :key="`${previewRound}|${course.id}`"
             v-press="courseDisplayTitle(course)"
             class="preview-card"
             v-intersect="() => loadThumbnail('recorded', course)"
@@ -515,6 +515,14 @@ watch([isLoggedIn, userId], ([loggedIn]) => {
 // from the warning, or enables internal mode in settings).
 watch(() => configStore.connectionMode, () => {
   runCampusCheck()
+})
+
+// Home Previews changed in Settings: forget the pictures and mount the cards
+// anew, so each asks for its preview again when it is in view.
+const previewRound = ref(0)
+watch(() => [configStore.previewFromVideo, configStore.previewSeekSeconds], () => {
+  clearThumbnails()
+  previewRound.value += 1
 })
 
 watch(() => configStore.outputDirectory, () => {

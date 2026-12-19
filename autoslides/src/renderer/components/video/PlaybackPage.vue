@@ -719,7 +719,7 @@ const onDualBarFocusOut = (event: FocusEvent) => {
   if (!(event.relatedTarget instanceof Node) || !bar.contains(event.relatedTarget)) focusWithinControls.value = false
 }
 const isVideoContainerCollapsed = ref(false)
-const showMorePlaybackSpeed = ref(false)
+const showMorePlaybackSpeed = computed(() => configStore.showMorePlaybackSpeed === true)
 const dualVideoContainer = ref<HTMLElement | null>(null)
 const isDualOrderSwapped = ref(false)
 const isDualFullscreen = ref(false)
@@ -873,7 +873,6 @@ const taskQueue = useTaskQueue({
   isRetrying: videoPlayerComposable.isRetrying,
   retryMessage: videoPlayerComposable.retryMessage,
   emptyStreamTypes: videoPlayerComposable.emptyStreamTypes,
-  autoPostProcessing: postProcessing.autoPostProcessing,
   switchStream: videoPlayerComposable.switchStream,
   toggleSlideExtraction: slideExtraction.toggleSlideExtraction,
   resetErrorCounters: videoPlayerComposable.resetErrorCounters
@@ -1408,25 +1407,13 @@ const formatPlaybackTime = (duration: string | number): string => {
 const lastPlaybackPosition = computed(() => videoPlayerComposable.lastPlaybackPosition)
 
 const ensureCurrentPlaybackRateVisible = () => {
+  // A running task plays at Task Speed, whether or not the menu lists it.
+  if (taskQueue.isTaskRunning.value) return
   const currentRate = Number(currentPlaybackRate.value)
   if (!playbackRateOptions.value.includes(currentRate)) {
     currentPlaybackRate.value = 1
     changePlaybackRate()
   }
-}
-
-const loadShowMorePlaybackSpeedConfig = async () => {
-  try {
-    const config = configStore
-    showMorePlaybackSpeed.value = config.showMorePlaybackSpeed ?? false
-  } catch (error) {
-    log.error('Failed to load show-more playback speed config:', error)
-  }
-}
-
-const onShowMorePlaybackSpeedChanged = (event: Event) => {
-  const customEvent = event as CustomEvent<boolean>
-  showMorePlaybackSpeed.value = customEvent.detail === true
 }
 
 // Watch effects
@@ -1669,11 +1656,6 @@ onMounted(async () => {
   await videoPlayerComposable.registerClient()
 
   // Load config
-  await videoPlayerComposable.initConfig()
-  await taskQueue.initConfig()
-  await postProcessing.initConfig()
-  await performanceOptimization.initConfig()
-  await loadShowMorePlaybackSpeedConfig()
   ensureCurrentPlaybackRateVisible()
 
   // Update SSIM threshold based on classroom information
@@ -1688,7 +1670,6 @@ onMounted(async () => {
   // Add event listeners
   window.addEventListener('slideExtracted', onSlideExtracted as unknown as EventListener)
   window.addEventListener('slidesCleared', onSlidesCleared as EventListener)
-  window.addEventListener('showMorePlaybackSpeedChanged', onShowMorePlaybackSpeedChanged as EventListener)
   videoKeyboard.attach()
   document.addEventListener('fullscreenchange', onFullscreenChange)
   taskQueue.setupEventListeners()
@@ -1711,7 +1692,6 @@ onUnmounted(async () => {
   // Remove event listeners
   window.removeEventListener('slideExtracted', onSlideExtracted as unknown as EventListener)
   window.removeEventListener('slidesCleared', onSlidesCleared as EventListener)
-  window.removeEventListener('showMorePlaybackSpeedChanged', onShowMorePlaybackSpeedChanged as EventListener)
   videoKeyboard.detach()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   taskQueue.removeEventListeners()

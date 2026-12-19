@@ -564,6 +564,7 @@
     "cancel": "Cancel",
     "save": "Save",
     "applied": "Applied",
+    "appliedLater": "Applied. Work in progress keeps the old settings.",
     "discarded": "Discarded",
     "ai": {
       "serviceSettings": "AI Service Settings",

@@ -10,8 +10,8 @@ import type {
 } from '@common/slideMetadataTypes';
 
 export const slideExtraction: ElectronAPI['slideExtraction'] = {
-  saveSlide: (outputPath: string, filename: string, imageBuffer: Uint8Array) =>
-    invoke('slideExtraction:saveSlide', outputPath, filename, imageBuffer),
+  saveSlide: (outputPath: string, filename: string, imageBuffer: Uint8Array, reduceColors: boolean) =>
+    invoke('slideExtraction:saveSlide', outputPath, filename, imageBuffer, reduceColors),
   ensureDirectory: (path: string) => invoke('slideExtraction:ensureDirectory', path),
   deleteSlide: (outputPath: string, filename: string) =>
     invoke('slideExtraction:deleteSlide', outputPath, filename),

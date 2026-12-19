@@ -247,18 +247,12 @@ export function useGeneralSettings(options: UseGeneralSettingsOptions) {
     if (tempShowMorePlaybackSpeed.value !== showMorePlaybackSpeed.value) {
       const showMoreResult = await window.electronAPI.config.setShowMorePlaybackSpeed(tempShowMorePlaybackSpeed.value)
       showMorePlaybackSpeed.value = showMoreResult.showMorePlaybackSpeed ?? false
-      // Notify open playback pages so the speed menu updates live.
-      window.dispatchEvent(new CustomEvent('showMorePlaybackSpeedChanged', { detail: showMorePlaybackSpeed.value }))
     }
 
     if (tempPreventSystemSleep.value !== preventSystemSleep.value) {
       const sleepResult = await window.electronAPI.config.setPreventSystemSleep(tempPreventSystemSleep.value)
       preventSystemSleep.value = sleepResult.preventSystemSleep
-      if (preventSystemSleep.value) {
-        await window.electronAPI.powerManagement.preventSleep('settings')
-      } else {
-        await window.electronAPI.powerManagement.allowSleep('settings')
-      }
+      // Playing videos follow through configStore (see usePerformanceOptimization).
     }
 
     if (tempDeveloperMode.value !== developerMode.value) {

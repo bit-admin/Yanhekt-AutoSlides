@@ -1,5 +1,5 @@
 import { ref, shallowRef, computed, nextTick, watch, type Ref, type ShallowRef, type ComputedRef } from 'vue'
-import type { ConnectionMode, MuteMode } from '@common/types'
+import type { MuteMode } from '@common/types'
 import Hls, { Events, ErrorDetails } from 'hls.js'
 import type { LiveStream } from '@common/apiTypes'
 import { tokenManager } from '@shared/services/authService'
@@ -13,7 +13,7 @@ import { useDualStreamPlayer } from './useDualStreamPlayer'
 import { pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from './streamFallback'
 import { applyPlaybackRate, applyMute } from './singleStreamPlayback'
 import { getHlsConfig } from './hlsConfig'
-import { isHighSpeedOnPublicRoute, isIntranetRouteActive } from './speedWarning'
+import { isHighSpeedOnPublicRoute, useIntranetRoute } from './speedWarning'
 import { createPlaybackWatchdog } from './playbackWatchdog'
 import { isMutedByAudioMode } from './audioMode'
 import { configStore } from '@shared/services/configStore'
@@ -104,12 +104,10 @@ export interface UseVideoPlayerReturn {
   screenVideoPlayer: Ref<HTMLVideoElement | null>
   hls: ShallowRef<Hls | null>
   currentPlaybackRate: Ref<number>
-  connectionMode: Ref<ConnectionMode>
   muteMode: ComputedRef<MuteMode>
   isVideoMuted: Ref<boolean>
   isRetrying: Ref<boolean>
   retryMessage: Ref<string>
-  maxVideoErrorRetries: Ref<number>
   videoProxyClientId: Ref<string | null>
   dualAudioSource: Ref<DualAudioSource>
   dualVolume: Ref<number>
@@ -167,7 +165,6 @@ export interface UseVideoPlayerReturn {
 
   // Utility
   resetErrorCounters: () => void
-  initConfig: () => Promise<void>
   registerClient: () => Promise<void>
   unregisterClient: () => Promise<void>
 }
@@ -187,14 +184,13 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   const micAudioPlayer = ref<HTMLAudioElement | null>(null)
   const hls = shallowRef<Hls | null>(null)
   const currentPlaybackRate = ref(1)
-  const connectionMode = ref<ConnectionMode>('external')
   // Live, not read once: an open tab follows a change to Audio Mode.
   const muteMode = computed<MuteMode>(() => configStore.muteMode || 'normal')
   const isVideoMuted = ref(false)
   const videoProxyClientId = ref<string | null>(null)
   const isRetrying = ref(false)
   const retryMessage = ref('')
-  const maxVideoErrorRetries = ref(5)
+  const maxVideoErrorRetries = computed(() => configStore.videoRetryCount || 5)
 
   // Error tracking state (non-reactive for performance)
   let videoErrorRetryCount = 0
@@ -307,8 +303,8 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   })
 
   // High-speed playback outruns the public route, not the intranet one. The
-  // route in use is asked for in initConfig.
-  const intranetActive = ref(false)
+  // route in use is asked for as the streams load.
+  const { active: intranetActive, refresh: refreshIntranetRoute } = useIntranetRoute()
   const showSpeedWarning = computed(() => {
     return isHighSpeedOnPublicRoute(currentPlaybackRate.value, intranetActive.value)
   })
@@ -560,6 +556,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   playbackWatchdog.start()
 
   const loadVideoStreams = async () => {
+    void refreshIntranetRoute()
     try {
       loading.value = true
       error.value = null
@@ -1138,17 +1135,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     wasPlayingBeforeError = false
   }
 
-  const initConfig = async () => {
-    try {
-      const config = configStore
-      connectionMode.value = config.connectionMode
-      maxVideoErrorRetries.value = config.videoRetryCount || 5
-      intranetActive.value = await isIntranetRouteActive()
-    } catch (err) {
-      log.error('Failed to load video player config:', err)
-    }
-  }
-
   const registerClient = async () => {
     try {
       videoProxyClientId.value = await window.electronAPI.video.registerClient()
@@ -1181,12 +1167,10 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     singleAudioSource,
     hls,
     currentPlaybackRate,
-    connectionMode,
     muteMode,
     isVideoMuted,
     isRetrying,
     retryMessage,
-    maxVideoErrorRetries,
     videoProxyClientId,
     dualAudioSource: dual.dualAudioSource,
     dualVolume: dual.dualVolume,
@@ -1247,7 +1231,6 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
 
     // Utility
     resetErrorCounters,
-    initConfig,
     registerClient,
     unregisterClient
   }

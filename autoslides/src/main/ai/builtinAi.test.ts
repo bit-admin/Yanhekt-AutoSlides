@@ -137,6 +137,16 @@ describe('AIFilteringService, built-in', () => {
     expect(JSON.stringify(runs)).not.toContain('yanhekt-token');
   });
 
+  it('judges with the prompts of the run it belongs to, whatever Settings says by then', async () => {
+    const three = { ok: true as const, value: { choices: [{ message: { content: '{"classification":"may_be_slide_edit"}' } }] }, modelUsed: 'm' };
+    const { service, llm } = setup([three, three] as never);
+    // Distinguish is off in Settings here; this run started with it on.
+    const run = { distinguish: true, single: 'the run prompt', batch: 'b' };
+    expect(await service.classifySingleImage('AAAA', 'yanhekt-token', undefined, run)).toMatchObject({ result: { classification: 'may_be_slide_edit' } });
+    expect(JSON.stringify(llm.runWithModelChain.mock.calls[0])).toContain('the run prompt');
+    expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ result: { classification: 'not_slide' } });
+  });
+
   it('on 401 credential-required gets a new credential and retries once', async () => {
     const { service, runs, credentials } = setup([credentialRequired, ok]);
     expect(await service.classifyMultipleImages(['AAAA', 'BBBB'], 'yanhekt-token')).toMatchObject({ success: true });

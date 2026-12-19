@@ -564,6 +564,7 @@
     "cancel": "取消",
     "save": "保存",
     "applied": "已应用更改",
+    "appliedLater": "已应用更改，进行中的任务仍使用旧设置。",
     "discarded": "已放弃更改",
     "ai": {
       "serviceSettings": "AI 服务设置",

@@ -15,11 +15,8 @@ import type { CliExtractionPlan } from '@common/cliControl'
 import type { DownloadItem } from '@shared/services/downloadService'
 import { PostProcessingService } from '@shared/services/postProcessingService'
 import { buildDownloadFileName } from '@shared/services/downloadNaming'
-import {
-  computePendingExtractionFields,
-  hasRequiredExtractionParams
-} from '@shared/services/extractionQueueLogic'
 import { configStore } from '@shared/services/configStore'
+import { readExtractionSettings } from '@shared/services/stepSettings'
 import { recordRecordedExtraction } from '@shared/services/slideMetadataClient'
 import { ensureRecordedHostFields } from '@shared/services/slideTimelineClient'
 import { reduceExtraction, type ExtractionEvent } from './extractionMachine'
@@ -112,6 +109,15 @@ export class ExtractionOrchestrator {
     return this.extractorReady
   }
 
+  private autoExtractOn(): boolean {
+    return configStore.qtExtractor?.autoRunAfterDownload === true
+  }
+
+  /** Read when an extraction ends, as a finished task reads its own switch. */
+  private autoPostProcessOn(): boolean {
+    return configStore.qtExtractor?.autoPostProcessAfter === true
+  }
+
   /**
    * Whether a screen download queued now would be extracted by the Qt
    * Extractor afterwards (binary ready and auto-run on). The queue gate
@@ -119,7 +125,7 @@ export class ExtractionOrchestrator {
    */
   async willAutoExtract(): Promise<boolean> {
     await this.ensureStatusInitialized()
-    return this.extractorReady && computePendingExtractionFields(configStore) !== null
+    return this.extractorReady && this.autoExtractOn()
   }
 
   /**
@@ -131,9 +137,9 @@ export class ExtractionOrchestrator {
     if (item.videoType !== 'screen') return { willExtract: false, reason: 'not_screen' }
     await this.ensureStatusInitialized()
     if (item.extractionStatus && item.extractionStatus !== 'none') {
-      return { willExtract: true, postProcess: !!item.autoPostProcessAfter }
+      return { willExtract: true, postProcess: this.autoPostProcessOn() }
     }
-    if (!computePendingExtractionFields(configStore)) return { willExtract: false, reason: 'setting_off' }
+    if (!this.autoExtractOn()) return { willExtract: false, reason: 'setting_off' }
     if (!this.extractorReady) return { willExtract: false, reason: 'extractor_not_ready' }
     return { willExtract: false, reason: 'not_taken' }
   }
@@ -145,20 +151,16 @@ export class ExtractionOrchestrator {
   /**
    * Mark a freshly-added screen download as `pending` for extraction (only when
    * the user has auto-extract enabled and the binary is ready). Called from
-   * DownloadService.addToQueue immediately after the item is pushed.
+   * DownloadService.addToQueue immediately after the item is pushed. Whether a
+   * row will be extracted is decided here, once, because the row and the
+   * command line say so from then on; how is read when the extraction starts.
    */
   async markPendingIfApplicable(item: DownloadItem): Promise<void> {
     if (item.videoType !== 'screen') return
     await this.ensureStatusInitialized()
     if (!this.extractorReady) return
     try {
-      const fields = computePendingExtractionFields(configStore)
-      if (!fields) return
-      // Apply the config fields directly (data, not state), then route the
-      // status/progress transition through the machine so it stays the sole
-      // writer of extraction state.
-      const { extractionStatus: _s, extractionProgress: _p, ...configFields } = fields
-      Object.assign(item, configFields)
+      if (!this.autoExtractOn()) return
       this.apply(item, { type: 'MARK_PENDING' })
       this.notifyChange()
     } catch (err) {
@@ -167,9 +169,9 @@ export class ExtractionOrchestrator {
   }
 
   /**
-   * A retried download brings back the extraction its failure cancelled, with
-   * the settings frozen when it was queued. Only that cancel records an error;
-   * a student's own Cancel Extraction does not, and stays cancelled.
+   * A retried download brings back the extraction its failure cancelled. Only
+   * that cancel records an error; a student's own Cancel Extraction does not,
+   * and stays cancelled.
    */
   restoreAfterDownloadRetry(item: DownloadItem): void {
     this.apply(item, { type: 'DOWNLOAD_RETRIED', cancelledByDownload: !!item.extractionError })
@@ -256,16 +258,17 @@ export class ExtractionOrchestrator {
   /**
    * Resolve the mp4 path the downloader produced for this item. Must match
    * DownloadService's naming exactly — both go through buildDownloadFileName.
+   * The output folder cannot change between the download and its extraction
+   * (`outputFolderWork`), so the configured one is the one it went to.
    */
   private resolveExtractorMp4Path(item: DownloadItem): string {
-    return `${item.extractorOutputDir}/${buildDownloadFileName(item)}.mp4`
+    return `${configStore.outputDirectory}/${buildDownloadFileName(item)}.mp4`
   }
 
   private async runOne(item: DownloadItem, videoFilePath: string): Promise<void> {
-    if (!hasRequiredExtractionParams(item)) {
-      this.apply(item, { type: 'EXTRACT_FAILED', error: 'Missing extraction parameters' })
-      return
-    }
+    // Adaptive means the Normal threshold here (owner): the Extractor gets one
+    // fixed number, no classroom lookup.
+    const settings = readExtractionSettings(null)
 
     this.apply(item, { type: 'EXTRACT_STARTED' })
     item.videoFilePath = videoFilePath
@@ -275,12 +278,12 @@ export class ExtractionOrchestrator {
       const result = await window.electronAPI.qtExtractor.runExtraction(
         item.id,
         videoFilePath,
-        item.extractorOutputDir,
+        configStore.outputDirectory,
         {
-          ssimThreshold: item.ssimThreshold,
-          enableDownsampling: item.extractionEnableDownsampling,
-          downsampleWidth: item.extractionDownsampleWidth,
-          downsampleHeight: item.extractionDownsampleHeight,
+          ssimThreshold: settings.ssimThreshold,
+          enableDownsampling: settings.enableDownsampling,
+          downsampleWidth: settings.downsampleWidth,
+          downsampleHeight: settings.downsampleHeight,
           chunkSize: 100
         }
       )
@@ -327,7 +330,7 @@ export class ExtractionOrchestrator {
       folderPath: slidesDir,
       extractor: 'qt',
       trigger: 'auto',
-      ssimThreshold: item.ssimThreshold,
+      ssimThreshold: settings.ssimThreshold,
       session: item.session,
       source: {
         courseId: item.courseId,
@@ -347,8 +350,7 @@ export class ExtractionOrchestrator {
     // Optional PNG-8 palette quantization (only when the user enabled it).
     // Qt extractor `--compatible` mode produces lossless 8-bit RGB PNG; this
     // pass shrinks files dramatically when color reduction is desired.
-    const reduceColors = !!configStore.slideExtraction?.enablePngColorReduction
-    if (reduceColors) {
+    if (settings.reducePngColors) {
       this.apply(item, { type: 'NORMALIZE_STARTED' })
       try {
         await window.electronAPI.qtExtractor.applyColorReduction(slidesDir)
@@ -366,7 +368,7 @@ export class ExtractionOrchestrator {
     // normalizing flips the status but cannot interrupt the in-JS await.
     if (this.isCancelled(item)) return
 
-    if (!item.autoPostProcessAfter) {
+    if (!this.autoPostProcessOn()) {
       this.apply(item, { type: 'FINISH' })
       return
     }

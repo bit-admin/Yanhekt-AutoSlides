@@ -1169,8 +1169,7 @@ onMounted(() => {
   window.addEventListener('slidesCleared', onSlidesCleared)
   videoKeyboard.attach()
   taskDriver.register()
-  void postProcessing.initConfig()
-  void perf.initConfig().then(() => perf.setupEventListeners())
+  perf.setupEventListeners()
   void load()
 })
 

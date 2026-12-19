@@ -1,11 +1,13 @@
 import { invoke } from './invoke';
+import type { ClassificationPrompts } from '@common/types';
 import type { ElectronAPI } from './electronApi';
 
 export const ai: ElectronAPI['ai'] = {
-  classifySingleImage: (base64Image: string, token?: string, modelOverride?: string) =>
-    invoke('ai:classifySingleImage', base64Image, token, modelOverride),
-  classifyMultipleImages: (base64Images: string[], token?: string, modelOverride?: string) =>
-    invoke('ai:classifyMultipleImages', base64Images, token, modelOverride),
+  classifySingleImage: (base64Image: string, token?: string, modelOverride?: string, prompts?: ClassificationPrompts) =>
+    invoke('ai:classifySingleImage', base64Image, token, modelOverride, prompts),
+  classifyMultipleImages: (base64Images: string[], token?: string, modelOverride?: string, prompts?: ClassificationPrompts) =>
+    invoke('ai:classifyMultipleImages', base64Images, token, modelOverride, prompts),
+  getClassificationPrompts: (distinguish: boolean) => invoke('ai:getClassificationPrompts', distinguish),
   getBuiltinModelInfo: () => invoke('ai:getBuiltinModelInfo'),
   isConfigured: (token?: string) => invoke('ai:isConfigured', token),
   getServiceType: () => invoke('ai:getServiceType'),

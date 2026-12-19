@@ -9,9 +9,11 @@ const defer = <T,>(): Deferred<T> => {
 
 const h = vi.hoisted(() => ({
   decisions: [] as Array<{ resolve: (value: unknown) => void }>,
-  saves: [] as Array<{ resolve: (value: unknown) => void; options: { outputPath: string | null } }>,
+  saves: [] as Array<{ resolve: (value: unknown) => void; options: { outputPath: string | null; reducePngColors: boolean } }>,
   timeline: [] as Array<{ folder: string; file: string }>,
   resets: 0,
+  /** A start waits for the compare worker here. */
+  workerReady: (): Promise<void> => Promise.resolve(),
 }));
 
 vi.mock('./changeDetection', () => ({
@@ -27,7 +29,7 @@ vi.mock('./changeDetection', () => ({
   },
 }));
 vi.mock('./slideWriter', () => ({
-  saveSlide: (_image: unknown, options: { outputPath: string | null }) =>
+  saveSlide: (_image: unknown, options: { outputPath: string | null; reducePngColors: boolean }) =>
     new Promise((resolve) => { h.saves.push({ resolve, options }); }),
 }));
 vi.mock('./frameSource', () => ({
@@ -37,8 +39,7 @@ vi.mock('./frameSource', () => ({
   isVideoAccessible: () => true,
   validateImageData: () => true,
 }));
-vi.mock('./workerHelpers', () => ({ slideProcessorService: { updateConfig: async () => {} } }));
-vi.mock('@shared/services/ssimThresholdService', () => ({ ssimThresholdService: { getThresholdValue: () => 0.999 } }));
+vi.mock('./workerHelpers', () => ({ slideProcessorService: { updateConfig: () => h.workerReady() } }));
 vi.mock('@shared/services/slideTimelineClient', () => ({
   clearTimeline: async () => {},
   recordGapBoundary: async () => {},
@@ -49,13 +50,18 @@ vi.mock('@shared/services/slideTimelineClient', () => ({
 vi.mock('@shared/utils/logger', () => ({ createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
 
 import { SlideExtractionPipeline } from './pipeline';
-import type { ExtractedSlide, SlideExtractionAdapter } from './types';
+import type { ExtractedSlide, ExtractionSettings, SlideExtractionAdapter } from './types';
 
-let config: Deferred<unknown>;
+let workerReady: Deferred<void>;
 const video = { currentTime: 12 } as HTMLVideoElement;
-const input = (outputPath = '/out/a') => ({
+const settings: ExtractionSettings = {
+  checkInterval: 2000, enableDoubleVerification: true, verificationCount: 2, ssimThreshold: 0.998,
+  enableDownsampling: true, downsampleWidth: 480, downsampleHeight: 270, reducePngColors: true,
+};
+const input = (outputPath = '/out/a', own: Partial<ExtractionSettings> = {}) => ({
   mode: 'recorded' as const,
   outputPath,
+  settings: { ...settings, ...own },
   videoElementProvider: () => video,
 });
 const slide = (title: string) => ({ slide: { title } as unknown as ExtractedSlide, fileWritten: true });
@@ -67,10 +73,10 @@ beforeEach(() => {
   h.saves.length = 0;
   h.timeline.length = 0;
   h.resets = 0;
-  config = defer();
+  workerReady = defer();
+  h.workerReady = () => workerReady.promise;
   vi.useFakeTimers();
   vi.stubGlobal('window', {
-    electronAPI: { config: { getSlideExtractionConfig: () => config.promise } },
     dispatchEvent: () => true,
   });
 });
@@ -79,18 +85,18 @@ afterEach(() => vi.useRealTimers());
 async function started(adapter: SlideExtractionAdapter = {}, outputPath?: string) {
   const pipeline = new SlideExtractionPipeline('recorded', 'tab-1');
   const run = pipeline.run(input(outputPath), adapter);
-  config.resolve({ checkInterval: 2000 });
+  workerReady.resolve();
   expect(await run).toBe(true);
   return pipeline;
 }
 
 describe('starting an extraction run', () => {
-  it('does not start when stopped while the settings are being read', async () => {
+  it('does not start when stopped while the worker is being prepared', async () => {
     const pipeline = new SlideExtractionPipeline('recorded', 'tab-1');
     const onStopped = vi.fn();
     const run = pipeline.run(input(), { onStopped });
     pipeline.stop();
-    config.resolve({ checkInterval: 2000 });
+    workerReady.resolve();
     expect(await run).toBe(false);
     expect(pipeline.getStatus().isRunning).toBe(false);
     await tick(10_000);
@@ -103,7 +109,7 @@ describe('starting an extraction run', () => {
     const pipeline = new SlideExtractionPipeline('recorded', 'tab-1');
     const run = pipeline.run(input());
     pipeline.destroy();
-    config.resolve({});
+    workerReady.resolve();
     expect(await run).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
 
@@ -117,7 +123,7 @@ describe('starting an extraction run', () => {
     const pipeline = new SlideExtractionPipeline('recorded', 'tab-1');
     const run = pipeline.run(input(), { signal: controller.signal });
     controller.abort();
-    config.resolve({});
+    workerReady.resolve();
     expect(await run).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -126,7 +132,7 @@ describe('starting an extraction run', () => {
     const pipeline = new SlideExtractionPipeline('recorded', 'tab-1');
     const first = pipeline.run(input());
     expect(await pipeline.run(input())).toBe(false);
-    config.resolve({});
+    workerReady.resolve();
     expect(await first).toBe(true);
     pipeline.stop();
   });
@@ -211,6 +217,30 @@ describe('frames in flight', () => {
     expect(first).toEqual(['Slide_1']);
     expect(second).toEqual([]);
     expect(h.timeline).toEqual([{ folder: '/out/a', file: 'Slide_1.png' }]);
+    pipeline.stop();
+  });
+});
+
+describe('the settings of a run', () => {
+  it('are the ones it was started with, and the next run brings its own', async () => {
+    workerReady.resolve();
+    const pipeline = new SlideExtractionPipeline('recorded', 'tab-1');
+    const mine = input('/out/a', { checkInterval: 4000, reducePngColors: false });
+    expect(await pipeline.run(mine)).toBe(true);
+    // Whatever happens to the caller's object, or to Settings, this run keeps its own.
+    mine.settings.reducePngColors = true;
+    await tick(3999);
+    expect(h.decisions).toHaveLength(0);
+    await tick(1);
+    h.decisions[0].resolve({ acceptedImage: {}, confirmedAt: 2 });
+    await flush();
+    expect(h.saves[0].options.reducePngColors).toBe(false);
+    h.saves[0].resolve(slide('Slide_1'));
+    await flush();
+    pipeline.stop();
+
+    expect(await pipeline.run(input('/out/a', { checkInterval: 1000 }))).toBe(true);
+    expect(pipeline.getStatus().currentCheckInterval).toBe(1000);
     pipeline.stop();
   });
 });

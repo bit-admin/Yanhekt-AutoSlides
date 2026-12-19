@@ -23,6 +23,7 @@ export interface SlideExtractionStatus {
 export type { Course } from '@features/course/useCourseList'
 import type { Course } from '@features/course/useCourseList'
 import { configStore } from '@shared/services/configStore'
+import { readExtractionSettings } from '@shared/services/stepSettings'
 import { knownLiveCourseNumber, rememberLiveSessionId, resolveLiveSessionId } from '@features/course/liveSessionIds'
 
 import type { SessionData } from '@common/apiTypes'
@@ -144,10 +145,12 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
 
   // Build the SlideExtractionInput payload from current course/session state.
   const buildExtractionInput = async (): Promise<SlideExtractionInput> => {
-    const config = configStore
-    const outputDir = config.outputDirectory || '~/Downloads/AutoSlides'
+    const outputDir = configStore.outputDirectory || '~/Downloads/AutoSlides'
     const mode = modeNow()
     if (resolveLecture) return buildResolvedInput(outputDir, mode)
+    const classrooms = course.value?.classrooms ?? null
+    // Read once for the run, the metadata below included.
+    const settings = readExtractionSettings(classrooms)
 
     // Course titles are not unique, so the folder carries the course/session
     // ids — otherwise two same-titled lectures resolve to one path and this
@@ -200,7 +203,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
         extractor: 'builtin',
         kind: mode === 'live' ? 'live' : 'recorded',
         trigger: isTaskExtraction?.() ? 'auto' : 'watch',
-        ssimThreshold: configStore.slideExtraction?.ssimThreshold,
+        ssimThreshold: settings.ssimThreshold,
         source: {
           // Live: `course.id` is a broadcast id and must NOT be written as a
           // courseId — the Index keys on courseId/sessionId and would treat each
@@ -241,7 +244,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
         mode,
       },
       initialPlaybackRate: Number(currentPlaybackRate.value),
-      classrooms: course.value?.classrooms ?? null,
+      settings,
     }
   }
 
@@ -267,13 +270,13 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
     )
     const slideOutputPath = `${outputDir}/${folderName}`
     await window.electronAPI.slideExtraction.ensureDirectory(slideOutputPath)
-    const classrooms = (lecture.source.classrooms ?? []).map(name => ({ name }))
+    const settings = readExtractionSettings((lecture.source.classrooms ?? []).map(name => ({ name })))
     void recordRecordedExtraction({
       folderPath: slideOutputPath,
       extractor: 'builtin',
       kind: mode === 'live' ? 'live' : 'recorded',
       trigger: isTaskExtraction?.() ? 'auto' : 'watch',
-      ssimThreshold: configStore.slideExtraction?.ssimThreshold,
+      ssimThreshold: settings.ssimThreshold,
       source: lecture.source,
     })
     return {
@@ -285,7 +288,7 @@ export function useSlideExtraction(options: UseSlideExtractionOptions) {
       courseInfo: { courseName: lecture.courseTitle, sessionTitle: lecture.sessionTitle, mode },
       // Live always plays at 1x, whatever rate a recording was left at.
       initialPlaybackRate: mode === 'live' ? 1 : Number(currentPlaybackRate.value),
-      classrooms: classrooms.length > 0 ? classrooms : null,
+      settings,
     }
   }
 

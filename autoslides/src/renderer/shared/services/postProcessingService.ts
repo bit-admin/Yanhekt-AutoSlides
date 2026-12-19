@@ -4,15 +4,13 @@ import { PostProcessingPipeline } from '@shared/postProcessing/pipeline'
 import { createSlideExtractionDataSource } from '@shared/postProcessing/imageSources'
 import { failureToBanner } from '@shared/postProcessing/errorModel'
 import { createInPlaceAutoCropper } from '@shared/autoCrop'
-import { readExtractionSsimThreshold, recordPostProcessing } from './slideMetadataClient'
+import { recordPostProcessing } from './slideMetadataClient'
+import { readPostProcessingSettings } from './stepSettings'
 import type {
   AIErrorKind,
-  ClassifierCallbacks,
-  PostProcessingConfig,
+  ClassifierFactory,
   PostProcessingProgress
 } from '@shared/postProcessing/types'
-import { duplicateSSIMCheckFrom, filterEnabledExclusionItems } from '@shared/postProcessing/types'
-import { resolveRendererAIRequestSettings } from './builtinRequestSettings'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('ServicesPostProcessing');
 
@@ -92,14 +90,14 @@ class PostProcessingServiceClass {
   // cancel the in-flight AI (phase 3) run in LLM mode.
   private controllers = new Map<string, AbortController>()
   // Injected once at startup by the renderer entrypoint. shared/ cannot import
-  // from features/ai/, so the renderer wires the callbacks here after import.
-  private classifier: ClassifierCallbacks | null = null
+  // from features/ai/, so the renderer wires the factory here after import.
+  private classifierFactory: ClassifierFactory | null = null
   // Subscribers notified on every job status transition. Lets the extraction
   // orchestrator watch a job's terminal state without polling.
   private subscribers = new Set<(job: PostProcessJob) => void>()
 
-  setClassifier(callbacks: ClassifierCallbacks): void {
-    this.classifier = callbacks
+  setClassifierFactory(factory: ClassifierFactory): void {
+    this.classifierFactory = factory
   }
 
   /** Subscribe to job status transitions. Returns an unsubscribe function. */
@@ -243,16 +241,12 @@ class PostProcessingServiceClass {
 
     let cropper: ReturnType<typeof createInPlaceAutoCropper> | null = null
     try {
-      const { config, classifierMode, builtinAi } = await this.loadConfig(job.outputPath)
-      job.classifierMode = classifierMode
+      const { config, classifier, autoCrop, builtinAi } = await readPostProcessingSettings(job.outputPath)
+      job.classifierMode = classifier.mode
       const dataSource = createSlideExtractionDataSource(job.outputPath)
       const token = tokenManager.getToken() || undefined
 
-      const shouldAutoCrop =
-        config.enableAIFiltering &&
-        config.distinguishMaybeSlide &&
-        config.enableAutoCropAIFilteredEdit
-      cropper = shouldAutoCrop ? createInPlaceAutoCropper() : null
+      cropper = autoCrop ? createInPlaceAutoCropper(autoCrop) : null
 
       const result = await PostProcessingPipeline.run(
         {
@@ -265,7 +259,7 @@ class PostProcessingServiceClass {
         {
           signal: controller.signal,
           onProgress: (snap) => this.mirrorProgress(job, snap),
-          classifier: this.classifier ?? undefined,
+          classifier: this.classifierFactory?.(classifier),
           autoCrop: cropper
             ? (filename) => cropper!.crop(`${job.outputPath}/${filename}`)
             : undefined,
@@ -317,7 +311,7 @@ class PostProcessingServiceClass {
           duplicateRemoval: config.enableDuplicateRemoval,
           exclusionList: config.enableExclusionList,
           aiFiltering: config.enableAIFiltering,
-          aiClassifierMode: config.enableAIFiltering ? classifierMode : null,
+          aiClassifierMode: config.enableAIFiltering ? classifier.mode : null,
           completedAt: new Date(job.completedAt ?? Date.now()).toISOString()
         })
       }
@@ -369,41 +363,6 @@ class PostProcessingServiceClass {
       case 'idle':
       default:
         break
-    }
-  }
-
-  private async loadConfig(outputPath: string): Promise<{ config: PostProcessingConfig; classifierMode: 'llm' | 'ml'; builtinAi: boolean }> {
-    const slideConfig = await window.electronAPI.config?.getSlideExtractionConfig?.()
-    const extractionThreshold = await readExtractionSsimThreshold(outputPath)
-    const enableAIFiltering = await window.electronAPI.config?.getEnableAIFiltering?.() ?? true
-    const distinguishMaybeSlide =
-      (await window.electronAPI.config?.getDistinguishMaybeSlide?.()) !== false
-    const enableAutoCropAIFilteredEdit =
-      (await window.electronAPI.config?.getAutoCropAIFilteredEdit?.()) !== false
-    const enableDedupAfterAutoCropAIFilteredEdit =
-      (await window.electronAPI.config?.getDedupAfterAutoCropAIFilteredEdit?.()) !== false
-    const aiConfig = await window.electronAPI.config?.getAIFilteringConfig?.()
-
-    const classifierMode = aiConfig?.classifierMode === 'ml' ? 'ml' : 'llm'
-    const exclusionList = filterEnabledExclusionItems(slideConfig?.pHashExclusionList || [])
-
-    return {
-      config: {
-        pHashThreshold: slideConfig?.pHashThreshold || 10,
-        duplicateSSIMCheck: duplicateSSIMCheckFrom(slideConfig, extractionThreshold),
-        enableDuplicateRemoval: slideConfig?.enableDuplicateRemoval !== false,
-        enableExclusionList: slideConfig?.enableExclusionList !== false,
-        enableAIFiltering,
-        distinguishMaybeSlide,
-        enableAutoCropAIFilteredEdit,
-        enableDedupAfterAutoCropAIFilteredEdit,
-        exclusionList,
-        aiBatchSize: resolveRendererAIRequestSettings(aiConfig?.serviceType, aiConfig).batchSize,
-        aiImageResizeWidth: aiConfig?.imageResizeWidth || 768,
-        aiImageResizeHeight: aiConfig?.imageResizeHeight || 432
-      },
-      classifierMode,
-      builtinAi: enableAIFiltering && classifierMode === 'llm' && (aiConfig?.serviceType ?? 'builtin') === 'builtin'
     }
   }
 

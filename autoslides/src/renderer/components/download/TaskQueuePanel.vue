@@ -96,7 +96,7 @@
         </div>
 
         <div
-          v-if="getPostProcessJob(item.id) && autoPostProcessing"
+          v-if="getPostProcessJob(item.id)"
           class="post-process-affiliated-panel"
           :class="[`pp-status-${getPostProcessJob(item.id)?.status}`]"
         >
@@ -136,7 +136,6 @@ import { queueErrorText } from '@common/recordingProblems'
 
 defineProps<{
   highlightedTaskId: string | null
-  autoPostProcessing: boolean
 }>()
 
 const taskItems = computed(() => TaskQueue.tasks)
