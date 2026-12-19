@@ -11,7 +11,6 @@
     ref="rootEl"
     :class="{ 'controls-hidden': !controlsVisible && isPlaying }"
     :style="transcriptWidth === null ? undefined : { '--transcript-width': `${transcriptWidth}px` }"
-    @keydown="onKeydown"
     @mousemove="showControls"
     @mouseleave="onPointerLeave"
   >
@@ -609,8 +608,6 @@
 
 <script setup lang="ts">
 import { courseTermKey } from '@common/searchSources'
-import { activeDialog } from '@shared/ui/dialog'
-import { isPressable } from '@features/video/useVideoKeyboard'
 import { vReleasePointerFocus } from '@features/video/releasePointerFocus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -624,6 +621,7 @@ import {
   type LocalStreamMode,
 } from '@features/lectures/libraryModel'
 import { formatEpisodeToken } from '@common/lectureVideoNaming'
+import { useLecturePlayerKeyboard } from '@features/lectures/useLecturePlayerKeyboard'
 import { useLocalLecturePlayer, type DualAudioSource } from '@features/lectures/useLocalLecturePlayer'
 import { useLectureSlideChapters } from '@features/lectures/useLectureSlideChapters'
 import { navigationStore } from '@features/course/navigationStore'
@@ -909,16 +907,32 @@ const formatTime = (seconds: number): string => {
   return `${m}:${String(r).padStart(2, '0')}`
 }
 
+const keyboard = useLecturePlayerKeyboard({
+  root: () => rootEl.value,
+  closePanels: () => {
+    const wasOpen = showAudioPanel.value || showSpeedPanel.value || showStreamPanel.value
+    closePanels()
+    return wasOpen
+  },
+  togglePlay: () => void togglePlay(),
+  seekBy: (delta) => seek(currentTime.value + delta),
+  adjustVolume: (delta) => setVolume(volume.value + delta),
+  toggleMute: () => toggleMute(),
+  back: () => emit('back'),
+})
+
 onMounted(async () => {
+  keyboard.attach()
   await nextTick()
   await open(props.session, props.initialMode, true)
-  // Space/arrows target this root; preventScroll so focus cannot nudge the title bar.
+  // Takes focus off the card that opened the player; preventScroll so it cannot nudge the title bar.
   rootEl.value?.focus({ preventScroll: true })
   showControls()
   if (bottomOverlayEl.value) overlayObserver.observe(bottomOverlayEl.value)
 })
 
 onBeforeUnmount(() => {
+  keyboard.detach()
   if (hideTimer) clearTimeout(hideTimer)
   overlayObserver.disconnect()
   destroy()
@@ -976,40 +990,6 @@ const toggleFullscreen = async () => {
     else await el.requestFullscreen()
   } catch (error) {
     log.warn('fullscreen failed', error)
-  }
-}
-
-const onKeydown = (event: KeyboardEvent) => {
-  const tag = (event.target as HTMLElement)?.tagName
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
-  if (activeDialog()) return
-  // Space on a focused control presses that control.
-  if (event.code === 'Space' && event.target instanceof Element && isPressable(event.target)) return
-
-  if (event.code === 'Space') {
-    event.preventDefault()
-    void togglePlay()
-  } else if (event.code === 'ArrowRight') {
-    event.preventDefault()
-    seek(currentTime.value + (event.shiftKey ? 10 : 5))
-  } else if (event.code === 'ArrowLeft') {
-    event.preventDefault()
-    seek(currentTime.value - (event.shiftKey ? 10 : 5))
-  } else if (event.code === 'ArrowUp') {
-    event.preventDefault()
-    setVolume(volume.value + 0.05)
-  } else if (event.code === 'ArrowDown') {
-    event.preventDefault()
-    setVolume(volume.value - 0.05)
-  } else if (event.code === 'KeyM') {
-    event.preventDefault()
-    toggleMute()
-  } else if (event.code === 'Escape') {
-    if (showAudioPanel.value || showSpeedPanel.value || showStreamPanel.value) {
-      closePanels()
-      return
-    }
-    if (!document.fullscreenElement) emit('back')
   }
 }
 </script>

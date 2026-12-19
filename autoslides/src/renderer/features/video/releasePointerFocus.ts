@@ -22,9 +22,10 @@ export const vReleasePointerFocus: Directive<HTMLElement> = {
       const active = document.activeElement
       if (active !== control && active !== document.body) return
       if (control.closest('.dual-popover-anchor')?.querySelector('.dual-popover')) return
-      // A player that listens on its own root needs focus to stay on that root.
+      // A focusable root takes focus, except in fullscreen: outside the
+      // fullscreen element it is inert, so the control just lets go.
       if (root.hasAttribute('tabindex')) root.focus({ preventScroll: true })
-      else control.blur()
+      if (document.activeElement === control) control.blur()
     }
 
     const onPointerDown = () => { usingPointer = true }
