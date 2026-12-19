@@ -145,6 +145,11 @@
 
   <div class="advanced-setting-section">
     <h4>{{ $t('advanced.authentication') }}</h4>
+    <div v-if="isLoggedIn && accountBlocked" class="setting-item">
+      <div class="setting-description account-blocked" role="status" lang="en">
+        Our automated systems have flagged this account, so AutoSlides has blocked this account from its service. You can continue to use the rest of AutoSlides.
+      </div>
+    </div>
     <div class="setting-item">
       <div class="setting-description">{{ $t('advanced.rememberPasswordDescription') }}</div>
       <div class="prevent-sleep-control">
@@ -428,6 +433,7 @@ import { localeTag } from '@shared/i18n'
 import type { CurrentTermSearchSource, EarlierTermSearchSource } from '@common/searchSources'
 import type { CourseIndexStatus } from '@common/courseIndexTypes'
 import { useSettingsContext } from '@features/settings/settingsContext'
+import { useAccountBlocked } from '@shared/services/accountBlocked'
 import {
   onYanhe2CookiesInput,
   verifyYanhe2Cookies,
@@ -494,6 +500,8 @@ const {
 watch([isLoggedIn, userId, rememberPassword], () => {
   void loadAccountPassword()
 })
+const accountBlocked = useAccountBlocked()
+
 // The token field is a draft of the current account's token.
 watch([isLoggedIn, userId], () => loadManualToken())
 
@@ -578,6 +586,11 @@ function openLogFolder(): void {
 </script>
 
 <style scoped>
+.setting-item .account-blocked {
+  margin-bottom: 0;
+  color: var(--danger);
+}
+
 .output-busy {
   margin-top: 6px;
   color: var(--danger);

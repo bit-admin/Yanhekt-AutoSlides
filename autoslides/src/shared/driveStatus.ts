@@ -122,6 +122,8 @@ export type DriveError =
   | 'rate-limited'
   /** A block or challenge page came back instead of a credential. */
   | 'blocked'
+  /** AutoSlides blocked this account from its own services. */
+  | 'account-blocked'
   | 'not-recognised'
   | 'not-found'
   | 'too-long'

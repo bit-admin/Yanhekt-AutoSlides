@@ -194,7 +194,8 @@ describe('CourseLookup', () => {
 
   it('tells a refused sign-in, a blocked API and an unreachable one apart', async () => {
     const codes: Array<[ApiCredentialErrorCode, string]> = [
-      ['signed-out', 'sign-in'], ['rejected', 'sign-in'], ['blocked', 'blocked'], ['unavailable', 'network'],
+      ['signed-out', 'sign-in'], ['rejected', 'sign-in'], ['blocked', 'blocked'],
+      ['account-blocked', 'account-blocked'], ['unavailable', 'network'],
     ];
     for (const [credential, code] of codes) {
       const { lookup: l } = lookup({ earlierSource: 'online', apiError: new ApiCredentialError(credential) });

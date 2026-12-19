@@ -4,6 +4,7 @@ import type { Yanhe2TwinResolver } from '@main/platform/yanhe2/yanhe2TwinResolve
 import type { PinSyncService } from '@main/platform/pins/pinSyncService';
 import type { EnrolledCoursesService } from '@main/platform/enrolled/enrolledCoursesService';
 import type { ApiClient } from '@main/platform/apiClient';
+import type { ApiCredentialService } from '@main/platform/apiCredential';
 import type { DevApiConsole } from '@main/platform/devApiConsole';
 import type { DevSsoLab } from '@main/platform/devSso/devSsoLab';
 import type { ConfigService } from '@main/platform/configService';
@@ -59,6 +60,8 @@ export interface IpcServices {
   /** The Recorded page's enrolled courses, every term: the only writer of the stored list. */
   enrolledCoursesService: EnrolledCoursesService;
   apiClient: ApiClient;
+  /** The app's credential for its own API; IPC reads only whether the account is blocked. */
+  apiCredential: Pick<ApiCredentialService, 'isAccountBlocked' | 'onAccountBlockedChange'>;
   /** Developer → API: hand-built Yanhekt requests (developer mode only). */
   devApiConsole: DevApiConsole;
   /** Developer → SSO: the campus sign-in run step by step (developer mode only). */

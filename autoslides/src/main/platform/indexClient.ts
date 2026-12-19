@@ -13,7 +13,8 @@ const INDEX_TTL_MS = 5 * 60 * 1000;
 /**
  * An Index error code: the API's own `error`, or `network` when no JSON came
  * back or no credential could be had, `blocked` when a block or challenge page
- * came instead of a credential, `sign-in` when there is no token or Yanhekt
+ * came instead of a credential, `account-blocked` when the API does not serve
+ * this account, `sign-in` when there is no token or Yanhekt
  * refused it, `rate-limited` when the API asked the app to wait
  * (`retryAfterSeconds`).
  */
@@ -21,6 +22,7 @@ const CREDENTIAL_CODES: Record<ApiCredentialErrorCode, string> = {
   'signed-out': 'sign-in',
   rejected: 'sign-in',
   blocked: 'blocked',
+  'account-blocked': 'account-blocked',
   unavailable: 'network',
 };
 

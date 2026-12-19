@@ -28,7 +28,10 @@
       </div>
     </div>
 
-    <p v-if="builtinAiRunPaused && taskItems.length > 0" class="ai-paused-line" role="status">
+    <p v-if="accountBlocked && builtinAiInUse && taskItems.length > 0" class="ai-paused-line ai-blocked-line selectable" role="status" lang="en">
+      {{ ACCOUNT_BLOCKED_AI_TEXT }}
+    </p>
+    <p v-else-if="builtinAiRunPaused && taskItems.length > 0" class="ai-paused-line" role="status">
       <BuiltinAiPausedText />
     </p>
 
@@ -134,8 +137,12 @@ import { PostProcessingService, type PostProcessJob } from '@shared/services/pos
 import { fromJobProgress } from '@shared/postProcessing/displayAdapter'
 import PostProcessingProgressBar from '@renderer/components/video/PostProcessingProgressBar.vue'
 import BuiltinAiPausedText from '@renderer/components/video/BuiltinAiPausedText.vue'
-import { builtinAiRunPaused } from '@shared/services/builtinAiStatus'
+import { builtinAiInUse, builtinAiRunPaused } from '@shared/services/builtinAiStatus'
+import { useAccountBlocked } from '@shared/services/accountBlocked'
+import { ACCOUNT_BLOCKED_AI_TEXT } from '@common/accountBlocked'
 import { queueErrorText } from '@common/recordingProblems'
+
+const accountBlocked = useAccountBlocked()
 
 defineProps<{
   highlightedTaskId: string | null
@@ -291,5 +298,10 @@ const removeTask = (taskId: string) => {
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-secondary);
+}
+
+.ai-blocked-line {
+  font-size: 11px;
+  color: var(--danger);
 }
 </style>

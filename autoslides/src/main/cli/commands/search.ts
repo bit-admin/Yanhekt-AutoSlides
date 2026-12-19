@@ -9,6 +9,7 @@
 // YANHEKT_TOKEN, the app's account) only when it goes there; every other path
 // stays anonymous. `autoslides search` runs as the app's signed-in account. A run reads the setting; it never changes it, and
 // never downloads index updates.
+import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked';
 import type { CourseData, SemesterOption } from '@common/apiTypes';
 import type { CourseIndexRow } from '@common/courseIndexTypes';
 import { isEarlierTermOption, termKeyOfOption, termOptionsBackFrom } from '@common/termOptions';
@@ -146,6 +147,13 @@ export async function searchCourses(input: CommandInput, deps: SearchDeps): Prom
           'network',
           'the AutoSlides Index answered with a block or challenge page',
           'A proxy or VPN often causes this; turn it off or change Settings > Network, then run it again.',
+        );
+      }
+      if (answer.code === 'account-blocked') {
+        throw new CliError(
+          'failed',
+          ACCOUNT_BLOCKED_TEXT,
+          'The course index on this computer still works: see Settings > General > Search in AutoSlides.',
         );
       }
       if (answer.code === 'sign-in') {

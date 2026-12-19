@@ -43,10 +43,10 @@ const semesterInitialized = ref(false)
  * this computer lacks the term, `online-term` when the AutoSlides Index does
  * not cover it, `online-failed` when it did not answer, `online-busy` when it
  * asked this account to wait (HTTP 429), `online-blocked` when a block or
- * challenge page came back, `online-sign-in` when it did not accept the
- * sign-in. Null otherwise.
+ * challenge page came back, `online-account-blocked` when AutoSlides blocked this
+ * account, `online-sign-in` when it did not accept the sign-in. Null otherwise.
  */
-export type IndexNotice = 'type' | 'local-missing' | 'online-term' | 'online-failed' | 'online-busy' | 'online-blocked' | 'online-sign-in'
+export type IndexNotice = 'type' | 'local-missing' | 'online-term' | 'online-failed' | 'online-busy' | 'online-blocked' | 'online-account-blocked' | 'online-sign-in'
 const indexNotice = ref<IndexNotice | null>(null)
 
 /** What the term picker lists: the current term back to 2023 Fall. */
@@ -219,6 +219,7 @@ const searchIndex = async (term: string, token: string, current: () => boolean, 
       else if (answer.code === 'bad-param' || answer.code === 'term-required') results.value = []
       else if (answer.code === 'rate-limited') showIndexNotice('online-busy')
       else if (answer.code === 'blocked') showIndexNotice('online-blocked')
+      else if (answer.code === 'account-blocked') showIndexNotice('online-account-blocked')
       else if (answer.code === 'sign-in') showIndexNotice('online-sign-in')
       else showIndexNotice('online-failed')
       return

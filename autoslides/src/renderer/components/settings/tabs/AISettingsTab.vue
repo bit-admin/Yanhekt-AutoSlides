@@ -142,7 +142,13 @@
       <div class="setting-item">
         <label class="setting-label">{{ $t('advanced.ai.builtinModel') }}</label>
         <div class="builtin-model-display">
-          <div :class="['builtin-status', `is-${builtinStatus.state}`]" role="status" aria-live="polite">
+          <div v-if="accountBlocked" class="builtin-status is-unreachable" role="status" aria-live="polite">
+            <span class="status-mark" aria-hidden="true"></span>
+            <div class="status-text selectable">
+              <span class="status-line" lang="en">Blocked by AutoSlides</span>
+            </div>
+          </div>
+          <div v-else :class="['builtin-status', `is-${builtinStatus.state}`]" role="status" aria-live="polite">
             <div v-if="builtinStatus.state === 'checking'" class="loading-spinner-small" aria-hidden="true"></div>
             <span v-else class="status-mark" aria-hidden="true"></span>
             <div class="status-text selectable">
@@ -171,7 +177,7 @@
           </button>
         </div>
         <!-- A block or challenge page answered: likely a proxy or VPN -->
-        <div v-if="builtinStatus.state === 'unreachable' && builtinStatus.blocked" class="cloudflare-hint">
+        <div v-if="!accountBlocked && builtinStatus.state === 'unreachable' && builtinStatus.blocked" class="cloudflare-hint">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <line x1="12" y1="8" x2="12" y2="12"/>
@@ -893,9 +899,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { builtinNoticeText } from '@common/aiRequestSettings'
 import { useSettingsContext } from '@features/settings/settingsContext'
+import { useAccountBlocked } from '@shared/services/accountBlocked'
 import MlThresholdSlider from '../MlThresholdSlider.vue'
 
 const { advanced, cache, ai } = useSettingsContext()
+const accountBlocked = useAccountBlocked()
 
 const { tempDistinguishMaybeSlide } = advanced.imageProcessing
 

@@ -144,6 +144,18 @@ describe('AIFilteringService, built-in', () => {
     expect(runs.map((r) => r.headers.Authorization)).toEqual(['Bearer cred-1', 'Bearer cred-2']);
   });
 
+  it('on 403 blocked asks for a new credential, and says the AI is not available when there is none', async () => {
+    const blocked: LLMResult<ChatCompletionResponse> = {
+      ok: false,
+      error: { kind: 'auth_failed', status: 403, code: 'blocked', message: 'x' },
+    };
+    const { service, runs, credentials } = setup([blocked]);
+    credentials.refresh.mockResolvedValueOnce(null as never);
+    expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'account_blocked' });
+    expect(credentials.refresh).toHaveBeenCalledOnce();
+    expect(runs).toHaveLength(1);
+  });
+
   it('does not retry twice', async () => {
     const { service, runs } = setup([credentialRequired, credentialRequired]);
     expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'auth_failed' });
@@ -166,6 +178,8 @@ describe('AIFilteringService, built-in', () => {
     expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'sign_in_required' });
     refused('blocked');
     expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'cloudflare_blocked' });
+    refused('account-blocked');
+    expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'account_blocked' });
     refused('unavailable');
     expect(await service.classifySingleImage('AAAA', 'yanhekt-token')).toMatchObject({ success: false, errorKind: 'network' });
     expect(runs).toHaveLength(0);

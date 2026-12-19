@@ -181,6 +181,51 @@ describe('ApiCredentialService', () => {
     await expect(service(other).requireCredential(TOKEN)).rejects.toMatchObject({ code: 'unavailable' });
   });
 
+  it('keeps a blocked account apart from a refused token, says so, and forgets it once served again', async () => {
+    let answer: 'blocked' | 'down' | 'ok' = 'blocked';
+    const api = fakeApi({
+      issue: (_t, n) => {
+        if (answer === 'blocked') return Response.json({ valid: false, blocked: true });
+        if (answer === 'down') return Response.json({ error: 'upstream-unavailable' }, { status: 502 });
+        return Response.json({ valid: true, credential: `cred-${n}`, expiresAt: NOW / 1000 + 21600 });
+      },
+    });
+    const creds = service(api);
+    const changed = vi.fn();
+    creds.onAccountBlockedChange(changed);
+    expect(creds.isAccountBlocked(TOKEN)).toBe(false);
+    await expect(creds.requireCredential(TOKEN)).rejects.toMatchObject({ code: 'account-blocked' });
+    expect(creds.isAccountBlocked(TOKEN)).toBe(true);
+    expect(creds.isAccountBlocked(OTHER)).toBe(false);
+    expect(creds.isAccountBlocked(null)).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(1);
+    // Held for 30 s like the other failures.
+    await expect(creds.requireCredential(TOKEN)).rejects.toMatchObject({ code: 'account-blocked' });
+    expect(api.verifyCalls()).toHaveLength(1);
+    // An unreachable API says nothing about the account.
+    now += 30_001;
+    answer = 'down';
+    await expect(creds.requireCredential(TOKEN)).rejects.toMatchObject({ code: 'unavailable' });
+    expect(creds.isAccountBlocked(TOKEN)).toBe(true);
+    now += 30_001;
+    answer = 'ok';
+    expect(await creds.requireCredential(TOKEN)).toBe('cred-3');
+    expect(creds.isAccountBlocked(TOKEN)).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('retainOnly forgets another account\'s block and keeps the active one\'s', async () => {
+    const creds = service(fakeApi({ issue: () => Response.json({ valid: false, blocked: true }) }));
+    await creds.credentialFor(TOKEN);
+    creds.retainOnly(TOKEN);
+    expect(creds.isAccountBlocked(TOKEN)).toBe(true);
+    const changed = vi.fn();
+    creds.onAccountBlockedChange(changed);
+    creds.retainOnly(OTHER);
+    expect(creds.isAccountBlocked(TOKEN)).toBe(false);
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
   it('reads a block or challenge page as blocked', async () => {
     const pages = [
       () => new Response('<!DOCTYPE html><title>Just a moment...</title>', { status: 403, headers: { 'Content-Type': 'text/html' } }),
@@ -271,6 +316,24 @@ describe('apiFetch', () => {
     const res = await service(api).apiFetch(TOKEN, '/api/share/get?id=x');
     expect(res.status).toBe(200);
     expect(api.verifyCalls()).toHaveLength(2);
+  });
+
+  it('on 403 blocked for a held credential asks once more, and learns the account is blocked', async () => {
+    const api = fakeApi({
+      issue: (_t, n) => (n === 1
+        ? Response.json({ valid: true, credential: 'cred-1', expiresAt: NOW / 1000 + 21600 })
+        : Response.json({ valid: false, blocked: true })),
+      answer: () => Response.json({ error: 'blocked' }, { status: 403 }),
+    });
+    const creds = service(api);
+    await expect(creds.apiFetch(TOKEN, '/api/index/terms')).rejects.toMatchObject({ code: 'account-blocked' });
+    expect(creds.isAccountBlocked(TOKEN)).toBe(true);
+    await expect(creds.apiFetch(TOKEN, '/api/index/terms')).rejects.toMatchObject({ code: 'account-blocked' });
+    expect(api.calls.filter((c) => c.url !== VERIFY)).toHaveLength(1);
+
+    const other = fakeApi({ answer: () => Response.json({ error: 'nope' }, { status: 403 }) });
+    expect((await service(other).apiFetch(TOKEN, '/x')).status).toBe(403);
+    expect(other.verifyCalls()).toHaveLength(1);
   });
 
   it('gives each request its own timeoutMs, never spent on the wait for a credential', async () => {

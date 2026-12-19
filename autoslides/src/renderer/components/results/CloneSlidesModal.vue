@@ -112,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked'
 import { vDialog } from '@shared/ui/dialog'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -184,6 +185,7 @@ function errorForResolve(code: string | undefined): string {
   if (code === 'invalid-share-link') return t('lectures.cloneInvalid')
   if (code === 'not-signed-in') return t('lectures.cloneSignIn')
   if (code === 'rate-limited') return t('lectures.cloneRateLimited')
+  if (code === 'account-blocked') return ACCOUNT_BLOCKED_TEXT
   return t('lectures.cloneFailed')
 }
 

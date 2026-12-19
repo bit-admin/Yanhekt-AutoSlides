@@ -20,6 +20,14 @@ export const auth: ElectronAPI['auth'] = {
   saveSavedLogin: (badge: string, username: string, password: string) =>
     invoke('auth:saveSavedLogin', badge, username, password),
   forgetSavedLogin: (badge: string) => invoke('auth:forgetSavedLogin', badge),
+  accountBlocked: () => invoke('auth:accountBlocked'),
+  onAccountBlockedUpdate: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, blocked: boolean) => callback(blocked);
+    ipcRenderer.on('auth:accountBlockedUpdate', listener);
+    return () => {
+      ipcRenderer.removeListener('auth:accountBlockedUpdate', listener);
+    };
+  },
   devSsoState: () => invoke('auth:devSsoState'),
   devSsoStart: (request) => invoke('auth:devSsoStart', request),
   devSsoControl: (action) => invoke('auth:devSsoControl', action),

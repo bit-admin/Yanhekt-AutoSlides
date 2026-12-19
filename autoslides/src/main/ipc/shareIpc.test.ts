@@ -176,6 +176,15 @@ describe('Share through the cloudNotes bridge', () => {
     expect(fetchMock.mock.calls.length).toBe(before);
   });
 
+  it('answers account-blocked when AutoSlides blocked the account, at sign-in or since', async () => {
+    setup();
+    fetchMock.mockImplementation(async () => Response.json({ valid: false, blocked: true }));
+    await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`))
+      .resolves.toEqual({ ok: false, error: 'account-blocked' });
+    await expect(cloudNotes.shortenShareUrl('fixture-fragment'))
+      .resolves.toEqual({ ok: false, error: 'account-blocked' });
+  });
+
   it('answers not-signed-in for a short link while signed out, without a request', async () => {
     setup(null);
     await expect(cloudNotes.resolveShareLink(`${shareOrigin}/v1/s/Test123`))

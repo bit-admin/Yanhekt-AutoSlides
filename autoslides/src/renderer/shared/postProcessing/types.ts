@@ -14,6 +14,8 @@ export type AIErrorKind =
   | 'auth_failed'
   /** The built-in AI has no sign-in to use: signed out, or Yanhekt refused the token. */
   | 'sign_in_required'
+  /** AutoSlides blocked the account from the built-in AI. */
+  | 'account_blocked'
   | 'cloudflare_blocked'
   | 'timeout'
   | 'network'

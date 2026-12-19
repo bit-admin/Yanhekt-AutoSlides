@@ -119,13 +119,15 @@ describe('DriveService', () => {
     expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'sign-in' });
     uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('blocked'));
     expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'blocked' });
+    uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('account-blocked'));
+    expect(await service.shortenShare(folder, first[0].id)).toEqual({ ok: false, error: 'account-blocked' });
     uploader.shortenShareUrl.mockRejectedValueOnce(new ApiCredentialError('unavailable'));
     await expect(service.shortenShare(folder, first[0].id)).rejects.toMatchObject({ code: 'unavailable' });
     expect((await service.folderSummary(folder)).shares[0].shortUrl).toBeFalsy();
 
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true, data: { shortUrl: 'https://share.yanhekt.org/v1/s/abc' } });
     expect(await service.shortenShare(folder, first[0].id)).toMatchObject({ ok: true });
-    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(5);
+    expect(uploader.shortenShareUrl).toHaveBeenCalledTimes(6);
     expect((await service.folderSummary(folder)).shares[0].shortUrl).toBe('https://share.yanhekt.org/v1/s/abc');
     expect(await service.shortenShare(folder, 'missing')).toMatchObject({ ok: false, error: 'not-found' });
 

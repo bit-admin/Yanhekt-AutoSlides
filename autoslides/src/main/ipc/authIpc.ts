@@ -12,7 +12,18 @@ import {
 const log = createLogger('AuthIpc');
 
 export function registerAuthIpcHandlers(services: IpcServices): void {
-  const { authService, apiClient, configService, devSsoLab } = services;
+  const { authService, apiClient, apiCredential, configService, devSsoLab } = services;
+
+  // Whether our API blocked the active account (Settings → Authentication).
+  // In memory only; pushed when it may have changed.
+  const accountBlocked = () => apiCredential.isAccountBlocked(configService.getAuthToken());
+  apiCredential.onAccountBlockedChange(() => {
+    const blocked = accountBlocked();
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('auth:accountBlockedUpdate', blocked);
+    }
+  });
+  ipcMain.handle('auth:accountBlocked', async () => accountBlocked());
 
   // Developer → SSO. The lab refuses unless developer mode is on, and pushes
   // its (already redacted) state to every window as the run moves.

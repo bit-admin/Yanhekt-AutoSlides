@@ -629,6 +629,7 @@ if (!cliRun) registerAllIpcHandlers({
   authService,
   yanhe2Service,
   apiClient,
+  apiCredential,
   devApiConsole,
   devSsoLab,
   courseIndex,

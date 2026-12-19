@@ -44,7 +44,7 @@ export function markBuiltinAiAnswered(): void {
 }
 
 /** Runs would use the built-in AI: AI filtering on, LLM classifier, built-in service. */
-const builtinAiInUse = computed(() => {
+export const builtinAiInUse = computed(() => {
   if (configStore.enableAIFiltering === false) return false
   const ai = configStore.aiFiltering
   return (ai?.classifierMode ?? 'llm') === 'llm' && (ai?.serviceType ?? 'builtin') === 'builtin'

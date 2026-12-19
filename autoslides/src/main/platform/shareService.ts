@@ -333,7 +333,7 @@ export class ShareService {
   /**
    * `/api/share<path>` on the API host for the active account. No account,
    * or one whose token Yanhekt refused: {@link ShareAuthError}; no credential
-   * to be had: the {@link ApiCredentialError} (`blocked` or `unavailable`).
+   * to be had: the {@link ApiCredentialError} (`blocked`, `account-blocked` or `unavailable`).
    */
   private async shareFetch(path: string, init: RequestInit = {}): Promise<Response> {
     try {

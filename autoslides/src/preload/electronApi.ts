@@ -163,7 +163,7 @@ export interface AIFilteringResult {
   success: boolean;
   result?: AIClassificationResult | AIBatchClassificationResult;
   error?: string;
-  errorKind?: 'rate_limited' | 'upstream_rate_limited' | 'quota_exceeded' | 'auth_failed' | 'sign_in_required' | 'cloudflare_blocked' | 'timeout' | 'network' | 'service_unavailable' | 'server_error' | 'bad_request' | 'parse_failed' | 'unknown';
+  errorKind?: 'rate_limited' | 'upstream_rate_limited' | 'quota_exceeded' | 'auth_failed' | 'sign_in_required' | 'account_blocked' | 'cloudflare_blocked' | 'timeout' | 'network' | 'service_unavailable' | 'server_error' | 'bad_request' | 'parse_failed' | 'unknown';
   modelUsed?: string;
 }
 
@@ -421,6 +421,9 @@ export interface ElectronAPI {
     getSavedLogin: (badge: string) => Promise<{ username: string; password: string } | null>;
     saveSavedLogin: (badge: string, username: string, password: string) => Promise<SaveSavedLoginResult>;
     forgetSavedLogin: (badge: string) => Promise<void>;
+    /** Whether AutoSlides blocked the active account from its own online services. Not stored. */
+    accountBlocked: () => Promise<boolean>;
+    onAccountBlockedUpdate: (callback: (blocked: boolean) => void) => () => void;
     /** Developer → SSO (developer mode only). State is redacted in main; nothing is stored. */
     devSsoState: () => Promise<DevSsoSnapshot>;
     /** Start a run, replacing any current one. */

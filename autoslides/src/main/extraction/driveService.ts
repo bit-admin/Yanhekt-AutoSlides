@@ -212,7 +212,7 @@ export class DriveService {
     } catch (error) {
       if (error instanceof ApiRateLimitError) return { ok: false, error: 'rate-limited' };
       if (error instanceof Error && error.name === 'ShareAuthError') return { ok: false, error: 'sign-in' };
-      if (error instanceof ApiCredentialError && error.code === 'blocked') return { ok: false, error: 'blocked' };
+      if (error instanceof ApiCredentialError && (error.code === 'blocked' || error.code === 'account-blocked')) return { ok: false, error: error.code };
       throw error;
     }
     const next = { ...share, shortUrl };

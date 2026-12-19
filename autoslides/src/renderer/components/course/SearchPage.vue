@@ -165,8 +165,8 @@
 
       <EmptySetState
         v-else-if="!errorMessage && indexNotice"
-        :title="$t(INDEX_NOTICE_TEXT[indexNotice].title)"
-        :hint="$t(INDEX_NOTICE_TEXT[indexNotice].hint)"
+        :title="indexNoticeText(indexNotice).title"
+        :hint="indexNoticeText(indexNotice).hint"
       />
 
       <EmptySetState v-else-if="!errorMessage && hasSearched && results.length === 0" :title="$t('courses.noResults')" />
@@ -252,6 +252,7 @@ import {
 } from '@features/platform/yanhe2AccountUi'
 import { requestYanhe2CourseOpen } from '@features/yanhe2/useYanhe2Curriculum'
 import { useYanhe2Search } from '@features/yanhe2/useYanhe2Search'
+import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked'
 import SemesterSelect from './SemesterSelect.vue'
 import EmptySetState from '../shell/EmptySetState.vue'
 import PageBanner from '../shell/PageBanner.vue'
@@ -259,7 +260,7 @@ import PageErrorNotice from '../shell/PageErrorNotice.vue'
 import SignedOutPanel from '../shell/SignedOutPanel.vue'
 
 /** What a course index notice says (Settings → General → Search picks the source). */
-const INDEX_NOTICE_TEXT: Record<IndexNotice, { title: string; hint: string }> = {
+const INDEX_NOTICE_TEXT: Record<Exclude<IndexNotice, 'online-account-blocked'>, { title: string; hint: string }> = {
   type: { title: 'searchPage.indexTypeTitle', hint: 'searchPage.indexTypeHint' },
   'local-missing': { title: 'searchPage.indexLocalMissingTitle', hint: 'searchPage.indexLocalMissingHint' },
   'online-term': { title: 'searchPage.indexOnlineTermTitle', hint: 'searchPage.indexOnlineTermHint' },
@@ -271,6 +272,18 @@ const INDEX_NOTICE_TEXT: Record<IndexNotice, { title: string; hint: string }> = 
 
 const { t } = useI18n()
 const { isLoggedIn } = useAuth()
+
+function indexNoticeText(notice: IndexNotice): { title: string; hint: string } {
+  // English only, like the other lines about a blocked account.
+  if (notice === 'online-account-blocked') {
+    return {
+      title: ACCOUNT_BLOCKED_TEXT,
+      hint: 'You can still search the course index on this computer (Settings → General → Search).',
+    }
+  }
+  const { title, hint } = INDEX_NOTICE_TEXT[notice]
+  return { title: t(title), hint: t(hint) }
+}
 
 const {
   keyword,

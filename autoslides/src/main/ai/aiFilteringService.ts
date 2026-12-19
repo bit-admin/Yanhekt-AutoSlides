@@ -1,3 +1,4 @@
+import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked';
 import { API_PATHS } from '@common/serviceUrls';
 import { ConfigService, MODELSCOPE_API_BASE_URL } from '@main/platform/configService';
 import { ApiCredentialError, type ApiCredentialErrorCode, type ApiCredentialService } from '@main/platform/apiCredential';
@@ -39,8 +40,8 @@ export interface AIFilteringResult {
   // currently treats error results by leaving images classified as 'slide'. Route
   // `errorKind` through a session notification channel + surface in Results View
   // when we add the proper error-display system.
-  /** The transport's kind, or `sign_in_required` when the built-in AI has no sign-in to use (none, or Yanhekt refused it). */
-  errorKind?: LLMError['kind'] | 'sign_in_required';
+  /** The transport's kind, or `sign_in_required` when the built-in AI has no sign-in to use (none, or Yanhekt refused it), `account_blocked` when AutoSlides blocked the account. */
+  errorKind?: LLMError['kind'] | 'sign_in_required' | 'account_blocked';
   modelUsed?: string;
 }
 
@@ -49,7 +50,7 @@ const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 
 /** No credential for the built-in AI: signed out or refused, blocked, or the API could not issue one. */
 class BuiltinCredentialError extends Error {
-  constructor(message: string, readonly kind: 'sign_in_required' | 'cloudflare_blocked' | 'network') {
+  constructor(message: string, readonly kind: 'sign_in_required' | 'cloudflare_blocked' | 'account_blocked' | 'network') {
     super(message);
   }
 }
@@ -58,6 +59,7 @@ const BUILTIN_CREDENTIAL_ERRORS: Record<ApiCredentialErrorCode, { kind: BuiltinC
   'signed-out': { kind: 'sign_in_required', message: 'Not signed in' },
   rejected: { kind: 'sign_in_required', message: 'Yanhekt did not accept this sign-in; sign in again' },
   blocked: { kind: 'cloudflare_blocked', message: 'The built-in AI was blocked, often by a proxy or VPN' },
+  'account-blocked': { kind: 'account_blocked', message: ACCOUNT_BLOCKED_TEXT },
   unavailable: { kind: 'network', message: 'The built-in AI could not be reached' },
 };
 
@@ -215,7 +217,8 @@ export class AIFilteringService {
 
   /**
    * Run one completion for a classify call: headers, model chain, and for the
-   * built-in AI one new credential and one retry on 401 `credential-required`.
+   * built-in AI one new credential and one retry on 401 `credential-required`
+   * or 403 `blocked` (the account was blocked after the credential was issued).
    * An `ai_paused` answer drops the cached model info, so the next look sees
    * the pause.
    */
@@ -252,13 +255,19 @@ export class AIFilteringService {
 
     let result = await run(auth.headers, auth.apiKey);
     if (
-      ctx.providerId === 'builtin' && token && !result.ok &&
-      result.error.status === 401 && result.error.code === 'credential-required'
+      ctx.providerId === 'builtin' && token && !result.ok && (
+        (result.error.status === 401 && result.error.code === 'credential-required') ||
+        (result.error.status === 403 && result.error.code === 'blocked')
+      )
     ) {
+      const accountBlocked = result.error.status === 403;
       log.info('Built-in AI refused the credential; asking for a new one');
       const credential = await this.credentials.refresh(token);
       if (credential) {
         result = await run({ ...auth.headers, Authorization: `Bearer ${credential}` }, credential);
+      } else if (accountBlocked) {
+        const { kind, message } = BUILTIN_CREDENTIAL_ERRORS['account-blocked'];
+        return { success: false, error: message, errorKind: kind };
       }
     }
     if (!result.ok && result.error.kind === 'ai_paused') {

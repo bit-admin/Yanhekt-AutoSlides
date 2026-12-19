@@ -112,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { localeTag } from '@shared/i18n'
@@ -208,7 +209,7 @@ const shorten = async () => {
       log.warn('Shorten failed', result.error, result.message)
       await window.electronAPI.dialog.showMessageBox({
         type: 'info',
-        message: t(SHORTEN_ERROR_TEXT[result.error] ?? 'drive.shortenFailed'),
+        message: result.error === 'account-blocked' ? ACCOUNT_BLOCKED_TEXT : t(SHORTEN_ERROR_TEXT[result.error] ?? 'drive.shortenFailed'),
         buttons: [t('lectureOutputs.ok')],
       })
     }

@@ -17,10 +17,11 @@ const FAILURE_HOLD_MS = 30_000;
 /**
  * Why no request could be sent: no token; the token was refused (Yanhekt said
  * it is not valid, or the API found it malformed); the API answered with a
- * block or challenge page instead of JSON; or no credential could be had
- * (no answer, or one that was not a credential).
+ * block or challenge page instead of JSON (`blocked`, often a proxy or VPN);
+ * the API said it does not serve this account (`account-blocked`); or no
+ * credential could be had (no answer, or one that was not a credential).
  */
-export type ApiCredentialErrorCode = 'signed-out' | 'rejected' | 'blocked' | 'unavailable';
+export type ApiCredentialErrorCode = 'signed-out' | 'rejected' | 'blocked' | 'account-blocked' | 'unavailable';
 
 export class ApiCredentialError extends Error {
   constructor(readonly code: ApiCredentialErrorCode) {
@@ -84,10 +85,10 @@ export interface ApiFetchInit extends RequestInit {
 export interface ApiRequester {
   /**
    * `path` (from `/`) on the API host, with the credential for `token`, the app
-   * User-Agent and the client header. A 401 `credential-required` gets one new
-   * credential and one retry. Resolves for any other status; rejects with
-   * {@link ApiCredentialError} when no credential can be had (a blocked or
-   * unavailable answer is believed for 30 s, so nothing is asked meanwhile),
+   * User-Agent and the client header. A 401 `credential-required` or a 403
+   * `blocked` gets one new credential and one retry. Resolves for any other status; rejects with
+   * {@link ApiCredentialError} when no credential can be had (a blocked,
+   * account-blocked or unavailable answer is believed for 30 s, so nothing is asked meanwhile),
    * {@link ApiRateLimitError} on a 429 (and, without sending, for the same
    * kind of request until its `Retry-After` has passed), or as `httpFetch`
    * does when no answer came.
@@ -99,6 +100,7 @@ type Outcome =
   | { kind: 'ok'; credential: string; expiresAt: number }
   | { kind: 'rejected' }
   | { kind: 'blocked' }
+  | { kind: 'account-blocked' }
   | { kind: 'unavailable' };
 
 type Failure = Exclude<Outcome, { kind: 'ok' }>;
@@ -117,15 +119,21 @@ export interface ApiCredentialDeps {
  * Made sure of on every successful token check and before each API call
  * ({@link credentialFor}: a held one with 10 minutes left is reused); asked
  * for anew only when an API refuses it ({@link refresh}). Requests for one
- * token share a single flight. A blocked or unavailable answer is held for
- * 30 s per token, so a down API or a challenge page costs one verify-token
- * call, not one per request.
+ * token share a single flight. A blocked, account-blocked or unavailable
+ * answer is held for 30 s per token, so a down API or a challenge page costs
+ * one verify-token call, not one per request.
+ *
+ * Whether the API blocked a token's account is kept beside the credentials
+ * ({@link isAccountBlocked}), in memory only too.
  */
 export class ApiCredentialService implements ApiRequester {
   private readonly entries = new Map<string, { credential: string; expiresAt: number }>();
   private readonly inflight = new Map<string, Promise<Outcome>>();
   /** token → the last blocked/unavailable answer and when it stops being believed (ms). */
   private readonly failedUntil = new Map<string, { outcome: Failure; until: number }>();
+  /** Tokens whose account the API said it blocked, until it answers otherwise. */
+  private readonly blockedAccounts = new Set<string>();
+  private readonly blockedListeners: Array<() => void> = [];
   /** `token \n kind` → when its 429 wait ends (ms). */
   private readonly heldUntil = new Map<string, number>();
   /**
@@ -165,6 +173,23 @@ export class ApiCredentialService implements ApiRequester {
     return outcome.kind === 'ok' ? outcome.credential : null;
   }
 
+  /** Whether the API's last clear answer for `token` was that its account is blocked. */
+  isAccountBlocked(token: string | null): boolean {
+    return token !== null && this.blockedAccounts.has(token);
+  }
+
+  /** Called when {@link isAccountBlocked} may have changed: a new answer, or another active token. */
+  onAccountBlockedChange(listener: () => void): void {
+    this.blockedListeners.push(listener);
+  }
+
+  private setAccountBlocked(token: string, blocked: boolean): void {
+    if (this.blockedAccounts.has(token) === blocked) return;
+    if (blocked) this.blockedAccounts.add(token);
+    else this.blockedAccounts.delete(token);
+    for (const listener of this.blockedListeners) listener();
+  }
+
   /**
    * The active token changed (sign-in, switch, sign-out, account removed):
    * drop every credential but the new token's.
@@ -181,6 +206,10 @@ export class ApiCredentialService implements ApiRequester {
     for (const key of [...this.failedUntil.keys()]) {
       if (key !== token) this.failedUntil.delete(key);
     }
+    for (const key of [...this.blockedAccounts]) {
+      if (key !== token) this.blockedAccounts.delete(key);
+    }
+    for (const listener of this.blockedListeners) listener();
   }
 
   async apiFetch(token: string | null | undefined, path: string, init: ApiFetchInit = {}): Promise<Response> {
@@ -194,7 +223,7 @@ export class ApiCredentialService implements ApiRequester {
     if (first.kind !== 'ok') throw new ApiCredentialError(first.kind);
 
     let res = await this.send(first.credential, path, init);
-    if (await isCredentialRequired(res)) {
+    if (await isCredentialRefused(res)) {
       log.debug('API credential refused; asking for a new one');
       const second = await this.request(token);
       if (second.kind !== 'ok') throw new ApiCredentialError(second.kind);
@@ -233,7 +262,7 @@ export class ApiCredentialService implements ApiRequester {
 
   /**
    * One verify-token call per token at a time; later callers join it. A
-   * blocked or unavailable answer is given again, unasked, for 30 s.
+   * blocked, account-blocked or unavailable answer is given again, unasked, for 30 s.
    */
   private request(token: string): Promise<Outcome> {
     const failed = this.failedUntil.get(token);
@@ -249,9 +278,13 @@ export class ApiCredentialService implements ApiRequester {
         const keep = epoch === this.retainEpoch || token === this.retained;
         if (!keep) return outcome;
         if (outcome.kind === 'ok') this.entries.set(token, { credential: outcome.credential, expiresAt: outcome.expiresAt });
-        if (outcome.kind === 'rejected') this.entries.delete(token);
-        if (outcome.kind === 'blocked' || outcome.kind === 'unavailable') {
+        if (outcome.kind === 'rejected' || outcome.kind === 'account-blocked') this.entries.delete(token);
+        if (outcome.kind !== 'ok' && outcome.kind !== 'rejected') {
           this.failedUntil.set(token, { outcome, until: this.now() + FAILURE_HOLD_MS });
+        }
+        // A challenge page or no answer says nothing about the account.
+        if (outcome.kind !== 'blocked' && outcome.kind !== 'unavailable') {
+          this.setAccountBlocked(token, outcome.kind === 'account-blocked');
         }
         return outcome;
       })
@@ -272,13 +305,17 @@ export class ApiCredentialService implements ApiRequester {
       log.warn('Credential request failed:', error instanceof Error ? error.message : String(error));
       return { kind: 'unavailable' };
     }
-    type Answer = { valid?: unknown; credential?: unknown; expiresAt?: unknown; error?: unknown };
+    type Answer = { valid?: unknown; credential?: unknown; expiresAt?: unknown; blocked?: unknown; error?: unknown };
     let body: Answer | null;
     const text = await res.text().catch(() => '');
     try {
       body = JSON.parse(text) as Answer | null;
     } catch {
       body = null;
+    }
+    if (res.ok && body?.valid === false && body.blocked === true) {
+      log.warn('The API does not serve this account');
+      return { kind: 'account-blocked' };
     }
     // Yanhekt said the token is not valid, or the API found it malformed.
     if ((res.ok && body?.valid === false) || (res.status === 400 && body?.error === 'bad-token')) {
@@ -308,12 +345,16 @@ function isBlockPage(res: Response, text: string): boolean {
   return head.startsWith('<!doctype') || head.startsWith('<html') || head.includes('just a moment');
 }
 
-/** The API's one 401: `{ error: "credential-required" }`. */
-async function isCredentialRequired(res: Response): Promise<boolean> {
-  if (res.status !== 401) return false;
+/**
+ * The API did not take the credential: its one 401 `{ error: "credential-required" }`,
+ * or 403 `{ error: "blocked" }` when the account was blocked after the
+ * credential was issued (asking for a new one then says so).
+ */
+async function isCredentialRefused(res: Response): Promise<boolean> {
+  if (res.status !== 401 && res.status !== 403) return false;
   try {
     const body = (await res.clone().json()) as { error?: unknown };
-    return body?.error === 'credential-required';
+    return body?.error === (res.status === 401 ? 'credential-required' : 'blocked');
   } catch {
     return false;
   }

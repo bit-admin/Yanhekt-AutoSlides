@@ -761,6 +761,8 @@ flowchart LR
 
 ### 开发者指南
 
+提交 PR 前请先阅读[贡献指南](CONTRIBUTING.md)。
+
 **桌面**（`autoslides/`）：
 
 ```bash
@@ -815,6 +817,8 @@ node scripts/check-drift.mjs --update   # 移植完成（或有意保持分叉�
 - **问题反馈**：[GitHub Issues](https://github.com/bit-admin/Yanhekt-AutoSlides/issues)
 
 应用内也可以从用户菜单的 `反馈问题` 加入 QQ 群、发送邮件或提交问题。反馈问题时请附上日志文件（`设置 > 一般 > 打开日志文件夹`）。
+
+提交 issue 或 PR 前请先阅读[贡献指南](CONTRIBUTING.md)：为清楚区分 AI 和真人，AI 生成的内容请用英文，中文留给你自己写的内容；具体课程等不想公开的信息，请通过 QQ 群或邮件发给我们。
 
 ---
 
