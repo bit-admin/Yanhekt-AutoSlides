@@ -10,9 +10,15 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@shared/utils/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@shared/processing', () => ({ slideExtractionManager: { run: h.run, remove: vi.fn() } }))
-vi.mock('@shared/services/ssimThresholdService', () => ({ ssimThresholdService: { setCurrentClassrooms: vi.fn() } }))
+vi.mock('@shared/services/ssimThresholdService', () => ({
+  SSIM_PRESET_VALUES: { normal: 0.9987 },
+  ssimThresholdService: {
+    setCurrentClassrooms: vi.fn(),
+    getThresholdValue: (_preset: string, rooms: { name: string }[]) => (rooms.some((r) => r.name.includes('综教')) ? 0.998 : 0.9987),
+  },
+}))
 vi.mock('@shared/services/slideMetadataClient', () => ({ recordRecordedExtraction: h.record }))
-vi.mock('@shared/services/configStore', () => ({ configStore: { outputDirectory: '/out', slideExtraction: { ssimThreshold: 0.999 } } }))
+vi.mock('@shared/services/configStore', () => ({ configStore: { outputDirectory: '/out', slideExtraction: { ssimPresetMode: 'adaptive', ssimThreshold: 0.999 } } }))
 vi.mock('@features/course/liveSessionIds', () => ({
   knownLiveCourseNumber: vi.fn(), rememberLiveSessionId: vi.fn(), resolveLiveSessionId: vi.fn(),
 }))
@@ -86,6 +92,16 @@ describe('useSlideExtraction with a looked-up lecture', () => {
     await switchTo(e, true)
     expect(e.extractedSlides.value).toHaveLength(0)
     expect(h.run.mock.lastCall?.[0]).toMatchObject({ mode: 'recorded' })
+  })
+
+  it('runs with the threshold of its own classrooms and records that one, not the stored one', async () => {
+    const threshold = () => (h.run.mock.lastCall?.[0] as { settings: { ssimThreshold: number } }).settings.ssimThreshold
+    await switchTo(extraction({ value: 'recorded' }, async () => ({ ...RECORDED, source: { classrooms: ['综教B101'] } })), true)
+    expect(threshold()).toBe(0.998)
+    expect(h.record).toHaveBeenLastCalledWith(expect.objectContaining({ ssimThreshold: 0.998 }))
+    await switchTo(extraction({ value: 'recorded' }, async () => RECORDED), true)
+    expect(threshold()).toBe(0.9987)
+    expect(h.record).toHaveBeenLastCalledWith(expect.objectContaining({ ssimThreshold: 0.9987 }))
   })
 
   it('does not run when switched off during the lookup', async () => {

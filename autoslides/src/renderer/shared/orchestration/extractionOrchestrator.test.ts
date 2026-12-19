@@ -8,7 +8,12 @@ const pp = vi.hoisted(() => ({
 }))
 
 vi.mock('@shared/services/postProcessingService', () => ({ PostProcessingService: pp }))
-vi.mock('@shared/services/configStore', () => ({ configStore: { slideExtraction: { enablePngColorReduction: false } } }))
+const store = vi.hoisted(() => ({
+  outputDirectory: '/out',
+  qtExtractor: { autoRunAfterDownload: true, autoPostProcessAfter: true },
+  slideExtraction: {} as Record<string, unknown>,
+}))
+vi.mock('@shared/services/configStore', () => ({ configStore: store }))
 vi.mock('@shared/services/slideMetadataClient', () => ({ recordRecordedExtraction: async () => {} }))
 vi.mock('@shared/services/slideTimelineClient', () => ({ ensureRecordedHostFields: async () => {} }))
 vi.mock('@shared/utils/logger', () => ({ createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }))
@@ -23,6 +28,8 @@ const listSlides = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
+  store.qtExtractor = { autoRunAfterDownload: true, autoPostProcessAfter: true }
+  store.slideExtraction = { ssimPresetMode: 'custom', ssimThreshold: 0.99, enablePngColorReduction: false }
   runExtraction.mockResolvedValue({ success: true, slideCount: 1, slidesDir: '/out/slides_a' })
   listSlides.mockImplementation(() => new Promise<string[]>((resolve) => { releaseList = resolve }))
   vi.stubGlobal('window', {
@@ -46,12 +53,6 @@ const makeItem = (): DownloadItem =>
     videoType: 'screen',
     status: 'completed',
     extractionStatus: 'pending',
-    autoPostProcessAfter: true,
-    ssimThreshold: 0.99,
-    extractionEnableDownsampling: true,
-    extractionDownsampleWidth: 480,
-    extractionDownsampleHeight: 270,
-    extractorOutputDir: '/out',
   }) as unknown as DownloadItem
 
 const runOne = (orchestrator: ExtractionOrchestrator, item: DownloadItem) =>
@@ -146,5 +147,48 @@ describe('the extraction worker', () => {
 
     expect(failed.extractionStatus).toBe('cancelled')
     expect(running.extractionStatus).toBe('pending')
+  })
+})
+
+describe('settings saved while a download waits for its extraction', () => {
+  it('are the ones the extraction runs with', async () => {
+    const orchestrator = new ExtractionOrchestrator()
+    const item = makeItem()
+    orchestrator.setJobProvider(() => [item])
+    store.slideExtraction = { ssimPresetMode: 'strict', ssimThreshold: 0.99, enablePngColorReduction: false, downsampleWidth: 640, downsampleHeight: 360 }
+    const run = runOne(orchestrator, item)
+    // Too late for this one.
+    store.slideExtraction = { ssimPresetMode: 'loose', ssimThreshold: 0.99, enablePngColorReduction: true }
+    await settle()
+    releaseList(['Slide_1.png'])
+    await run
+    expect(runExtraction).toHaveBeenCalledWith('item-1', '/out/a.mp4', '/out', expect.objectContaining({
+      ssimThreshold: 0.999, downsampleWidth: 640, downsampleHeight: 360,
+    }))
+    expect(item.extractionStatus).toBe('post_processing')
+  })
+
+  it('decide on post-processing when the extraction ends, as the switch stands then', async () => {
+    const orchestrator = new ExtractionOrchestrator()
+    const item = makeItem()
+    orchestrator.setJobProvider(() => [item])
+    const run = runOne(orchestrator, item)
+    store.qtExtractor = { autoRunAfterDownload: true, autoPostProcessAfter: false }
+    await run
+    expect(item.extractionStatus).toBe('completed')
+    expect(pp.addJob).not.toHaveBeenCalled()
+  })
+
+  it('do not add or drop the extraction of a row already in the list', async () => {
+    const orchestrator = new ExtractionOrchestrator()
+    orchestrator.applyExtractorStatus({ ok: true, path: '', resolvedPath: '/bin/x' })
+    const queued = { ...makeItem(), status: 'queued', extractionStatus: undefined } as DownloadItem
+    await orchestrator.markPendingIfApplicable(queued)
+    expect(queued.extractionStatus).toBe('pending')
+    store.qtExtractor = { autoRunAfterDownload: false, autoPostProcessAfter: true }
+    expect(await orchestrator.planFor(queued)).toEqual({ willExtract: true, postProcess: true })
+    const later = { ...makeItem(), status: 'queued', extractionStatus: undefined } as DownloadItem
+    await orchestrator.markPendingIfApplicable(later)
+    expect(later.extractionStatus).toBeUndefined()
   })
 })

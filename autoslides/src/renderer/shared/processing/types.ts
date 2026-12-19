@@ -11,7 +11,9 @@ export type SlideExtractionMode = 'live' | 'recorded';
 export type SlideSourceMode = 'video' | 'pushed';
 export type VerificationState = 'none' | 'verifying';
 
-export interface SlideExtractionConfig {
+/** What an extraction runs with, fixed when it starts (`stepSettings.readExtractionSettings`). */
+export interface ExtractionSettings {
+  /** At 1x; a faster video is checked more often. */
   checkInterval: number;
   enableDoubleVerification: boolean;
   verificationCount: number;
@@ -19,6 +21,8 @@ export interface SlideExtractionConfig {
   enableDownsampling: boolean;
   downsampleWidth: number;
   downsampleHeight: number;
+  /** Write indexed (128-colour) PNGs. */
+  reducePngColors: boolean;
 }
 
 export interface ExtractedSlide {
@@ -55,8 +59,8 @@ export interface SlideExtractionInput {
   outputPath: string | null;
   courseInfo?: CourseInfo;
   initialPlaybackRate?: number;
-  classrooms?: { name: string }[] | null;
-  configOverrides?: Partial<SlideExtractionConfig>;
+  /** Used for the whole run; settings saved meanwhile apply to the next one. */
+  settings: ExtractionSettings;
   /**
    * Direct accessor for the `<video>` element to capture from (sourceMode
    * `video` only). Preferred over the global-DOM selector lookup so that
@@ -94,6 +98,5 @@ export interface SlideExtractionHandle {
   getExtractedSlides(): ExtractedSlide[];
   clearSlides(): void;
   getOutputPath(): string | null;
-  reloadConfig(): Promise<void>;
   destroy(): void;
 }

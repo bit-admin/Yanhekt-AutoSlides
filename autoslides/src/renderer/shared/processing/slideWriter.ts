@@ -14,6 +14,7 @@ const log = createLogger('SlideWriter');
 export interface SaveSlideOptions {
   outputPath: string | null;
   courseInfo: CourseInfo | null;
+  reducePngColors: boolean;
 }
 
 export interface SaveSlideResult {
@@ -43,7 +44,7 @@ export async function saveSlide(imageData: ImageData, options: SaveSlideOptions)
 
     let fileWritten = false;
     if (options.outputPath) {
-      fileWritten = await writeToDisk(canvas, options.outputPath, filename);
+      fileWritten = await writeToDisk(canvas, options.outputPath, filename, options.reducePngColors);
     }
 
     log.debug(`Slide saved: ${filename}`);
@@ -64,7 +65,7 @@ function buildFilename(mode: CourseInfo['mode'] | undefined): string {
   return `Slide_${Date.now()}`;
 }
 
-function writeToDisk(canvas: HTMLCanvasElement, outputPath: string, filename: string): Promise<boolean> {
+function writeToDisk(canvas: HTMLCanvasElement, outputPath: string, filename: string, reducePngColors: boolean): Promise<boolean> {
   return new Promise(resolve => {
     try {
       canvas.toBlob(async blob => {
@@ -75,8 +76,7 @@ function writeToDisk(canvas: HTMLCanvasElement, outputPath: string, filename: st
         try {
           const arrayBuffer = await blob.arrayBuffer();
           const buffer = new Uint8Array(arrayBuffer);
-          await (window as { electronAPI?: { slideExtraction?: { saveSlide?: (p: string, n: string, b: Uint8Array) => Promise<unknown> } } })
-            .electronAPI?.slideExtraction?.saveSlide?.(outputPath, `${filename}.png`, buffer);
+          await window.electronAPI?.slideExtraction?.saveSlide?.(outputPath, `${filename}.png`, buffer, reducePngColors);
           log.debug(`Slide saved to file: ${outputPath}/${filename}.png`);
           resolve(true);
         } catch (fileError) {

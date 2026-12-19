@@ -873,7 +873,6 @@ const taskQueue = useTaskQueue({
   isRetrying: videoPlayerComposable.isRetrying,
   retryMessage: videoPlayerComposable.retryMessage,
   emptyStreamTypes: videoPlayerComposable.emptyStreamTypes,
-  autoPostProcessing: postProcessing.autoPostProcessing,
   switchStream: videoPlayerComposable.switchStream,
   toggleSlideExtraction: slideExtraction.toggleSlideExtraction,
   resetErrorCounters: videoPlayerComposable.resetErrorCounters
@@ -1670,8 +1669,6 @@ onMounted(async () => {
 
   // Load config
   await videoPlayerComposable.initConfig()
-  await taskQueue.initConfig()
-  await postProcessing.initConfig()
   await performanceOptimization.initConfig()
   await loadShowMorePlaybackSpeedConfig()
   ensureCurrentPlaybackRateVisible()

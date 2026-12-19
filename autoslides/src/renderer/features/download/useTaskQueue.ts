@@ -5,6 +5,7 @@ import type { SlideExtractionHandle } from '@shared/processing'
 import type { PlaybackData } from '@features/video/useVideoPlayer'
 import type Hls from 'hls.js'
 import { configStore } from '@shared/services/configStore'
+import { readTaskSpeed } from '@shared/services/stepSettings'
 import { formatEmptyRecording } from '@common/recordingProblems'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('DownloadTaskQueue');
@@ -27,7 +28,6 @@ export interface UseTaskQueueOptions {
   retryMessage: Ref<string>
   /** Streams the player found to hold no video; a task needs the screen one. */
   emptyStreamTypes: Ref<string[]>
-  autoPostProcessing: Ref<boolean>
   switchStream: () => Promise<void>
   toggleSlideExtraction: () => Promise<void>
   resetErrorCounters: () => void
@@ -37,7 +37,6 @@ export interface UseTaskQueueReturn {
   // State
   currentTaskId: Ref<string | null>
   isTaskMode: Ref<boolean>
-  taskSpeed: Ref<number>
   taskCompletionInProgress: Ref<string | null>
 
   // Computed
@@ -57,7 +56,6 @@ export interface UseTaskQueueReturn {
   cleanupTaskState: () => void
   setupEventListeners: () => void
   removeEventListeners: () => void
-  initConfig: () => Promise<void>
 }
 
 export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
@@ -78,7 +76,6 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
     isRetrying,
     retryMessage,
     emptyStreamTypes,
-    autoPostProcessing: _autoPostProcessing, // No longer used - config is checked directly
     switchStream,
     toggleSlideExtraction,
     resetErrorCounters
@@ -87,7 +84,6 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
   // State
   const currentTaskId = ref<string | null>(null)
   const isTaskMode = ref(false)
-  const taskSpeed = ref(16)
   const taskCompletionInProgress = ref<string | null>(null)
 
   // Track last reported progress
@@ -220,11 +216,13 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
       await waitForVideoReady(signal)
       if (signal?.aborted) return
 
+      // Read at each start, so a task paused and started again takes a changed speed.
+      const taskSpeed = readTaskSpeed()
       // Set task speed for playback rate (only for recorded mode)
       if (videoPlayer.value && mode === 'recorded') {
-        currentPlaybackRate.value = taskSpeed.value
-        videoPlayer.value.playbackRate = taskSpeed.value
-        log.debug('Set task playback rate to:', taskSpeed.value)
+        currentPlaybackRate.value = taskSpeed
+        videoPlayer.value.playbackRate = taskSpeed
+        log.debug('Set task playback rate to:', taskSpeed)
       }
 
       // Initialize slide extraction if not already enabled
@@ -244,7 +242,7 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
 
       // Update slide extractor with task speed
       if (slideExtractorInstance.value) {
-        slideExtractorInstance.value.setPlaybackRate(taskSpeed.value)
+        slideExtractorInstance.value.setPlaybackRate(taskSpeed)
       }
 
       // Auto-play the video if not already playing
@@ -348,12 +346,13 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
 
       await waitForVideoReady()
 
+      const taskSpeed = readTaskSpeed()
       if (videoPlayer.value && mode === 'recorded') {
-        currentPlaybackRate.value = taskSpeed.value
-        videoPlayer.value.playbackRate = taskSpeed.value
+        currentPlaybackRate.value = taskSpeed
+        videoPlayer.value.playbackRate = taskSpeed
 
         if (slideExtractorInstance.value) {
-          slideExtractorInstance.value.setPlaybackRate(taskSpeed.value)
+          slideExtractorInstance.value.setPlaybackRate(taskSpeed)
         }
       }
 
@@ -454,9 +453,7 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
 
     // Get slide extraction info for post-processing (non-blocking)
     // Check config directly to ensure we respect the latest setting value
-    const config = configStore
-    const autoPostProcessingEnabled = config.autoPostProcessing !== undefined ? config.autoPostProcessing : true
-    if (autoPostProcessingEnabled && isSlideExtractionEnabled.value && extractedSlides.value.length > 0) {
+    if (configStore.autoPostProcessing !== false && isSlideExtractionEnabled.value && extractedSlides.value.length > 0) {
       log.debug('Auto post-processing enabled, queuing post-processing for task:', taskId)
       try {
         // Get output path from slide extractor
@@ -570,20 +567,10 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
     }
   }
 
-  const initConfig = async () => {
-    try {
-      const config = configStore
-      taskSpeed.value = config.taskSpeed || 16
-    } catch (configError) {
-      log.error('Failed to load task queue config:', configError)
-    }
-  }
-
   return {
     // State
     currentTaskId,
     isTaskMode,
-    taskSpeed,
     taskCompletionInProgress,
 
     // Computed
@@ -602,7 +589,6 @@ export function useTaskQueue(options: UseTaskQueueOptions): UseTaskQueueReturn {
     handleTaskError,
     cleanupTaskState,
     setupEventListeners,
-    removeEventListeners,
-    initConfig
+    removeEventListeners
   }
 }

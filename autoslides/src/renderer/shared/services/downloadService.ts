@@ -80,12 +80,6 @@ export interface DownloadItem {
   extractionError?: string
   videoFilePath?: string
   slidesDir?: string
-  ssimThreshold?: number
-  extractionEnableDownsampling?: boolean
-  extractionDownsampleWidth?: number
-  extractionDownsampleHeight?: number
-  autoPostProcessAfter?: boolean
-  extractorOutputDir?: string
   postProcessJobId?: string
 }
 

@@ -3,26 +3,19 @@ import { tokenManager } from '@shared/services/authService'
 import type { ExtractedSlide, SlideExtractionHandle } from '@shared/processing'
 import { PostProcessingPipeline } from '@shared/postProcessing/pipeline'
 import { createSlideExtractionDataSource } from '@shared/postProcessing/imageSources'
-import {
-  classifyMultipleImages,
-  classifySingleImage,
-} from '@features/ai/slideClassificationService'
+import { createClassifier } from '@features/ai/slideClassificationService'
 import { createInPlaceAutoCropper } from '@shared/autoCrop'
-import { configStore } from '@shared/services/configStore'
 import { builtinAiInUse } from '@shared/services/builtinAiStatus'
-import { resolveRendererAIRequestSettings } from '@shared/services/builtinRequestSettings'
+import { readPostProcessingSettings } from '@shared/services/stepSettings'
 import {
   failureToBanner,
   parseBannerError,
   type BannerError
 } from '@shared/postProcessing/errorModel'
 import type {
-  PostProcessingConfig,
   PostProcessingProgress,
   TrashReason
 } from '@shared/postProcessing/types'
-import { duplicateSSIMCheckFrom, filterEnabledExclusionItems } from '@shared/postProcessing/types'
-import { readExtractionSsimThreshold } from '@shared/services/slideMetadataClient'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('DownloadPostProcessing');
 
@@ -66,15 +59,10 @@ export interface UsePostProcessingReturn {
   isPostProcessing: Ref<boolean>
   postProcessStatus: Ref<PostProcessStatus>
   aiFilteringError: Ref<AIFilteringError>
-  enableAIFiltering: Ref<boolean>
-  autoPostProcessing: Ref<boolean>
-  autoPostProcessingLive: Ref<boolean>
-  aiBatchSize: Ref<number>
 
   executePostProcessing: (showResultDialog?: boolean) => Promise<void>
   parseAIError: (error: unknown) => AIFilteringError
   dismissAIError: () => void
-  initConfig: () => Promise<void>
 }
 
 export function usePostProcessing(options: UsePostProcessingOptions): UsePostProcessingReturn {
@@ -86,12 +74,6 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
   const pendingAIPhase = ref(false)
   const postProcessStatus = ref<PostProcessStatus>(freshStatus(0))
   const aiFilteringError = ref<AIFilteringError>({ type: 'none' })
-  const enableAIFiltering = ref(true)
-  const autoPostProcessing = ref(true)
-  const autoPostProcessingLive = ref(true)
-  const aiBatchSize = ref(4)
-  const aiImageResizeWidth = ref(768)
-  const aiImageResizeHeight = ref(432)
 
   function freshStatus(total: number): PostProcessStatus {
     return {
@@ -149,46 +131,6 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
     }
   }
 
-  // Build the PostProcessingConfig used by the pipeline. `aiOnly=true` disables
-  // the pHash phases — used for the re-run pass when pendingAIPhase was set.
-  // `auto=true` (per-slide watch trigger) uses batchSize 1 so each new slide gets
-  // a snappy single-image verdict; manual runs batch at the configured size.
-  const buildConfig = async (
-    aiOnly: boolean,
-    auto: boolean,
-    outputPath: string,
-  ): Promise<PostProcessingConfig> => {
-    const slideConfig = await window.electronAPI.config?.getSlideExtractionConfig?.()
-    if (!slideConfig) throw new Error('Failed to get slide extraction configuration')
-
-    const enableAI = await window.electronAPI.config?.getEnableAIFiltering?.() ?? true
-    const distinguishMaybeSlide =
-      (await window.electronAPI.config?.getDistinguishMaybeSlide?.()) !== false
-    const enableAutoCropAIFilteredEdit =
-      (await window.electronAPI.config?.getAutoCropAIFilteredEdit?.()) !== false
-    const enableDedupAfterAutoCropAIFilteredEdit =
-      (await window.electronAPI.config?.getDedupAfterAutoCropAIFilteredEdit?.()) !== false
-    const aiConfig = await window.electronAPI.config?.getAIFilteringConfig?.()
-    const exclusionList = filterEnabledExclusionItems(slideConfig.pHashExclusionList || [])
-
-    return {
-      pHashThreshold: slideConfig.pHashThreshold || 10,
-      duplicateSSIMCheck: aiOnly
-        ? undefined
-        : duplicateSSIMCheckFrom(slideConfig, await readExtractionSsimThreshold(outputPath)),
-      enableDuplicateRemoval: !aiOnly && slideConfig.enableDuplicateRemoval !== false,
-      enableExclusionList: !aiOnly && slideConfig.enableExclusionList !== false,
-      enableAIFiltering: enableAI,
-      distinguishMaybeSlide,
-      enableAutoCropAIFilteredEdit,
-      enableDedupAfterAutoCropAIFilteredEdit,
-      exclusionList,
-      aiBatchSize: auto ? 1 : resolveRendererAIRequestSettings(aiConfig?.serviceType, aiConfig).batchSize,
-      aiImageResizeWidth: aiConfig?.imageResizeWidth || aiImageResizeWidth.value,
-      aiImageResizeHeight: aiConfig?.imageResizeHeight || aiImageResizeHeight.value
-    }
-  }
-
   async function bufferToDataUrl(buffer: Uint8Array): Promise<string> {
     const blob = new Blob([buffer as BlobPart], { type: 'image/png' })
     return new Promise((resolve, reject) => {
@@ -224,16 +166,13 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
     }
     if (imageFiles.length === 0) return
 
-    const config = await buildConfig(aiOnly, auto, outputPath)
+    // Each pass is a run of its own: it takes the settings as they are now.
+    const { config, classifier, autoCrop } = await readPostProcessingSettings(outputPath, { aiOnly, oneByOne: auto })
     const dataSource = createSlideExtractionDataSource(outputPath)
     const token = tokenManager.getToken() || undefined
     const removedThisPass: string[] = []
 
-    const shouldAutoCrop =
-      config.enableAIFiltering &&
-      config.distinguishMaybeSlide &&
-      config.enableAutoCropAIFilteredEdit
-    const cropper = shouldAutoCrop ? createInPlaceAutoCropper() : null
+    const cropper = autoCrop ? createInPlaceAutoCropper(autoCrop) : null
 
     try {
       const result = await PostProcessingPipeline.run(
@@ -247,10 +186,7 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
         dataSource,
         {
           onProgress: mirrorProgress,
-          classifier: {
-            classifyMultipleImages,
-            classifySingleImage,
-          },
+          classifier: createClassifier(classifier),
           autoCrop: cropper
             ? (filename) => cropper.crop(`${outputPath}/${filename}`)
             : undefined,
@@ -400,35 +336,12 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
     aiFilteringError.value = { type: 'none' }
   }
 
-  const initConfig = async (): Promise<void> => {
-    try {
-      const config = configStore
-      autoPostProcessing.value = config.autoPostProcessing !== undefined ? config.autoPostProcessing : true
-      autoPostProcessingLive.value = config.autoPostProcessingLive !== undefined ? config.autoPostProcessingLive : true
-      enableAIFiltering.value = config.enableAIFiltering !== undefined ? config.enableAIFiltering : true
-
-      const aiConfig = await window.electronAPI.config?.getAIFilteringConfig?.()
-      if (aiConfig) {
-        aiBatchSize.value = resolveRendererAIRequestSettings(aiConfig.serviceType, aiConfig).batchSize
-        aiImageResizeWidth.value = aiConfig.imageResizeWidth || 768
-        aiImageResizeHeight.value = aiConfig.imageResizeHeight || 432
-      }
-    } catch (error) {
-      log.error('Failed to load post-processing config:', error)
-    }
-  }
-
   return {
     isPostProcessing,
     postProcessStatus,
     aiFilteringError,
-    enableAIFiltering,
-    autoPostProcessing,
-    autoPostProcessingLive,
-    aiBatchSize,
     executePostProcessing,
     parseAIError,
-    dismissAIError,
-    initConfig
+    dismissAIError
   }
 }

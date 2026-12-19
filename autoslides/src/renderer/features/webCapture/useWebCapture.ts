@@ -6,6 +6,7 @@ import {
 } from '@shared/processing'
 import { sanitizeFileName } from '@common/sanitizeFileName'
 import { configStore } from '@shared/services/configStore'
+import { readExtractionSettings } from '@shared/services/stepSettings'
 import { createGuestClient, type GuestClient } from '@shared/services/guestView'
 import { createLogger } from '@shared/utils/logger';
 const log = createLogger('WebCapture');
@@ -316,10 +317,8 @@ export function useWebCapture() {
     captureMode.value = customRegion.value ? 'capturePage' : 'inject'
     const name = courseName.value.trim() || pageTitle.value.trim() || 'Untitled'
     try {
-      const appConfig = configStore
-      const slideConfig = await window.electronAPI.config.getSlideExtractionConfig()
-      if (lifetime.signal.aborted) return
-      const outputDir = appConfig.outputDirectory || '~/Downloads/AutoSlides'
+      const settings = readExtractionSettings(null)
+      const outputDir = configStore.outputDirectory || '~/Downloads/AutoSlides'
       const folder = `${outputDir}/slides_${sanitizeFileName(name)}`
       await window.electronAPI.slideExtraction.ensureDirectory(folder)
       if (lifetime.signal.aborted) return
@@ -333,6 +332,7 @@ export function useWebCapture() {
         sourceMode: 'pushed',
         outputPath: folder,
         courseInfo: { courseName: name, mode: 'live' },
+        settings,
       }, { signal: lifetime.signal })
       if (lifetime.signal.aborted) return
       if (!extractor) throw new Error('Failed to start pushed extraction')
@@ -361,9 +361,7 @@ export function useWebCapture() {
         return
       }
 
-      const downsampleW = slideConfig?.downsampleWidth || 480
-      const downsampleH = slideConfig?.downsampleHeight || 270
-      const intervalMs = slideConfig?.checkInterval || 2000
+      const { downsampleWidth: downsampleW, downsampleHeight: downsampleH, checkInterval: intervalMs } = settings
 
       captureTiming = { width: downsampleW, height: downsampleH, intervalMs }
       if (captureMode.value === 'inject') {

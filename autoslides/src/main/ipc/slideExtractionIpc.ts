@@ -12,13 +12,9 @@ function assertNoTraversal(targetPath: string): void {
 }
 
 export function registerSlideExtractionIpcHandlers(services: IpcServices): void {
-  const { configService } = services;
-
-  ipcMain.handle('slideExtraction:saveSlide', async (_event, outputPath: string, filename: string, imageBuffer: Uint8Array) => {
+  ipcMain.handle('slideExtraction:saveSlide', async (_event, outputPath: string, filename: string, imageBuffer: Uint8Array, reduceColors: boolean) => {
     try {
-      const slideConfig = configService.getSlideExtractionConfig();
-      const enableColorReduction = slideConfig.enablePngColorReduction ?? true;
-      await slideExtractionService.saveSlide(outputPath, filename, imageBuffer, enableColorReduction);
+      await slideExtractionService.saveSlide(outputPath, filename, imageBuffer, reduceColors !== false);
       return { success: true };
     } catch (error) {
       log.error('Failed to save slide:', error);

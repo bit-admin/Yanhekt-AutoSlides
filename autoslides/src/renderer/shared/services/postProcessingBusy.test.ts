@@ -14,20 +14,22 @@ vi.mock('@shared/postProcessing/imageSources', () => ({
   }),
 }))
 
+import { configStore } from './configStore'
 import { latestBusyJob, PostProcessingService, type PostProcessJob } from './postProcessingService'
 
 async function run(serviceType: string, answer: { success: boolean; error?: string; errorKind?: string; result?: unknown }) {
   vi.stubGlobal('window', {
     electronAPI: {
-      config: {
-        getSlideExtractionConfig: async () => ({ enableDuplicateRemoval: false, enableExclusionList: false }),
-        getEnableAIFiltering: async () => true,
-        getAIFilteringConfig: async () => ({ classifierMode: 'llm', serviceType }),
-      },
+      ai: { getClassificationPrompts: async () => ({ distinguish: true, single: 's', batch: 'b' }) },
     },
   })
+  Object.assign(configStore, {
+    slideExtraction: { enableDuplicateRemoval: false, enableExclusionList: false },
+    enableAIFiltering: true,
+    aiFiltering: { classifierMode: 'llm', serviceType },
+  })
   const classify = async () => answer
-  PostProcessingService.setClassifier({ classifySingleImage: classify, classifyMultipleImages: classify } as never)
+  PostProcessingService.setClassifierFactory(() => ({ classifySingleImage: classify, classifyMultipleImages: classify }) as never)
   const id = PostProcessingService.addJob(`task-${Math.random()}`, '/out/slides_x', ['Slide_001.png', 'Slide_002.png'])
   await vi.waitFor(() => expect(PostProcessingService.getJob(id)?.status).toBe('completed'))
   return PostProcessingService.getJob(id)!

@@ -1,5 +1,6 @@
 import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked';
 import { API_PATHS } from '@common/serviceUrls';
+import type { ClassificationPrompts } from '@common/types';
 import { ConfigService, MODELSCOPE_API_BASE_URL } from '@main/platform/configService';
 import { ApiCredentialError, type ApiCredentialErrorCode, type ApiCredentialService } from '@main/platform/apiCredential';
 import { apiBaseHeaders, apiOrigin } from '@main/platform/apiHost';
@@ -329,22 +330,34 @@ export class AIFilteringService {
     return { success: false, error: message, errorKind: error.kind, modelUsed: error.modelAttempted };
   }
 
+  /**
+   * The prompts a run that starts now sends with all its requests. 'live' and
+   * 'recorded' are legacy storage keys in the prompts file: 'live' is the
+   * single-output prompt shape ({ classification }), 'recorded' the batch shape
+   * ({ image_N }).
+   */
+  getClassificationPrompts(distinguish = this.configService.getDistinguishMaybeSlide()): ClassificationPrompts {
+    const variant = distinguish ? 'distinguish' : 'simple';
+    return {
+      distinguish,
+      single: this.aiPromptsService.getPrompt('live', variant),
+      batch: this.aiPromptsService.getPrompt('recorded', variant),
+    };
+  }
+
+  /** `prompts`: those of the run this request belongs to; the saved ones without. */
   async classifySingleImage(
     base64Image: string,
     token?: string,
-    modelOverride?: string
+    modelOverride?: string,
+    prompts?: ClassificationPrompts
   ): Promise<AIFilteringResult> {
     log.debug('classifySingleImage called', { hasToken: !!token, modelOverride });
 
     try {
       const ctx = this.resolveRequestContext();
-      const distinguish = this.configService.getDistinguishMaybeSlide();
-      const variant = distinguish ? 'distinguish' : 'simple';
-      // 'live'/'recorded' are legacy storage keys in the prompts file: 'live' is
-      // the single-output prompt shape ({ classification }), 'recorded' the batch
-      // shape ({ image_N }). Each endpoint is hardwired to the shape its parser
-      // expects.
-      const prompt = this.aiPromptsService.getPrompt('live', variant);
+      // Each endpoint is hardwired to the prompt shape its parser expects.
+      const { distinguish, single: prompt } = prompts ?? this.getClassificationPrompts();
 
       const imageUrl = base64Image.startsWith('data:')
         ? base64Image
@@ -396,7 +409,8 @@ export class AIFilteringService {
   async classifyMultipleImages(
     base64Images: string[],
     token?: string,
-    modelOverride?: string
+    modelOverride?: string,
+    prompts?: ClassificationPrompts
   ): Promise<AIFilteringResult> {
     log.debug('classifyMultipleImages called', {
       imageCount: base64Images.length, hasToken: !!token, modelOverride
@@ -404,10 +418,7 @@ export class AIFilteringService {
 
     try {
       const ctx = this.resolveRequestContext();
-      const distinguish = this.configService.getDistinguishMaybeSlide();
-      const variant = distinguish ? 'distinguish' : 'simple';
-      // See classifySingleImage: 'recorded' is the batch-output prompt storage key.
-      const prompt = this.aiPromptsService.getPrompt('recorded', variant);
+      const { distinguish, batch: prompt } = prompts ?? this.getClassificationPrompts();
 
       const contentParts: ContentPart[] = [{ type: 'text', text: prompt }];
       for (const base64Image of base64Images) {

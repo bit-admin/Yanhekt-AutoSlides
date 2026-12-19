@@ -11,6 +11,7 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { TaskCoordinator, type TaskContext } from '@shared/orchestration/taskCoordinator'
 import { configStore } from '@shared/services/configStore'
+import { readTaskSpeed } from '@shared/services/stepSettings'
 import { TaskQueue } from '@shared/services/taskQueueService'
 import { createLogger } from '@shared/utils/logger'
 
@@ -77,7 +78,7 @@ export function useYanhe2TaskDriver(options: UseYanhe2TaskDriverOptions) {
     options.selectScreen()
     await waitFor(videoReady, 'Video readiness')
 
-    const speed = configStore.taskSpeed || 16
+    const speed = readTaskSpeed()
     options.setPlaybackRate(speed)
     const refused = await options.startExtraction()
     if (refused) throw new Error(refused)
