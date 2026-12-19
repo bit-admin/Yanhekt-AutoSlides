@@ -222,7 +222,6 @@ import { queueErrorText } from '@common/recordingProblems'
 
 defineProps<{
   highlightedDownloadId: string | null
-  autoPostProcessing: boolean
 }>()
 
 const downloadItems = computed(() => DownloadService.downloadItems)

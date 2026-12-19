@@ -27,7 +27,7 @@ import { getHlsConfig } from '@features/video/hlsConfig'
 import { createMediaSyncLoop, syncFollower } from '@features/video/mediaSync'
 import { createPlaybackWatchdog } from '@features/video/playbackWatchdog'
 import { useMicAudioCheck } from '@features/video/useMicAudioCheck'
-import { isHighSpeedOnPublicRoute, isIntranetRouteActive } from '@features/video/speedWarning'
+import { isHighSpeedOnPublicRoute, useIntranetRoute } from '@features/video/speedWarning'
 import { attachEmptyRecordingGuard, createSingleStreamHlsErrorHandler } from '@features/video/useVideoErrorRecovery'
 import {
   isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice,
@@ -87,7 +87,7 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
   const fallbackNotice = ref<StreamFallbackNotice | null>(null)
   /** Streams the server has with no video in them, found since the last load. */
   const emptyStreamTypes = ref<Yanhe2StreamType[]>([])
-  const intranetActive = ref(false)
+  const { active: intranetActive, refresh: refreshIntranetRoute } = useIntranetRoute()
 
   // What is attached right now: each element, its hls.js instance if it has
   // one, and its pending first-metadata listener if it is an MP4.
@@ -453,9 +453,7 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     failedStreams.clear()
     fallbackNotice.value = null
     emptyStreamTypes.value = []
-    void isIntranetRouteActive()
-      .then((active) => { intranetActive.value = active })
-      .catch((error) => log.error('Failed to read the network route:', error))
+    void refreshIntranetRoute()
     resumeAt = 0
     resumePlaying = true
     try {

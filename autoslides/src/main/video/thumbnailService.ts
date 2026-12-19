@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
+import { defaultConfig } from '@main/platform/config/defaults';
 import type { VideoProxyService } from './videoProxyService';
 import type { FFmpegService } from '@main/infra/ffmpegService';
 import { createLogger } from '@main/infra/logger';
@@ -27,6 +28,13 @@ const FFMPEG_TIMEOUT_MS = 15000;
 const LIVE_TTL_MS = 60000;
 
 /**
+ * A recorded preview belongs to a lecture and the moment it was taken at. The
+ * default moment has no suffix, so previews cached without one stay in use.
+ */
+const diskKey = (req: Pick<ScreenThumbnailRequest, 'cacheKey' | 'seekSeconds'>): string =>
+  req.seekSeconds === defaultConfig.previewSeekSeconds ? String(req.cacheKey) : `${req.cacheKey}_at${req.seekSeconds}`;
+
+/**
  * Generates a single-frame JPEG preview from a lecture's Screen Recording
  * stream. Resolves the raw m3u8 to a playable URL via the video proxy (so
  * anti-hotlink signing / intranet rewriting are reused), then runs ffmpeg to
@@ -48,7 +56,7 @@ export class ThumbnailService {
     // Recorded cache hits first. Live is cached by the stream that ends up on
     // the Screen label, which is only known once the relabel has run.
     if (req.kind === 'recorded') {
-      const cached = this.readDiskCache(req.cacheKey);
+      const cached = this.readDiskCache(diskKey(req));
       if (cached) return cached;
     }
 
@@ -69,7 +77,7 @@ export class ThumbnailService {
 
       const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
       if (req.kind === 'recorded') {
-        this.writeDiskCache(req.cacheKey, buffer);
+        this.writeDiskCache(diskKey(req), buffer);
       } else {
         this.liveCache.set(liveKey, { dataUrl, ts: Date.now() });
       }
