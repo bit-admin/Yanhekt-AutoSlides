@@ -28,6 +28,7 @@ import {
 import type { Yanhe2Course } from '@common/yanhe2Curriculum';
 import type { Yanhe2DownloadKind, Yanhe2DownloadTarget } from '@common/yanhe2Download';
 import type { Yanhe2SubtitleTarget } from '@common/yanhe2Subtitles';
+import { isDownloaded } from '@main/infra/unfinishedVideo';
 import { yanhe2SubtitleStem } from '@main/video/yanhe2SubtitleService';
 import { YANHE2_SEARCH_PAGE_SIZE } from '@common/yanhe2Search';
 import { intOption, type OptionSpec } from '../args';
@@ -673,7 +674,7 @@ async function download(args: readonly string[], input: CommandInput, ctx: AppCo
         continue;
       }
       const filePath = yanhe2PlannedFile(outputDir, target, kind);
-      if (!force && fs.existsSync(filePath)) {
+      if (!force && isDownloaded(filePath)) {
         ctx.term.info('Already downloaded. Use --force to queue it again.');
         items.push({ ...base, item_id: null, stream: kind, status: 'skipped', path: filePath });
         if (!input.json) ctx.term.out(filePath);

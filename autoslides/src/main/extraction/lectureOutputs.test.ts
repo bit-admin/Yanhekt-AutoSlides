@@ -47,6 +47,16 @@ describe('LectureOutputs', () => {
     expect(none).toEqual({ key: 'b', videoExists: false, slides: null });
   });
 
+  it('does not count a video whose merge was cut off', async () => {
+    const { root, outputs } = await setup();
+    const query = { key: 'a', courseId: '1', sessionId: '2', videoFile: 'screen_课程__c1s2.mp4' };
+    await writeFile(path.join(root, 'screen_课程__c1s2.concat'), 'list');
+    await writeFile(path.join(root, query.videoFile), 'half');
+    expect(await outputs.probe(root, [query])).toMatchObject([{ videoExists: false }]);
+    await rm(path.join(root, 'screen_课程__c1s2.concat'));
+    expect(await outputs.probe(root, [query])).toMatchObject([{ videoExists: true }]);
+  });
+
   it('does not count an empty or unrecorded folder as extracted', async () => {
     const { root, outputs } = await setup();
     await mkdir(path.join(root, 'slides_课程__c1s2'));

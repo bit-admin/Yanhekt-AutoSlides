@@ -14,6 +14,7 @@
 // Ctrl-C in the terminal only stops waiting; what was queued keeps going.
 import fs from 'node:fs';
 import { isExtractionActive, type CliDownloadUpdate } from '@common/cliControl';
+import { isDownloaded } from '@main/infra/unfinishedVideo';
 import {
   ITEM_SHAPE,
   STREAM_OPTION,
@@ -184,7 +185,7 @@ async function serve(input: CommandInput, ctx: AppCommandContext): Promise<Comma
       }
 
       const { filePath } = plannedFile(outputDir, lecture, stream);
-      if (!force && fs.existsSync(filePath)) {
+      if (!force && isDownloaded(filePath)) {
         ctx.term.info('Already downloaded. Use --force to queue it again.');
         items.push({ ...base, status: 'skipped', path: filePath });
         if (!input.json) ctx.term.out(filePath);

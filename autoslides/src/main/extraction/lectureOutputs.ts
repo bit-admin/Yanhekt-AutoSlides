@@ -13,6 +13,7 @@ import path from 'path';
 import { createLogger } from '@main/infra/logger';
 import { readOutputDir } from '@main/infra/outputDir';
 import { expandTilde } from '@main/infra/pathUtils';
+import { isDownloaded } from '@main/infra/unfinishedVideo';
 import { driveFolderCounts, type DriveFileStat } from '@common/driveStatus';
 import { buildLectureIdSuffix, parseLectureIds } from '@common/lectureNaming';
 import type { LectureOutputQuery, LectureOutputState, LectureSlidesState } from '@common/lectureOutputs';
@@ -69,7 +70,7 @@ export class LectureOutputs {
 
     return Promise.all(queries.map(async (query): Promise<LectureOutputState> => {
       const videoPath = query.videoFile && isBareName(query.videoFile) ? path.join(root, query.videoFile) : null;
-      const videoExists = videoPath ? await exists(videoPath) : false;
+      const videoExists = videoPath ? isDownloaded(videoPath) : false;
       const suffix = buildLectureIdSuffix({ courseId: query.courseId, sessionId: query.sessionId });
       // Only a course + session id names one lecture; a course id alone is every session.
       const mine = query.sessionId && suffix.includes('s') ? folders.filter((name) => name.endsWith(suffix)) : [];

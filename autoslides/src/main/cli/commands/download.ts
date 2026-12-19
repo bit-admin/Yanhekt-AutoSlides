@@ -15,6 +15,7 @@
 // a lecture fetched here shows up in the Lectures library like any other.
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDownloaded } from '@main/infra/unfinishedVideo';
 import { announceCredentials, readCredentials } from '../auth';
 import { toCliError } from '../classifyError';
 import {
@@ -133,7 +134,7 @@ async function run(rawInput: CommandInput, ctx: CliContext): Promise<CommandResu
 
       const { fileName, filePath } = plannedFile(outputDir, lecture, stream);
 
-      if (!force && fs.existsSync(filePath)) {
+      if (!force && isDownloaded(filePath)) {
         // The path itself goes to stdout just below; naming it here too printed it twice.
         info('Already downloaded. Use --force to download it again.');
         items.push({ ...base, status: 'skipped', path: filePath });

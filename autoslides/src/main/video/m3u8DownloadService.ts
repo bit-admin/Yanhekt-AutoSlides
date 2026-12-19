@@ -1,11 +1,12 @@
 import fs from 'fs';
 import { ensureWritableOutputDir } from '@main/infra/outputDir';
 import { expandTilde } from '@main/infra/pathUtils';
+import { isUnfinishedVideo } from '@main/infra/unfinishedVideo';
 import path from 'path';
 import type { AxiosInstance } from 'axios';
 import { isHttpCancel, isHttpError } from '@main/infra/http';
 import { spawn } from 'child_process';
-import { pipeline } from 'stream/promises';
+import { buffer } from 'stream/consumers';
 import { FFmpegService } from '@main/infra/ffmpegService';
 import { ConfigService } from '@main/platform/configService';
 import { IntranetMappingService, type IntranetRoute } from '@main/platform/intranetMappingService';
@@ -39,6 +40,12 @@ function removeDownloadTempFiles(outputDir: string, name: string): void {
     const workDir = path.join(outputDir, name);
     const filePath = path.join(outputDir, name);
 
+    // The concat list goes first: beside a newer .mp4 it marks an unfinished
+    // merge (`isUnfinishedVideo`), so it must not outlast the segments.
+    if (fs.existsSync(`${filePath}.concat`)) {
+      fs.unlinkSync(`${filePath}.concat`);
+    }
+
     // Delete all TS files and the segment directory
     if (fs.existsSync(workDir)) {
       const files = fs.readdirSync(workDir);
@@ -48,15 +55,44 @@ function removeDownloadTempFiles(outputDir: string, name: string): void {
       fs.rmdirSync(workDir);
     }
 
-    // Delete the m3u8 and concat files
+    // Delete the m3u8 file
     if (fs.existsSync(`${filePath}.m3u8`)) {
       fs.unlinkSync(`${filePath}.m3u8`);
     }
-    if (fs.existsSync(`${filePath}.concat`)) {
-      fs.unlinkSync(`${filePath}.concat`);
-    }
   } catch (error) {
     log.error("Error deleting temporary files:", error);
+  }
+}
+
+/**
+ * Delete the `.mp4` of a merge that was cut off. Call it before the concat
+ * list is rewritten or deleted: after that nothing tells it from a whole one.
+ */
+function removeUnfinishedVideo(outputDir: string, name: string): void {
+  const videoPath = path.join(outputDir, `${name}.mp4`);
+  if (isUnfinishedVideo(videoPath)) fs.unlinkSync(videoPath);
+}
+
+const TS_PACKET_BYTES = 188;
+const TS_SYNC_BYTE = 0x47;
+
+/**
+ * Whether a segment left by an earlier run can be reused. MPEG-TS is a run of
+ * 188-byte packets that each start with 0x47, so a file cut off mid-write has a
+ * broken last packet. A wrong "no" only costs fetching that segment again.
+ */
+async function isWholeSegment(segmentPath: string): Promise<boolean> {
+  const file = await fs.promises.open(segmentPath, 'r');
+  try {
+    const { size } = await file.stat();
+    if (size === 0 || size % TS_PACKET_BYTES !== 0) return false;
+    for (const position of [0, size - TS_PACKET_BYTES]) {
+      const { bytesRead, buffer: first } = await file.read(Buffer.alloc(1), 0, 1, position);
+      if (bytesRead !== 1 || first[0] !== TS_SYNC_BYTE) return false;
+    }
+    return true;
+  } finally {
+    await file.close();
   }
 }
 
@@ -247,10 +283,18 @@ export class M3u8DownloadService {
   /**
    * Delete leftover temp files for an errored/cancelled download. `outputName`
    * is the sanitized name the download was started with. Safe no-op when no
-   * temp files exist. The final `.mp4` (if any) is left untouched.
+   * temp files exist. A finished `.mp4` is left untouched; one whose merge was
+   * cut off goes too.
    */
   cleanupTempFiles(outputName: string): void {
     const outputDir = this.configService.getConfig().outputDirectory;
+    try {
+      removeUnfinishedVideo(outputDir, outputName);
+    } catch (error) {
+      // Keep the concat list too: it is what marks the video as unfinished.
+      log.error('Error deleting an unfinished video:', error);
+      return;
+    }
     removeDownloadTempFiles(outputDir, outputName);
   }
 }
@@ -325,6 +369,7 @@ class M3u8Downloader {
     this.url = this.signer.playlistUrl(this.url);
 
     try {
+      removeUnfinishedVideo(this.outputDir, this.name);
       await this.signer.prepare();
       await this.getM3u8Info(this.url, this.numRetries);
 
@@ -358,6 +403,12 @@ class M3u8Downloader {
       this.progressCallback({ current: this.successSum, total: this.tsSum, phase: 2 });
     } catch (error) {
       log.error("Download failed:", error);
+      // The segments stay, so a retry only has to merge them again.
+      try {
+        removeUnfinishedVideo(this.outputDir, this.name);
+      } catch (removeError) {
+        log.error('Error deleting an unfinished video:', removeError);
+      }
       // Nothing worth resuming from a recording the server has no video for.
       if (parseRecordingProblem(error)?.kind === 'empty') {
         removeDownloadTempFiles(this.outputDir, this.name);
@@ -594,8 +645,8 @@ class M3u8Downloader {
     if (this.shouldStop) return;
 
     try {
-      // Check if file already exists (for resume functionality)
-      if (fs.existsSync(outputPath)) {
+      // Resume: keep what an earlier run finished; a cut-off file is fetched again.
+      if (fs.existsSync(outputPath) && await isWholeSegment(outputPath)) {
         this.successSum++;
         this.progressCallback({ current: this.successSum, total: this.tsSum, phase: 0 });
         return;
@@ -613,7 +664,11 @@ class M3u8Downloader {
       });
 
       if (response.status === 200) {
-        await pipeline(response.data, fs.createWriteStream(outputPath));
+        // Written only once the whole body is here, so quitting mid-transfer
+        // leaves no file rather than part of one.
+        const segment = await buffer(response.data);
+        if (this.shouldStop) return;
+        await fs.promises.writeFile(outputPath, segment);
         this.successSum++;
         this.progressCallback({ current: this.successSum, total: this.tsSum, phase: 0 });
       } else if (numRetries > 0 && !this.shouldStop) {
@@ -647,9 +702,8 @@ class M3u8Downloader {
 
   /**
    * Throw unless every segment is on disk with data. A 0-byte segment counts as
-   * missing and is deleted so a retry fetches it again (the resume path skips
-   * any file that exists). All segments present but all empty is the server's
-   * empty-recording shape, reported as such.
+   * missing and is deleted so a retry fetches it again. All segments present but
+   * all empty is the server's empty-recording shape, reported as such.
    */
   private verifySegments(): void {
     let missing = 0;
@@ -801,102 +855,17 @@ class M3u8Downloader {
             log.error('FFmpeg stderr:', stderrOutput.slice(-2000)); // Last 2000 chars
           }
 
-          // Check if output file exists despite error
-          if (fs.existsSync(mp4FilePath)) {
-            log.debug("MP4 file generated despite FFmpeg error");
-            this.progressCallback({ current: 100, total: 100, phase: 1 });
-            resolve();
-          } else {
-            // Try fallback method
-            this.fallbackOutputMp4(resolve, reject);
-          }
+          // A file is there even when the disk filled up halfway, so only the
+          // exit code says whether the video is whole.
+          reject(new Error(`FFmpeg conversion failed with code ${code}, signal ${signal}`));
         }
       });
 
       this.ffmpegProcess.on('error', (error: Error) => {
         this.ffmpegProcess = null; // Clear the process reference
         log.error(`FFmpeg error: ${error.message}`);
-        if (!this.shouldStop) {
-          this.fallbackOutputMp4(resolve, reject);
-        } else {
-          reject(new Error('Download cancelled by user'));
-        }
+        reject(new Error(this.shouldStop ? 'Download cancelled by user' : `FFmpeg error: ${error.message}`));
       });
-    });
-  }
-
-  private fallbackOutputMp4(resolve: () => void, reject: (error: Error) => void): void {
-    log.debug("Using fallback conversion method...");
-
-    const ffmpegPath = this.ffmpegService.getFfmpegPath();
-    if (!ffmpegPath) {
-      reject(new Error('FFmpeg not available'));
-      return;
-    }
-
-    const mp4FilePath = path.resolve(`${this.filePath}.mp4`);
-    const m3u8FilePath = path.resolve(`${this.filePath}.m3u8`);
-
-    this.ffmpegProcess = spawn(ffmpegPath, [
-      '-y', // Overwrite output files without asking
-      '-allowed_extensions', 'ALL',
-      '-i', m3u8FilePath,
-      '-c', 'copy',
-      ...COPYRIGHT_MP4_TAGS,
-      '-movflags', '+faststart',
-      mp4FilePath
-    ]);
-
-    let progressPercent = 0;
-    let stderrOutput = '';
-
-    this.ffmpegProcess.stderr?.on('data', (data: Buffer) => {
-      const output = data.toString();
-      stderrOutput = (stderrOutput + output).slice(-4000);
-
-      if (output.includes('time=')) {
-        const timeMatch = output.match(/time=(\d{2}):(\d{2}):(\d{2}\.\d{2})/);
-        if (timeMatch) {
-          const hours = parseInt(timeMatch[1]);
-          const minutes = parseInt(timeMatch[2]);
-          const seconds = parseFloat(timeMatch[3]);
-          const currentTime = hours * 3600 + minutes * 60 + seconds;
-
-          progressPercent = Math.min(Math.floor((currentTime / 3600) * 100), 99);
-          this.progressCallback({ current: progressPercent, total: 100, phase: 1 });
-        }
-      }
-    });
-
-    this.ffmpegProcess.on('close', (code: number, signal: string) => {
-      this.ffmpegProcess = null; // Clear the process reference
-
-      if (this.shouldStop) {
-        // If stopped, don't continue processing
-        reject(new Error('Download cancelled by user'));
-        return;
-      }
-
-      if (code === 0 || fs.existsSync(mp4FilePath)) {
-        log.debug("Fallback MP4 conversion completed");
-        this.progressCallback({ current: 100, total: 100, phase: 1 });
-        resolve();
-      } else {
-        log.error(`Fallback FFmpeg exited with code ${code}, signal ${signal}`);
-        if (stderrOutput) {
-          log.error('Fallback FFmpeg stderr:', stderrOutput.slice(-2000));
-        }
-        reject(new Error(`FFmpeg conversion failed with code ${code}, signal ${signal}`));
-      }
-    });
-
-    this.ffmpegProcess.on('error', (error: Error) => {
-      this.ffmpegProcess = null; // Clear the process reference
-      if (!this.shouldStop) {
-        reject(new Error(`Fallback FFmpeg error: ${error.message}`));
-      } else {
-        reject(new Error('Download cancelled by user'));
-      }
     });
   }
 
