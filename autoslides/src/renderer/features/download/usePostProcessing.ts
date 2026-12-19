@@ -9,16 +9,15 @@ import {
 } from '@features/ai/slideClassificationService'
 import { createInPlaceAutoCropper } from '@shared/autoCrop'
 import { configStore } from '@shared/services/configStore'
+import { builtinAiInUse } from '@shared/services/builtinAiStatus'
 import { resolveRendererAIRequestSettings } from '@shared/services/builtinRequestSettings'
 import {
-  errorInfoToBanner,
+  failureToBanner,
   parseBannerError,
-  type BannerError,
-  type ErrorType
+  type BannerError
 } from '@shared/postProcessing/errorModel'
 import type {
   PostProcessingConfig,
-  PostProcessingFailure,
   PostProcessingProgress,
   TrashReason
 } from '@shared/postProcessing/types'
@@ -148,21 +147,6 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
       default:
         break
     }
-  }
-
-  const failureToBannerError = (failure: PostProcessingFailure): AIFilteringError => {
-    if (failure.errorKind) {
-      return parseBannerError({
-        success: false,
-        error: failure.message,
-        errorKind: failure.errorKind
-      })
-    }
-    return errorInfoToBanner({
-      type: failure.errorType as ErrorType,
-      message: failure.message,
-      retryable: false
-    })
   }
 
   // Build the PostProcessingConfig used by the pipeline. `aiOnly=true` disables
@@ -322,7 +306,7 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
       // Surface the most recent AI failure in the banner, preferring structured
       // errorKind/errorType metadata over message-only parsing.
       if (result.failed.length > 0) {
-        aiFilteringError.value = failureToBannerError(result.failed[0])
+        aiFilteringError.value = failureToBanner(result.failed[0], builtinAiInUse.value)
       } else {
         aiFilteringError.value = { type: 'none' }
       }
@@ -410,7 +394,7 @@ export function usePostProcessing(options: UsePostProcessingOptions): UsePostPro
     }
   }
 
-  const parseAIError = (error: unknown): AIFilteringError => parseBannerError(error)
+  const parseAIError = (error: unknown): AIFilteringError => parseBannerError(error, builtinAiInUse.value)
 
   const dismissAIError = () => {
     aiFilteringError.value = { type: 'none' }

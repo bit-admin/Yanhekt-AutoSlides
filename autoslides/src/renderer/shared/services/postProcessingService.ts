@@ -2,6 +2,7 @@ import { reactive, computed } from 'vue'
 import { tokenManager } from './authService'
 import { PostProcessingPipeline } from '@shared/postProcessing/pipeline'
 import { createSlideExtractionDataSource } from '@shared/postProcessing/imageSources'
+import { failureToBanner } from '@shared/postProcessing/errorModel'
 import { createInPlaceAutoCropper } from '@shared/autoCrop'
 import { readExtractionSsimThreshold, recordPostProcessing } from './slideMetadataClient'
 import type {
@@ -57,9 +58,22 @@ export interface PostProcessJob {
   // processing. Only `'llm'` jobs are cancellable (ML inference is local and
   // fast). Undefined until the job begins.
   classifierMode?: 'llm' | 'ml'
+  // The built-in AI left some of this run's slides unclassified because it was
+  // busy (a 429 or a 5xx). The job still completes and those slides are kept.
+  // Dismissing the list's busy line sets it back to false.
+  builtinAiBusy?: boolean
   // Set when the user requests cancellation of the AI phase. Drives the UI's
   // "cancelling…" affordance; the pipeline aborts at the next batch boundary.
   cancelRequested?: boolean
+}
+
+/** The most recently finished of `jobs`, when the built-in AI was busy in it; a later run without that clears it. */
+export function latestBusyJob(jobs: readonly PostProcessJob[]): PostProcessJob | undefined {
+  let latest: PostProcessJob | undefined
+  for (const job of jobs) {
+    if (job.completedAt !== undefined && job.completedAt >= (latest?.completedAt ?? 0)) latest = job
+  }
+  return latest?.builtinAiBusy ? latest : undefined
 }
 
 export interface PostProcessingServiceState {
@@ -229,7 +243,7 @@ class PostProcessingServiceClass {
 
     let cropper: ReturnType<typeof createInPlaceAutoCropper> | null = null
     try {
-      const { config, classifierMode } = await this.loadConfig(job.outputPath)
+      const { config, classifierMode, builtinAi } = await this.loadConfig(job.outputPath)
       job.classifierMode = classifierMode
       const dataSource = createSlideExtractionDataSource(job.outputPath)
       const token = tokenManager.getToken() || undefined
@@ -267,6 +281,8 @@ class PostProcessingServiceClass {
           retryCount: f.retryCount
         })
       }
+
+      job.builtinAiBusy = builtinAi && result.failed.some((f) => failureToBanner(f, true).type === 'busy')
 
       job.progress.duplicatesRemoved = result.duplicatesRemoved.length
       job.progress.excludedRemoved = result.excludedRemoved.length
@@ -356,7 +372,7 @@ class PostProcessingServiceClass {
     }
   }
 
-  private async loadConfig(outputPath: string): Promise<{ config: PostProcessingConfig; classifierMode: 'llm' | 'ml' }> {
+  private async loadConfig(outputPath: string): Promise<{ config: PostProcessingConfig; classifierMode: 'llm' | 'ml'; builtinAi: boolean }> {
     const slideConfig = await window.electronAPI.config?.getSlideExtractionConfig?.()
     const extractionThreshold = await readExtractionSsimThreshold(outputPath)
     const enableAIFiltering = await window.electronAPI.config?.getEnableAIFiltering?.() ?? true
@@ -368,6 +384,7 @@ class PostProcessingServiceClass {
       (await window.electronAPI.config?.getDedupAfterAutoCropAIFilteredEdit?.()) !== false
     const aiConfig = await window.electronAPI.config?.getAIFilteringConfig?.()
 
+    const classifierMode = aiConfig?.classifierMode === 'ml' ? 'ml' : 'llm'
     const exclusionList = filterEnabledExclusionItems(slideConfig?.pHashExclusionList || [])
 
     return {
@@ -385,7 +402,8 @@ class PostProcessingServiceClass {
         aiImageResizeWidth: aiConfig?.imageResizeWidth || 768,
         aiImageResizeHeight: aiConfig?.imageResizeHeight || 432
       },
-      classifierMode: aiConfig?.classifierMode === 'ml' ? 'ml' : 'llm'
+      classifierMode,
+      builtinAi: enableAIFiltering && classifierMode === 'llm' && (aiConfig?.serviceType ?? 'builtin') === 'builtin'
     }
   }
 

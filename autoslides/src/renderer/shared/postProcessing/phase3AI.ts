@@ -7,7 +7,7 @@
 // classifications — they're already on disk in the trash.
 //
 // Retry policy preserved from the original code: transport already retried
-// rate_limited / upstream_rate_limited / timeout under-the-hood, so the pipeline
+// rate_limited / timeout under-the-hood, so the pipeline
 // only retries genuine network/timeout one more time (maxRetries=2). 413 is
 // handled via recursive split-batch.
 

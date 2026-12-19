@@ -28,12 +28,7 @@
       </div>
     </div>
 
-    <p v-if="accountBlocked && builtinAiInUse && taskItems.length > 0" class="ai-paused-line ai-blocked-line selectable" role="status" lang="en">
-      {{ ACCOUNT_BLOCKED_AI_TEXT }}
-    </p>
-    <p v-else-if="builtinAiRunPaused && taskItems.length > 0" class="ai-paused-line" role="status">
-      <BuiltinAiPausedText />
-    </p>
+    <QueueAiStatusLine v-if="taskItems.length > 0" :jobs="postProcessJobs" />
 
     <div class="task-queue" v-if="taskItems.length > 0">
       <div
@@ -136,13 +131,8 @@ import { TaskQueue, taskQueueState } from '@shared/services/taskQueueService'
 import { PostProcessingService, type PostProcessJob } from '@shared/services/postProcessingService'
 import { fromJobProgress } from '@shared/postProcessing/displayAdapter'
 import PostProcessingProgressBar from '@renderer/components/video/PostProcessingProgressBar.vue'
-import BuiltinAiPausedText from '@renderer/components/video/BuiltinAiPausedText.vue'
-import { builtinAiInUse, builtinAiRunPaused } from '@shared/services/builtinAiStatus'
-import { useAccountBlocked } from '@shared/services/accountBlocked'
-import { ACCOUNT_BLOCKED_AI_TEXT } from '@common/accountBlocked'
+import QueueAiStatusLine from './QueueAiStatusLine.vue'
 import { queueErrorText } from '@common/recordingProblems'
-
-const accountBlocked = useAccountBlocked()
 
 defineProps<{
   highlightedTaskId: string | null
@@ -154,6 +144,10 @@ const taskStats = computed(() => taskQueueState.value)
 
 const getPostProcessJob = (taskId: string): PostProcessJob | undefined =>
   TaskQueue.getPostProcessJob(taskId)
+
+const postProcessJobs = computed(() =>
+  taskItems.value.map(item => getPostProcessJob(item.id)).filter(job => job !== undefined)
+)
 
 const cancelPostProcessing = (taskId: string) => {
   const job = getPostProcessJob(taskId)
@@ -292,16 +286,4 @@ const removeTask = (taskId: string) => {
 /* .empty-queue / .empty-icon / .empty-queue p are shared (components.css). */
 
 
-
-.ai-paused-line {
-  margin: 0 0 8px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
-.ai-blocked-line {
-  font-size: 11px;
-  color: var(--danger);
-}
 </style>

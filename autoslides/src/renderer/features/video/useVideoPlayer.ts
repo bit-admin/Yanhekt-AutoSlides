@@ -13,6 +13,7 @@ import { useDualStreamPlayer } from './useDualStreamPlayer'
 import { pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from './streamFallback'
 import { applyPlaybackRate, applyMute } from './singleStreamPlayback'
 import { getHlsConfig } from './hlsConfig'
+import { isHighSpeedOnPublicRoute, isIntranetRouteActive } from './speedWarning'
 import { createPlaybackWatchdog } from './playbackWatchdog'
 import { isMutedByAudioMode } from './audioMode'
 import { configStore } from '@shared/services/configStore'
@@ -305,11 +306,11 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
     return type && emptyStreamTypes.value.includes(type) ? [type] : []
   })
 
-  // High-speed playback outruns the public route, not the intranet one. In
-  // Auto mode the route in use is main's to say, so it is asked for in initConfig.
+  // High-speed playback outruns the public route, not the intranet one. The
+  // route in use is asked for in initConfig.
   const intranetActive = ref(false)
   const showSpeedWarning = computed(() => {
-    return !intranetActive.value && currentPlaybackRate.value > 2
+    return isHighSpeedOnPublicRoute(currentPlaybackRate.value, intranetActive.value)
   })
 
   const getCurrentPlaybackTime = () => {
@@ -1142,10 +1143,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       const config = configStore
       connectionMode.value = config.connectionMode
       maxVideoErrorRetries.value = config.videoRetryCount || 5
-      intranetActive.value = config.connectionMode === 'internal'
-      if (config.connectionMode === 'auto') {
-        intranetActive.value = (await window.electronAPI.intranet.getStatus()).enabled
-      }
+      intranetActive.value = await isIntranetRouteActive()
     } catch (err) {
       log.error('Failed to load video player config:', err)
     }

@@ -137,7 +137,7 @@
       <div v-else-if="playbackData" class="video-content" :data-playback-mode="props.mode" :data-extractor-instance="slideExtraction.extractorInstanceId.value">
 
         <!-- Combined Warning Messages -->
-        <div v-if="isTaskRunning || (props.mode === 'recorded' && showSpeedWarning) || aiFilteringError.type !== 'none' || builtinAiRunPaused || builtinAiRunBlocked || emptyStreamNotice || fallbackMessage" class="combined-warning">
+        <div v-if="isTaskRunning || (props.mode === 'recorded' && showSpeedWarning) || hasAiWarning || emptyStreamNotice || fallbackMessage" class="combined-warning">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
             <path d="M12 9v4"/>
@@ -156,38 +156,7 @@
             <div v-if="props.mode === 'recorded' && showSpeedWarning" class="warning-message">
               {{ $t('playback.highSpeedWarning') }}
             </div>
-            <div v-if="builtinAiRunBlocked || aiFilteringError.type === 'account-blocked'" class="warning-message" lang="en">
-              <span class="selectable">{{ ACCOUNT_BLOCKED_AI_TEXT }}</span>
-              <button v-if="!builtinAiRunBlocked" @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-else-if="builtinAiRunPaused || aiFilteringError.type === 'paused'" class="warning-message">
-              <BuiltinAiPausedText />
-              <button v-if="aiFilteringError.type === 'paused' && !builtinAiRunPaused" @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-if="aiFilteringError.type === '403'" class="warning-message ai-error selectable">
-              {{ $t('playback.aiError403') }}
-              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-if="aiFilteringError.type === 'sign-in'" class="warning-message ai-error selectable">
-              {{ $t('playback.aiErrorSignIn') }}
-              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-if="aiFilteringError.type === '413'" class="warning-message ai-error selectable">
-              {{ $t('playback.aiError413') }}
-              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-if="aiFilteringError.type === '429'" class="warning-message ai-error selectable">
-              {{ $t('playback.aiError429') }}
-              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-if="aiFilteringError.type === 'http'" class="warning-message ai-error selectable">
-              {{ $t('playback.aiErrorHttp', { code: aiFilteringError.httpCode }) }}
-              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
-            <div v-if="aiFilteringError.type === 'unknown'" class="warning-message ai-error selectable">
-              {{ $t('playback.aiErrorUnknown') }}
-              <button @click="dismissAIError" class="dismiss-btn" :title="$t('playback.dismiss')">×</button>
-            </div>
+            <AiFilteringWarnings :error="aiFilteringError" :run-blocked="builtinAiRunBlocked" @dismiss="dismissAIError" />
           </div>
         </div>
 
@@ -707,10 +676,8 @@ import { useCinemaMode } from '@features/video/useCinemaMode'
 import { useSlideGallery } from '@features/video/useSlideGallery'
 import { audioModeLabelKey } from '@features/video/audioMode'
 import PostProcessingProgressBar from './PostProcessingProgressBar.vue'
-import BuiltinAiPausedText from './BuiltinAiPausedText.vue'
-import { builtinAiInUse, builtinAiRunPaused } from '@shared/services/builtinAiStatus'
-import { useAccountBlocked } from '@shared/services/accountBlocked'
-import { ACCOUNT_BLOCKED_AI_TEXT } from '@common/accountBlocked'
+import AiFilteringWarnings from './AiFilteringWarnings.vue'
+import { useAiFilteringWarnings } from '@features/download/useAiFilteringWarnings'
 import SlideGallery from './SlideGallery.vue'
 import PreviewModal from './PreviewModal.vue'
 import BufferingOverlay from './BufferingOverlay.vue'
@@ -999,8 +966,7 @@ const fallbackMessage = computed(() => {
 })
 const { isSlideExtractionEnabled, extractedSlides } = slideExtraction
 const { isPostProcessing, postProcessStatus, aiFilteringError } = postProcessing
-const accountBlocked = useAccountBlocked()
-const builtinAiRunBlocked = computed(() => accountBlocked.value && builtinAiInUse.value)
+const { runBlocked: builtinAiRunBlocked, hasAiWarning } = useAiFilteringWarnings(aiFilteringError)
 const { isTaskRunning, shouldDisableControls } = taskQueue
 const { selectedSlide } = slideGallery
 
@@ -1786,32 +1752,6 @@ onUnmounted(async () => {
 }
 
 .detail-item strong {
-  color: var(--text-primary);
-}
-
-/* Combined warning */
-.warning-message.ai-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--danger);
-}
-
-.warning-message .dismiss-btn {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 16px;
-  padding: 0 4px;
-  line-height: 1;
-  opacity: 0.7;
-  transition: opacity 0.2s;
-}
-
-.warning-message .dismiss-btn:hover {
-  opacity: 1;
   color: var(--text-primary);
 }
 

@@ -9,7 +9,6 @@ export type TrashReason = 'duplicate' | 'exclusion' | 'ai_filtered' | 'ai_filter
 
 export type AIErrorKind =
   | 'rate_limited'
-  | 'upstream_rate_limited'
   | 'quota_exceeded'
   | 'auth_failed'
   /** The built-in AI has no sign-in to use: signed out, or Yanhekt refused the token. */

@@ -101,14 +101,18 @@
       </div>
 
       <div v-else-if="playback" class="video-content" :data-playback-mode="mode">
-        <div v-if="fallbackMessage" class="combined-warning">
+        <div v-if="isTaskRunning || showSpeedWarning || hasAiWarning || emptyStreamNotice || fallbackMessage" class="combined-warning">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
             <path d="M12 9v4"/>
             <path d="m12 17 .01 0"/>
           </svg>
           <div class="warning-messages">
-            <div class="warning-message">{{ fallbackMessage }}</div>
+            <div v-if="fallbackMessage" class="warning-message">{{ fallbackMessage }}</div>
+            <div v-if="emptyStreamNotice" class="warning-message">{{ emptyStreamNotice }}</div>
+            <div v-if="isTaskRunning" class="warning-message">{{ $t('playback.taskInProgress') }}</div>
+            <div v-if="showSpeedWarning" class="warning-message">{{ $t('playback.highSpeedWarning') }}</div>
+            <AiFilteringWarnings :error="aiFilteringError" :run-blocked="builtinAiRunBlocked" @dismiss="dismissAIError" />
           </div>
         </div>
 
@@ -515,6 +519,7 @@ import { useYanhe2Slides } from '@features/yanhe2/useYanhe2Slides'
 import { useYanhe2TaskDriver } from '@features/yanhe2/useYanhe2TaskDriver'
 import { useWatchNotes } from '@features/cloudNotes/useWatchNotes'
 import { usePostProcessing } from '@features/download/usePostProcessing'
+import { useAiFilteringWarnings } from '@features/download/useAiFilteringWarnings'
 import { useSlideExtraction, type Course, type ExtractionLecture, type Session } from '@features/video/useSlideExtraction'
 import { useSlideGallery } from '@features/video/useSlideGallery'
 import { usePerformanceOptimization } from '@features/video/usePerformanceOptimization'
@@ -534,6 +539,7 @@ import type { VideoStream } from '@features/video/useVideoPlayer'
 import { configStore } from '@shared/services/configStore'
 import { layoutStore } from '@shared/services/layoutStore'
 import { createLogger } from '@shared/utils/logger'
+import AiFilteringWarnings from '../video/AiFilteringWarnings.vue'
 import BufferingOverlay from '../video/BufferingOverlay.vue'
 import DualStreamControls from '../video/DualStreamControls.vue'
 import PostProcessingProgressBar from '../video/PostProcessingProgressBar.vue'
@@ -579,6 +585,8 @@ const {
   masterVideo,
   playbackRate,
   fallbackNotice,
+  visibleEmptyStreamTypes,
+  showSpeedWarning,
   hasMicAudio,
   micAudioOn,
   setMicAudio,
@@ -640,6 +648,13 @@ const fallbackMessage = computed(() => {
   const notice = fallbackNotice.value
   if (!notice) return ''
   return t(streamFallbackMessageKey(notice.reason), { from: streamLabel(notice.from), to: streamLabel(notice.to) })
+})
+
+// The server has the stream on screen, but with no video in it. Nothing errors, so say so.
+const emptyStreamNotice = computed(() => {
+  const types = visibleEmptyStreamTypes.value
+  if (types.length === 0) return ''
+  return t('yanhe2Playback.emptyStream', { stream: types.map(streamLabel).join(', ') })
 })
 
 const problemMessage = computed(() => {
@@ -791,7 +806,8 @@ const postProcessing = usePostProcessing({
   getExtractorInstanceId: () => slideExtraction.extractorInstanceId.value,
   onPassCompleted: watchNotes.onPassCompleted,
 })
-const { isPostProcessing, postProcessStatus, executePostProcessing } = postProcessing
+const { isPostProcessing, postProcessStatus, aiFilteringError, executePostProcessing, dismissAIError } = postProcessing
+const { runBlocked: builtinAiRunBlocked, hasAiWarning } = useAiFilteringWarnings(aiFilteringError)
 
 /** Extraction reads the single screen stream, as in the Yanhekt player. */
 const canExtract = computed(() => !isDualSelected.value && currentStream.value?.type === 'screen')

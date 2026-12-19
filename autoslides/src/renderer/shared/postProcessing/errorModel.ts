@@ -7,13 +7,13 @@
 //   - `BannerError`       — UI banner display (used by usePostProcessing)
 //
 // Two cardinal rules preserved from the original code:
-//   1. Transport already retries `rate_limited` and `upstream_rate_limited` with
+//   1. Transport already retries `rate_limited` with
 //      exponential backoff. The pipeline must NOT re-retry those — they are
 //      classified retryable=false here.
 //   2. Only `network` and `timeout` are pipeline-level retryable. 413 is handled
 //      via the split-batch path, not retry.
 
-import type { AIErrorKind } from './types'
+import type { AIErrorKind, PostProcessingFailure } from './types'
 
 export type ErrorType =
   | 'network'
@@ -37,7 +37,7 @@ export interface ErrorInfo {
 }
 
 export interface BannerError {
-  type: 'none' | '403' | 'sign-in' | 'account-blocked' | '413' | '429' | 'http' | 'paused' | 'unknown'
+  type: 'none' | '403' | 'sign-in' | 'account-blocked' | '413' | '429' | 'busy' | 'http' | 'paused' | 'unknown'
   httpCode?: number
   message?: string
 }
@@ -69,7 +69,6 @@ export function errorInfoFromKind(
     case 'timeout':
       return { type: kind, message, retryable: true, kind }
     case 'rate_limited':
-    case 'upstream_rate_limited':
       // Transport already retried with backoff — don't re-retry here.
       return { type: '429', message, retryable: false, kind }
     case 'quota_exceeded':
@@ -161,15 +160,18 @@ export function parseError(error: unknown): ErrorInfo {
 }
 
 // Prefer an explicit code from "HTTP 502: …" style messages when present.
-function httpBanner(info: ErrorInfo): BannerError {
+function httpBanner(info: ErrorInfo, builtinAi: boolean): BannerError {
   const match = info.message.match(/HTTP\s*(\d{3})/i)
   const httpCode = match ? parseInt(match[1], 10) : undefined
+  if (builtinAi && httpCode !== undefined && httpCode >= 500) return { type: 'busy', message: info.message }
   return { type: 'http', httpCode, message: info.message }
 }
 
 // Map an ErrorInfo to the UI banner shape used by usePostProcessing's
 // `aiFilteringError` ref. The banner only renders a few discriminated states.
-export function errorInfoToBanner(info: ErrorInfo): BannerError {
+// `builtinAi`: the run used the built-in AI, whose settings the user cannot
+// change, so a 429 or a 5xx reads as busy (paused keeps its own line).
+export function errorInfoToBanner(info: ErrorInfo, builtinAi = false): BannerError {
   switch (info.type) {
     case '403':
       return { type: '403', httpCode: 403, message: info.message }
@@ -180,14 +182,16 @@ export function errorInfoToBanner(info: ErrorInfo): BannerError {
     case '413':
       return { type: '413', httpCode: 413, message: info.message }
     case '429':
+      if (builtinAi) return { type: 'busy', message: info.message }
+      return { type: '429', httpCode: 429, message: info.message }
     case 'quota_exceeded':
       return { type: '429', httpCode: 429, message: info.message }
     case 'service_unavailable':
       // The built-in AI switched off: its own banner line, not an HTTP error.
       if (info.kind === 'ai_paused') return { type: 'paused', message: info.message }
-      return httpBanner(info)
+      return httpBanner(info, builtinAi)
     case 'http':
-      return httpBanner(info)
+      return httpBanner(info, builtinAi)
     case 'parse_failed':
       // Not a transport failure — keep the detailed message under 'unknown'
       // so the UI does not render "HTTP error ." with an empty code.
@@ -202,6 +206,20 @@ export function errorInfoToBanner(info: ErrorInfo): BannerError {
 
 // Direct entry for B's parseAIError surface — preserved as a thin wrapper so the
 // composable doesn't need to think about the intermediate ErrorInfo type.
-export function parseBannerError(error: unknown): BannerError {
-  return errorInfoToBanner(parseError(error))
+export function parseBannerError(error: unknown, builtinAi = false): BannerError {
+  return errorInfoToBanner(parseError(error), builtinAi)
+}
+
+/** The banner for one failed file of a run, by its typed kind when it has one. */
+export function failureToBanner(
+  failure: Pick<PostProcessingFailure, 'errorType' | 'errorKind' | 'message'>,
+  builtinAi = false
+): BannerError {
+  if (failure.errorKind) {
+    return parseBannerError({ success: false, error: failure.message, errorKind: failure.errorKind }, builtinAi)
+  }
+  return errorInfoToBanner(
+    { type: failure.errorType as ErrorType, message: failure.message, retryable: false },
+    builtinAi
+  )
 }

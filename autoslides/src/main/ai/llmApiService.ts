@@ -69,7 +69,6 @@ function providerScopeKey(providerId: LLMProviderId, baseUrl: string): string {
 
 export type LLMErrorKind =
   | 'rate_limited'           // HTTP 429, generic rate limit — auto-retried transparently
-  | 'upstream_rate_limited'  // HTTP 502 — our proxy/gateway is being throttled — auto-retried silently
   | 'quota_exceeded'         // ModelScope per-model daily quota — chain can retry next model
   | 'auth_failed'            // 401/403 (not cloudflare)
   | 'cloudflare_blocked'     // 403 with Cloudflare challenge page
@@ -111,7 +110,7 @@ const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
 const QUOTA_EXCEEDED_SIGNATURE = /exceeded today'?s quota for model/i;
 const MODEL_INFO_TIMEOUT_MS = 10_000;
 
-// Transport-level retry config for transient rate-limit errors (429 generic, 502 upstream).
+// Transport-level retry config for transient rate-limit errors (generic 429).
 // ModelScope per-model daily 429 (quota_exceeded) is NOT retried here — the chain handles it.
 // HTTP 503 is NOT retried (signals backend intentionally down).
 const RATE_LIMIT_RETRY_MAX = 4;          // up to 4 attempts after the initial one
@@ -485,7 +484,7 @@ export class LLMApiService {
 
   /**
    * Make one OpenAI-compatible chat completion request, through the rate limiter.
-   * Automatically retries transient rate-limit errors (429 generic, 502 upstream) with
+   * Automatically retries transient rate-limit errors (generic 429) with
    * exponential backoff + jitter, honoring Retry-After when present. Retries hold the
    * limiter slot so concurrent callers don't pile on during the backoff.
    *
@@ -503,7 +502,7 @@ export class LLMApiService {
         if (result.ok) return result;
 
         const kind = result.error.kind;
-        const isTransientRateLimit = kind === 'rate_limited' || kind === 'upstream_rate_limited';
+        const isTransientRateLimit = kind === 'rate_limited';
         const isRetryableEmptyChoices = isEmptyChoicesError(result.error);
         const retryMax = isTransientRateLimit
           ? RATE_LIMIT_RETRY_MAX
@@ -566,17 +565,6 @@ export class LLMApiService {
           return { kind: 'cloudflare_blocked', status, message: 'Cloudflare challenge', modelAttempted };
         }
         return { kind: 'auth_failed', status, code, message: rawMessage || 'Auth failed', modelAttempted, rawProviderMessage: rawMessage };
-      }
-
-      if (status === 502) {
-        // Built-in proxy returns 502 when its upstream is rate-limiting us. Retried silently.
-        return {
-          kind: 'upstream_rate_limited',
-          status,
-          message: rawMessage || 'Upstream rate limit',
-          modelAttempted,
-          rawProviderMessage: rawMessage
-        };
       }
 
       if (status === 503 && code === 'ai_paused') {

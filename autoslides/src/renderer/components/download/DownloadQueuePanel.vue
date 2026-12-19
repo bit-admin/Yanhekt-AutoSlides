@@ -20,6 +20,8 @@
       </div>
     </div>
 
+    <QueueAiStatusLine v-if="hasExtractionItems" :jobs="postProcessJobs" />
+
     <div class="download-queue" v-if="downloadItems.length > 0">
       <div
         v-for="item in downloadItems"
@@ -214,6 +216,7 @@ import { ExtractionQueue } from '@shared/services/extractionQueueService'
 import { PostProcessingService, type PostProcessJob } from '@shared/services/postProcessingService'
 import { fromJobProgress } from '@shared/postProcessing/displayAdapter'
 import PostProcessingProgressBar from '@renderer/components/video/PostProcessingProgressBar.vue'
+import QueueAiStatusLine from './QueueAiStatusLine.vue'
 import { useSessionIdDownload } from '@features/download/useSessionIdDownload'
 import { queueErrorText } from '@common/recordingProblems'
 
@@ -223,6 +226,11 @@ defineProps<{
 }>()
 
 const downloadItems = computed(() => DownloadService.downloadItems)
+
+/** Only a download that extracts slides runs AI filtering. */
+const hasExtractionItems = computed(() =>
+  downloadItems.value.some(item => !!item.extractionStatus && item.extractionStatus !== 'none')
+)
 
 const {
   input: sessionInput,
@@ -235,6 +243,10 @@ const {
 // job's taskId, so a reverse lookup by taskId works.
 const getDownloadPostProcessJob = (itemId: string): PostProcessJob | undefined =>
   PostProcessingService.getJobByTaskId(itemId)
+
+const postProcessJobs = computed(() =>
+  downloadItems.value.map(item => getDownloadPostProcessJob(item.id)).filter(job => job !== undefined)
+)
 
 const cancelPostProcessing = (itemId: string) => {
   const job = getDownloadPostProcessJob(itemId)

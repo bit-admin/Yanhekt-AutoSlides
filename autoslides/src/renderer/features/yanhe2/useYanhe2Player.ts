@@ -27,7 +27,8 @@ import { getHlsConfig } from '@features/video/hlsConfig'
 import { createMediaSyncLoop, syncFollower } from '@features/video/mediaSync'
 import { createPlaybackWatchdog } from '@features/video/playbackWatchdog'
 import { useMicAudioCheck } from '@features/video/useMicAudioCheck'
-import { createSingleStreamHlsErrorHandler } from '@features/video/useVideoErrorRecovery'
+import { isHighSpeedOnPublicRoute, isIntranetRouteActive } from '@features/video/speedWarning'
+import { attachEmptyRecordingGuard, createSingleStreamHlsErrorHandler } from '@features/video/useVideoErrorRecovery'
 import {
   isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice,
 } from '@features/video/streamFallback'
@@ -84,6 +85,9 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
   const failedStreams = new Map<Yanhe2StreamType, StreamFailureReason>()
   /** Set after the player moved on from a failed stream; cleared by a pick or a reload. */
   const fallbackNotice = ref<StreamFallbackNotice | null>(null)
+  /** Streams the server has with no video in them, found since the last load. */
+  const emptyStreamTypes = ref<Yanhe2StreamType[]>([])
+  const intranetActive = ref(false)
 
   // What is attached right now: each element, its hls.js instance if it has
   // one, and its pending first-metadata listener if it is an MP4.
@@ -135,6 +139,18 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
   const isDualSelected = computed(() => selected.value === YANHE2_BOTH_STREAMS && hasDualStreams.value)
   const currentStream = computed(() =>
     selected.value && selected.value !== YANHE2_BOTH_STREAMS ? streamOf(selected.value) : null,
+  )
+
+  /** The empty streams among the ones on screen right now. */
+  const visibleEmptyStreamTypes = computed<Yanhe2StreamType[]>(() => {
+    if (isDualSelected.value) return emptyStreamTypes.value.filter((type) => type !== 'room')
+    const type = currentStream.value?.type
+    return type && emptyStreamTypes.value.includes(type) ? [type] : []
+  })
+
+  /** A recording played fast over the public route may buffer. */
+  const showSpeedWarning = computed(
+    () => mode.value === 'recorded' && isHighSpeedOnPublicRoute(playbackRate.value, intranetActive.value),
   )
 
   /** The element that owns the clock: the screen in Both Streams, as in the Yanhekt player. */
@@ -245,12 +261,16 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
 
   /**
    * One stream (alone, or half of Both Streams) cannot be played. Move on to
-   * the next stream at the same position, or stop when there is none.
+   * the next stream at the same position, or stop when there is none. An
+   * empty stream with nothing after it stays on screen with its notice; a task
+   * cannot use it, so there it stops at once.
    */
   const streamFailed = (type: Yanhe2StreamType, reason: StreamFailureReason, message: string) => {
     failedStreams.set(type, reason)
-    const next = options.canFallBack?.() === false ? '' : pickDefault()
+    const canFallBack = options.canFallBack?.() !== false
+    const next = canFallBack ? pickDefault() : ''
     if (!next) {
+      if (reason === 'empty' && canFallBack) return
       reportFatal(`${type}: ${message}`)
       return
     }
@@ -260,6 +280,11 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     fallbackNotice.value = { from: type, to: next, reason }
     // The attach watch below picks the new stream up.
     selected.value = next
+  }
+
+  const streamEmpty = (type: Yanhe2StreamType) => {
+    if (!emptyStreamTypes.value.includes(type)) emptyStreamTypes.value = [...emptyStreamTypes.value, type]
+    streamFailed(type, 'empty', 'no playable duration')
   }
 
   const attachOne = (video: HTMLVideoElement, stream: Yanhe2PlaybackStream, startAt: number, autoplay: boolean) => {
@@ -281,6 +306,10 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     if (stream.format === 'mp4') {
       attachment.onMetadata = () => {
         attachment.onMetadata = null
+        if (video.duration === 0) {
+          streamEmpty(stream.type)
+          return
+        }
         if (startAt > 0 && Number.isFinite(video.duration)) video.currentTime = Math.min(startAt, video.duration)
         begin()
       }
@@ -303,6 +332,7 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     instance.loadSource(stream.url)
     instance.attachMedia(video)
     instance.on(Events.MANIFEST_PARSED, begin)
+    if (mode.value === 'recorded') attachEmptyRecordingGuard(instance, () => streamEmpty(stream.type))
     instance.on(Events.ERROR, createSingleStreamHlsErrorHandler({
       hls: attachment.hls,
       reportFatal: (message) => streamFailed(stream.type, 'failed', message),
@@ -422,6 +452,10 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     // Try again means every stream again: a 404 may have been a server hiccup.
     failedStreams.clear()
     fallbackNotice.value = null
+    emptyStreamTypes.value = []
+    void isIntranetRouteActive()
+      .then((active) => { intranetActive.value = active })
+      .catch((error) => log.error('Failed to read the network route:', error))
     resumeAt = 0
     resumePlaying = true
     try {
@@ -500,6 +534,8 @@ export function useYanhe2Player(options: UseYanhe2PlayerOptions) {
     masterVideo,
     playbackRate,
     fallbackNotice,
+    visibleEmptyStreamTypes,
+    showSpeedWarning,
     hasMicAudio,
     micAudioOn,
     setMicAudio,
