@@ -46,7 +46,7 @@ AI dispatch in watch mode is **arity-based**: one image → single-image endpoin
 
 ## 2. Qt Extractor
 
-An optional C++ CLI that extracts from a downloaded screen recording. It runs only when `qtExtractor.autoRunAfterDownload` is on **and** a verified binary exists. The SSIM threshold is frozen on the `DownloadItem` at queue time. Flags: `--json --compatible [--write-timeline if ≥ 2.0.0] --video --output --ssim-threshold --enable-downsampling --downsample-width --downsample-height --chunk-size 100`. Never `--phash-*` / `--ml-classify` / `--jpeg-quality` (post-processing is ours). `--compatible` emits `Slide_*.png`. The host stamps `kind: "recorded"` after success. A run settles on `close`, not `exit`.
+An optional C++ CLI that extracts from a downloaded screen recording. It runs only when `qtExtractor.autoRunAfterDownload` is on **and** a verified binary exists. Whether a row is extracted is decided when it is added; the SSIM threshold and downsampling are read when its extraction starts. Flags: `--json --compatible [--write-timeline if ≥ 2.0.0] --video --output --ssim-threshold --enable-downsampling --downsample-width --downsample-height --chunk-size 100`. Never `--phash-*` / `--ml-classify` / `--jpeg-quality` (post-processing is ours). `--compatible` emits `Slide_*.png`. The host stamps `kind: "recorded"` after success. A run settles on `close`, not `exit`.
 
 It is installed and updated as the **AutoSlides Extractor Helper** (`main/extraction/extractorHelper/`): manifest from `releases/latest/download/…` (no GitHub API), size + SHA-256 checked, and `--version --json` must match. Resolution order: a set path, then the helper, then the app's own locations.
 
