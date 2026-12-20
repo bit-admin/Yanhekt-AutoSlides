@@ -211,6 +211,12 @@ const createWindow = () => {
     minWidth: 1280,
     minHeight: 768,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    // macOS: pin the traffic lights instead of taking the system's hiddenInset
+    // placement, which moves between macOS releases. The position is the
+    // buttons' frame, which starts about 2px above the drawn light: y 10 centres
+    // the lights on the 36px title bar (TitleBar.vue), where the panel toggles
+    // sit; x 12 is where hiddenInset put them on macOS 15.
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 10 } } : {}),
     frame: false,
     // macOS: native sidebar vibrancy shows through transparent renderer areas
     // (the left panel paints a translucent tint over it). The fully
