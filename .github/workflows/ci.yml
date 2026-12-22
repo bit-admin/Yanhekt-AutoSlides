@@ -118,8 +118,13 @@ jobs:
           # which builds a pattern from the cwd; glob 7 does not, and nothing
           # here passes `ignore`. The fixed glob 14 has another API, and the
           # asar that uses it is ESM-only, so app-builder-lib cannot load it.
+          #
+          # plist 3.x, only under Electron Forge and electron-builder (build
+          # time). The flaw is in parseBinary, which 3.x does not have (XML
+          # only). The fixed releases have no default export, which Forge's
+          # packager, osx-sign and universal import.
           - dir: autoslides
-            allow: "--allow 'GHSA-c6wh-w8c3-cv3g:glob:<8'"
+            allow: "--allow 'GHSA-c6wh-w8c3-cv3g:glob:<8' --allow 'GHSA-rwwr-mcmf-whxp:plist:<4'"
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
