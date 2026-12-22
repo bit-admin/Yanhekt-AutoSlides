@@ -7,6 +7,7 @@
 @import "./modal.css";
 @import "./components.css";
 @import "./editor.css";
+@import "./specialMode.css";
 
 * {
   box-sizing: border-box;
@@ -47,9 +48,4 @@ a {
 
 a:hover {
   text-decoration: underline;
-}
-
-/* Mourning mode on Home (App.vue sets the class): black and white. */
-html.mourning {
-  filter: grayscale(1);
 }

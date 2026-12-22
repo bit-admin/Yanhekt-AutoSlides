@@ -16,8 +16,8 @@ declare const __DEMO__: boolean;
 declare const __PLACEMENT__: import("./lib/connection/placement").StampedPlacement;
 
 interface ImportMetaEnv {
-  /** Mourning mode's line (`lib/mourning.ts`); unset or blank is off. */
-  readonly VITE_MOURNING_LINE?: string;
+  /** A holiday's name, `mourning` or `off` (`lib/specialMode.ts`); unset leaves it to the calendar. */
+  readonly VITE_SPECIAL_MODE?: string;
 }
 
 declare module "*.vue" {

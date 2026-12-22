@@ -1,0 +1,25 @@
+/* Special modes on Home: App.vue sets the class, lib/specialMode.ts has the modes. */
+
+html.special-mourning {
+  filter: grayscale(1);
+}
+
+/* Christmas: snow lies along the top of each course cover. Two drifts, so
+   neighbours differ; the blue underside keeps the edge on a white cover. */
+html.special-christmas .video-card .video-thumbnail-container::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.125rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 18' preserveAspectRatio='none'%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%23fbfdff'/%3E%3Cstop offset='1' stop-color='%23d3e1f3'/%3E%3C/linearGradient%3E%3Cpath d='M0 0H300V11C288 16 280 8 266 9S244 17 230 13 208 6 192 8 170 15 154 12 134 5 118 7 98 16 82 13 60 6 44 8 18 17 0 12Z' fill='%2394b0d6'/%3E%3Cpath d='M0 0H300V9C288 14 280 6 266 7S244 15 230 11 208 4 192 6 170 13 154 10 134 3 118 5 98 14 82 11 60 4 44 6 18 15 0 10Z' fill='url(%23s)'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+html.special-christmas .video-card:nth-child(even) .video-thumbnail-container::after {
+  transform: scaleX(-1);
+}
+
+/* The live badge sits in that corner. */
+html.special-christmas .video-card .badge-live {
+  z-index: var(--z-base);
+}

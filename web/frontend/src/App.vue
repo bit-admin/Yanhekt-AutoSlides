@@ -113,7 +113,7 @@ import { navigationStore, type NavTarget } from './stores/navigationStore'
 import { dialogStore } from './stores/dialogStore'
 import { onSlideStoreOutdated } from './lib/slideStore'
 import { i18n } from './i18n'
-import { mourningLine } from './lib/mourning'
+import { specialMode } from './lib/specialMode'
 
 const { isSidebarCollapsed, activeNav, navigate } = navigationStore
 
@@ -127,11 +127,11 @@ const moreOpen = ref(false)
 const route = useRoute()
 const isFullPage = computed(() => route.meta.fullPage === true)
 
-// Mourning mode: Home only, the whole page in black and white. On the root
-// element, where a filter does not trap fixed-position dialogs.
-const mourning = mourningLine() !== null
+// A special mode dresses Home only (styles/specialMode.css). The class is on
+// the root element, where mourning's filter does not trap fixed-position dialogs.
+const mode = specialMode()
 watchEffect(() => {
-  document.documentElement.classList.toggle('mourning', mourning && route.name === 'home')
+  if (mode) document.documentElement.classList.toggle(`special-${mode}`, route.name === 'home')
 })
 
 // Notes + Slides need full-page KeepAlive so deep links share one instance.

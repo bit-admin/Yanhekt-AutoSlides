@@ -18,6 +18,7 @@
       <div class="logo-wrap" @click="navigate('home')">
         <!-- YouTube styled play icon customized for slides -->
         <div class="logo-icon-box">
+          <FestiveHat v-if="festive && route.name === 'home'" :mode="festive" />
           <svg class="logo-svg" width="30" height="22" viewBox="0 0 30 22" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect width="30" height="22" rx="5" fill="#FF0000"/>
             <polygon points="12,6 20,11 12,16" fill="white"/>
@@ -87,9 +88,8 @@
       <!-- Home only, signed in: a short serif greeting. `lang` gives a
            Japanese or Chinese line its own glyphs. -->
       <span
-        v-if="route.name === 'home' && !isMobile && isLoggedIn"
+        v-if="greeting && route.name === 'home' && !isMobile && isLoggedIn"
         class="header-greeting"
-        :class="{ 'header-greeting--mourning': greeting.mourning }"
         :lang="greeting.lang"
       ><span class="header-greeting-text">{{ greeting.text }}</span></span>
 
@@ -218,11 +218,13 @@
     </div>
   </div>
     </div>
+
+    <FestiveGarland v-if="festive && route.name === 'home'" :mode="festive" />
   </header>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { navigationStore } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
@@ -231,19 +233,21 @@ import { useSearchPage } from '../composables/useSearchPage'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
-import { pickHeaderGreeting, type GreetingLang } from '../composables/headerGreeting'
-import { mourningLine } from '../lib/mourning'
+import { pickHeaderGreeting } from '../composables/headerGreeting'
+import { festiveMode, specialMode } from '../lib/specialMode'
 import { useEdgeCountry } from '../composables/edgeCountry'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const { navigate, toggleSidebar } = navigationStore
 
 // Picked once per page load, so it does not change while the user is here.
-// Mourning mode's line takes its place.
-const mourningText = mourningLine()
-const greeting: { text: string; lang?: GreetingLang; mourning?: boolean } = mourningText
-  ? { text: mourningText, mourning: true }
-  : pickHeaderGreeting(new Date())
+// In a special mode the words are in Home's scene, so there is none here.
+const greeting = specialMode() ? null : pickHeaderGreeting(new Date())
+
+// Loaded only on a festive day.
+const festive = festiveMode()
+const FestiveGarland = defineAsyncComponent(() => import('./special/FestiveGarland.vue'))
+const FestiveHat = defineAsyncComponent(() => import('./special/FestiveHat.vue'))
 
 // Region marker beside the logo (mainland China shows HK).
 const edgeCountry = useEdgeCountry()
@@ -436,6 +440,7 @@ onUnmounted(() => {
 }
 
 .logo-icon-box {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -541,12 +546,6 @@ onUnmounted(() => {
   font-family: 'Songti TC', 'Noto Serif CJK TC', 'Noto Serif TC', 'Source Han Serif TC', PMingLiU, MingLiU, serif;
   font-style: normal;
   letter-spacing: 0;
-}
-
-/* Mourning mode's line: upright and in no particular language, since a
-   slanted CJK face is a synthetic oblique. */
-.header-greeting--mourning {
-  font-style: normal;
 }
 
 @media (max-width: 1399px) {

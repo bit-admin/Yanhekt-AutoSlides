@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { buildPlacement, featureFlags, manualChunks } from "./vite.shared";
+import { buildPlacement, checkSpecialMode, featureFlags, manualChunks } from "./vite.shared";
 
 const DEMO_ENTRY = fileURLToPath(new URL("./frontend/src/demo/main.ts", import.meta.url));
 const OPENCV_STUB = fileURLToPath(
@@ -32,6 +32,7 @@ export default defineConfig({
   define: { __DEMO__: "true", ...featureFlags, ...buildPlacement() },
   plugins: [
     vue(),
+    checkSpecialMode(),
     {
       // Dev: rewrite the entry in the HTML itself, so the browser asks for
       // /src/demo/main.ts. It has to be the HTML here rather than a resolver —

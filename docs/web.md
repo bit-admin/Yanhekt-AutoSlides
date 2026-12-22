@@ -52,7 +52,27 @@ npm run deploy              # build + wrangler deploy
 
 `npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo build must run second.
 
-**Mourning mode** is a build-time setting: build with `VITE_MOURNING_LINE` set (in the shell or `web/frontend/.env.local`) and Home turns black and white, with that line in place of the header greeting. Unset or blank is off; the demo build ignores it. Turning it on or off means rebuilding and deploying.
+**Special modes** dress Home for an occasion, with a scene at its top. The words are in the scene, so the header greeting is hidden.
+
+| Mode | When | Home |
+|---|---|---|
+| `spring-festival` | Two days before Chinese New Year to the 7th of the first month | Red and gold cut paper, with the year's animal on the sun |
+| `dragon-boat` | Two days before the festival to the day | A crew rowing between misty peaks |
+| `teachers-day` | 8–10 September | A blackboard that writes itself |
+| `mid-autumn` | Two days before the festival to the day after | The full moon rising over a lotus lake |
+| `christmas` | 18–28 December | A snowy valley, and snow on the course covers |
+| `new-year` | 29 December – 3 January | Fireworks over Beijing; the years follow the date |
+| `mourning` | Only when configured | Black and white, with lanterns on Tolo Harbour for the victims of the Tai Po fire |
+
+Each holiday also hangs its own garland under the header and puts something on the logo, and its scene answers a click.
+
+- **By the calendar:** `HOLIDAYS` in `frontend/src/lib/specialMode.ts`, by the visitor's own date, every year, with nothing to deploy. The first match wins, so Mid-Autumn comes before Teachers' Day when they meet. The mode is picked once per page load.
+- **Lunar dates:** the `LUNAR` table in the same file, from the Hong Kong Observatory, 2027 to 2040. The browser's own Chinese calendar (`Intl`) is not used, because it is a day out when a new moon falls near midnight (Chinese New Year 2027 and 2030). After the table's last year the lunar festivals stop showing until rows are added.
+- **Configured:** build with `VITE_SPECIAL_MODE` set (in the shell or `web/frontend/.env.local`) to one of the modes, or to `off` for no mode at all. It wins over the calendar until the next build without it. An unknown name stops the build.
+- **Each mourning is its own:** the comments at the top of `components/special/MourningHero.vue` and `lib/special/mourningScene.ts` say where to change the words and the picture, and how to add a portrait.
+- **Demo:** the demo build ignores both kinds; the demo dev server does not, so `VITE_SPECIAL_MODE=mourning npm run demo` previews a mode without an account.
+
+The canvas scenes are in `frontend/src/lib/special/`, their components in `frontend/src/components/special/`; only the current mode's scene is downloaded. A scene animates only while it is on screen and is a still picture under `prefers-reduced-motion`.
 
 Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/**` and `shared/**`; `vitest.setup.ts` shims `localStorage` because modules read it at import time. They cover the resume seal, the Yanhekt golden signature, the `/api/yanhekt` and `/api/yanhe2` gates and allowlists (`createApp().request` + a stubbed `fetch`), the recorded-media routes (stubbed `caches` + `fetch`), the Index API (search, ranking, params and Yanhekt details against an in-memory `node:sqlite`), short links, and much of the SPA's logic.
 

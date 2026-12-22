@@ -1,5 +1,10 @@
 <template>
   <div ref="pageEl" class="home-page custom-scrollbar">
+    <div v-if="mode" class="special-slot">
+      <MourningHero v-if="mode === 'mourning'" />
+      <FestiveHero v-else :mode="mode" />
+    </div>
+
     <template v-if="isLoggedIn">
       <!-- YouTube-style scrollable horizontal chips -->
       <div class="chips-container custom-scrollbar-x">
@@ -210,7 +215,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPersonalLiveList, getPersonalCourseList } from '../../lib/api'
 import {
@@ -228,9 +233,15 @@ import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, 
 import { courseDisplayTitle, academicTermLabel, courseTitleSizeClass } from '../../i18n/displayNames'
 import { navigationStore } from '../../stores/navigationStore'
 import { useKeepScroll } from '../../composables/useKeepScroll'
+import { specialMode } from '../../lib/specialMode'
 import NoCoursesEmpty from './NoCoursesEmpty.vue'
 
 defineOptions({ name: 'HomePage' })
+
+// Loaded only in a special mode.
+const mode = specialMode()
+const FestiveHero = defineAsyncComponent(() => import('../special/FestiveHero.vue'))
+const MourningHero = defineAsyncComponent(() => import('../special/MourningHero.vue'))
 
 const ROW_SIZE = 12
 // Rows are fetched at the Live/Recordings grids' page size and trimmed here, so
@@ -414,6 +425,15 @@ watch(activeNav, (nav) => {
   padding: 1.5rem 3rem 3rem;
   background-color: var(--bg-page);
   color: var(--text-primary);
+}
+
+/* The special mode's scene, held while it loads so nothing below it jumps. */
+.special-slot {
+  height: clamp(12rem, 21vw, 18rem);
+  margin: 0.75rem 0 1rem;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background-color: #10163a;
 }
 
 /* Horizontal scrolling chips */

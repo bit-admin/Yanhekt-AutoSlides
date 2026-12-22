@@ -4,6 +4,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
+import { specialModeProblem } from "./frontend/src/lib/specialMode";
 import { readPlacementRegion, resolvePlacement } from "./frontend/src/lib/connection/placement";
 
 /**
@@ -16,6 +18,17 @@ export function buildPlacement(): Record<string, string> {
   const example = fileURLToPath(new URL("./wrangler.example.jsonc", import.meta.url));
   const config = readFileSync(existsSync(live) ? live : example, "utf8");
   return { __PLACEMENT__: JSON.stringify(resolvePlacement(readPlacementRegion(config))) };
+}
+
+/** Stops on a mistyped `VITE_SPECIAL_MODE`, which would otherwise build as if it were unset. */
+export function checkSpecialMode(): Plugin {
+  return {
+    name: "autoslides-special-mode",
+    configResolved({ env }) {
+      const problem = specialModeProblem(env.VITE_SPECIAL_MODE);
+      if (problem) throw new Error(problem);
+    },
+  };
 }
 
 /**
