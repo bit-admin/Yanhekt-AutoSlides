@@ -243,6 +243,12 @@ const createWindow = () => {
   guestViews.attach(mainWindow);
 
   mainWindowRef = mainWindow;
+
+  // The title bar's maximise button follows the window however it changes
+  // (double-click, snap, keyboard), not only its own clicks.
+  mainWindow.on('maximize', () => mainWindow.webContents.send('window:maximizedChanged', true));
+  mainWindow.on('unmaximize', () => mainWindow.webContents.send('window:maximizedChanged', false));
+
   mainWindow.on('closed', () => {
     if (mainWindowRef === mainWindow) mainWindowRef = null;
   });

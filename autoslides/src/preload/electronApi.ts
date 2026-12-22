@@ -953,6 +953,8 @@ export interface ElectronAPI {
     maximize: () => Promise<{ success: true; isMaximized: boolean } | { success: false; error: string }>;
     close: () => Promise<void>;
     isMaximized: () => Promise<boolean>;
+    /** Subscribe to the window being maximised or restored; returns an unsubscribe. */
+    onMaximizedChanged: (callback: (isMaximized: boolean) => void) => () => void;
     setBusyState: (busy: boolean) => Promise<{ success: boolean }>;
   };
 

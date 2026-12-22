@@ -42,11 +42,7 @@ export function registerWindowIpcHandlers(services: IpcServices): void {
     return { success: false, error: 'No focused window' };
   });
 
-  ipcMain.handle('window:isMaximized', async () => {
-    const focusedWindow = BrowserWindow.getFocusedWindow();
-    if (focusedWindow) {
-      return { isMaximized: focusedWindow.isMaximized() };
-    }
-    return { isMaximized: false };
-  });
+  // Asked while the page loads, when the window may not have focus yet.
+  ipcMain.handle('window:isMaximized', (event): boolean =>
+    BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false);
 }

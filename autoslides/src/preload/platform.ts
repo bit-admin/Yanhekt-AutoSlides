@@ -247,6 +247,13 @@ export const windowNs: ElectronAPI['window'] = {
   maximize: () => invoke('window:maximize'),
   close: () => invoke('window:close'),
   isMaximized: () => invoke('window:isMaximized'),
+  onMaximizedChanged: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized);
+    ipcRenderer.on('window:maximizedChanged', handler);
+    return () => {
+      ipcRenderer.removeListener('window:maximizedChanged', handler);
+    };
+  },
   // Report whether tasks/downloads are running so the main process can warn
   // before the window is closed or the app quits.
   setBusyState: (busy: boolean) => invoke('window:setBusyState', busy),

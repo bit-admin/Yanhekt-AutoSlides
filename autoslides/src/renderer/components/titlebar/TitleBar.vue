@@ -619,11 +619,16 @@ const helpMenuTrigger = ref<HTMLElement>();
 // Reference to the extracted UpdateManager — exposes checkForUpdates() / autoCheckForUpdates()
 const updateManager = ref<InstanceType<typeof UpdateManager> | null>(null);
 
+let stopMaximizedListener: (() => void) | null = null;
+
 onMounted(() => {
   window.addEventListener('keydown', onSettingsShortcut);
   // Detect platform using userAgent as navigator.platform is deprecated
   isMacOS.value = navigator.userAgent.toLowerCase().includes('mac');
-  if (!isMacOS.value) void window.electronAPI.window.isMaximized().then(updateMaximizeIcon).catch(() => {});
+  if (!isMacOS.value) {
+    stopMaximizedListener = window.electronAPI.window.onMaximizedChanged(updateMaximizeIcon);
+    void window.electronAPI.window.isMaximized().then(updateMaximizeIcon).catch(() => {});
+  }
 
   // Add click listener to close menus when clicking outside
   document.addEventListener('click', handleOutsideClick);
@@ -643,6 +648,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  stopMaximizedListener?.();
+  stopMaximizedListener = null;
   window.removeEventListener('keydown', onSettingsShortcut);
   document.removeEventListener('click', handleOutsideClick);
   stripObserver?.disconnect();
