@@ -83,12 +83,8 @@ const emit = defineEmits<{ dismiss: [] }>()
 }
 
 .psb-actions {
-  /* Match .psb-row icon (22px) + gap so the button lines up with the text. */
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.75rem;
-  padding-left: calc(22px + 0.75rem);
+  justify-content: flex-end;
 }
 
 .psb-dismiss {
