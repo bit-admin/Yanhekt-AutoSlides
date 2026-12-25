@@ -220,6 +220,7 @@ export class AIFilteringService {
    * Run one completion for a classify call: headers, model chain, and for the
    * built-in AI one new credential and one retry on 401 `credential-required`
    * or 403 `blocked` (the account was blocked after the credential was issued).
+   * A reply that `isUsable` refuses is asked for once more, with every service.
    * An `ai_paused` answer drops the cached model info, so the next look sees
    * the pause.
    */
@@ -227,7 +228,8 @@ export class AIFilteringService {
     ctx: ReturnType<AIFilteringService['resolveRequestContext']>,
     token: string | undefined,
     messages: ChatMessage[],
-    modelOverride: string | undefined
+    modelOverride: string | undefined,
+    isUsable: (content: string) => boolean
   ): Promise<LLMResult<ChatCompletionResponse> | AIFilteringResult> {
     let auth: { headers: Record<string, string>; apiKey: string };
     try {
@@ -252,7 +254,7 @@ export class AIFilteringService {
     }
 
     const run = (headers: Record<string, string>, apiKey: string) =>
-      this.llm.runWithModelChain(ctx.providerId, { baseUrl: ctx.baseUrl, apiKey, messages, headers }, models);
+      this.llm.runWithModelChain(ctx.providerId, { baseUrl: ctx.baseUrl, apiKey, messages, headers, isUsable }, models);
 
     let result = await run(auth.headers, auth.apiKey);
     if (
@@ -373,7 +375,8 @@ export class AIFilteringService {
         }
       ];
 
-      const result = await this.runCompletion(ctx, token, messages, modelOverride);
+      const result = await this.runCompletion(ctx, token, messages, modelOverride,
+        (content) => this.parseClassificationResult(content, distinguish) !== null);
       if (!('ok' in result)) return result;
 
       if (!result.ok) {
@@ -429,7 +432,8 @@ export class AIFilteringService {
       }
       const messages: ChatMessage[] = [{ role: 'user', content: contentParts }];
 
-      const result = await this.runCompletion(ctx, token, messages, modelOverride);
+      const result = await this.runCompletion(ctx, token, messages, modelOverride,
+        (content) => this.parseBatchClassificationResult(content, distinguish) !== null);
       if (!('ok' in result)) return result;
 
       if (!result.ok) {

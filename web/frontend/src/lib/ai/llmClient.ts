@@ -6,7 +6,9 @@
 //
 // Retry contract (kept from desktop): a 429 is retried here with exponential
 // backoff honoring Retry-After; the pipeline above must NOT re-retry it. An
-// empty-choices 2xx gets one retry. Every other status fails fast.
+// empty-choices 2xx, a reply the caller cannot use (`isUsable`: no labels), or
+// the builtin AI's 422 `not_classification` (the same, seen by its service) gets
+// one retry. Every other status fails fast.
 
 import { createLogger } from '../logger';
 import { workerFetch } from '../workerFetch';
@@ -28,6 +30,8 @@ export type AIErrorKind =
 export interface LLMError {
   kind: AIErrorKind;
   status?: number;
+  /** The answer's own error code (`error.code`). */
+  code?: string;
   message: string;
   /** Parsed Retry-After delay (ms), when the provider sent one on a 429. */
   retryAfterMs?: number;
@@ -101,6 +105,20 @@ function looksLikeCloudflareChallenge(body: string): boolean {
   );
 }
 
+function errorCodeOf(body: string): string | undefined {
+  try {
+    const code = (JSON.parse(body) as { error?: { code?: unknown } } | null)?.error?.code;
+    return typeof code === 'string' ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A useless reply worth asking for once more. A 400 `not_classification` is a refused request instead. */
+function isBadReply({ kind, status, code, message }: LLMError): boolean {
+  return (kind === 'parse_failed' && message === 'EMPTY_CHOICES') || (status === 422 && code === 'not_classification');
+}
+
 function classifyHttpError(status: number, body: string): LLMError {
   const message = `HTTP ${status}: ${body.slice(0, 300)}`;
   if (status === 429) return { kind: 'rate_limited', status, message };
@@ -112,7 +130,7 @@ function classifyHttpError(status: number, body: string): LLMError {
   }
   if (status === 503) return { kind: 'service_unavailable', status, message };
   if (status >= 500) return { kind: 'server_error', status, message };
-  return { kind: 'bad_request', status, message };
+  return { kind: 'bad_request', status, code: errorCodeOf(body), message };
 }
 
 function parseRetryAfter(header: string | null): number | null {
@@ -219,17 +237,27 @@ async function attemptChatCompletion(req: ChatImageRequest): Promise<LLMResult> 
 
 /**
  * One classification request. Queued (sequential, spaced) and transparently
- * retried on a 429 and on a single empty-choices response.
+ * retried on a 429, and once on a reply that is empty or that `isUsable`
+ * refuses; a second unusable reply is returned for the caller to report.
  */
-export function chatCompletionWithImage(req: ChatImageRequest): Promise<LLMResult> {
+export function chatCompletionWithImage(
+  req: ChatImageRequest,
+  isUsable: (content: string) => boolean = () => true,
+): Promise<LLMResult> {
   return enqueue(async () => {
-    let emptyRetried = false;
+    let badReplyRetried = false;
     let attempt = 0;
     for (;;) {
       const result = await attemptChatCompletion(req);
-      if (result.ok) return result;
+      if (result.ok) {
+        if (badReplyRetried || isUsable(result.content)) return result;
+        badReplyRetried = true;
+        log.warn('Reply was not a classification, retrying once');
+        await sleep(1000);
+        continue;
+      }
 
-      const { kind, message } = result.error;
+      const { kind } = result.error;
       if (kind === 'rate_limited' && attempt < MAX_TRANSPORT_RETRIES) {
         const delay = backoffDelay(attempt, result.error.retryAfterMs ?? null);
         log.warn(`${kind} (attempt ${attempt + 1}/${MAX_TRANSPORT_RETRIES}), retrying in ${Math.round(delay)}ms`);
@@ -237,9 +265,9 @@ export function chatCompletionWithImage(req: ChatImageRequest): Promise<LLMResul
         attempt += 1;
         continue;
       }
-      if (kind === 'parse_failed' && message === 'EMPTY_CHOICES' && !emptyRetried) {
-        emptyRetried = true;
-        log.warn('Empty choices in response, retrying once');
+      if (isBadReply(result.error) && !badReplyRetried) {
+        badReplyRetried = true;
+        log.warn(`${kind === 'parse_failed' ? 'Empty choices in response' : 'Reply was not a classification'}, retrying once`);
         await sleep(1000);
         continue;
       }
