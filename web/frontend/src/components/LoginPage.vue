@@ -85,6 +85,21 @@
               <!-- Step 1: enter the account before choosing a method. -->
               <form v-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
                 <div class="login-fields">
+                  <!-- WebVPN edition: the campus sign-in WebVPN already has. -->
+                  <div v-if="webvpnEdition" class="login-webvpn">
+                    <button type="button" class="login-row" :disabled="isSubmitting || isVerifyingToken || stepWait > 0" @click="submitWebvpn">
+                      <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.2 7.5 10 4.4-1.8 7.5-5.4 7.5-10v-6z" />
+                        <path d="m8.75 12 2.25 2.25 4.25-4.5" />
+                      </svg>
+                      <span>{{ $t('webAuth.webvpnContinue') }}</span>
+                    </button>
+                    <label class="login-remember">
+                      <input v-model="keepWebvpn" type="checkbox" />
+                      <span>{{ $t('webAuth.keepSignedIn') }}</span>
+                    </label>
+                    <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
+                  </div>
                   <input
                     v-model="username"
                     name="username"
@@ -652,7 +667,7 @@ const leaveLogin = () => {
 }
 
 /** Leave, unless Yanhe 2.0 was tried and missed: then say so first. */
-const finishSignedIn = (result: SignInAttempt) => {
+const finishSignedIn = (result: Pick<SignInAttempt, 'yanhe2Missed'>) => {
   if (!result.yanhe2Missed) {
     leaveLogin()
     return
@@ -678,6 +693,25 @@ const focusStep = (el: Element) => {
 const goStep = (s: Step) => {
   errorMessage.value = ''
   step.value = s
+}
+
+const webvpnEdition = __WEBVPN__
+// Its own box: nothing secret is stored, but it is still an explicit choice.
+const keepWebvpn = ref(false)
+
+const submitWebvpn = async () => {
+  if (isSubmitting.value) return
+  errorMessage.value = ''
+  isSubmitting.value = true
+  try {
+    const result = await authStore.loginThroughWebvpn(keepWebvpn.value)
+    if (result.success) finishSignedIn(result)
+    else if (result.reason !== 'rate_limited') { // shownError counts that wait down
+      errorMessage.value = t(result.reason === 'no_session' ? 'webAuth.webvpnEnded' : 'webAuth.webvpnFailed')
+    }
+  } finally {
+    isSubmitting.value = false
+  }
 }
 
 const submitUsername = () => {
@@ -1378,6 +1412,19 @@ html[data-theme='dark'] .login-card {
 .login-row-icon {
   flex-shrink: 0;
   color: var(--accent-deep);
+}
+
+.login-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* WebVPN's sign-in, above the student ID. */
+.login-webvpn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-bottom: 1.25rem;
 }
 
 /* ---- Forms ---- */

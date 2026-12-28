@@ -6,6 +6,7 @@ import type { LegalDoc } from "./types";
 //   - password / SMS              -> src/routes/login.ts, src/lib/campusSso.ts,
 //                                    src/lib/resumeSeal.ts, stores/authStore.ts
 //   - Keep Me Signed In           -> src/lib/rememberedSignIn.ts, stores/rememberedSignIn.ts
+//   - WebVPN sign-in (3.8)        -> lib/webvpn/sso.ts, stores/webvpnSignIn.ts, src/routes/webvpnLogin.ts
 //   - API proxy (incl. notes)     -> src/routes/yanhektProxy.ts -> cbiz.yanhekt.cn
 //   - recorded video relay        -> lib/streamUrls.ts, src/routes/recordedMedia.ts
 //                                    (same-origin /hls/), progress heartbeat
@@ -131,6 +132,10 @@ export const privacyDoc: LegalDoc = {
         {
           en: "**3.7 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",
           zh: "**目的。** 登入資料僅為向平台認證閣下身分（或完成閣下已持有的權杖）而處理，使本服務能作為閣下的客戶端運作。該等資料不用於廣告或出售個人資料。",
+        },
+        {
+          en: "**3.8 Sign-in through the school's WebVPN.** When you use the Service through the school's WebVPN, you can choose to continue with the campus sign-in you already have there. Your browser then uses that sign-in to request a single-use ticket for the Platform, which the Service exchanges for a Platform token, and to sign in to Yanhe 2.0, whose session is checked and stored as described in sections 3.4 and 3.6. The Service does not receive your password, an SMS code, or the campus sign-in itself. If you tick Keep Me Signed In beside this option, your browser stores only your account identifier and that choice, and signs you in again in the same way when needed; signing out deletes it.",
+          zh: "**經學校 WebVPN 登入。** 閣下經學校 WebVPN 使用本服務時，可選擇沿用閣下在該處已有的校園登入。閣下的瀏覽器會以該登入申請一張僅供平台使用的一次性票據，由本服務換取平台權杖，並登入延河 2.0，其工作階段按第 3.4 及 3.6 段所述核實及儲存。本服務不會取得閣下的密碼、短訊驗證碼或該校園登入本身。如閣下勾選此選項旁的「保持登錄」，閣下的瀏覽器只會儲存閣下的帳戶識別碼及該選擇，並在需要時以相同方式重新為閣下登入；登出即會刪除。",
         },
       ],
     },

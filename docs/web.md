@@ -94,6 +94,7 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms/send` | `routes/login.ts` | Sealed `sms_deferred` flow → texts the first code; sealed `sms_required` flow → Resend Code. **202** `sms_required` with a fresh token (`sms.stillValid` when CAS kept the earlier code) |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
+| `POST /api/login/webvpn` | `routes/webvpnLogin.ts` | WebVPN edition (§5): `{ticket}`, a CAS ticket for Yanhekt → its token. The browser then checks the token as it does a pasted one; types in `web/shared/webvpnLogin.ts` |
 | `POST /api/ai/classify` | `routes/aiProxy.ts` | Builtin AI. The browser sends only `{ mode: "single" \| "batch", images: [base64 PNG, …] }` (`single` exactly one image, `batch` 1–4; else 400); the Worker writes the chat-completions body itself, copying the image bytes in without decoding or parsing them, which would take more CPU than Workers Free allows per request (10 ms), and checking only that each image starts and ends as base64 (prompt from `src/lib/aiPrompt.ts`, a byte copy of the frontend's `lib/ai/prompt.ts`; `max_tokens` 100, temperature 0, no stream, thinking off) and sends it to the `AI_SERVICE` Worker's `/v1/chat/completions` (service binding) with only `Content-Type`/`Accept`, never cookies or the Authorization header. The service's chat-completions answer comes back as it is (errors too). Other `/api/ai` paths 404, other methods 405. Unbound → 503 |
 | `GET /api/index/*` | `routes/courseIndex.ts` | The Index API over D1 `YANHEKT_DB` ([below](#index-api), contract [index-api.md](index-api.md)). Unbound → 503 |
 | `/api/share/shorten`, `/api/share/get`, `/api/share/meta` | `routes/shortLinks.ts` | Slide-share short links in KV `SHARE_KV` and lecture details ([below](#slide-share-short-links)). Unbound KV → 503 |
@@ -233,7 +234,8 @@ A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist
 - **Watch progress** is saved once a minute while Yanhe 2.0 plays, and when a lecture is paused, closed or left. The relay's save with every segment only happens while the relay plays.
 - **Course covers** are always the bundled one, because WebVPN refuses the server Yanhekt's covers are on.
 - **Left out:** slide extraction and its settings, AI filtering, Slides, Notes, the Lab and the demo link. Server Slides and the transcript stay.
-- **Sign-in and storage** are the main site's.
+- **Sign-in and storage** are the main site's, plus **Continue with WebVPN Sign-In**, which uses the campus session WebVPN's own sign-in leaves inside WebVPN: no password, no texted code (`lib/webvpn/sso.ts`). The page asks CAS for a Yanhekt ticket with `method=POST` (a redirect would end on a host WebVPN refuses, out of the page's sight) and our Worker trades it for the token. Yanhe 2.0 signs in entirely inside WebVPN, and its JWT is read from aita's `_token` cookie. The campus session itself is never read or sent.
+- **Keep Me Signed In** beside that button stores only the account (`autoslides.webvpnSignIn`). On a page load with no working Yanhekt token, or no Yanhe 2.0 session, the page then signs that account in again by itself, and nobody else: another person's WebVPN sign-in in the same browser is left alone. Signing out forgets it.
 
 Its own modules are in `frontend/src/lib/webvpn/` and `composables/video/webvpnRecording.ts`.
 

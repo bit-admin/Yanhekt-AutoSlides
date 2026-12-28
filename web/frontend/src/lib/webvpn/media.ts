@@ -43,7 +43,7 @@ export function signPlayUrl(url: string, who: PlaySigner, now = Math.floor(Date.
 
 export const isAitaMedia = (url: string): boolean => url.startsWith(`${AITA}/play/`);
 
-const isWebvpnLogin = (response: Response): boolean =>
+export const isWebvpnLogin = (response: Response): boolean =>
   response.url.startsWith(WEBVPN) && /^\/(login|fingerprint)$/.test(new URL(response.url).pathname);
 
 /** The login page comes with 200; read as media it would be asked for again without a pause. */

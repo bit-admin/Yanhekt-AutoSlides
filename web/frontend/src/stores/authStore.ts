@@ -25,6 +25,9 @@ import {
   readYanhe2Session,
   saveYanhe2Session,
 } from "./yanhe2Session";
+import { decodeYanhe2Claims } from "../../../shared/yanhe2Session";
+import { spendTicket, yanhe2Jwt, yanhektTicket } from "../lib/webvpn/sso";
+import { clearWebvpnSignIn, readWebvpnSignIn, saveWebvpnSignIn } from "./webvpnSignIn";
 import { clearRememberedSignIn, readRememberedSignIn, saveRememberedSignIn } from "./rememberedSignIn";
 import {
   readStoredChallenge,
@@ -275,6 +278,7 @@ function commitSignIn(candidate: string, user: UserData, yanhe2Session?: Yanhe2S
   storeSession({ token: candidate, account: user.badge, name: user.nickname, signedInAt: Date.now() });
   userData.value = user;
   if (yanhe2Session) saveYanhe2Session(currentSessionAccount(), yanhe2Session);
+  if (__WEBVPN__ && readWebvpnSignIn() !== user.badge) clearWebvpnSignIn();
   notifyIdentityReady();
 }
 
@@ -430,6 +434,11 @@ async function hydrateStoredSession(): Promise<void> {
   // Also with a sign-in link waiting for review: the login page needs to know
   // whether someone is signed in to choose between a sign-in and Sign In to
   // Yanhe 2.0.
+  if (__WEBVPN__ && !token.value) {
+    // Not over a sign-in the user has in hand: a link to review, a code to enter.
+    if (!pendingSignIn.value && !smsChallenge.value) await renewThroughWebvpn();
+    return;
+  }
   if (token.value) {
     const generation = identityGeneration;
     beginVerification();
@@ -470,6 +479,8 @@ async function hydrateStoredSession(): Promise<void> {
  * the refused check began with; a change since leaves everything alone.
  */
 async function dropDeadToken(generation: number): Promise<void> {
+  if (__WEBVPN__ && readWebvpnSignIn() === readYanhektAccount() && (await renewThroughWebvpn())) return;
+  if (__WEBVPN__ && generation !== identityGeneration) return;
   const renewal = await renewDeadToken();
   if (renewal === "signed_in") return;
   if (generation !== identityGeneration || token.value !== readYanhektToken()) return;
@@ -734,6 +745,13 @@ async function renewDeadToken(): Promise<
  */
 async function keepYanhe2Current(lapsed: boolean): Promise<void> {
   const refused = !lapsed && (await recheckYanhe2Session());
+  if (__WEBVPN__ && (lapsed || refused || !yanhe2Session.value) && readWebvpnSignIn() === currentSessionAccount()) {
+    // Tried on every page load without one: WebVPN's next sign-in may bring it.
+    const before = identityGeneration;
+    const jwt = await yanhe2Jwt();
+    if (before !== identityGeneration) return;
+    if (jwt && (await signInYanhe2WithJwt(jwt)).success) return;
+  }
   if (!lapsed && !refused) return;
   const account = currentSessionAccount();
   const sealed = readRememberedSignIn(account);
@@ -748,6 +766,74 @@ async function keepYanhe2Current(lapsed: boolean): Promise<void> {
     if (outcome.reason === "rate_limited") return;
   }
   clearLapsedYanhe2Session(account);
+}
+
+export interface WebvpnSignInResult {
+  success: boolean;
+  /** Signed in to Yanhekt only, as `SignInAttempt.yanhe2Missed`. */
+  yanhe2Missed?: SignInAttempt["yanhe2Missed"];
+  /** `no_session`: the campus session inside WebVPN has ended. `rate_limited`: see `signInPausedUntil`. */
+  reason?: "no_session" | "rate_limited" | "unavailable";
+}
+
+/**
+ * WebVPN edition: sign in from the campus session WebVPN's own sign-in left
+ * (`lib/webvpn/sso.ts`), without a password or a texted code.
+ *
+ * `expected` is set when the page does this by itself: then only that account
+ * may be signed in, so another person's WebVPN sign-in in this browser is left
+ * alone. The Yanhe 2.0 session says whose it is, so without one nothing is done.
+ */
+async function signInThroughWebvpn(expected = ""): Promise<WebvpnSignInResult> {
+  if (!__WEBVPN__) return { success: false, reason: "unavailable" }; // leaves the rest out of the other builds
+  if (signInPausedUntil.value.login > Date.now()) return { success: false, reason: "rate_limited" };
+  const attempt = ++adoptAttempts;
+  const signOutsBefore = signOuts;
+  const generation = identityGeneration;
+  const replaced = () => attempt !== adoptAttempts || signOutsBefore !== signOuts || generation !== identityGeneration;
+  const failed: WebvpnSignInResult = { success: false, reason: "unavailable" };
+  beginVerification();
+  try {
+    const jwt = await yanhe2Jwt();
+    if (replaced()) return failed;
+    if (expected && (!jwt || decodeYanhe2Claims(jwt)?.account !== expected)) return failed;
+    const ticket = await yanhektTicket();
+    if (!ticket) return { success: false, reason: "no_session" };
+    if (replaced()) return failed;
+    const spent = await spendTicket(ticket);
+    if (spent.kind === "rate_limited") {
+      const seconds = Math.min(Math.max(Number(spent.retryAfter) || 60, 1), 600);
+      signInPausedUntil.value = { ...signInPausedUntil.value, login: Date.now() + seconds * 1000 };
+      return { success: false, reason: "rate_limited" };
+    }
+    if (spent.kind === "failed" || replaced()) return failed;
+    const both = await adoptToken(spent.token, jwt ? { jwt } : undefined);
+    if (both.success) return jwt ? { success: true } : { success: true, yanhe2Missed: "unavailable" };
+    if (!both.yanhe2Error || expected) return failed;
+    // Yanhe 2.0 alone failed: sign in to Yanhekt, as a password sign-in does.
+    const yanhekt = await adoptToken(spent.token);
+    if (!yanhekt.success) return failed;
+    return { success: true, yanhe2Missed: both.yanhe2Error === "account_mismatch" ? "account_mismatch" : "unavailable" };
+  } catch {
+    return failed;
+  } finally {
+    endVerification();
+  }
+}
+
+/** The login page's button; `keep` is its Keep Me Signed In box. */
+async function loginThroughWebvpn(keep: boolean): Promise<WebvpnSignInResult> {
+  const result = await signInThroughWebvpn();
+  if (!result.success) return result;
+  if (keep) saveWebvpnSignIn(currentSessionAccount());
+  else clearWebvpnSignIn();
+  return result;
+}
+
+/** Sign in again by itself, when Keep Me Signed In was ticked for WebVPN's sign-in. */
+async function renewThroughWebvpn(): Promise<boolean> {
+  const account = readWebvpnSignIn();
+  return account !== "" && (await signInThroughWebvpn(account)).success;
 }
 
 /** For the login page: whether a stopped renewal sent the user here; clears it. */
@@ -1060,6 +1146,7 @@ function signOut() {
   const current = token.value;
   // Counts even with no token to drop: it cancels a sign-in still being verified.
   signOuts += 1;
+  if (__WEBVPN__) clearWebvpnSignIn();
   storeSession(null);
   userData.value = null;
   smsChallenge.value = null;
@@ -1106,6 +1193,7 @@ export const authStore = {
   adoptToken,
   signInYanhe2WithJwt,
   loginWithPassword,
+  loginThroughWebvpn,
   submitSmsCode,
   resendSmsCode,
   cancelSmsChallenge,
