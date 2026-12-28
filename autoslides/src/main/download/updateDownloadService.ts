@@ -158,7 +158,7 @@ export class UpdateDownloadService extends FileDownloadService {
   findOldUpdates(currentVersion: string): string[] {
     const updates = this.listDownloadedUpdates();
     return updates
-      .filter((u) => u.version && u.version !== currentVersion)
+      .filter((u) => u.version && compareVersions(u.version, currentVersion) < 0)
       .map((u) => u.filename);
   }
 
