@@ -834,6 +834,28 @@ async function loginThroughWebvpn(keep: boolean): Promise<WebvpnSignInResult> {
   return result;
 }
 
+/**
+ * Add Yanhe 2.0 to the account signed in now, from WebVPN's sign-in. The
+ * Yanhekt sign-in stays as it is: WebVPN's may be another person's.
+ */
+async function addYanhe2ThroughWebvpn(keep: boolean): Promise<Yanhe2SignInResult> {
+  if (!__WEBVPN__) return { success: false };
+  const generation = identityGeneration;
+  beginVerification();
+  try {
+    const jwt = await yanhe2Jwt();
+    if (!jwt || generation !== identityGeneration) return { success: false };
+    const result = await signInYanhe2WithJwt(jwt);
+    if (result.success) {
+      if (keep) saveWebvpnSignIn(currentSessionAccount());
+      else clearWebvpnSignIn();
+    }
+    return result;
+  } finally {
+    endVerification();
+  }
+}
+
 /** Sign in again by itself, when Keep Me Signed In was ticked for WebVPN's sign-in. */
 async function renewThroughWebvpn(): Promise<boolean> {
   const account = readWebvpnSignIn();
@@ -1198,6 +1220,7 @@ export const authStore = {
   signInYanhe2WithJwt,
   loginWithPassword,
   loginThroughWebvpn,
+  addYanhe2ThroughWebvpn,
   submitSmsCode,
   resendSmsCode,
   cancelSmsChallenge,

@@ -100,6 +100,30 @@ describe("Continue with WebVPN Sign-In", () => {
   });
 });
 
+describe("Try Again after a sign-in without Yanhe 2.0", () => {
+  it("adds it to the account signed in, leaving the Yanhekt sign-in as it is", async () => {
+    const store = await load();
+    sso.yanhe2Jwt.mockResolvedValueOnce(null);
+    expect(await store.loginThroughWebvpn(true)).toEqual({ success: true, yanhe2Missed: "unavailable" });
+    expect((await store.addYanhe2ThroughWebvpn(true)).success).toBe(true);
+    expect(store.yanhe2Session.value?.account).toBe("A");
+    expect(sso.spendTicket).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it("never switches to another person's WebVPN sign-in", async () => {
+    const store = await load({ token: TOKEN });
+    await store.ensureStoredSession();
+    yanhe2.verifyYanhe2.mockResolvedValue({ status: "account_mismatch" });
+    expect(await store.addYanhe2ThroughWebvpn(true)).toEqual({ success: false, yanhe2Error: "account_mismatch" });
+    expect(store.userId.value).toBe("A");
+    expect(localStorage.getItem(KEY)).toBeNull();
+    sso.yanhe2Jwt.mockResolvedValue(null);
+    expect((await store.addYanhe2ThroughWebvpn(true)).success).toBe(false);
+    expect(store.isVerifyingToken.value).toBe(false);
+  });
+});
+
 describe("signing in again by itself", () => {
   it("does so with no stored token, and asks nothing unless it was chosen", async () => {
     let store = await load({ remembered: "A" });

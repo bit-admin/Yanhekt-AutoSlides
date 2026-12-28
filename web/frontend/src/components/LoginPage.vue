@@ -101,7 +101,7 @@
                   </label>
                 </div>
                 <div class="login-actions">
-                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="goStep('username')">{{ $t('webAuth.tryAnotherWay') }}</button>
+                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="goStep(yanhe2Only ? 'choose' : 'username')">{{ $t('webAuth.tryAnotherWay') }}</button>
                   <button type="submit" class="login-next" :disabled="isSubmitting || isVerifyingToken || stepWait > 0" data-step-focus>
                     {{ $t('webAuth.tokenContinue') }}
                   </button>
@@ -694,7 +694,7 @@ const finishSignedIn = (result: Pick<SignInAttempt, 'yanhe2Missed'>) => {
 const retryYanhe2 = () => {
   yanhe2Only.value = true
   username.value = authStore.userId.value
-  goStep('choose')
+  goStep(webvpnEdition ? 'webvpn' : 'choose')
 }
 
 const focusStep = (el: Element) => {
@@ -716,6 +716,16 @@ const submitWebvpn = async () => {
   errorMessage.value = ''
   isSubmitting.value = true
   try {
+    if (yanhe2Only.value) {
+      const added = await authStore.addYanhe2ThroughWebvpn(keepWebvpn.value)
+      if (added.success) leaveLogin()
+      else {
+        errorMessage.value = added.yanhe2Error === 'account_mismatch'
+          ? t('webAuth.yanhe2OnlyMismatch', { account: account.value })
+          : t('webAuth.webvpnFailed')
+      }
+      return
+    }
     const result = await authStore.loginThroughWebvpn(keepWebvpn.value)
     if (result.success) finishSignedIn(result)
     else if (result.reason !== 'rate_limited') { // shownError counts that wait down
@@ -1101,7 +1111,7 @@ void authStore.ensureStoredSession().then(() => {
   modeDecided.value = true
   yanhe2Only.value = true
   username.value = authStore.userId.value
-  if (!filledFromBookmarklet.value) goStep('choose')
+  if (!filledFromBookmarklet.value) goStep(webvpnEdition ? 'webvpn' : 'choose')
   // A sign-in link stays on the paste step, which loses its first field.
   else void nextTick(() => cardRef.value && focusStep(cardRef.value))
 })
