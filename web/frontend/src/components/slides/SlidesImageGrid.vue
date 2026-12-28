@@ -46,7 +46,7 @@
           <template v-if="item.status === 'removed'">
             <!-- AI-edit trash: Auto Crop restores then crops (Electron parity). -->
             <button
-              v-if="!webvpnEdition && item.reason === 'ai_filtered_edit'"
+              v-if="item.reason === 'ai_filtered_edit'"
               type="button"
               class="image-action image-action--text"
               :title="$t('trash.autoCrop')"
@@ -110,9 +110,6 @@
 import { onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ResultsItem, ResultsReason } from '../../composables/resultsTypes'
-
-/** The WebVPN edition ships neither the auto-crop worker nor AI filtering. */
-const webvpnEdition = __WEBVPN__
 
 const props = withDefaults(
   defineProps<{

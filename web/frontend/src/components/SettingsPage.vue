@@ -67,7 +67,7 @@
           </div>
         </div>
 
-        <div v-if="!webvpnEdition" class="advanced-setting-section">
+        <div class="advanced-setting-section">
           <h4>{{ $t('settings.aiFilteringSection') }}</h4>
 
           <div class="setting-item">
@@ -87,7 +87,8 @@
 
             <!-- One unified panel: tabs + body share a single border -->
             <div class="ai-panel">
-              <div class="ai-panel-tabs" role="radiogroup" :aria-label="$t('settings.aiServiceType')">
+              <!-- The WebVPN edition has the built-in service only (configStore). -->
+              <div v-if="!webvpnEdition" class="ai-panel-tabs" role="radiogroup" :aria-label="$t('settings.aiServiceType')">
                 <button
                   v-for="opt in aiServiceOptions"
                   :key="opt.value"

@@ -49,8 +49,7 @@ export function useCropEditor(deps: CropEditorDeps) {
   const cropSourceRequestId = ref(0)
   /** Object URL for crop-source bytes; revoked on reset. */
   let cropSourceObjectUrl: string | null = null
-  // The WebVPN edition ships no auto-crop worker and hides Auto Crop.
-  const autoCropClient = __WEBVPN__ ? null : createAutoCropWorkerClient()
+  const autoCropClient = createAutoCropWorkerClient()
 
   const previewImageSrc = computed(() => {
     if (!previewItem.value) return ''
@@ -401,7 +400,7 @@ export function useCropEditor(deps: CropEditorDeps) {
    */
   const startAutoCropMode = async () => {
     const activeItem = previewItem.value
-    if (!autoCropClient || !activeItem || isAutoCropDetecting.value || isLoading.value) return
+    if (!activeItem || isAutoCropDetecting.value || isLoading.value) return
     if (activeItem.status !== 'active' || !activeItem.imagePath) return
     // Allow when already in crop mode, or when uncropped/recroppable.
     if (!isCropMode.value && !canStartCrop.value && !canRecrop.value) return
@@ -610,7 +609,7 @@ export function useCropEditor(deps: CropEditorDeps) {
     window.removeEventListener('pointermove', handleGlobalCropPointerMove)
     window.removeEventListener('pointerup', handleGlobalCropPointerUp)
     revokeCropSourceUrl()
-    autoCropClient?.destroy()
+    autoCropClient.destroy()
   })
 
   return {

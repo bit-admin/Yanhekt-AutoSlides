@@ -108,7 +108,6 @@
               {{ $t('trash.revertCrop') }}
             </button>
             <button
-              v-if="!webvpnEdition"
               type="button"
               class="sm-btn"
               :disabled="selectedAutoCropCount === 0 || loading"
@@ -255,9 +254,6 @@ import SlidesImageGrid from './SlidesImageGrid.vue'
 import type { ContextMode, ResultsItem, ResultsReason } from '../../composables/resultsTypes'
 import type { ExportFormat } from '../../composables/useSlidesExport'
 
-/** The WebVPN edition ships neither the auto-crop worker nor AI filtering. */
-const webvpnEdition = __WEBVPN__
-
 const sizeMin = 180
 const sizeMax = 640
 const sizeStep = 20
@@ -325,10 +321,8 @@ const reasonOptions = computed(() => [
   { value: 'duplicate' as const, label: t('trash.duplicate') },
   { value: 'exclusion' as const, label: t('trash.exclusion') },
   { value: 'manual' as const, label: t('trash.manual') },
-  ...(__WEBVPN__ ? [] : [
-    { value: 'ai_filtered' as const, label: t('trash.aiFilteredNotSlide') },
-    { value: 'ai_filtered_edit' as const, label: t('trash.aiFilteredEdit') },
-  ]),
+  { value: 'ai_filtered' as const, label: t('trash.aiFilteredNotSlide') },
+  { value: 'ai_filtered_edit' as const, label: t('trash.aiFilteredEdit') },
 ])
 
 function clampSize(n: number): number {

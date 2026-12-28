@@ -3,6 +3,7 @@
 // without YOLO init / electronAPI model loading.
 
 import AutoCropWorker from './autoCrop.worker?worker'
+import { startCropWorker } from '../lib/webvpn/cropWorker'
 import type {
   AutoCropCannyConfig,
   DetectConfig,
@@ -52,25 +53,49 @@ function decodeBlobToImageData(blob: Blob): Promise<ImageData> {
 }
 
 export function createAutoCropWorkerClient(): AutoCropWorkerClient {
-  const worker = new AutoCropWorker()
+  // The WebVPN edition downloads its worker at the first detection.
+  let started: Promise<Worker> | null = __WEBVPN__ ? null : Promise.resolve(new AutoCropWorker())
+  let destroyed = false
+  const startedWorker = async (): Promise<Worker> => {
+    const asked = (started ??= startCropWorker())
+    try {
+      return await asked
+    } catch (err) {
+      if (started === asked) started = null
+      throw err
+    }
+  }
 
-  const request = (
+  const request = async (
     data: Record<string, unknown>,
     transfer?: Transferable[],
   ): Promise<WorkerResponse> => {
+    const worker = await startedWorker()
+    if (destroyed) {
+      worker.terminate()
+      throw new Error('Auto-crop worker was stopped')
+    }
     return new Promise((resolve, reject) => {
       const messageId = `detect_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
       const handler = (event: MessageEvent) => {
         const payload = event.data as WorkerResponse
         if (!payload || payload.id !== messageId) return
         worker.removeEventListener('message', handler)
+        worker.removeEventListener('error', failed)
         resolve(payload)
       }
+      const failed = (event: ErrorEvent) => {
+        worker.removeEventListener('message', handler)
+        worker.removeEventListener('error', failed)
+        reject(new Error(event.message || 'Auto-crop worker failed'))
+      }
       worker.addEventListener('message', handler)
+      worker.addEventListener('error', failed)
       try {
         worker.postMessage({ id: messageId, ...data }, transfer ?? [])
       } catch (err) {
         worker.removeEventListener('message', handler)
+        worker.removeEventListener('error', failed)
         reject(err)
       }
     })
@@ -93,6 +118,9 @@ export function createAutoCropWorkerClient(): AutoCropWorkerClient {
   return {
     detectBbox,
     blobToImageData: decodeBlobToImageData,
-    destroy: () => worker.terminate(),
+    destroy: () => {
+      destroyed = true
+      void started?.then((worker) => worker.terminate(), () => undefined)
+    },
   }
 }

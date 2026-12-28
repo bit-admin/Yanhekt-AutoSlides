@@ -27,12 +27,9 @@ export function isAIFilteringConfigured(): boolean {
   }
 }
 
-/**
- * Enabled in settings AND usable — the runner's phase-3 gate. Off in the WebVPN
- * edition: it has no AI settings, and phase 3 needs the auto-crop worker.
- */
+/** Enabled in settings AND usable — the runner's phase-3 gate. */
 export function isAIFilteringActive(): boolean {
-  return !__WEBVPN__ && configStore.aiFilteringEnabled && isAIFilteringConfigured();
+  return configStore.aiFilteringEnabled && isAIFilteringConfigured();
 }
 
 const VALID_CLASSIFICATIONS: ClassificationValue[] = ['slide', 'not_slide', 'may_be_slide_edit'];

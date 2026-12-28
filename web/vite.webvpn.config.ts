@@ -7,8 +7,7 @@ import { buildPlacement, checkSpecialMode, featureFlags } from "./vite.shared";
 
 // The edition for the school WebVPN: the same Vue app, published under /webvpn/,
 // where index.html sends a visitor who is inside WebVPN. `__WEBVPN__` is true:
-// recordings play from aita through WebVPN (lib/webvpn/), and Notes, AI filtering
-// and auto-crop are left out.
+// recordings play from aita through WebVPN (lib/webvpn/), and Notes is left out.
 //
 // WebVPN wraps every script it serves in a function and rewrites it, which breaks
 // `import`, `let` and more. Text it passes through untouched. So the app is one
@@ -39,8 +38,21 @@ function shipAsText(): Plugin {
       const app = Object.values(bundle).find((file) => file.type === "chunk" && file.isEntry);
       const page = bundle["index.html"];
       if (app?.type !== "chunk" || page?.type !== "asset") throw new Error("The WebVPN edition's page or script is missing");
+      // Auto Crop's worker is a file of its own, fetched as text too (lib/webvpn/cropWorker.ts).
+      let code = app.code;
+      for (const name of Object.keys(bundle)) {
+        if (!/\.worker-[\w-]+\.js$/.test(name)) continue;
+        const worker = bundle[name];
+        if (!/autoCrop\.worker-/.test(name) || worker.type !== "asset" || !code.includes(name)) {
+          throw new Error(`${name} is a worker file, which WebVPN does not run`);
+        }
+        const text = name.replace(/\.js$/, ".txt");
+        this.emitFile({ type: "asset", fileName: text, source: worker.source });
+        delete bundle[name];
+        code = code.replaceAll(name, text);
+      }
       const file = app.fileName.replace(/\.js$/, ".txt");
-      this.emitFile({ type: "asset", fileName: file, source: app.code });
+      this.emitFile({ type: "asset", fileName: file, source: code });
       delete bundle[app.fileName];
       const html = String(page.source);
       const withBoot = html
@@ -48,12 +60,6 @@ function shipAsText(): Plugin {
         .replace("</body>", () => `  <script>${boot(file)}</script>\n  </body>`);
       if (withBoot.includes('type="module"')) throw new Error("A module script is left in the WebVPN edition's page");
       page.source = withBoot;
-      // Auto-crop is left out, and its 10 MB worker with it. Any other worker file would not run.
-      for (const name of Object.keys(bundle)) {
-        if (!/\.worker-[\w-]+\.js$/.test(name)) continue;
-        if (!/autoCrop\.worker-/.test(name)) throw new Error(`${name} is a worker file, which WebVPN does not run`);
-        delete bundle[name];
-      }
     },
   };
 }
