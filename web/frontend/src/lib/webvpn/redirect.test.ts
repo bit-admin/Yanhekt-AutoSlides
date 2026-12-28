@@ -15,8 +15,15 @@ const SITE = "https://www.yanhekt.org";
 
 describe("the move between the site and its WebVPN edition", () => {
   it("keeps the page being opened", () => {
-    expect(moveFrom(`${SITE}/recorded?from=x`, true)).toBe(`${SITE}/webvpn/?from=x#/recorded`);
+    expect(moveFrom(`${SITE}/recorded?from=x`, true)).toBe(`${SITE}/webvpn/#/recorded?from=x`);
+    expect(moveFrom(`${SITE}/search?q=a%20b&mode=index`, true)).toBe(`${SITE}/webvpn/#/search?q=a%20b&mode=index`);
+    expect(moveFrom(`${SITE}/webvpn/#/search?q=a%20b`, false)).toBe(`${SITE}/search?q=a%20b`);
     expect(moveFrom(`${SITE}/webvpn/#/recorded`, false)).toBe(`${SITE}/recorded`);
+  });
+
+  it("leaves a sign-in link's query in the address, where the app reads it", () => {
+    expect(moveFrom(`${SITE}/?v=2&token=abc&jwt=def`, true)).toBe(`${SITE}/webvpn/?v=2&token=abc&jwt=def#/`);
+    expect(moveFrom(`${SITE}/webvpn/?token=abc#/`, false)).toBe(`${SITE}/?token=abc`);
   });
 
   it("stays where it belongs", () => {
