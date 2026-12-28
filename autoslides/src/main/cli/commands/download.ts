@@ -38,6 +38,7 @@ import { CliError } from '../errors';
 import { endStatusLine, info, out, status } from '../terminal';
 import type { CliCommand, CliContext, CommandInput, CommandResult } from '../types';
 import { DOWNLOAD_SCHEMA_TERMINAL } from '../dataSchemas';
+import { expandTilde } from '@main/infra/pathUtils';
 
 const ANONYMOUS = '';
 
@@ -60,7 +61,7 @@ function resolveOutputDir(input: CommandInput, ctx: CliContext, create: boolean)
   const explicit = input.options.output;
   if (typeof explicit === 'string') {
     // An explicit folder is created on request, like `mkdir -p` (not by a dry run).
-    const dir = path.resolve(explicit);
+    const dir = path.resolve(expandTilde(explicit));
     if (create) {
       try {
         fs.mkdirSync(dir, { recursive: true });
@@ -74,7 +75,8 @@ function resolveOutputDir(input: CommandInput, ctx: CliContext, create: boolean)
   // The app's folder is never created here: when it is missing it is usually a
   // disconnected drive, and a plain folder planted at its mount point would
   // make macOS mount the drive under another name.
-  const dir = ctx.configService.getConfig().outputDirectory;
+  const configured = ctx.configService.getConfig().outputDirectory;
+  const dir = configured ? path.resolve(expandTilde(configured)) : '';
   if (!dir || !fs.existsSync(dir)) {
     throw new CliError('failed', `the AutoSlides output folder is not available (${dir || 'not set'})`, 'Use --output <dir>.');
   }
