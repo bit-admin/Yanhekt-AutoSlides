@@ -148,8 +148,8 @@ export const privacyDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**4.1 Why a relay is needed.** A browser cannot call the Platform's API directly (cross-origin and signature requirements), so course listings, playback details, notes, and image uploads you initiate are requested through the Service, which forwards them to the Platform (cbiz.yanhekt.cn) and returns the response to you. Your token travels with those requests because the Platform requires it to identify you.",
-          zh: "**為何需要轉送。** 瀏覽器無法直接呼叫平台的 API（跨來源及簽署要求），因此課程列表、播放資訊，以及閣下發起的筆記與圖像上傳，均經由本服務請求；本服務將其轉送至平台（cbiz.yanhekt.cn），再把回應傳回閣下。由於平台需要藉此識別閣下身分，閣下的權杖會隨該等請求一併傳送。",
+          en: "**4.1 Why a relay is needed.** A browser cannot call the Platform's API directly (cross-origin and signature requirements), so course listings, playback details, notes, and image uploads you initiate are requested through the Service, which forwards them to the Platform (cbiz.yanhekt.cn) and returns the response to you. Your token travels with those requests because the Platform requires it to identify you. When you open the Service through the school's WebVPN, everything your browser exchanges with the Service, including slide images sent for built-in AI filtering, also passes through that WebVPN, which the school operates under its own policies.",
+          zh: "**為何需要轉送。** 瀏覽器無法直接呼叫平台的 API（跨來源及簽署要求），因此課程列表、播放資訊，以及閣下發起的筆記與圖像上傳，均經由本服務請求；本服務將其轉送至平台（cbiz.yanhekt.cn），再把回應傳回閣下。由於平台需要藉此識別閣下身分，閣下的權杖會隨該等請求一併傳送。閣下經學校 WebVPN 使用本服務時，閣下的瀏覽器與本服務之間傳送的所有內容（包括為內建 AI 篩選而傳送的幻燈片圖像）亦會經過該 WebVPN；該 WebVPN 由學校按其自身政策營運。",
         },
         {
           en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. When the Service is opened through the school's WebVPN, recorded lectures may instead be fetched by your browser from the Platform through that WebVPN. Access to the Service, including this relay, may be limited to certain networks. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",

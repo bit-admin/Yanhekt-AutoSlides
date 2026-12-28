@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { boot } from "./boot";
+import page from "../../../index.html?raw";
+import { boot, untouched } from "./boot";
 
 const APP = "(function(){})();";
 const PAGE = "<!doctype html><html></html>";
@@ -21,6 +22,17 @@ async function start(answers: (string | number)[]) {
   await vi.runAllTimersAsync();
   return { asked, ran, failed: await failed };
 }
+
+describe("the edition's theme script", () => {
+  it("reads the settings the app saves, not WebVPN's copy", () => {
+    const theme = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((found) => found[1]).find((code) => code.includes("autoslides.config"))!;
+    const script = untouched(theme);
+    expect(script.startsWith('(0, window["ev" + "al"])(')).toBe(true);
+    const ran: string[] = [];
+    new Function("window", script)({ eval: (code: string) => ran.push(code) });
+    expect(ran).toEqual([theme]);
+  });
+});
 
 describe("the edition's start", () => {
   beforeEach(() => void vi.useFakeTimers());

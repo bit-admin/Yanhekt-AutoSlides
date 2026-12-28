@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { boot } from "./frontend/src/lib/webvpn/boot";
+import { boot, untouched } from "./frontend/src/lib/webvpn/boot";
 import { buildPlacement, checkSpecialMode, featureFlags } from "./vite.shared";
 
 // The edition for the school WebVPN: the same Vue app, published under /webvpn/,
@@ -55,7 +55,10 @@ function shipAsText(): Plugin {
       this.emitFile({ type: "asset", fileName: file, source: code });
       delete bundle[app.fileName];
       const html = String(page.source);
+      const theme = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((found) => found[1]).filter((script) => script.includes("autoslides.config"));
+      if (theme.length !== 1) throw new Error("The WebVPN edition's page has no theme script");
       const withBoot = html
+        .replace(theme[0], () => untouched(theme[0]))
         .replace(/\s*<script type="module"[^>]*><\/script>/, "")
         .replace("</body>", () => `  <script>${boot(file)}</script>\n  </body>`);
       if (withBoot.includes('type="module"')) throw new Error("A module script is left in the WebVPN edition's page");

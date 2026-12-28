@@ -1,4 +1,10 @@
 /**
+ * The page's theme script, run out of WebVPN's reach like the app: a rewritten
+ * script reads WebVPN's own copy of `localStorage`, where the app saves nothing.
+ */
+export const untouched = (code: string): string => `(0, window["ev" + "al"])(${JSON.stringify(code)});`;
+
+/**
  * The edition page's own script, as text (`vite.webvpn.config.ts` puts it in the
  * page): fetch the app and run it. Two things make it ask again:
  * - WebVPN may leave a request unanswered.

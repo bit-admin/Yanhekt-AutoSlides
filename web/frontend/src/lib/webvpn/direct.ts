@@ -1,7 +1,8 @@
 /**
  * Requests that leave WebVPN, for Yanhekt's live servers, which WebVPN refuses.
  * WebVPN's script rewrites `fetch`, XHR and the Workers a page makes from a Blob
- * or a file; a Worker made from a `data:` address keeps the browser's own fetch.
+ * or a file; a Worker made from a `data:` address keeps the browser's own fetch
+ * (`directWorker` sees to it).
  * Its origin is "null", so this reaches only servers with CORS `*`, as those are.
  * On campus they have private addresses, and Chrome asks the visitor first.
  */
@@ -34,7 +35,12 @@ const waiting = new Map<number, (answer: Answer) => void>();
 
 function directWorker(): Worker {
   if (worker) return worker;
-  worker = new Worker(`data:text/javascript;base64,${btoa(SOURCE)}`);
+  const url = `data:text/javascript;base64,${btoa(SOURCE)}`;
+  // WebVPN looks a Worker's address up here before it rewrites it. The school's
+  // setting (`__vpn_worker_mode` 2) leaves `data:` alone; others would wrap it.
+  const known = (globalThis as { vpnWorkerCache?: Record<string, string> }).vpnWorkerCache;
+  if (known) known[url] = url;
+  worker = new Worker(url);
   worker.onmessage = (event: MessageEvent<Answer>) => {
     waiting.get(event.data.id)?.(event.data);
     waiting.delete(event.data.id);

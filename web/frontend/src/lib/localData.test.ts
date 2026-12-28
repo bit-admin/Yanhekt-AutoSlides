@@ -29,6 +29,22 @@ describe('clearAllLocalData', () => {
     expect(deleted).toEqual(['autoslides-web', 'autoslides-captions'])
   })
 
+  it('leaves the other sites of the shared WebVPN origin alone', async () => {
+    vi.stubGlobal('__WEBVPN__', true)
+    vi.stubGlobal('indexedDB', undefined)
+    for (const storage of [localStorage, sessionStorage]) {
+      storage.clear()
+      for (const key of ['autoslides.a', 'other', 'autoslides.b', '__1_autoslides.c', 'autoslides.d']) storage.setItem(key, 'x')
+    }
+
+    await clearAllLocalData()
+
+    for (const storage of [localStorage, sessionStorage]) {
+      expect(Array.from({ length: storage.length }, (_, index) => storage.key(index))).toEqual(['other', '__1_autoslides.c'])
+      storage.clear()
+    }
+  })
+
   it('does not wait forever on a delete another tab blocks', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('indexedDB', { deleteDatabase: () => ({ onsuccess: null, onerror: null, error: null }) })
