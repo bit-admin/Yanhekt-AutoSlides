@@ -29,8 +29,9 @@ export const boot = (file: string): string => `
         }
         if (typeof window.vpn_eval === "function") {
           load().then(function (code) {
-            // Named indirectly: WebVPN replaces a plain eval with its own rewriting one.
-            window["ev" + "al"](code);
+            // Exactly this form: WebVPN's own eval, which a plain or a method call reaches,
+            // rewrites every a[b] in the app and makes work on pixels far slower.
+            (0, window["ev" + "al"])(code);
           });
         }
       })();

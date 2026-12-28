@@ -30,6 +30,11 @@ describe("the edition's start", () => {
     expect(await start([APP])).toEqual({ asked: [{ url: "assets/app.txt", cache: "default" }], ran: [APP], failed: false });
   });
 
+  it("takes eval off window before calling it, or WebVPN rewrites the app", () => {
+    // A method call, `window["ev" + "al"](code)`, goes through WebVPN's vpn_call_fn.
+    expect(boot("assets/app.txt")).toContain('(0, window["ev" + "al"])(code)');
+  });
+
   it("never runs a page sent instead of the app, and asks past the caches", async () => {
     const { asked, ran } = await start([PAGE, PAGE, APP]);
     expect(ran).toEqual([APP]);
