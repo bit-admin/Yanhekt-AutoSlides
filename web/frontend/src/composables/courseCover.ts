@@ -11,6 +11,8 @@ export const DEFAULT_COURSE_COVER: string = defaultCoverUrl
 
 /** Resolve a course cover URL. Prefer the API-provided image; empty/whitespace falls back to the bundled cover. */
 export const resolveCourseCover = (imageUrl?: string | null): string => {
+  // WebVPN refuses the server Yanhekt's covers are on.
+  if (__WEBVPN__) return DEFAULT_COURSE_COVER
   const trimmed = imageUrl?.trim()
   return trimmed || DEFAULT_COURSE_COVER
 }

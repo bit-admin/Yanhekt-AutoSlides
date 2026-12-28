@@ -69,6 +69,12 @@ export default defineConfig({
   root: "frontend",
   // Relative: inside WebVPN the path has a prefix.
   base: "./",
+  experimental: {
+    // The script is run as text, so it has no address of its own and Vite would
+    // look for images beside the page. The page's folder is the one fixed point.
+    renderBuiltUrl: (file, { hostType }) =>
+      hostType === "js" ? { runtime: `new URL(${JSON.stringify(file)}, document.baseURI).href` } : { relative: true },
+  },
   define: { __DEMO__: "false", __WEBVPN__: "true", ...featureFlags, ...buildPlacement() },
   plugins: [
     vue(),

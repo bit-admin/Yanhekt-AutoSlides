@@ -231,6 +231,7 @@ A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist
 - **Recorded video** plays from Yanhe 2.0 when the lecture is there, and from our own `/hls/` relay when it is not, or when it fails there. If the two platforms date a lecture differently, the relay plays it and the player shows a notice.
 - **Live** plays straight from Yanhekt's servers, through a small worker whose requests WebVPN does not touch. On campus Chrome first asks to allow local network access; without it live does not play.
 - **Watch progress** is saved once a minute while Yanhe 2.0 plays, and when a lecture is paused, closed or left. The relay's save with every segment only happens while the relay plays.
+- **Course covers** are always the bundled one, because WebVPN refuses the server Yanhekt's covers are on.
 - **Left out:** slide extraction and its settings, AI filtering, Slides, Notes, the Lab and the demo link. Server Slides and the transcript stay.
 - **Sign-in and storage** are the main site's.
 
