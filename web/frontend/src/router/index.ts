@@ -30,6 +30,7 @@ const DocsArticlePage = () => import("../components/docs/DocsArticlePage.vue");
 const LegalPage = () => import("../components/legal/LegalPage.vue");
 const ImageComparisonPage = () => import("../components/lab/ImageComparisonPage.vue");
 const ConnectionPage = () => import("../components/ConnectionPage.vue");
+const WebvpnPage = () => import("../components/WebvpnPage.vue");
 const SupportPage = () => import("../components/support/SupportPage.vue");
 
 // Routes are the source of truth for navigation; navigationStore is a thin
@@ -54,8 +55,8 @@ declare module "vue-router" {
   }
 }
 
-/** Not in the WebVPN edition: WebVPN refuses the server note images are on, and the Lab has little use there. */
-const EDITION_LEFT_OUT = new Set(["notes", "notes-detail", "image-comparison"]);
+/** Not in the WebVPN edition: WebVPN refuses the server note images are on, the Lab has little use there, and `/vpn` leads to it. */
+const EDITION_LEFT_OUT = new Set(["notes", "notes-detail", "image-comparison", "webvpn"]);
 
 export const router = createRouter({
   // The demo build is a plain static bundle under /demo/, where a deep link
@@ -200,6 +201,13 @@ export const router = createRouter({
       meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "connection.pageTitle" },
     },
     {
+      // The short link to the WebVPN edition, for places outside the app too.
+      name: "webvpn",
+      path: "/vpn",
+      component: WebvpnPage,
+      meta: { fullPage: true, keepAlive: false, skipSession: true, titleKey: "webvpn.pageTitle" },
+    },
+    {
       // Contact Support: a message to the team, sent by email. Opened in its own
       // tab from the Feedback modal and from the desktop app, whose link brings
       // a one-off token (lib/supportLaunch.ts). The page checks the sign-in
@@ -258,6 +266,11 @@ export const router = createRouter({
 
 if (__WEBVPN__) {
   router.beforeEach((to) => (EDITION_LEFT_OUT.has(String(to.name)) ? { name: "home" } : true));
+}
+
+// The demo makes no request outside itself, and this page is one.
+if (__DEMO__) {
+  router.beforeEach((to) => (to.name === "webvpn" ? { name: "home" } : true));
 }
 
 // Drives the top progress bar and ignores repeat clicks while a route loads.

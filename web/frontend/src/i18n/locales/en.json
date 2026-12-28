@@ -711,6 +711,32 @@
     "storeOutdatedMessage": "This tab can no longer save slides. Reload it to continue.",
     "reload": "Reload"
   },
+  "webvpn": {
+    "pageTitle": "Open in WebVPN",
+    "opening": "Opening WebVPN…",
+    "title": "Can't Open WebVPN on This Network",
+    "lead": "Recordings are usually faster in the WebVPN edition: the video comes from the school's own servers, not through our relay in Hong Kong.",
+    "cause": "On campus, the usual cause is the school's DNS, which has no address for WebVPN. You can do one of these instead:",
+    "desktop": {
+      "title": "Use the Desktop App",
+      "body": "On campus it plays recordings straight from the school's servers, so it needs neither WebVPN nor our relay. There's nothing to set up.",
+      "link": "Get the desktop app"
+    },
+    "network": {
+      "title": "Use a Network Other Than the Campus One",
+      "body": "WebVPN opens as usual on mobile data or your phone's hotspot."
+    },
+    "advanced": {
+      "title": "For Advanced Users: Set DNS for School Sites",
+      "body": "If you use a proxy app on your computer or router and its configuration has these fields, merge this into it:",
+      "order": "WebVPN is looked up through public DNS, and other school sites through the campus DNS. Keep the entries in this order, above any broader ones, such as those for sites in China. If your configuration comes from a subscription, use the app's override feature, or the next update will remove them.",
+      "other": "With other tools, have webvpn.bit.edu.cn alone resolved by a public DNS server over HTTPS. The campus network blocks ordinary DNS to 223.5.5.5, and public DNS for every site would break campus-only ones such as Lexue."
+    },
+    "retry": "Try Again",
+    "checking": "Checking…",
+    "openAnyway": "Open WebVPN Anyway",
+    "restart": "If you've changed a setting and it still doesn't open, restart the browser. WebVPN itself may also be down."
+  },
   "connection": {
     "pageTitle": "Connection",
     "title": "Connection Details",

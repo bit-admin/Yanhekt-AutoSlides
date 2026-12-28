@@ -1,7 +1,5 @@
 import page from "../../../index.html?raw";
-import redirects from "../../../public/_redirects?raw";
 import { describe, expect, it } from "vitest";
-import { webvpnAddress } from "./address";
 
 /** Runs index.html's own script for one address; the address it moves to, or null. */
 function moveFrom(href: string, inside: boolean): string | null {
@@ -38,13 +36,5 @@ describe("the move between the site and its WebVPN edition", () => {
     for (const hash of ["#//evil.example", "#/\\evil.example", "#https://evil.example"]) {
       expect(moveFrom(`${SITE}/webvpn/${hash}`, false)).toBe(`${SITE}/`);
     }
-  });
-});
-
-describe("the short link /vpn", () => {
-  it("opens the edition inside WebVPN", async () => {
-    const rules = redirects.split("\n").filter((line) => line && !line.startsWith("#")).map((line) => line.split(" "));
-    const edition = await webvpnAddress(`${SITE}/webvpn/`);
-    expect(rules).toEqual([["/vpn", edition, "302"], ["/vpn/", edition, "302"]]);
   });
 });

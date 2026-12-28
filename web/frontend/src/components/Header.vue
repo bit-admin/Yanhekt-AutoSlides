@@ -248,6 +248,7 @@ import { useEdgeCountry } from '../composables/edgeCountry'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 import { ownOrigin, webvpnAddress } from '../lib/webvpn/address'
 import { openOutsideWebvpn } from '../lib/webvpn/leave'
+import { canReachWebvpn } from '../lib/webvpn/reach'
 
 const { navigate, toggleSidebar } = navigationStore
 
@@ -317,8 +318,8 @@ const checkMobile = () => {
 
 const toggleUserMenu = () => {
   showUserMenu.value = !showUserMenu.value
+  if (showUserMenu.value) void checkWebvpn()
 }
-
 
 const closeUserMenu = () => {
   showUserMenu.value = false
@@ -334,10 +335,20 @@ onMounted(() => {
   const known = __WEBVPN__ ? ownOrigin() : webvpnAddress(`${window.location.origin}/webvpn/`)
   known.then((address) => { otherSide.value = address }, () => undefined)
 })
+// Asked as the menu opens, so the click has the answer. Until WebVPN is known to
+// open, the row leads to /vpn, which asks again and explains a failure.
+const webvpnReachable = ref(false)
+const checkWebvpn = async () => {
+  if (__WEBVPN__ || __DEMO__) return
+  webvpnReachable.value = await canReachWebvpn()
+}
 const openOtherSide = () => {
   closeUserMenu()
   if (__WEBVPN__) openOutsideWebvpn(otherSide.value + route.fullPath)
-  else window.open(`${otherSide.value}#${route.fullPath}`, '_blank', 'noopener')
+  else {
+    const target = webvpnReachable.value ? otherSide.value : router.resolve({ name: 'webvpn' }).href
+    window.open(`${target}#${route.fullPath}`, '_blank', 'noopener')
+  }
 }
 
 const openSettings = () => {
