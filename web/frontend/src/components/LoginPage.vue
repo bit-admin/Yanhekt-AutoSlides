@@ -82,24 +82,35 @@
 
             <!-- Right column -->
             <div class="login-body">
-              <!-- Step 1: enter the account before choosing a method. -->
-              <form v-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
+              <!-- WebVPN edition, before Step 1: the campus sign-in WebVPN already has. -->
+              <form v-if="step === 'webvpn'" class="login-form" @submit.prevent="submitWebvpn">
                 <div class="login-fields">
-                  <!-- WebVPN edition: the campus sign-in WebVPN already has. -->
-                  <div v-if="webvpnEdition" class="login-webvpn">
-                    <button type="button" class="login-row" :disabled="isSubmitting || isVerifyingToken || stepWait > 0" @click="submitWebvpn">
-                      <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.2 7.5 10 4.4-1.8 7.5-5.4 7.5-10v-6z" />
-                        <path d="m8.75 12 2.25 2.25 4.25-4.5" />
-                      </svg>
-                      <span>{{ $t('webAuth.webvpnContinue') }}</span>
-                    </button>
-                    <label class="login-remember">
-                      <input v-model="keepWebvpn" type="checkbox" />
-                      <span>{{ $t('webAuth.keepSignedIn') }}</span>
-                    </label>
-                    <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
-                  </div>
+                  <h2 class="login-method-title login-method-title--icon">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.2 7.5 10 4.4-1.8 7.5-5.4 7.5-10v-6z" />
+                      <path d="m8.75 12 2.25 2.25 4.25-4.5" />
+                    </svg>
+                    <span>{{ $t('webAuth.webvpnContinue') }}</span>
+                  </h2>
+                  <!-- The error takes the note's place, so the panel keeps its height. -->
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
+                  <p v-else class="login-note login-note--webvpn">{{ $t('webAuth.webvpnNote') }}</p>
+                  <label class="login-remember">
+                    <input v-model="keepWebvpn" type="checkbox" :disabled="isSubmitting" />
+                    <span>{{ $t('webAuth.keepSignedIn') }}</span>
+                  </label>
+                </div>
+                <div class="login-actions">
+                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="goStep('username')">{{ $t('webAuth.tryAnotherWay') }}</button>
+                  <button type="submit" class="login-next" :disabled="isSubmitting || isVerifyingToken || stepWait > 0" data-step-focus>
+                    {{ $t('webAuth.tokenContinue') }}
+                  </button>
+                </div>
+              </form>
+
+              <!-- Step 1: enter the account before choosing a method. -->
+              <form v-else-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
+                <div class="login-fields">
                   <input
                     v-model="username"
                     name="username"
@@ -116,6 +127,7 @@
                   <p id="login-combined-sign-in-note" class="login-note login-note--account">{{ $t('webAuth.combinedSignInNote') }}</p>
                 </div>
                 <div class="login-actions">
+                  <button v-if="webvpnEdition" type="button" class="login-link-btn" @click="goStep('webvpn')">{{ $t('webAuth.back') }}</button>
                   <button type="submit" class="login-next" :disabled="!username.trim()">{{ $t('webAuth.next') }}</button>
                 </div>
               </form>
@@ -494,11 +506,12 @@ function isSafeRedirect(value: unknown): value is string {
   )
 }
 
-type Step = 'username' | 'choose' | 'saved' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
-const step = ref<Step>('username')
+type Step = 'webvpn' | 'username' | 'choose' | 'saved' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
+const webvpnEdition = __WEBVPN__
+const step = ref<Step>(webvpnEdition ? 'webvpn' : 'username')
 // The saved sign-in panel is laid out like the bookmark panel (art centred in
 // the column), not pushed down to the title line like the entry fields.
-const isGuidedStep = computed(() => step.value === 'username' || step.value === 'choose' || step.value === 'password')
+const isGuidedStep = computed(() => step.value === 'webvpn' || step.value === 'username' || step.value === 'choose' || step.value === 'password')
 const logoKind = computed(() => (step.value === 'saved' || step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
 const username = ref('')
 const password = ref('')
@@ -695,7 +708,6 @@ const goStep = (s: Step) => {
   step.value = s
 }
 
-const webvpnEdition = __WEBVPN__
 // Its own box: nothing secret is stored, but it is still an explicit choice.
 const keepWebvpn = ref(false)
 
@@ -1031,7 +1043,7 @@ const submitToken = async () => {
 // with another way.
 watch(authStore.renewalNeedsCode, (pending) => {
   if (!pending || !modeDecided.value || isSubmitting.value) return
-  if (step.value !== 'username' && step.value !== 'choose') return
+  if (step.value !== 'webvpn' && step.value !== 'username' && step.value !== 'choose') return
   authStore.takeRenewalNeedsCode()
   savedAccount.value = authStore.savedSignInAccount()
   if (!savedAccount.value) return
@@ -1388,6 +1400,12 @@ html[data-theme='dark'] .login-card {
   line-height: 1.4;
 }
 
+.login-method-title--icon {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .login-row {
   display: flex;
   align-items: center;
@@ -1412,19 +1430,6 @@ html[data-theme='dark'] .login-card {
 .login-row-icon {
   flex-shrink: 0;
   color: var(--accent-deep);
-}
-
-.login-row:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* WebVPN's sign-in, above the student ID. */
-.login-webvpn {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  margin-bottom: 1.25rem;
 }
 
 /* ---- Forms ---- */
@@ -1504,6 +1509,12 @@ html[data-theme='dark'] .login-input {
 
 .login-note--account {
   margin-top: 1.25rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.login-note--webvpn {
   color: var(--text-secondary);
   font-size: 0.875rem;
   line-height: 1.5;
