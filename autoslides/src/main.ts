@@ -104,7 +104,10 @@ const cliRun = launchDeepLink ? null : parseCliInvocation(process.argv);
 let cliSessionDir: string | null = null;
 const cliInterrupts = createCliInterrupts();
 const exitCli = (code: number): void => {
-  if (cliSessionDir) fs.rmSync(cliSessionDir, { recursive: true, force: true });
+  // Windows can still hold a file open in the folder; a failed cleanup must not skip the exit.
+  try {
+    if (cliSessionDir) fs.rmSync(cliSessionDir, { recursive: true, force: true });
+  } catch { /* left in the OS temp folder */ }
   app.exit(code);
 };
 if (cliRun) {
