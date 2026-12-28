@@ -74,6 +74,20 @@ describe("Continue with WebVPN Sign-In", () => {
     expect(store.isVerifyingToken.value).toBe(false);
   });
 
+  it("tries once more with a new ticket when no answer comes back", async () => {
+    const store = await load();
+    sso.yanhektTicket.mockResolvedValueOnce("ST-first").mockResolvedValueOnce("ST-second");
+    sso.spendTicket.mockResolvedValueOnce({ kind: "no_answer" });
+    expect(await store.loginThroughWebvpn(false)).toEqual({ success: true });
+    expect(sso.spendTicket.mock.calls).toEqual([["ST-first"], ["ST-second"]]);
+
+    const again = await load();
+    sso.spendTicket.mockReset().mockResolvedValue({ kind: "no_answer" });
+    expect((await again.loginThroughWebvpn(false)).reason).toBe("unavailable");
+    expect(sso.spendTicket).toHaveBeenCalledTimes(2);
+    expect(again.isVerifyingToken.value).toBe(false);
+  });
+
   it("is cancelled by a sign-out", async () => {
     const store = await load();
     sso.spendTicket.mockImplementationOnce(async () => {

@@ -18,18 +18,50 @@ import { isWebvpnLogin } from "./media";
 
 const TICKET_URL = `https://sso.bit.edu.cn/cas/login?service=${encodeURIComponent("https://cbiz.yanhekt.cn/v1/cas/callback")}&method=POST`;
 const FORWARD = encodeURIComponent("https://aita.yanhekt.cn/course");
-/** aita's last step alone can take several seconds. */
-const TIMEOUT_MS = 30_000;
+/** Most answers take well under a second; aita's last step and our Worker take several. */
+const QUICK_MS = 8_000;
+const SLOW_MS = 15_000;
 
-const ask = (url: string): Promise<Response> =>
-  fetch(url, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+/**
+ * WebVPN now and then never answers a request, though the server did. So each
+ * one has a limit, body included, that does not count on the abort being heard.
+ */
+async function within<T>(limitMs: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const control = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("No answer in time"));
+      control.abort();
+    }, limitMs);
+  });
+  try {
+    return await Promise.race([run(control.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface Answer {
+  response: Response;
+  text: string;
+}
+
+/** GET with its whole body, asked once more when nothing comes back. */
+async function ask(url: string, limitMs = QUICK_MS): Promise<Answer> {
+  const once = () => within(limitMs, async (signal) => {
+    const response = await fetch(url, { credentials: "same-origin", cache: "no-store", signal });
+    return { response, text: await response.text() };
+  });
+  return once().catch(once);
+}
 
 /** A Yanhekt ticket, or null when CAS shows its form: there is no session to reuse. Rejects when nothing usable answers. */
 export async function yanhektTicket(): Promise<string | null> {
-  const response = await ask(await webvpnAddress(TICKET_URL));
+  const { response, text } = await ask(await webvpnAddress(TICKET_URL));
   if (isWebvpnLogin(response)) return null;
   if (!response.ok) throw new Error(`CAS answered ${response.status}`);
-  const field = /<input\b[^>]*\bname=["']ticket["'][^>]*>/i.exec(await response.text())?.[0] ?? "";
+  const field = /<input\b[^>]*\bname=["']ticket["'][^>]*>/i.exec(text)?.[0] ?? "";
   const ticket = /\bvalue=["']([^"']+)["']/i.exec(field)?.[1] ?? "";
   return CAS_TICKET_RE.test(ticket) ? ticket : null;
 }
@@ -51,16 +83,14 @@ export async function yanhe2Jwt(): Promise<string | null> {
   try {
     const casapi = `${AITA}/casapi/index.php`;
     // The first request starts aita's own session, which the second one needs.
-    const start = await ask(`${casapi}?r=auth/login&auType=&tenant_code=21&forward=${FORWARD}`);
-    void start.body?.cancel().catch(() => undefined);
+    const { response: start } = await ask(`${casapi}?r=auth/login&auType=&tenant_code=21&forward=${FORWARD}`);
     if (isWebvpnLogin(start)) return null;
-    const end = await ask(`${casapi}?forward=${FORWARD}&r=auth/login&auType=cas&tenant_code=21`);
-    void end.body?.cancel().catch(() => undefined);
+    const { response: end } = await ask(`${casapi}?forward=${FORWARD}&r=auth/login&auType=cas&tenant_code=21`, SLOW_MS);
     // Anywhere but aita is CAS's form: an older cookie may still be there, and is not this sign-in's.
     // WebVPN's script may give an answer's address in either form.
     if (!end.ok || ![`${AITA}/`, "https://aita.yanhekt.cn/"].some((root) => end.url.startsWith(root))) return null;
     const cookies = await ask(`${WEBVPN}/wengine-vpn/cookie?method=get&host=aita.yanhekt.cn&scheme=https&path=/course&vpn_timestamp=${Date.now()}`);
-    return cookies.ok ? jwtInCookies(await cookies.text()) : null;
+    return cookies.response.ok ? jwtInCookies(cookies.text) : null;
   } catch {
     return null;
   }
@@ -69,20 +99,30 @@ export async function yanhe2Jwt(): Promise<string | null> {
 export type TicketExchange =
   | { kind: "token"; token: string }
   | { kind: "rate_limited"; retryAfter: string | null }
+  /** Nothing came back. The ticket may be spent: try again with a new one. */
+  | { kind: "no_answer" }
   | { kind: "failed" };
 
 /** Have our Worker trade the ticket for the Yanhekt token. */
 export async function spendTicket(ticket: string): Promise<TicketExchange> {
   try {
-    const response = await fetch("/api/login/webvpn", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket }),
+    return await within(SLOW_MS, async (signal): Promise<TicketExchange> => {
+      const response = await fetch("/api/login/webvpn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket }),
+        signal,
+      });
+      if (response.status === 429) return { kind: "rate_limited", retryAfter: response.headers.get("Retry-After") };
+      const text = await response.text();
+      try {
+        const answer = JSON.parse(text) as WebvpnLoginResponse;
+        return answer.status === "ok" ? { kind: "token", token: answer.token } : { kind: "failed" };
+      } catch {
+        return { kind: "failed" };
+      }
     });
-    if (response.status === 429) return { kind: "rate_limited", retryAfter: response.headers.get("Retry-After") };
-    const answer = (await response.json()) as WebvpnLoginResponse;
-    return answer.status === "ok" ? { kind: "token", token: answer.token } : { kind: "failed" };
   } catch {
-    return { kind: "failed" };
+    return { kind: "no_answer" };
   }
 }

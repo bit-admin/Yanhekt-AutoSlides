@@ -26,7 +26,7 @@ import {
   saveYanhe2Session,
 } from "./yanhe2Session";
 import { decodeYanhe2Claims } from "../../../shared/yanhe2Session";
-import { spendTicket, yanhe2Jwt, yanhektTicket } from "../lib/webvpn/sso";
+import { spendTicket, yanhe2Jwt, yanhektTicket, type TicketExchange } from "../lib/webvpn/sso";
 import { clearWebvpnSignIn, readWebvpnSignIn, saveWebvpnSignIn } from "./webvpnSignIn";
 import { clearRememberedSignIn, readRememberedSignIn, saveRememberedSignIn } from "./rememberedSignIn";
 import {
@@ -797,16 +797,20 @@ async function signInThroughWebvpn(expected = ""): Promise<WebvpnSignInResult> {
     const jwt = await yanhe2Jwt();
     if (replaced()) return failed;
     if (expected && (!jwt || decodeYanhe2Claims(jwt)?.account !== expected)) return failed;
-    const ticket = await yanhektTicket();
-    if (!ticket) return { success: false, reason: "no_session" };
-    if (replaced()) return failed;
-    const spent = await spendTicket(ticket);
+    let spent: TicketExchange = { kind: "no_answer" };
+    // A ticket is good for one use, so a second try needs a new one.
+    for (let tries = 0; tries < 2 && spent.kind === "no_answer"; tries++) {
+      const ticket = await yanhektTicket();
+      if (!ticket) return { success: false, reason: "no_session" };
+      if (replaced()) return failed;
+      spent = await spendTicket(ticket);
+    }
     if (spent.kind === "rate_limited") {
       const seconds = Math.min(Math.max(Number(spent.retryAfter) || 60, 1), 600);
       signInPausedUntil.value = { ...signInPausedUntil.value, login: Date.now() + seconds * 1000 };
       return { success: false, reason: "rate_limited" };
     }
-    if (spent.kind === "failed" || replaced()) return failed;
+    if (spent.kind !== "token" || replaced()) return failed;
     const both = await adoptToken(spent.token, jwt ? { jwt } : undefined);
     if (both.success) return jwt ? { success: true } : { success: true, yanhe2Missed: "unavailable" };
     if (!both.yanhe2Error || expected) return failed;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AITA } from "./address";
 import { jwtInCookies, spendTicket, yanhe2Jwt, yanhektTicket } from "./sso";
 
@@ -52,6 +52,37 @@ describe("the Yanhe 2.0 JWT", () => {
     const fetch = answers(reply("", `${AITA}/yjlogin/`), reply("", SSO), reply(COOKIE, "https://webvpn.bit.edu.cn/wengine-vpn/cookie"));
     expect(await yanhe2Jwt()).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("when WebVPN never answers", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const never = () => new Promise<Response>(() => undefined); // deaf to the abort too
+
+  it("asks once more, then gives up", async () => {
+    const fetch = vi.fn().mockImplementationOnce(never).mockResolvedValueOnce(reply(`<input name="ticket" value="${TICKET}">`, SSO));
+    vi.stubGlobal("fetch", fetch);
+    const ticket = yanhektTicket();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await ticket).toBe(TICKET);
+
+    vi.stubGlobal("fetch", vi.fn(never));
+    const jwt = yanhe2Jwt();
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(await jwt).toBeNull();
+  });
+
+  it("says so for a ticket, which is not sent twice, even when only the body is missing", async () => {
+    const fetch = vi.fn().mockImplementationOnce(never).mockResolvedValueOnce(new Response(new ReadableStream()));
+    vi.stubGlobal("fetch", fetch);
+    for (let i = 1; i <= 2; i++) {
+      const spent = spendTicket(TICKET);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await spent).toEqual({ kind: "no_answer" });
+      expect(fetch).toHaveBeenCalledTimes(i);
+    }
   });
 });
 
