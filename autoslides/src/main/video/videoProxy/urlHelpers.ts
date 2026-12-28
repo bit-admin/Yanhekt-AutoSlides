@@ -23,18 +23,9 @@ export function extractHostFromUrl(url: string): string {
 }
 
 export function resolveUrl(base: string, relative: string): string {
-  if (relative.startsWith('http')) {
-    return relative;
-  }
-
-  const baseUrl = new URL(base);
-
-  if (relative.startsWith('/')) {
-    return `${baseUrl.protocol}//${baseUrl.host}${relative}`;
-  }
-
-  const basePath = baseUrl.pathname.substring(0, baseUrl.pathname.lastIndexOf('/') + 1);
-  return `${baseUrl.protocol}//${baseUrl.host}${basePath}${relative}`;
+  // Standard URL resolution handles absolute URLs, root-relative paths,
+  // protocol-relative hosts, `..` segments and query-only references.
+  return new URL(relative, base).toString();
 }
 
 export function rewriteM3u8TsUrls(
@@ -78,4 +69,3 @@ export function isYanhektMediaUrl(raw: string): boolean {
     return false;
   }
 }
-
