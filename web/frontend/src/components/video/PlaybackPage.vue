@@ -29,6 +29,7 @@
           <div v-else-if="playbackData" class="video-content">
             <div class="player-panel">
               <p v-if="fallbackMessage" class="empty-stream-notice" role="status">{{ fallbackMessage }}</p>
+              <p v-if="playbackData.otherRecordingOnYanhe2" class="empty-stream-notice" role="status">{{ $t('playback.otherRecordingOnYanhe2') }}</p>
               <p v-if="emptyStreamNotice" class="empty-stream-notice" role="status">{{ emptyStreamNotice }}</p>
               <!--
                 Classroom mic track. One element for BOTH modes, deliberately
@@ -722,6 +723,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+/** No slide extraction there. */
 
 // Local UI state
 

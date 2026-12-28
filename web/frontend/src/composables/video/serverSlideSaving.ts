@@ -50,9 +50,12 @@ export async function checkSavedServerSlides(folder: string): Promise<void> {
   }
 }
 
-/** One server slide as PNG bytes: fetched from aita (CORS `*`, no credentials), indexed to 128 colors. */
+/**
+ * One server slide as PNG bytes, indexed to 128 colors: fetched from aita (CORS
+ * `*`, no credentials). Inside WebVPN it is same-origin and needs WebVPN's cookie.
+ */
 async function fetchAsPng(url: string): Promise<Blob | null> {
-  const response = await fetch(url, { credentials: 'omit' })
+  const response = await fetch(url, { credentials: __WEBVPN__ ? 'same-origin' : 'omit' })
   if (!response.ok) return null
   const bitmap = await createImageBitmap(await response.blob())
   try {

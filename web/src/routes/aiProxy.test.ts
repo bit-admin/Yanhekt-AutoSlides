@@ -89,6 +89,18 @@ describe("/api/ai", () => {
     ]);
   });
 
+  it("copies large images in exactly, whatever the spacing and order of the fields", async () => {
+    const { env, seen } = boundEnv();
+    const images = ["iVBOR/+" + "Ab9/".repeat(80_000), "Q".repeat(99_999) + "=", "Zg=="];
+    const res = await call("/api/ai/classify", classify(JSON.stringify({ images, mode: "batch" }, null, 2)), env);
+    expect(res.status).toBe(200);
+    const sent = JSON.parse(seen[0].body);
+    expect(sent.messages[0].content.slice(1)).toEqual(
+      images.map((image) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${image}`, detail: "low" } })),
+    );
+    expect(sent).toMatchObject(COMPLETION_PARAMS);
+  });
+
   it("ignores a prompt or parameters the caller adds", async () => {
     const { env, seen } = boundEnv();
     await call(
@@ -122,6 +134,19 @@ describe("/api/ai", () => {
       { mode: "batch", images: Array.from({ length: MAX_IMAGES + 1 }, () => IMAGE) },
       { mode: "batch", images: [`data:image/png;base64,${IMAGE}`] },
       { mode: "batch", images: [42] },
+      { mode: "batch", images: [""] },
+      { mode: "batch", images: ["A".repeat(100) + "!"] },
+      { mode: "batch", images: ['AAAA"}],"messages":['] },
+      { mode: 1, images: [IMAGE] },
+      { mode: "batch", images: IMAGE },
+      { mode: "batch", images: [[IMAGE]] },
+      null,
+      "",
+      '"mode"',
+      '{"mode":"batch","images":["AAAA"]',
+      '{"mode":"batch","images":["AAAA',
+      `{"mode":"batch",${" ".repeat(1000)}"images":["AAAA"]}`,
+      JSON.stringify({ mode: "batch", images: [IMAGE], extra: Array.from({ length: 100 }, () => "x") }),
     ];
     for (const payload of bad) {
       const res = await call("/api/ai/classify", classify(payload), env);

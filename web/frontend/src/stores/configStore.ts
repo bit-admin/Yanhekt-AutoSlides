@@ -94,7 +94,8 @@ function load(): WebConfig {
     merged.notesFontSet = "default";
   }
 
-  if (merged.aiServiceType !== "builtin" && merged.aiServiceType !== "custom") {
+  // Inside WebVPN a custom provider's key and images would pass through the school's proxy, so it is not offered.
+  if (__WEBVPN__ || (merged.aiServiceType !== "builtin" && merged.aiServiceType !== "custom")) {
     merged.aiServiceType = "builtin";
   }
 

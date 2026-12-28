@@ -13,6 +13,7 @@ GEMINI.md
 .claude/
 
 private/
+research/slide-extraction/
 
 .vite/
 node_modules/

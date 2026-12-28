@@ -87,7 +87,8 @@
 
             <!-- One unified panel: tabs + body share a single border -->
             <div class="ai-panel">
-              <div class="ai-panel-tabs" role="radiogroup" :aria-label="$t('settings.aiServiceType')">
+              <!-- The WebVPN edition has the built-in service only (configStore). -->
+              <div v-if="!webvpnEdition" class="ai-panel-tabs" role="radiogroup" :aria-label="$t('settings.aiServiceType')">
                 <button
                   v-for="opt in aiServiceOptions"
                   :key="opt.value"
@@ -231,6 +232,8 @@ import { createLogger } from '../lib/logger'
 
 defineOptions({ name: 'SettingsPage' })
 
+/** No slide extraction, so none of its settings. */
+const webvpnEdition = __WEBVPN__
 const { t } = useI18n()
 const route = useRoute()
 const log = createLogger('SettingsPage')

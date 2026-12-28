@@ -194,8 +194,9 @@ function setCopyState(state: CopyState): void {
 
 /** The slide as PNG (the only image type every clipboard takes); server slides are JPEG. */
 async function slidePng(url: string): Promise<Blob> {
-  // Server slides are aita's public JPEGs (CORS `*`): no credentials.
-  const response = await fetch(url, { credentials: 'omit' })
+  // Server slides are aita's public JPEGs (CORS `*`): no credentials. Inside
+  // WebVPN they are same-origin and need WebVPN's own cookie.
+  const response = await fetch(url, { credentials: __WEBVPN__ ? 'same-origin' : 'omit' })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const blob = await response.blob()
   if (blob.type === 'image/png') return blob

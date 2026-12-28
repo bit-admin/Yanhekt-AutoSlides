@@ -290,6 +290,8 @@ Number(aita class_begin) === unix(cbiz started_at, read as +08:00)
 
 `1789948800` is 2026-09-21 08:00 +08. `sub_title` reads `YYYY-MM-DD第a-b节`, where a–b are class periods. Rescheduled sessions appear on both sides, so match by time, not by title.
 
+**The start time can name a different recording.** In some earlier-term courses, aita's sessions have been seen carrying the wrong date, by a constant number of weeks: the session aita lists for one day plays a class recorded on an earlier day, and cbiz has that same recording under its real date. Matching by start time then still finds a session, but it is another lecture, and so are its slides and transcript. An isolated session a few days off has been seen too. Sampled recent sessions agreed. The apps match by start time. Only the WebVPN edition of the web app compares the recording dates in the two video paths before it plays from aita; when they differ it plays Yanhekt's file and shows a notice. The desktop app and the main site do not detect this.
+
 `search-role-course-list` rows carry `course_id`, `sub_id`, `course_code` and `start_at`, but `search_time` is required. `searchlist` session rows carry `sub_id` and `subject_title` (`YYYY-MM-DD第a-b节`) but no `kcwybm`, and `start_at` only on hits that used `trans=`.
 
 One day can have several offerings with the same title. On the sample day the Functional Analysis day list has three: `200101`, `200102` and `200103`. The third one's code is `20261-17-1709901-1781234567890`, and it still equals its cbiz `number`. Room code (`SKJSM` = `location`) plus start time plus teacher staff number is another set of fields you can cross-check. It is not a separate key.
@@ -1131,7 +1133,11 @@ With `t` and a Referer, a recording's playlist and segments need no Bearer and n
 | +10 seconds | 200 |
 | +15 seconds | 403 |
 
-The gaps between −3 and −4 hours and between +10 and +15 seconds were not bisected. Sign at request time. A sampled playlist had 447 segments and `#EXT-X-TARGETDURATION:22`, about 2.7 hours. Signing every segment up front would put the last ones right at the edge of that roughly 3-hour window. Segment lines are relative paths.
+The gaps between −3 and −4 hours and between +10 and +15 seconds were not bisected. Sign at request time.
+
+A segment's `t` is accepted once. Repeating the identical signed `.ts` URL gets 403, at once or 1.5 seconds later, even when the first request was a short Range. The same segment with a `t` for another second is accepted, and several segments may share one second. Two signatures made for the same path in the same second are identical, so a retry has to use a different `ts`. Whether playlists and MP4s have the same limit was not tested on its own.
+
+A sampled playlist had 447 segments and `#EXT-X-TARGETDURATION:22`, about 2.7 hours. Signing every segment up front would put the last ones right at the edge of that roughly 3-hour window. Segment lines are relative paths.
 
 `.ts` lines in the playlist are unsigned. The same module patches `XMLHttpRequest.prototype.open`:
 

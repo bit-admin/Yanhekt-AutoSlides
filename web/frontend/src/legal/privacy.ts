@@ -6,6 +6,7 @@ import type { LegalDoc } from "./types";
 //   - password / SMS              -> src/routes/login.ts, src/lib/campusSso.ts,
 //                                    src/lib/resumeSeal.ts, stores/authStore.ts
 //   - Keep Me Signed In           -> src/lib/rememberedSignIn.ts, stores/rememberedSignIn.ts
+//   - WebVPN sign-in (3.8)        -> lib/webvpn/sso.ts, stores/webvpnSignIn.ts, src/routes/webvpnLogin.ts
 //   - API proxy (incl. notes)     -> src/routes/yanhektProxy.ts -> cbiz.yanhekt.cn
 //   - recorded video relay        -> lib/streamUrls.ts, src/routes/recordedMedia.ts
 //                                    (same-origin /hls/), progress heartbeat
@@ -24,7 +25,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-12-08",
+  updated: "2026-12-28",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at www.yanhekt.org (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions and the Copyright & Intellectual Property Notice.',
@@ -132,6 +133,10 @@ export const privacyDoc: LegalDoc = {
           en: "**3.7 Purpose.** Sign-in data is processed solely to authenticate you to the Platform (or to complete a token you already hold) so that the Service can act as your client. It is not used for advertising or sale of personal information.",
           zh: "**目的。** 登入資料僅為向平台認證閣下身分（或完成閣下已持有的權杖）而處理，使本服務能作為閣下的客戶端運作。該等資料不用於廣告或出售個人資料。",
         },
+        {
+          en: "**3.8 Sign-in through the school's WebVPN.** When you use the Service through the school's WebVPN, you can choose to continue with the campus sign-in you already have there. Your browser then uses that sign-in to request a single-use ticket for the Platform, which the Service exchanges for a Platform token, and to sign in to Yanhe 2.0, whose session is checked and stored as described in sections 3.4 and 3.6. The Service does not receive your password, an SMS code, or the campus sign-in itself. If you tick Keep Me Signed In beside this option, your browser stores only your account identifier and that choice, and signs you in again in the same way when needed; signing out deletes it.",
+          zh: "**經學校 WebVPN 登入。** 閣下經學校 WebVPN 使用本服務時，可選擇沿用閣下在該處已有的校園登入。閣下的瀏覽器會以該登入申請一張僅供平台使用的一次性票據，由本服務換取平台權杖，並登入延河 2.0，其工作階段按第 3.4 及 3.6 段所述核實及儲存。本服務不會取得閣下的密碼、短訊驗證碼或該校園登入本身。如閣下勾選此選項旁的「保持登錄」，閣下的瀏覽器只會儲存閣下的帳戶識別碼及該選擇，並在需要時以相同方式重新為閣下登入；登出即會刪除。",
+        },
       ],
     },
     {
@@ -143,12 +148,12 @@ export const privacyDoc: LegalDoc = {
       },
       paragraphs: [
         {
-          en: "**4.1 Why a relay is needed.** A browser cannot call the Platform's API directly (cross-origin and signature requirements), so course listings, playback details, notes, and image uploads you initiate are requested through the Service, which forwards them to the Platform (cbiz.yanhekt.cn) and returns the response to you. Your token travels with those requests because the Platform requires it to identify you.",
-          zh: "**為何需要轉送。** 瀏覽器無法直接呼叫平台的 API（跨來源及簽署要求），因此課程列表、播放資訊，以及閣下發起的筆記與圖像上傳，均經由本服務請求；本服務將其轉送至平台（cbiz.yanhekt.cn），再把回應傳回閣下。由於平台需要藉此識別閣下身分，閣下的權杖會隨該等請求一併傳送。",
+          en: "**4.1 Why a relay is needed.** A browser cannot call the Platform's API directly (cross-origin and signature requirements), so course listings, playback details, notes, and image uploads you initiate are requested through the Service, which forwards them to the Platform (cbiz.yanhekt.cn) and returns the response to you. Your token travels with those requests because the Platform requires it to identify you. When you open the Service through the school's WebVPN, everything your browser exchanges with the Service, including slide images sent for built-in AI filtering, also passes through that WebVPN, which the school operates under its own policies.",
+          zh: "**為何需要轉送。** 瀏覽器無法直接呼叫平台的 API（跨來源及簽署要求），因此課程列表、播放資訊，以及閣下發起的筆記與圖像上傳，均經由本服務請求；本服務將其轉送至平台（cbiz.yanhekt.cn），再把回應傳回閣下。由於平台需要藉此識別閣下身分，閣下的權杖會隨該等請求一併傳送。閣下經學校 WebVPN 使用本服務時，閣下的瀏覽器與本服務之間傳送的所有內容（包括為內建 AI 篩選而傳送的幻燈片圖像）亦會經過該 WebVPN；該 WebVPN 由學校按其自身政策營運。",
         },
         {
-          en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. Access to the Service, including this relay, may be limited to certain networks. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",
-          zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。本服務（包括此中轉）的存取或僅限於特定網絡。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
+          en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. When the Service is opened through the school's WebVPN, recorded lectures may instead be fetched by your browser from the Platform through that WebVPN. Access to the Service, including this relay, may be limited to certain networks. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",
+          zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。閣下經學校 WebVPN 使用本服務時，錄播課程或改由閣下的瀏覽器經該 WebVPN 直接向平台獲取。本服務（包括此中轉）的存取或僅限於特定網絡。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
         },
         {
           en: "**4.3 No server-side user archive.** The Service is designed as a **stateless relay**: it does not operate a Developer database of your account, your viewing history, or the Content you access, and it does not retain school passwords after the login request completes (section 3; a Keep Me Signed In copy is held sealed by your browser, not by the Service). Mid-login state for SMS is sealed and held only by your browser for a few minutes. Ordinary request handling may involve ephemeral processing in memory on the edge in order to forward traffic; that is not a persistent archive of your activity for the Developer to browse later.",
@@ -214,8 +219,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**GitHub。** 「桌面應用」頁面會從 GitHub 獲取發佈資訊及文檔，「文檔」頁面亦會從 GitHub 獲取各應用的使用指南及開發者文檔（兩者如無法連接 GitHub，均改用例如 gh-proxy.org 的鏡像）。開啟該等頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。本服務的其他頁面不會為無關目的與其聯絡。",
         },
         {
-          en: "**6.4 Video relay.** Recorded video is signed and proxied by the Service through this site. Live streams do not use that path by default.",
-          zh: "**影片中轉。** 錄播影片由本服務經由本網站簽署及代理。直播預設不使用該路徑。",
+          en: "**6.4 Video relay.** Outside the school's WebVPN, recorded video is signed and proxied by the Service through this site. Live streams do not use that path by default.",
+          zh: "**影片中轉。** 在學校 WebVPN 以外，錄播影片由本服務經由本網站簽署及代理。直播預設不使用該路徑。",
         },
         {
           en: "**6.5 Infrastructure.** Cloudflare and any other infrastructure providers used to host or protect the Service process technical traffic data as described in section 4.4.",

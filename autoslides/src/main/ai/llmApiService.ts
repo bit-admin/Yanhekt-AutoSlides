@@ -103,6 +103,8 @@ export interface ChatCompletionRequestInput {
   timeoutMs?: number;
   maxTokens?: number;
   temperature?: number;
+  /** Whether the reply's text ('' when it has none) is what was asked for; if not, it is asked for once more. */
+  isUsable?: (content: string) => boolean;
 }
 
 const BUILTIN_FALLBACK_MODEL = 'agnes-2.0-flash';
@@ -122,8 +124,10 @@ const RATE_LIMIT_RESERVOIR_REFRESH_MS = 60000;
 // Some OpenAI-compatible gateways return HTTP 200 with `choices:null` and zero
 // usage when the selected model cannot produce a response. Retry once for a
 // transient provider hiccup; ModelScope chain handling can then try the next model.
-const EMPTY_CHOICES_RETRY_MAX = 1;
-const EMPTY_CHOICES_RETRY_DELAY_MS = 1500;
+// A reply the caller cannot use (`isUsable`: empty text, no labels) gets the same
+// one retry, and so does the built-in AI's 422 `not_classification`, which is that
+// case seen by our gateway: the model does not answer the same way every time.
+const BAD_REPLY_RETRY_DELAY_MS = 1500;
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -202,6 +206,11 @@ function isEmptyChoicesError(error: LLMError): boolean {
       /"choices"\s*:\s*null/.test(error.rawProviderMessage || '')
     )
   );
+}
+
+/** The built-in AI's model answered with something other than labels. A 400 with this code is a refused request instead. */
+function isNotVerdictError(error: LLMError): boolean {
+  return error.status === 422 && error.code === 'not_classification';
 }
 
 export type { BuiltinModelInfo, BuiltinModelState };
@@ -485,8 +494,9 @@ export class LLMApiService {
   /**
    * Make one OpenAI-compatible chat completion request, through the rate limiter.
    * Automatically retries transient rate-limit errors (generic 429) with
-   * exponential backoff + jitter, honoring Retry-After when present. Retries hold the
-   * limiter slot so concurrent callers don't pile on during the backoff.
+   * exponential backoff + jitter, honoring Retry-After when present, and asks once more
+   * when a reply is empty or not usable (`input.isUsable`). Retries hold the limiter slot so
+   * concurrent callers don't pile on during the backoff.
    *
    * Returns LLMResult — typed errors, never thrown.
    */
@@ -495,34 +505,45 @@ export class LLMApiService {
     input: ChatCompletionRequestInput
   ): Promise<LLMResult<ChatCompletionResponse>> {
     return this.limiter.schedule(async () => {
-      let attempt = 0;
-      // attempt 0 = initial, attempts 1..RATE_LIMIT_RETRY_MAX = retries
+      let rateLimitRetries = 0;
+      let badReplyRetried = false;
       for (;;) {
         const result = await this.attemptChatCompletion(model, input);
-        if (result.ok) return result;
-
-        const kind = result.error.kind;
-        const isTransientRateLimit = kind === 'rate_limited';
-        const isRetryableEmptyChoices = isEmptyChoicesError(result.error);
-        const retryMax = isTransientRateLimit
-          ? RATE_LIMIT_RETRY_MAX
-          : (isRetryableEmptyChoices ? EMPTY_CHOICES_RETRY_MAX : 0);
-
-        if (attempt >= retryMax) {
-          return { ok: result.ok, error: result.error } as LLMResult<ChatCompletionResponse>;
+        if (result.ok) {
+          const usable = input.isUsable?.(result.value.choices[0]?.message?.content || '') ?? true;
+          // Still unusable the second time: the caller reports what it got.
+          if (usable || badReplyRetried) return result;
+          badReplyRetried = true;
+          await this.waitToAskAgain('unusable reply', model);
+          continue;
         }
 
-        attempt += 1;
-        const delay = isTransientRateLimit
-          ? computeBackoffMs(attempt, result.retryAfterMs ?? null)
-          : EMPTY_CHOICES_RETRY_DELAY_MS + Math.floor(Math.random() * RATE_LIMIT_RETRY_JITTER_MS);
-        log.info(
-          `${isRetryableEmptyChoices ? 'empty_choices' : kind} on ${model} — retry ${attempt}/${retryMax} in ${delay}ms` +
-            (result.retryAfterMs != null ? ` (Retry-After honored)` : '')
-        );
-        await sleep(delay);
+        const { error } = result;
+        if (error.kind === 'rate_limited' && rateLimitRetries < RATE_LIMIT_RETRY_MAX) {
+          rateLimitRetries += 1;
+          const delay = computeBackoffMs(rateLimitRetries, result.retryAfterMs ?? null);
+          log.info(
+            `${error.kind} on ${model} — retry ${rateLimitRetries}/${RATE_LIMIT_RETRY_MAX} in ${delay}ms` +
+              (result.retryAfterMs != null ? ` (Retry-After honored)` : '')
+          );
+          await sleep(delay);
+          continue;
+        }
+        const emptyChoices = isEmptyChoicesError(error);
+        if ((emptyChoices || isNotVerdictError(error)) && !badReplyRetried) {
+          badReplyRetried = true;
+          await this.waitToAskAgain(emptyChoices ? 'empty_choices' : 'not_classification', model);
+          continue;
+        }
+        return { ok: false, error };
       }
     });
+  }
+
+  private async waitToAskAgain(reason: string, model: string): Promise<void> {
+    const delay = BAD_REPLY_RETRY_DELAY_MS + Math.floor(Math.random() * RATE_LIMIT_RETRY_JITTER_MS);
+    log.info(`${reason} on ${model} — retrying once in ${delay}ms`);
+    await sleep(delay);
   }
 
   private classifyError(error: unknown, modelAttempted: string): LLMError {
@@ -586,7 +607,7 @@ export class LLMApiService {
       }
 
       if (typeof status === 'number' && status >= 400) {
-        return { kind: 'bad_request', status, message: rawMessage || `Bad request ${status}`, modelAttempted, rawProviderMessage: rawMessage };
+        return { kind: 'bad_request', status, code, message: rawMessage || `Bad request ${status}`, modelAttempted, rawProviderMessage: rawMessage };
       }
 
       if (!error.response) {

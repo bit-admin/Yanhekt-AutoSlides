@@ -43,6 +43,7 @@ import Hls, {
   type LoaderCallbacks,
   type LoaderConfiguration,
 } from "hls.js";
+import { EditionLoader } from "../../lib/webvpn/loader";
 import { getResumePosition, reportWatchProgress, type CourseRef } from "../../lib/api";
 import { authStore } from "../../stores/authStore";
 import { progressBucket } from "../../lib/watchProgress";
@@ -54,6 +55,9 @@ import { noteWatchedPosition } from "../../lib/watchedPositions";
  * elements, and it spots the play→pause edge that triggers one.
  */
 const OBSERVE_MS = 5000;
+
+/** The WebVPN edition, playing from aita: how often the position is saved. */
+const AITA_REPORT_MS = 60_000;
 
 export interface WatchProgressOptions {
   /** Recorded session id, or undefined when there is nothing to sync against. */
@@ -109,6 +113,8 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
   // stop() the playhead may already read 0. This is what the final report falls
   // back to — at worst one observe-tick stale.
   let lastSeenSeconds = 0;
+  // When the position was last sent, by either path.
+  let lastReportAt = 0;
   // Previous tick's play state, for the pause edge.
   let wasPlaying = false;
 
@@ -143,6 +149,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
     if (lastReported?.sessionId === now.sessionId && lastReported.bucket === now.bucket) return;
 
     lastReported = { sessionId: now.sessionId, bucket: now.bucket };
+    lastReportAt = Date.now();
     noteWatchedPosition(now.token, now.sessionId, now.bucket);
     void reportWatchProgress(now.sessionId, now.bucket, now.token);
   };
@@ -169,7 +176,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
       // Appending the session and the live playhead, with the login token as
       // a header on this request alone, is what turns a segment fetch into a
       // heartbeat. Playlist, prefetch and paused fetches carry neither.
-      const Base = Hls.DefaultConfig.loader as unknown as {
+      const Base = (__WEBVPN__ ? EditionLoader : Hls.DefaultConfig.loader) as unknown as {
         new (config: HlsConfig): Loader<FragmentLoaderContext>;
       };
 
@@ -188,6 +195,7 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
             context_.url = `${context_.url}${sep}sid=${encodeURIComponent(now.sessionId)}&p=${now.bucket}`;
             context_.headers = { ...context_.headers, Authorization: `Bearer ${now.token}` };
             lastReported = { sessionId: now.sessionId, bucket: now.bucket };
+            lastReportAt = Date.now();
             noteWatchedPosition(now.token, now.sessionId, now.bucket);
           }
           super.load(context_, config, callbacks);
@@ -207,10 +215,13 @@ export function createWatchProgressSync(opts: WatchProgressOptions): WatchProgre
         window.addEventListener("pagehide", onPageHide);
       }
       if (timer) return;
+      lastReportAt = Date.now();
       timer = setInterval(() => {
         const playing = opts.isPlaying();
         if (playing) {
           observedSeconds();
+          // aita's segments do not pass our Worker, so nothing else saves the place.
+          if (__WEBVPN__ && Date.now() - lastReportAt >= AITA_REPORT_MS) reportDirect();
         } else if (wasPlaying) {
           // Just paused (or ended). The one moment worth a request, because
           // segment fetches — and with them the free heartbeat — have stopped.

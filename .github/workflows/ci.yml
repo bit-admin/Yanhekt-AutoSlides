@@ -82,6 +82,12 @@ jobs:
         if: matrix.dir == 'web'
         run: npm run typecheck:web
 
+      # All three builds: main site, demo and WebVPN edition. The edition's config
+      # stops on what WebVPN cannot run, such as a new worker file.
+      - name: Build
+        if: matrix.dir == 'web'
+        run: npm run build
+
   indexer:
     name: indexer (typecheck, test)
     runs-on: ubuntu-latest

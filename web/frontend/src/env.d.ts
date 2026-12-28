@@ -9,6 +9,13 @@
 declare const __DEMO__: boolean;
 
 /**
+ * True only in the build served at /webvpn/ for the school WebVPN
+ * (`vite.webvpn.config.ts`). A constant like `__DEMO__`: the main site carries
+ * none of it.
+ */
+declare const __WEBVPN__: boolean;
+
+/**
  * Where the Worker runs, from wrangler `placement.region` at build time
  * (`vite.shared.ts` `buildPlacement`), for the Connection page. Unknown
  * outside a Vite build (tests): read it through `lib/connection/buildPlacement.ts`.

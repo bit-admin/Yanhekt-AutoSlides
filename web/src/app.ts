@@ -10,6 +10,7 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
 import { createLoginRouter } from "./routes/login";
+import { webvpnLoginRouter } from "./routes/webvpnLogin";
 import { yanhektProxyRouter } from "./routes/yanhektProxy";
 import { yanhe2ProxyRouter } from "./routes/yanhe2Proxy";
 import { HLS_PREFIX } from "./lib/recordedMedia";
@@ -35,6 +36,8 @@ export function createApp<TEnv extends Env = Env>({ combinedSso = false } = {}) 
   app.route("/api/share", shortLinksRouter);
   // Contact Support: a signed-in user's message, sent to the team by email.
   app.route("/api/support", supportRouter);
+  // The WebVPN edition's sign-in, from a campus ticket.
+  app.route("/api/login/webvpn", webvpnLoginRouter);
   app.route("/api", createLoginRouter(combinedSso));
   // Recorded HLS, signed here.
   app.route(HLS_PREFIX, recordedMediaRouter);

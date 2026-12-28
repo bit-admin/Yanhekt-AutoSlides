@@ -176,6 +176,8 @@
     "updated": "日期：{date}"
   },
   "navigation": {
+    "leaveWebvpn": "离开 WebVPN",
+    "openInWebvpn": "在 WebVPN 中打开",
     "desktopApp": "下载桌面版",
     "documentation": "文档",
     "feedback": "反馈问题",
@@ -310,6 +312,7 @@
     "streamFallback": "{from}播放失败，已切换到{to}。",
     "streamFallbackMissing": "服务器上没有{from}，已切换到{to}。",
     "streamFallbackEmpty": "{from}在服务器上没有视频内容，已切换到{to}。",
+    "otherRecordingOnYanhe2": "延河课堂 2.0 上这节课的录像并非同一场，因此本视频经由我们的中转服务播放，幻灯片和字幕可能与视频不符。",
     "emptyStream": "{stream}在延河课堂服务器上没有视频内容，可前往延河课堂网页确认能否播放。",
     "serverSlides": "服务端幻灯片",
     "serverSlidesLoading": "正在加载幻灯片…",
@@ -515,6 +518,10 @@
     "welcomeTitle": "欢迎",
     "chooseMethod": "选择登录方式",
     "keepSignedIn": "保持登录",
+    "webvpnContinue": "使用 WebVPN 的登录继续",
+    "webvpnNote": "你已登录 WebVPN，可以直接沿用该登录，无需密码或短信验证码。",
+    "webvpnEnded": "WebVPN 中的统一身份认证已失效。请重新登录 WebVPN，或换一种方式。",
+    "webvpnFailed": "无法通过 WebVPN 登录。请重试，或换一种方式。",
     "pageTitle": "登录",
     "passwordPlaceholder": "输入密码",
     "signIn": "登录",

@@ -210,7 +210,7 @@ Golden MD5 vectors (asserted in desktop `crypto.test.ts`, web `yanhekt.test.ts`;
 
 | File | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push to `main` + **all PRs** | `autoslides` (lint, tsc, vue-tsc, vitest, native Linux media-tools check, **drift**); `workers` matrix `web` / `share` (typecheck, test; web also generates wrangler types and runs `typecheck:web`); `indexer` (typecheck, test; no crawl, upload or release); `security` matrix of the three npm packages (`npm audit --json` through `scripts/audit-gate.mjs`); `package` (Windows `npm run package`, with a retry loop for transient Electron downloads) |
+| `ci.yml` | push to `main` + **all PRs** | `autoslides` (lint, tsc, vue-tsc, vitest, native Linux media-tools check, **drift**); `workers` matrix `web` / `share` (typecheck, test; web also generates wrangler types, runs `typecheck:web` and builds the main site, the demo and the WebVPN edition); `indexer` (typecheck, test; no crawl, upload or release); `security` matrix of the three npm packages (`npm audit --json` through `scripts/audit-gate.mjs`); `package` (Windows `npm run package`, with a retry loop for transient Electron downloads) |
 | `release.yml` | tag `v*` | Windows NSIS (`make:win`), Linux AppImage/deb (`make:linux`) and macOS arm64 DMG (`make:mac`, plus the Sparkle appcast), each after fetching the course index bundle; then signs every release file and creates a draft release |
 | `indexer.yml` | daily, and by hand | the course index release chain ([`indexer/README.md`](../indexer/README.md)) |
 | `ffmpeg-minimal.yml` | by hand | builds and checks the minimal FFmpeg for all three targets; with a tag, publishes it ([media-tools.md](media-tools.md)) |
@@ -220,7 +220,7 @@ Web CI generates types with `npx wrangler types -c wrangler.example.jsonc --stri
 ### Local checklist (matches CI)
 
 1. `cd autoslides && npx tsc --noEmit && npx vue-tsc --noEmit && npm run lint && npm test` (vue-tsc catches `.vue` errors tsc misses; lint includes the boundary check).
-2. Touched a Worker: `cd web|share && npm run typecheck && npm test` (web also `npm run typecheck:web`). Touched the indexer: `cd indexer && npm run typecheck && npm test`.
+2. Touched a Worker: `cd web|share && npm run typecheck && npm test` (web also `npm run typecheck:web && npm run build`). Touched the indexer: `cd indexer && npm run typecheck && npm test`.
 3. Touched a copied file: port it, `node scripts/check-drift.mjs`, then `--update`.
 4. `npm audit` in each touched package must report 0 through the gate.
 5. Smoke the domain you changed (`npm start` / `wrangler dev`). UI review is a human pass on the running app.

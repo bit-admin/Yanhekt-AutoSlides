@@ -154,6 +154,7 @@ import { authStore } from '../stores/authStore'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
+import { openOutsideWebvpn } from '../lib/webvpn/leave'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const emit = defineEmits<{ close: [] }>()
@@ -165,16 +166,20 @@ const showFeedback = ref(false)
 /** The three destinations the bottom bar hands off to this sheet. */
 const WORKSPACE_ITEMS: { nav: NavTarget; labelKey: string }[] = [
   { nav: 'slides', labelKey: 'navigation.slidesReview' },
-  { nav: 'notes', labelKey: 'navigation.notes' },
+  // Not in the WebVPN edition.
+  ...(__WEBVPN__ ? [] : [{ nav: 'notes' as const, labelKey: 'navigation.notes' }]),
   { nav: 'settings', labelKey: 'settings.settings' },
 ]
 
 const FOOTER_LINKS = computed(() => [
   // The no-login tour of this app. Nothing else on the page points at it.
-  { href: '/demo/', labelKey: 'footerLinks.demo' },
-  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' },
+  // Neither it nor the Lab runs inside WebVPN.
+  ...(__WEBVPN__ ? [] : [{ href: '/demo/', labelKey: 'footerLinks.demo' }]),
+  ...(__WEBVPN__ ? [] : [{ href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' }]),
   // The Connection page: an in-app route opened as its own tab, like Lab.
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
+  // The short link to the WebVPN edition (public/_redirects).
+  ...(__WEBVPN__ || __DEMO__ ? [] : [{ href: '/vpn', labelKey: 'navigation.openInWebvpn' }]),
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
   { href: 'https://pay.yanhekt.org', labelKey: 'footerLinks.canteenPay' },
@@ -207,7 +212,9 @@ const openYanhekt = () => {
   const url = token
     ? `https://www.yanhekt.cn/login?token=${encodeURIComponent(token)}&type=Bearer&expired_at=${expiredAt}`
     : 'https://www.yanhekt.cn'
-  window.open(url, '_blank', 'noopener,noreferrer')
+  // WebVPN refuses Yanhekt's own site.
+  if (__WEBVPN__) openOutsideWebvpn(url)
+  else window.open(url, '_blank', 'noopener,noreferrer')
   emit('close')
 }
 

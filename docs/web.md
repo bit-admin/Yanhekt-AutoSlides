@@ -18,7 +18,7 @@ web/
 ├── frontend/               Vue 3 SPA (Vite)
 │   └── src/                App.vue, router/, stores/, composables/, lib/, workers/, i18n/, legal/, demo/
 ├── wrangler.example.jsonc
-├── vite.config.ts | vite.demo.config.ts
+├── vite.config.ts | vite.demo.config.ts | vite.webvpn.config.ts
 └── README.md
 ```
 
@@ -30,8 +30,9 @@ web/
 2. [Worker](#2-worker)
 3. [Frontend](#3-frontend)
 4. [Demo at `/demo/`](#4-demo-at-demo)
-5. [Differences from the desktop](#5-differences-from-the-desktop)
-6. [Gotchas](#6-gotchas)
+5. [WebVPN edition at `/webvpn/`](#5-webvpn-edition-at-webvpn)
+6. [Differences from the desktop](#6-differences-from-the-desktop)
+7. [Gotchas](#7-gotchas)
 
 ---
 
@@ -41,7 +42,7 @@ web/
 cd web
 cp wrangler.example.jsonc wrangler.jsonc
 npm run cf-typegen          # worker-configuration.d.ts (gitignored)
-npm run build               # Vite → dist/, THEN dist/demo/ (order matters)
+npm run build               # Vite → dist/, THEN dist/demo/ and dist/webvpn/ (order matters)
 npm run dev                 # wrangler dev :8787, serves dist/
 npm run dev:web             # Vite :5173, proxies /api /hls → :8787
 npm run demo                # static /demo/ only
@@ -50,7 +51,7 @@ npm run screenshots         # demo captures → web/docs/*.png (English UI)
 npm run deploy              # build + wrangler deploy
 ```
 
-`npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo build must run second.
+`npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo and WebVPN builds must run after it.
 
 **Special modes** dress Home for an occasion, with a scene at its top. The words are in the scene, so the header greeting is hidden.
 
@@ -93,7 +94,8 @@ Tests (`npm test`): Vitest in the node environment over `src/**`, `frontend/src/
 | `POST /api/login` | `routes/login.ts` | Password CAS. 200 `signed_in` (token + profile), **202** `sms_required`, or `failed`; types in `web/shared/login.ts` |
 | `POST /api/login/sms/send` | `routes/login.ts` | Sealed `sms_deferred` flow → texts the first code; sealed `sms_required` flow → Resend Code. **202** `sms_required` with a fresh token (`sms.stillValid` when CAS kept the earlier code) |
 | `POST /api/login/sms` | `routes/login.ts` | Sealed resume + code |
-| `POST /api/ai/classify` | `routes/aiProxy.ts` | Builtin AI. The browser sends only `{ mode: "single" \| "batch", images: [base64 PNG, …] }` (`single` exactly one image, `batch` 1–4; else 400); the Worker writes the chat-completions body itself (prompt from `src/lib/aiPrompt.ts`, a byte copy of the frontend's `lib/ai/prompt.ts`; `max_tokens` 100, temperature 0, no stream, thinking off) and sends it to the `AI_SERVICE` Worker's `/v1/chat/completions` (service binding) with only `Content-Type`/`Accept`, never cookies or the Authorization header. The service's chat-completions answer comes back as it is (errors too). Other `/api/ai` paths 404, other methods 405. Unbound → 503 |
+| `POST /api/login/webvpn` | `routes/webvpnLogin.ts` | WebVPN edition (§5): `{ticket}`, a CAS ticket for Yanhekt → its token. The browser then checks the token as it does a pasted one; types in `web/shared/webvpnLogin.ts` |
+| `POST /api/ai/classify` | `routes/aiProxy.ts` | Builtin AI. The browser sends only `{ mode: "single" \| "batch", images: [base64 PNG, …] }` (`single` exactly one image, `batch` 1–4; else 400); the Worker writes the chat-completions body itself, copying the image bytes in without decoding or parsing them, which would take more CPU than Workers Free allows per request (10 ms), and checking only that each image starts and ends as base64 (prompt from `src/lib/aiPrompt.ts`, a byte copy of the frontend's `lib/ai/prompt.ts`; `max_tokens` 100, temperature 0, no stream, thinking off) and sends it to the `AI_SERVICE` Worker's `/v1/chat/completions` (service binding) with only `Content-Type`/`Accept`, never cookies or the Authorization header. The service's chat-completions answer comes back as it is (errors too). Other `/api/ai` paths 404, other methods 405. Unbound → 503 |
 | `GET /api/index/*` | `routes/courseIndex.ts` | The Index API over D1 `YANHEKT_DB` ([below](#index-api), contract [index-api.md](index-api.md)). Unbound → 503 |
 | `/api/share/shorten`, `/api/share/get`, `/api/share/meta` | `routes/shortLinks.ts` | Slide-share short links in KV `SHARE_KV` and lecture details ([below](#slide-share-short-links)). Unbound KV → 503 |
 | `GET /api/support/identity`, `POST /api/support` | `routes/support.ts` | Contact Support: a signed-in user's message, sent to the team by email ([below](#contact-support)). Mail service not set up → 503 |
@@ -195,7 +197,7 @@ Mirrors the desktop **shell** (left navigator, no right panel) and playback. Vue
 
 **Playback.** Recorded playback goes through this Worker's `/hls/` routes ([above](#recorded-media)); live uses raw CDN URLs. Safari before iOS 17.1 and browsers without MSE fall back to **native HLS** (`canPlayType("application/vnd.apple.mpegurl")`). Watch progress rides segment requests, with a direct `PUT` only on pause and close ([yanhekt/requests.md §6](yanhekt/requests.md#6-watch-progress)); never add an interval heartbeat on the web.
 
-**Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Slides stay in the browser that made them; **Settings → Data Control** (also in the user menu) exports them all to one Slides DB file and imports such a file (`lib/slideArchive.ts`: a stored ZIP named `.asbak` with `autoslides-slides.json` plus the PNGs; an import adds slides and never overwrites one already there), and **Clear All Data** signs out and deletes the site's localStorage, sessionStorage and IndexedDB (`lib/localData.ts`). Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/classify`, which takes only the images (the Worker adds the prompt); a custom provider is called from the browser with the frontend's copy of the same prompt.
+**Slide extraction** is the same SSIM pipeline in Web Workers; pixels live in IndexedDB (`frontend/src/lib/slideStore.ts`, `lib/idb.ts`). `SlideRecord.aiDecision` persists phase-3 verdicts so re-runs skip already-judged files. Slides stay in the browser that made them; **Settings → Data Control** (also in the user menu) exports them all to one Slides DB file and imports such a file (`lib/slideArchive.ts`: a stored ZIP named `.asbak` with `autoslides-slides.json` plus the PNGs; an import adds slides and never overwrites one already there), and **Clear All Data** signs out and deletes the site's localStorage, sessionStorage and IndexedDB (`lib/localData.ts`; in the WebVPN edition only its own `autoslides.` keys, since all sites there share one storage). Post-processing has the same phases; auto-crop and 3b are always on when AI filtering is enabled. Builtin AI is the same-origin `POST /api/ai/classify`, which takes only the images (the Worker adds the prompt); a custom provider is called from the browser with the frontend's copy of the same prompt.
 
 **Notes** keeps ordinary Yanhekt note and folder CRUD, search, PDF/Markdown export and image sharing. Saves serialise through `noteSaveChain`; a failed save stays dirty with Retry Save. Manual image inserts use MinIO; the notice that anyone with a note image's link can open it is dismissible for one Notes visit, not stored. Image share links are built from existing note images, with legacy timeline support ([slides.md §4](slides.md#4-share-links)). **Course Sync** is a drift-checked port of the desktop's.
 
@@ -221,7 +223,27 @@ The demo makes **no API request, ever**: `demo/transport.ts` answers every `/api
 
 ---
 
-## 5. Differences from the desktop
+## 5. WebVPN edition at `/webvpn/`
+
+A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist/webvpn`), for people who open the site inside the school WebVPN. A small script in `index.html` sends them there, and the user menu links the two sides (**Open in WebVPN** / **Leave WebVPN**). `/vpn` is the short link to it (`frontend/public/_redirects`), also among the links at the foot of the sidebar. Compile-time `__WEBVPN__` is `false` in the other builds.
+
+- **One script, shipped as text.** WebVPN rewrites scripts in a way that breaks modules, so the build makes one file without imports, named `.txt`, and the page loads it. The page must run it as `(0, eval)(code)`: a method call such as `window.eval(code)` reaches WebVPN's own `eval`, which rewrites every `a[b]` in the app and makes image work take seconds. A worker with its own script file does not run there, so the two small workers (slide comparison, hashes) are inside the script and start from a Blob. The page's theme script runs the same way, or it would read WebVPN's copy of `localStorage` instead of the saved settings.
+- **Addresses.** Hash routes and a relative base, since the path has a prefix inside WebVPN.
+- **Recorded video** plays from Yanhe 2.0 when the lecture is there, and from our own `/hls/` relay when it is not, or when it fails there. If the two platforms date a lecture differently, the relay plays it and the player shows a notice.
+- **Live** plays straight from Yanhekt's servers, through a small worker whose requests WebVPN does not touch, whichever way WebVPN is set to treat workers (`lib/webvpn/direct.ts`). On campus Chrome first asks to allow local network access; without it live does not play.
+- **Watch progress** is saved once a minute while Yanhe 2.0 plays, and when a lecture is paused, closed or left. The relay's save with every segment only happens while the relay plays.
+- **Course covers** are always the bundled one, because WebVPN refuses the server Yanhekt's covers are on.
+- **Slides:** extraction, post-processing, saving server slides, the Slides page, cropping and PDF/ZIP export work as on the main site. Auto Crop's worker is 10 MB, so it is a second `.txt` file, downloaded when first used (`lib/webvpn/cropWorker.ts`).
+- **AI filtering** uses the built-in service only. A custom provider's key and images would pass through WebVPN instead of going straight to the provider.
+- **Left out:** Notes, the Lab and the demo link.
+- **Sign-in and storage** are the main site's, plus **Continue with WebVPN Sign-In**, which uses the campus session WebVPN's own sign-in leaves inside WebVPN: no password, no texted code (`lib/webvpn/sso.ts`). The page asks CAS for a Yanhekt ticket with `method=POST` (a redirect would end on a host WebVPN refuses, out of the page's sight) and our Worker trades it for the token. Yanhe 2.0 signs in entirely inside WebVPN, and its JWT is read from aita's `_token` cookie. The campus session itself is never read or sent.
+- **Keep Me Signed In** beside that button stores only the account (`autoslides.webvpnSignIn`). On a page load with no working Yanhekt token, or no Yanhe 2.0 session, the page then signs that account in again by itself, and nobody else: another person's WebVPN sign-in in the same browser is left alone. Signing out forgets it.
+
+Its own modules are in `frontend/src/lib/webvpn/` and `composables/video/webvpnRecording.ts`.
+
+---
+
+## 6. Differences from the desktop
 
 These are the ones that cause bugs when porting a fix:
 
@@ -237,7 +259,7 @@ These are the ones that cause bugs when porting a fix:
 
 ---
 
-## 6. Gotchas
+## 7. Gotchas
 
 ### IndexedDB Blobs on WebKit
 

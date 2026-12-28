@@ -35,7 +35,7 @@
               </svg>
               <span>{{ $t('navigation.slidesReview') }}</span>
             </button>
-            <button :class="['nav-item', { active: activeNav === 'notes' }]" @click="navigate('notes')">
+            <button v-if="!webvpnEdition" :class="['nav-item', { active: activeNav === 'notes' }]" @click="navigate('notes')">
               <svg class="nav-item-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                 <polyline points="14 2 14 8 20 8"/>
@@ -225,7 +225,7 @@
             <span class="mini-nav-label">{{ $t('navigation.slidesReview') }}</span>
           </button>
 
-          <button :class="['mini-nav-item', { active: activeNav === 'notes' }]" @click="navigate('notes')" :title="$t('navigation.notes')">
+          <button v-if="!webvpnEdition" :class="['mini-nav-item', { active: activeNav === 'notes' }]" @click="navigate('notes')" :title="$t('navigation.notes')">
             <svg class="mini-nav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
               <polyline points="14 2 14 8 20 8"/>
@@ -260,6 +260,7 @@ import { authStore } from '../stores/authStore'
 import { subscribedRecordedCourses, openSubscribedCourse, removeSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
+import { openOutsideWebvpn } from '../lib/webvpn/leave'
 
 const { activeNav, activeSubscribed, navigate, isSidebarCollapsed } = navigationStore
 
@@ -267,14 +268,20 @@ const showFeedback = ref(false)
 
 const router = useRouter()
 
+/** Slides and Notes are not in the WebVPN edition yet. */
+const webvpnEdition = __WEBVPN__
+
 /** Quiet footer row: in-app tools and sister sites (all open in a new tab). */
 const FOOTER_LINKS = computed(() => [
   // The no-login tour of this app. Nothing else on the page points at it.
-  { href: '/demo/', labelKey: 'footerLinks.demo' },
+  // Neither it nor the Lab runs inside WebVPN.
+  ...(__WEBVPN__ ? [] : [{ href: '/demo/', labelKey: 'footerLinks.demo' }]),
   // Lab is an in-app route opened as its own tab (same idea as Apps).
-  { href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' },
+  ...(__WEBVPN__ ? [] : [{ href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' }]),
   // The Connection page: an in-app route opened as its own tab, like Lab.
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
+  // The short link to the WebVPN edition (public/_redirects).
+  ...(__WEBVPN__ || __DEMO__ ? [] : [{ href: '/vpn', labelKey: 'navigation.openInWebvpn' }]),
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
   { href: 'https://pay.yanhekt.org', labelKey: 'footerLinks.canteenPay' },
@@ -298,7 +305,9 @@ const openYanhekt = () => {
   const url = token
     ? `https://www.yanhekt.cn/login?token=${encodeURIComponent(token)}&type=Bearer&expired_at=${expiredAt}`
     : 'https://www.yanhekt.cn'
-  window.open(url, '_blank', 'noopener,noreferrer')
+  // WebVPN refuses Yanhekt's own site.
+  if (__WEBVPN__) openOutsideWebvpn(url)
+  else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 const openGitHub = () => {

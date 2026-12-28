@@ -176,6 +176,8 @@
     "updated": "Dated: {date}"
   },
   "navigation": {
+    "leaveWebvpn": "Leave WebVPN",
+    "openInWebvpn": "Open in WebVPN",
     "desktopApp": "Desktop App",
     "documentation": "Documentation",
     "feedback": "Feedback",
@@ -310,6 +312,7 @@
     "streamFallback": "{from} stopped playing, so {to} is playing instead.",
     "streamFallbackMissing": "{from} is not on the server, so {to} is playing instead.",
     "streamFallbackEmpty": "{from} has no video on the server, so {to} is playing instead.",
+    "otherRecordingOnYanhe2": "Yanhe 2.0 has a different recording for this lecture, so this one plays through our relay. Slides and captions may not match.",
     "emptyStream": "{stream} has no video on Yanhekt's server. Check whether it plays on the Yanhekt website.",
     "serverSlides": "Server Slides",
     "serverSlidesLoading": "Loading slides…",
@@ -515,6 +518,10 @@
     "welcomeTitle": "Welcome",
     "chooseMethod": "Choose a Sign-In Method",
     "keepSignedIn": "Keep Me Signed In",
+    "webvpnContinue": "Continue with WebVPN Sign-In",
+    "webvpnNote": "You’re already signed in to WebVPN. Use that sign-in here, with no password or SMS code.",
+    "webvpnEnded": "Your campus sign-in inside WebVPN has ended. Sign in to WebVPN again, or try another way.",
+    "webvpnFailed": "Couldn’t sign in through WebVPN. Try again, or try another way.",
     "pageTitle": "Sign In",
     "passwordPlaceholder": "Enter your password",
     "signIn": "Sign In",

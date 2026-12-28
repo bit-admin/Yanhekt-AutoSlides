@@ -82,8 +82,34 @@
 
             <!-- Right column -->
             <div class="login-body">
+              <!-- WebVPN edition, before Step 1: the campus sign-in WebVPN already has. -->
+              <form v-if="step === 'webvpn'" class="login-form" @submit.prevent="submitWebvpn">
+                <div class="login-fields">
+                  <h2 class="login-method-title login-method-title--icon">
+                    <svg class="login-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.2 7.5 10 4.4-1.8 7.5-5.4 7.5-10v-6z" />
+                      <path d="m8.75 12 2.25 2.25 4.25-4.5" />
+                    </svg>
+                    <span>{{ $t('webAuth.webvpnContinue') }}</span>
+                  </h2>
+                  <!-- The error takes the note's place, so the panel keeps its height. -->
+                  <p v-if="shownError" class="login-error" role="alert">{{ shownError }}</p>
+                  <p v-else class="login-note login-note--webvpn">{{ $t('webAuth.webvpnNote') }}</p>
+                  <label class="login-remember">
+                    <input v-model="keepWebvpn" type="checkbox" :disabled="isSubmitting" />
+                    <span>{{ $t('webAuth.keepSignedIn') }}</span>
+                  </label>
+                </div>
+                <div class="login-actions">
+                  <button type="button" class="login-link-btn" :disabled="isSubmitting" @click="goStep(yanhe2Only ? 'choose' : 'username')">{{ $t('webAuth.tryAnotherWay') }}</button>
+                  <button type="submit" class="login-next" :disabled="isSubmitting || isVerifyingToken || stepWait > 0" data-step-focus>
+                    {{ $t('webAuth.tokenContinue') }}
+                  </button>
+                </div>
+              </form>
+
               <!-- Step 1: enter the account before choosing a method. -->
-              <form v-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
+              <form v-else-if="step === 'username'" class="login-form" @submit.prevent="submitUsername">
                 <div class="login-fields">
                   <input
                     v-model="username"
@@ -101,6 +127,7 @@
                   <p id="login-combined-sign-in-note" class="login-note login-note--account">{{ $t('webAuth.combinedSignInNote') }}</p>
                 </div>
                 <div class="login-actions">
+                  <button v-if="webvpnEdition" type="button" class="login-link-btn" @click="goStep('webvpn')">{{ $t('webAuth.back') }}</button>
                   <button type="submit" class="login-next" :disabled="!username.trim()">{{ $t('webAuth.next') }}</button>
                 </div>
               </form>
@@ -479,11 +506,12 @@ function isSafeRedirect(value: unknown): value is string {
   )
 }
 
-type Step = 'username' | 'choose' | 'saved' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
-const step = ref<Step>('username')
+type Step = 'webvpn' | 'username' | 'choose' | 'saved' | 'password' | 'sms' | 'token-get' | 'token-paste' | 'yanhe2-missed'
+const webvpnEdition = __WEBVPN__
+const step = ref<Step>(webvpnEdition ? 'webvpn' : 'username')
 // The saved sign-in panel is laid out like the bookmark panel (art centred in
 // the column), not pushed down to the title line like the entry fields.
-const isGuidedStep = computed(() => step.value === 'username' || step.value === 'choose' || step.value === 'password')
+const isGuidedStep = computed(() => step.value === 'webvpn' || step.value === 'username' || step.value === 'choose' || step.value === 'password')
 const logoKind = computed(() => (step.value === 'saved' || step.value === 'password' || step.value === 'sms' ? 'bit' : 'yanhekt'))
 const username = ref('')
 const password = ref('')
@@ -652,7 +680,7 @@ const leaveLogin = () => {
 }
 
 /** Leave, unless Yanhe 2.0 was tried and missed: then say so first. */
-const finishSignedIn = (result: SignInAttempt) => {
+const finishSignedIn = (result: Pick<SignInAttempt, 'yanhe2Missed'>) => {
   if (!result.yanhe2Missed) {
     leaveLogin()
     return
@@ -666,7 +694,7 @@ const finishSignedIn = (result: SignInAttempt) => {
 const retryYanhe2 = () => {
   yanhe2Only.value = true
   username.value = authStore.userId.value
-  goStep('choose')
+  goStep(webvpnEdition ? 'webvpn' : 'choose')
 }
 
 const focusStep = (el: Element) => {
@@ -678,6 +706,34 @@ const focusStep = (el: Element) => {
 const goStep = (s: Step) => {
   errorMessage.value = ''
   step.value = s
+}
+
+// Its own box: nothing secret is stored, but it is still an explicit choice.
+const keepWebvpn = ref(false)
+
+const submitWebvpn = async () => {
+  if (isSubmitting.value) return
+  errorMessage.value = ''
+  isSubmitting.value = true
+  try {
+    if (yanhe2Only.value) {
+      const added = await authStore.addYanhe2ThroughWebvpn(keepWebvpn.value)
+      if (added.success) leaveLogin()
+      else {
+        errorMessage.value = added.yanhe2Error === 'account_mismatch'
+          ? t('webAuth.yanhe2OnlyMismatch', { account: account.value })
+          : t('webAuth.webvpnFailed')
+      }
+      return
+    }
+    const result = await authStore.loginThroughWebvpn(keepWebvpn.value)
+    if (result.success) finishSignedIn(result)
+    else if (result.reason !== 'rate_limited') { // shownError counts that wait down
+      errorMessage.value = t(result.reason === 'no_session' ? 'webAuth.webvpnEnded' : 'webAuth.webvpnFailed')
+    }
+  } finally {
+    isSubmitting.value = false
+  }
 }
 
 const submitUsername = () => {
@@ -997,7 +1053,7 @@ const submitToken = async () => {
 // with another way.
 watch(authStore.renewalNeedsCode, (pending) => {
   if (!pending || !modeDecided.value || isSubmitting.value) return
-  if (step.value !== 'username' && step.value !== 'choose') return
+  if (step.value !== 'webvpn' && step.value !== 'username' && step.value !== 'choose') return
   authStore.takeRenewalNeedsCode()
   savedAccount.value = authStore.savedSignInAccount()
   if (!savedAccount.value) return
@@ -1055,7 +1111,7 @@ void authStore.ensureStoredSession().then(() => {
   modeDecided.value = true
   yanhe2Only.value = true
   username.value = authStore.userId.value
-  if (!filledFromBookmarklet.value) goStep('choose')
+  if (!filledFromBookmarklet.value) goStep(webvpnEdition ? 'webvpn' : 'choose')
   // A sign-in link stays on the paste step, which loses its first field.
   else void nextTick(() => cardRef.value && focusStep(cardRef.value))
 })
@@ -1354,6 +1410,12 @@ html[data-theme='dark'] .login-card {
   line-height: 1.4;
 }
 
+.login-method-title--icon {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .login-row {
   display: flex;
   align-items: center;
@@ -1457,6 +1519,12 @@ html[data-theme='dark'] .login-input {
 
 .login-note--account {
   margin-top: 1.25rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.login-note--webvpn {
   color: var(--text-secondary);
   font-size: 0.875rem;
   line-height: 1.5;

@@ -32,6 +32,23 @@
         }
       })();
     </script>
+    <script>
+      // The school WebVPN breaks module scripts, so inside it this page moves to
+      // the edition at /webvpn/ (vite.webvpn.config.ts), and outside it the edition
+      // moves here. Both keep the page being opened. Its query moves with it into the
+      // hash, except a sign-in link's, which the app reads from the address itself.
+      // After the icon links: WebVPN puts its own script before those.
+      (function () {
+        var inside = typeof window.vpn_eval === "function";
+        var edition = /^\/webvpn(\/|$)/.test(location.pathname);
+        if (inside && !edition && !/^\/demo(\/|$)/.test(location.pathname)) {
+          var signIn = /[?&]token=/.test(location.search);
+          location.replace("/webvpn/" + (signIn ? location.search : "") + "#" + location.pathname + (signIn ? "" : location.search) + location.hash);
+        } else if (!inside && edition) {
+          location.replace((/^#\/[^/\\]/.test(location.hash) ? location.hash.slice(1) : "/") + location.search);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

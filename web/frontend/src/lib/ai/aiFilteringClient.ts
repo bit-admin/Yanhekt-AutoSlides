@@ -117,7 +117,10 @@ export function createClassifier(): ClassifierCallbacks {
         return { success: false, error: message, errorKind: 'unknown' };
       }
 
-      const result = await chatCompletionWithImage(buildRequest(ctx, 'single', [base64Image]));
+      const result = await chatCompletionWithImage(
+        buildRequest(ctx, 'single', [base64Image]),
+        (content) => parseClassificationResult(content) !== null,
+      );
       if (!result.ok) {
         return { success: false, error: result.error.message, errorKind: result.error.kind };
       }
@@ -143,7 +146,10 @@ export function createClassifier(): ClassifierCallbacks {
         return { success: false, error: message, errorKind: 'unknown' };
       }
 
-      const result = await chatCompletionWithImage(buildRequest(ctx, 'batch', base64Images));
+      const result = await chatCompletionWithImage(
+        buildRequest(ctx, 'batch', base64Images),
+        (content) => parseBatchClassificationResult(content) !== null,
+      );
       if (!result.ok) {
         return { success: false, error: result.error.message, errorKind: result.error.kind };
       }
