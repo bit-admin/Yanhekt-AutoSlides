@@ -227,13 +227,14 @@ The demo makes **no API request, ever**: `demo/transport.ts` answers every `/api
 
 A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist/webvpn`), for people who open the site inside the school WebVPN. A small script in `index.html` sends them there, and the user menu links the two sides (**Open in WebVPN** / **Leave WebVPN**). `/vpn` is the short link to it (`frontend/public/_redirects`), also among the links at the foot of the sidebar. Compile-time `__WEBVPN__` is `false` in the other builds.
 
-- **One script, shipped as text.** WebVPN rewrites scripts in a way that breaks modules, so the build makes one file without imports, named `.txt`, and the page loads it. A worker with its own script file does not run there.
+- **One script, shipped as text.** WebVPN rewrites scripts in a way that breaks modules, so the build makes one file without imports, named `.txt`, and the page loads it. The page must run it as `(0, eval)(code)`: a method call such as `window.eval(code)` reaches WebVPN's own `eval`, which rewrites every `a[b]` in the app and makes image work take seconds. A worker with its own script file does not run there, so the two small workers (slide comparison, hashes) are inside the script and start from a Blob.
 - **Addresses.** Hash routes and a relative base, since the path has a prefix inside WebVPN.
 - **Recorded video** plays from Yanhe 2.0 when the lecture is there, and from our own `/hls/` relay when it is not, or when it fails there. If the two platforms date a lecture differently, the relay plays it and the player shows a notice.
 - **Live** plays straight from Yanhekt's servers, through a small worker whose requests WebVPN does not touch. On campus Chrome first asks to allow local network access; without it live does not play.
 - **Watch progress** is saved once a minute while Yanhe 2.0 plays, and when a lecture is paused, closed or left. The relay's save with every segment only happens while the relay plays.
 - **Course covers** are always the bundled one, because WebVPN refuses the server Yanhekt's covers are on.
-- **Left out:** slide extraction and its settings, AI filtering, Slides, Notes, the Lab and the demo link. Server Slides and the transcript stay.
+- **Slides:** extraction, duplicate and exclusion filtering, saving server slides, the Slides page, manual crop and PDF/ZIP export work as on the main site.
+- **Left out:** AI filtering and its settings, Auto Crop (its worker is 10 MB), Notes, the Lab and the demo link.
 - **Sign-in and storage** are the main site's, plus **Continue with WebVPN Sign-In**, which uses the campus session WebVPN's own sign-in leaves inside WebVPN: no password, no texted code (`lib/webvpn/sso.ts`). The page asks CAS for a Yanhekt ticket with `method=POST` (a redirect would end on a host WebVPN refuses, out of the page's sight) and our Worker trades it for the token. Yanhe 2.0 signs in entirely inside WebVPN, and its JWT is read from aita's `_token` cookie. The campus session itself is never read or sent.
 - **Keep Me Signed In** beside that button stores only the account (`autoslides.webvpnSignIn`). On a page load with no working Yanhekt token, or no Yanhe 2.0 session, the page then signs that account in again by itself, and nobody else: another person's WebVPN sign-in in the same browser is left alone. Signing out forgets it.
 
