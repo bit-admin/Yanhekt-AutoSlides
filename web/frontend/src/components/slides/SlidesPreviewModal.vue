@@ -52,6 +52,7 @@
                 {{ $t('trash.cancel') }}
               </button>
               <button
+                v-if="!webvpnEdition"
                 type="button"
                 class="viewer-text-btn"
                 :disabled="isLoading || isAutoCropDetecting"
@@ -123,7 +124,7 @@
             </template>
             <template v-else>
               <button
-                v-if="item.reason === 'ai_filtered_edit'"
+                v-if="!webvpnEdition && item.reason === 'ai_filtered_edit'"
                 type="button"
                 class="viewer-text-btn"
                 :disabled="isLoading"
@@ -274,6 +275,9 @@ import {
 import { useI18n } from 'vue-i18n'
 import type { BaselineCrop, CropRect, ResultsItem } from '../../composables/resultsTypes'
 import { useCropEditor, type CropHandle } from '../../composables/useCropEditor'
+
+/** The WebVPN edition ships neither the auto-crop worker nor AI filtering. */
+const webvpnEdition = __WEBVPN__
 
 const props = withDefaults(
   defineProps<{

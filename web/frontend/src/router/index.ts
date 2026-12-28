@@ -54,8 +54,8 @@ declare module "vue-router" {
   }
 }
 
-/** Not in the WebVPN edition yet: slide extraction does not run there, and Notes is untested. */
-const EDITION_LEFT_OUT = new Set(["slides", "slides-folder", "notes", "notes-detail", "image-comparison"]);
+/** Not in the WebVPN edition: WebVPN refuses the server note images are on, and the Lab has little use there. */
+const EDITION_LEFT_OUT = new Set(["notes", "notes-detail", "image-comparison"]);
 
 export const router = createRouter({
   // The demo build is a plain static bundle under /demo/, where a deep link

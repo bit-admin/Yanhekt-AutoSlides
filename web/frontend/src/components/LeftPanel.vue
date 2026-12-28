@@ -27,7 +27,7 @@
               <span>{{ $t('navigation.recorded') }}</span>
             </button>
             <div class="nav-divider"></div>
-            <button v-if="!webvpnEdition" :class="['nav-item', { active: activeNav === 'slides' }]" @click="navigate('slides')">
+            <button :class="['nav-item', { active: activeNav === 'slides' }]" @click="navigate('slides')">
               <svg class="nav-item-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                 <circle cx="9" cy="9" r="2"/>
@@ -216,7 +216,7 @@
             <span class="mini-nav-label">{{ $t('navigation.recorded') }}</span>
           </button>
           <div class="nav-divider"></div>
-          <button v-if="!webvpnEdition" :class="['mini-nav-item', { active: activeNav === 'slides' }]" @click="navigate('slides')" :title="$t('navigation.slidesReview')">
+          <button :class="['mini-nav-item', { active: activeNav === 'slides' }]" @click="navigate('slides')" :title="$t('navigation.slidesReview')">
             <svg class="mini-nav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
               <circle cx="9" cy="9" r="2"/>

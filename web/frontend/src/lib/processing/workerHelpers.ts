@@ -37,8 +37,7 @@ export class SlideProcessorService {
   private requestIdCounter = 0;
 
   constructor() {
-    // The WebVPN edition offers no extraction, and WebVPN breaks this worker.
-    if (!__WEBVPN__) this.initializeWorker();
+    this.initializeWorker();
   }
 
   private initializeWorker(): void {

@@ -7,14 +7,29 @@ import { buildPlacement, checkSpecialMode, featureFlags } from "./vite.shared";
 
 // The edition for the school WebVPN: the same Vue app, published under /webvpn/,
 // where index.html sends a visitor who is inside WebVPN. `__WEBVPN__` is true:
-// recordings play from aita through WebVPN (lib/webvpn/), and slide extraction
-// and Notes are left out.
+// recordings play from aita through WebVPN (lib/webvpn/), and Notes, AI filtering
+// and auto-crop are left out.
 //
 // WebVPN wraps every script it serves in a function and rewrites it, which breaks
 // `import`, `let` and more. Text it passes through untouched. So the app is one
 // script with no imports, shipped as .txt, which the page fetches and runs.
 //
 // Output goes to dist/webvpn, so this runs AFTER the main build, which empties dist/.
+
+/**
+ * A worker with its own script file does not run inside WebVPN; one made from a
+ * Blob does. These two are small, so the edition carries them in its one script.
+ */
+function inlineWorkers(): Plugin {
+  return {
+    name: "autoslides-webvpn-inline-workers",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (!/\/(slideProcessor|postProcessor)\.worker\?worker$/.test(source)) return null;
+      return this.resolve(`${source}&inline`, importer, { skipSelf: true });
+    },
+  };
+}
 
 function shipAsText(): Plugin {
   return {
@@ -33,8 +48,12 @@ function shipAsText(): Plugin {
         .replace("</body>", () => `  <script>${boot(file)}</script>\n  </body>`);
       if (withBoot.includes('type="module"')) throw new Error("A module script is left in the WebVPN edition's page");
       page.source = withBoot;
-      // Workers of what the edition leaves out; WebVPN would break them anyway.
-      for (const name of Object.keys(bundle)) if (/\.worker-[\w-]+\.js$/.test(name)) delete bundle[name];
+      // Auto-crop is left out, and its 10 MB worker with it. Any other worker file would not run.
+      for (const name of Object.keys(bundle)) {
+        if (!/\.worker-[\w-]+\.js$/.test(name)) continue;
+        if (!/autoCrop\.worker-/.test(name)) throw new Error(`${name} is a worker file, which WebVPN does not run`);
+        delete bundle[name];
+      }
     },
   };
 }
@@ -53,6 +72,7 @@ export default defineConfig({
   plugins: [
     vue(),
     checkSpecialMode(),
+    inlineWorkers(),
     shipAsText(),
     {
       // The 32 MB of public/fonts/ serve Notes and PDF export, which are left out.

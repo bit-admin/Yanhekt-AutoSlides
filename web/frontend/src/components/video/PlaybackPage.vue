@@ -572,7 +572,7 @@
         <!-- Slides panel. Recorded always shows it, so Server Slides are there
              even on camera-only; live stays screen/dual. -->
         <SlideExtractionPanel
-          v-if="playbackData && !loading && !error && ((canExtract && !webvpnEdition) || props.mode === 'recorded')"
+          v-if="playbackData && !loading && !error && (canExtract || props.mode === 'recorded')"
           :enabled="slideExtraction.isSlideExtractionEnabled.value"
           :status="slideExtraction.slideExtractionStatus.value"
           :slides="slideExtraction.extractedSlides.value"
@@ -724,7 +724,6 @@ const props = defineProps<{
 
 const { t } = useI18n()
 /** No slide extraction there. */
-const webvpnEdition = __WEBVPN__
 
 // Local UI state
 

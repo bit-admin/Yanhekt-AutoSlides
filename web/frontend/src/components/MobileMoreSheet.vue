@@ -165,11 +165,9 @@ const showFeedback = ref(false)
 
 /** The three destinations the bottom bar hands off to this sheet. */
 const WORKSPACE_ITEMS: { nav: NavTarget; labelKey: string }[] = [
-  // Not in the WebVPN edition yet.
-  ...(__WEBVPN__ ? [] : [
-    { nav: 'slides' as const, labelKey: 'navigation.slidesReview' },
-    { nav: 'notes' as const, labelKey: 'navigation.notes' },
-  ]),
+  { nav: 'slides', labelKey: 'navigation.slidesReview' },
+  // Not in the WebVPN edition.
+  ...(__WEBVPN__ ? [] : [{ nav: 'notes' as const, labelKey: 'navigation.notes' }]),
   { nav: 'settings', labelKey: 'settings.settings' },
 ]
 

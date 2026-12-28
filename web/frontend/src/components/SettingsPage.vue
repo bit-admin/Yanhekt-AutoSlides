@@ -52,7 +52,7 @@
           </div>
         </div>
 
-        <div v-if="!webvpnEdition" class="advanced-setting-section">
+        <div class="advanced-setting-section">
           <h4>{{ $t('settings.slideExtractionSection') }}</h4>
           <div class="setting-item">
             <label class="setting-toggle">
