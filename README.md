@@ -22,6 +22,7 @@
   <p>
     <a href="https://github.com/bit-admin/Yanhekt-AutoSlides/releases/latest">下载桌面版</a> ·
     <a href="https://www.yanhekt.org">网页版</a> ·
+    <a href="https://www.yanhekt.org/vpn">WebVPN 版</a> ·
     <a href="#-快速开始">快速开始</a> ·
     <a href="#-功能特性">功能特性</a> ·
     <a href="#-架构设计">架构设计</a> ·
@@ -86,7 +87,7 @@
         <a href="web/README.md">web/README.md</a>
       </td>
       <td>
-        浏览器里的 AutoSlides：免安装，边看边提取幻灯片，导出 PDF / ZIP，支持延河 2.0 的服务端幻灯片与字幕；手机与平板同样可用。查看<a href="https://www.yanhekt.org/demo/">在线演示</a> 👈，或在此<a href="https://www.yanhekt.org/connection">检查网络连接</a> 👈。
+        浏览器里的 AutoSlides：免安装，边看边提取幻灯片，导出 PDF / ZIP，支持延河 2.0 的服务端幻灯片与字幕；手机与平板同样可用。查看<a href="https://www.yanhekt.org/demo/">在线演示</a> 👈，或在此<a href="https://www.yanhekt.org/connection">检查网络连接</a> 👈。也可以通过学校 WebVPN 打开 <a href="https://www.yanhekt.org/vpn">WebVPN 版</a> 👈。
       </td>
     </tr>
     <tr>

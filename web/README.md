@@ -14,6 +14,7 @@
 
   <p>
     <a href="https://www.yanhekt.org">🌐 在线使用</a> •
+    <a href="https://www.yanhekt.org/vpn">🏫 WebVPN 版</a> •
     <a href="https://www.yanhekt.org/demo/">🎮 在线演示</a> •
     <a href="#-界面导览">🧭 界面导览</a> •
     <a href="../README.md">💻 桌面版</a>
@@ -43,6 +44,7 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 
 - 检查网络连接：[www.yanhekt.org/connection](https://www.yanhekt.org/connection) 👈
 - 静态演示：[www.yanhekt.org/demo/](https://www.yanhekt.org/demo/) 👈
+- WebVPN 版：[www.yanhekt.org/vpn](https://www.yanhekt.org/vpn) 👈
 
 ## 🚀 开始使用
 
@@ -58,6 +60,17 @@ AutoSlides Web 是 [AutoSlides 桌面版](../README.md) 的浏览器版本，运
 </p>
 
 <br>
+
+### WebVPN 版
+
+[www.yanhekt.org/vpn](https://www.yanhekt.org/vpn) 👈 会在学校 WebVPN 中打开本站，用法与网页版基本相同，区别如下：
+
+- **登录**：除上面两种方式外，还可以选择 `使用 WebVPN 的登录继续`，直接沿用你在 WebVPN 中的登录状态，不需要再输入密码或短信验证码。
+- **录播**：优先通过 WebVPN 从延河 2.0 播放；延河 2.0 没有这节课或播放失败时，自动改用本站中继。
+- **AI 过滤**：只能使用内置 AI 服务，不支持自定义服务。
+- **笔记**：不提供笔记工作区。
+
+两边的本地数据互不相通：保存在浏览器里的幻灯片和设置不会互相同步。
 
 ## 🧭 界面导览
 
