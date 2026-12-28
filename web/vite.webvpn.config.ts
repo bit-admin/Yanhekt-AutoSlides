@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { boot } from "./frontend/src/lib/webvpn/boot";
 import { buildPlacement, checkSpecialMode, featureFlags } from "./vite.shared";
 
 // The edition for the school WebVPN: the same Vue app, published under /webvpn/,
@@ -14,33 +15,6 @@ import { buildPlacement, checkSpecialMode, featureFlags } from "./vite.shared";
 // script with no imports, shipped as .txt, which the page fetches and runs.
 //
 // Output goes to dist/webvpn, so this runs AFTER the main build, which empties dist/.
-
-/** The page's own script: fetch the app and run it. WebVPN may leave a request unanswered, so it asks again. */
-const boot = (file: string) => `
-      (function () {
-        var tries = 0;
-        function load() {
-          var control = new AbortController();
-          var timer = setTimeout(function () { control.abort(); }, 10000);
-          tries++;
-          return fetch("${file}", { signal: control.signal }).then(function (response) {
-            clearTimeout(timer);
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            return response.text();
-          }).catch(function (error) {
-            clearTimeout(timer);
-            if (tries < 3) return load();
-            throw error;
-          });
-        }
-        if (typeof window.vpn_eval === "function") {
-          load().then(function (code) {
-            // Named indirectly: WebVPN replaces a plain eval with its own rewriting one.
-            window["ev" + "al"](code);
-          });
-        }
-      })();
-    `;
 
 function shipAsText(): Plugin {
   return {
