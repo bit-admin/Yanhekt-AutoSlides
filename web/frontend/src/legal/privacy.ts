@@ -24,7 +24,7 @@ import type { LegalDoc } from "./types";
 export const privacyDoc: LegalDoc = {
   id: "privacy",
   title: { en: "Privacy Policy", zh: "私隱政策" },
-  updated: "2026-12-08",
+  updated: "2026-12-28",
   intro: [
     {
       en: 'This Privacy Policy ("Policy") explains how information is handled when you use the AutoSlides web service at www.yanhekt.org (the "Service"), provided by the Developer of AutoSlides. It forms part of, and should be read together with, the Terms and Conditions and the Copyright & Intellectual Property Notice.',
@@ -147,8 +147,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**為何需要轉送。** 瀏覽器無法直接呼叫平台的 API（跨來源及簽署要求），因此課程列表、播放資訊，以及閣下發起的筆記與圖像上傳，均經由本服務請求；本服務將其轉送至平台（cbiz.yanhekt.cn），再把回應傳回閣下。由於平台需要藉此識別閣下身分，閣下的權杖會隨該等請求一併傳送。",
         },
         {
-          en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. Access to the Service, including this relay, may be limited to certain networks. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",
-          zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。本服務（包括此中轉）的存取或僅限於特定網絡。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
+          en: "**4.2 Video.** Recorded lectures are streamed through the Service, which signs each Platform request. When the Service is opened through the school's WebVPN, recorded lectures may instead be fetched by your browser from the Platform through that WebVPN. Access to the Service, including this relay, may be limited to certain networks. Live streams are fetched by your browser directly from the Platform's content network where the Platform permits it.",
+          zh: "**影片。** 錄播課程經由本服務串流，由本服務為每個平台請求簽署。閣下經學校 WebVPN 使用本服務時，錄播課程或改由閣下的瀏覽器經該 WebVPN 直接向平台獲取。本服務（包括此中轉）的存取或僅限於特定網絡。在平台允許的情況下，直播由閣下的瀏覽器直接向平台的內容網絡獲取。",
         },
         {
           en: "**4.3 No server-side user archive.** The Service is designed as a **stateless relay**: it does not operate a Developer database of your account, your viewing history, or the Content you access, and it does not retain school passwords after the login request completes (section 3; a Keep Me Signed In copy is held sealed by your browser, not by the Service). Mid-login state for SMS is sealed and held only by your browser for a few minutes. Ordinary request handling may involve ephemeral processing in memory on the edge in order to forward traffic; that is not a persistent archive of your activity for the Developer to browse later.",
@@ -214,8 +214,8 @@ export const privacyDoc: LegalDoc = {
           zh: "**GitHub。** 「桌面應用」頁面會從 GitHub 獲取發佈資訊及文檔，「文檔」頁面亦會從 GitHub 獲取各應用的使用指南及開發者文檔（兩者如無法連接 GitHub，均改用例如 gh-proxy.org 的鏡像）。開啟該等頁面時，會如一般網絡請求般向該等服務透露閣下的 IP 位址。本服務的其他頁面不會為無關目的與其聯絡。",
         },
         {
-          en: "**6.4 Video relay.** Recorded video is signed and proxied by the Service through this site. Live streams do not use that path by default.",
-          zh: "**影片中轉。** 錄播影片由本服務經由本網站簽署及代理。直播預設不使用該路徑。",
+          en: "**6.4 Video relay.** Outside the school's WebVPN, recorded video is signed and proxied by the Service through this site. Live streams do not use that path by default.",
+          zh: "**影片中轉。** 在學校 WebVPN 以外，錄播影片由本服務經由本網站簽署及代理。直播預設不使用該路徑。",
         },
         {
           en: "**6.5 Infrastructure.** Cloudflare and any other infrastructure providers used to host or protect the Service process technical traffic data as described in section 4.4.",
