@@ -1147,7 +1147,7 @@ export class ConfigService {
 
   getPHashThreshold(): number {
     const config = this.getSlideExtractionConfig();
-    return config.pHashThreshold || 10;
+    return config.pHashThreshold ?? 10;
   }
 
   // pHash exclusion list management
