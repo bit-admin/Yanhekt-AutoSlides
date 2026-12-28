@@ -280,6 +280,8 @@ const FOOTER_LINKS = computed(() => [
   ...(__WEBVPN__ ? [] : [{ href: router.resolve({ name: 'image-comparison' }).href, labelKey: 'footerLinks.imageLab' }]),
   // The Connection page: an in-app route opened as its own tab, like Lab.
   { href: router.resolve({ name: 'connection' }).href, labelKey: 'footerLinks.connection' },
+  // The short link to the WebVPN edition (public/_redirects).
+  ...(__WEBVPN__ || __DEMO__ ? [] : [{ href: '/vpn', labelKey: 'navigation.openInWebvpn' }]),
   { href: 'https://search.yanhekt.org', labelKey: 'footerLinks.publicIndex' },
   { href: 'https://cv.ruc.edu.kg', labelKey: 'footerLinks.cvForge' },
   { href: 'https://pay.yanhekt.org', labelKey: 'footerLinks.canteenPay' },

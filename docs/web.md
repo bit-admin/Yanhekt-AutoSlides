@@ -224,7 +224,7 @@ The demo makes **no API request, ever**: `demo/transport.ts` answers every `/api
 
 ## 5. WebVPN edition at `/webvpn/`
 
-A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist/webvpn`), for people who open the site inside the school WebVPN. A small script in `index.html` sends them there, and the user menu links the two sides (**Open in WebVPN** / **Leave WebVPN**). Compile-time `__WEBVPN__` is `false` in the other builds.
+A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist/webvpn`), for people who open the site inside the school WebVPN. A small script in `index.html` sends them there, and the user menu links the two sides (**Open in WebVPN** / **Leave WebVPN**). `/vpn` is the short link to it (`frontend/public/_redirects`), also among the links at the foot of the sidebar. Compile-time `__WEBVPN__` is `false` in the other builds.
 
 - **One script, shipped as text.** WebVPN rewrites scripts in a way that breaks modules, so the build makes one file without imports, named `.txt`, and the page loads it. A worker with its own script file does not run there.
 - **Addresses.** Hash routes and a relative base, since the path has a prefix inside WebVPN.
