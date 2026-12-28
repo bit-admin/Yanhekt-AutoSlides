@@ -52,7 +52,7 @@
           </div>
         </div>
 
-        <div class="advanced-setting-section">
+        <div v-if="!webvpnEdition" class="advanced-setting-section">
           <h4>{{ $t('settings.slideExtractionSection') }}</h4>
           <div class="setting-item">
             <label class="setting-toggle">
@@ -67,7 +67,7 @@
           </div>
         </div>
 
-        <div class="advanced-setting-section">
+        <div v-if="!webvpnEdition" class="advanced-setting-section">
           <h4>{{ $t('settings.aiFilteringSection') }}</h4>
 
           <div class="setting-item">
@@ -231,6 +231,8 @@ import { createLogger } from '../lib/logger'
 
 defineOptions({ name: 'SettingsPage' })
 
+/** No slide extraction, so none of its settings. */
+const webvpnEdition = __WEBVPN__
 const { t } = useI18n()
 const route = useRoute()
 const log = createLogger('SettingsPage')

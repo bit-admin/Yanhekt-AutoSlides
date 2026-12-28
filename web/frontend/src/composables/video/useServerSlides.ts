@@ -40,13 +40,13 @@ const MISSING_TRUST_MS = 30 * 24 * 60 * 60 * 1000
  */
 export type ServerSlidesState = 'off' | 'signed_out' | 'loading' | 'ready' | 'not_found' | 'failed'
 
-type TwinAnswer = { kind: 'found'; courseId: string } | { kind: 'missing' } | { kind: 'unknown' }
+export type TwinAnswer = { kind: 'found'; courseId: string } | { kind: 'missing' } | { kind: 'unknown' }
 
 /** Found and missing twins for this page, per Yanhe 2.0 session; no answer is not kept. */
 const twinMemo = new Map<string, Promise<TwinAnswer>>()
 
 /** The Yanhe 2.0 course a Yanhekt course is: what the stored lists know, else a search. */
-function yanhe2CourseOf(course: Course, token: string, jwt: string, owner: string, now: number): Promise<TwinAnswer> {
+export function yanhe2CourseOf(course: Course, token: string, jwt: string, owner: string, now: number): Promise<TwinAnswer> {
   const id = String(course.id)
   const subscribed = storedSubscribedTwin(id)
   const enrolled = storedEnrolledTwin(owner, id)

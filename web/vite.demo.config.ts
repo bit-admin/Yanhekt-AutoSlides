@@ -29,7 +29,7 @@ const HLS_STUB = fileURLToPath(new URL("./frontend/src/demo/hlsStub.ts", import.
 export default defineConfig({
   root: "frontend",
   base: "/demo/",
-  define: { __DEMO__: "true", ...featureFlags, ...buildPlacement() },
+  define: { __DEMO__: "true", __WEBVPN__: "false", ...featureFlags, ...buildPlacement() },
   plugins: [
     vue(),
     checkSpecialMode(),

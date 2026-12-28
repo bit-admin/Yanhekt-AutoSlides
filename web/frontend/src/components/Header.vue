@@ -180,6 +180,15 @@
               <PlatformBadges />
             </div>
             <div class="dropdown-divider"></div>
+            <!-- The other side: the WebVPN edition from the main site, and back. -->
+            <button v-if="otherSide" class="dropdown-item" type="button" @click="openOtherSide">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+              <span>{{ $t(webvpnEdition ? 'navigation.leaveWebvpn' : 'navigation.openInWebvpn') }}</span>
+            </button>
             <button class="dropdown-item" type="button" @click="openSettings">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"></circle>
@@ -237,6 +246,8 @@ import { pickHeaderGreeting } from '../composables/headerGreeting'
 import { festiveMode, specialMode } from '../lib/specialMode'
 import { useEdgeCountry } from '../composables/edgeCountry'
 import type { SubscribedCourse } from '../composables/subscribedCourses'
+import { ownOrigin, webvpnAddress } from '../lib/webvpn/address'
+import { openOutsideWebvpn } from '../lib/webvpn/leave'
 
 const { navigate, toggleSidebar } = navigationStore
 
@@ -311,6 +322,22 @@ const toggleUserMenu = () => {
 
 const closeUserMenu = () => {
   showUserMenu.value = false
+}
+
+// The site's root on the other side of WebVPN; '' until known, and then there
+// is no row (the demo, or a page without WebCrypto). Worked out ahead, so the
+// click itself can open the tab.
+const webvpnEdition = __WEBVPN__
+const otherSide = ref('')
+onMounted(() => {
+  if (__DEMO__) return
+  const known = __WEBVPN__ ? ownOrigin() : webvpnAddress(`${window.location.origin}/webvpn/`)
+  known.then((address) => { otherSide.value = address }, () => undefined)
+})
+const openOtherSide = () => {
+  closeUserMenu()
+  if (__WEBVPN__) openOutsideWebvpn(otherSide.value + route.fullPath)
+  else window.open(`${otherSide.value}#${route.fullPath}`, '_blank', 'noopener')
 }
 
 const openSettings = () => {

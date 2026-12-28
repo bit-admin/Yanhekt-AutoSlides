@@ -18,12 +18,28 @@ export interface VideoStream {
   name: string;
   url: string;
   original_url: string;
+  /** The relay's address, while `url` is another server's (the WebVPN edition). */
+  relay_url?: string;
 }
 
 export interface PlaybackData {
   streams: Record<string, VideoStream>;
   /** Classroom mic AAC, when present. Kept out of `streams` — it is not a video. */
   audioUrl?: string;
+  /** Yanhe 2.0's file for this lecture is of another date, so its slides and captions may be too. */
+  otherRecordingOnYanhe2?: boolean;
+}
+
+/** Put every stream back on the relay. False when they already are. */
+export function returnToRelay(streams: Record<string, VideoStream>): boolean {
+  let moved = false;
+  for (const stream of Object.values(streams)) {
+    if (!stream.relay_url) continue;
+    stream.url = stream.relay_url;
+    delete stream.relay_url;
+    moved = true;
+  }
+  return moved;
 }
 
 const MEDIA_HOST = "cvideo.yanhekt.cn";

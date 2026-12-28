@@ -11,6 +11,7 @@
 import { computed, onUnmounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { decodeWithWebAudio, measureCaptionDelay } from '../../lib/captionSyncMeasure'
 import { readCaptionRecord, writeCaptionRecord } from '../../lib/captionStore'
+import { editionFetch } from "../../lib/webvpn/media"
 import { getYanhe2Transcript } from '../../lib/yanhe2Api'
 import { transcriptIndexAt, transcriptLineAt, type Yanhe2TranscriptLine } from '../../lib/yanhe2Transcript'
 
@@ -79,7 +80,7 @@ export function useTranscript(opts: {
       const outcome = await measureCaptionDelay(
         // The mic file is cross-origin and goes without credentials (the
         // default); the screen playlist is this site's own `/hls/`.
-        { fetch: (url, init) => fetch(url, init), decode: decodeWithWebAudio },
+        { fetch: __WEBVPN__ ? editionFetch : (url, init) => fetch(url, init), decode: decodeWithWebAudio },
         {
           lines: lines.value,
           micUrl: toValue(opts.micUrl),

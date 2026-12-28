@@ -49,6 +49,9 @@ vi.mock("./useWatchProgress", () => ({
   }),
 }));
 
+const edition = vi.hoisted(() => ({ playFromAita: vi.fn(async (data: unknown) => data) }));
+vi.mock("./webvpnRecording", () => edition);
+
 function videoElement() {
   const target = Object.assign(new EventTarget(), {
     currentTime: 0, duration: 3600, paused: true, ended: false, readyState: 0,
@@ -326,5 +329,54 @@ describe("web stream fallback", () => {
     expect(player.selectedStream.value).toBe("main");
     expect(player.fallbackNotice.value).toBeNull();
     expect(player.error.value).toBeNull();
+  });
+});
+
+describe("the WebVPN edition", () => {
+  const onAita = async (data: unknown) => {
+    const { streams } = data as { streams: Record<string, { url: string; relay_url?: string }> };
+    return { streams: Object.fromEntries(Object.entries(streams).map(([key, stream]) => [key, { ...stream, relay_url: stream.url, url: `aita-${key}` }])) };
+  };
+  beforeEach(() => {
+    vi.stubGlobal("__WEBVPN__", true);
+    edition.playFromAita.mockImplementation(onAita);
+  });
+
+  it("plays from aita and goes back to the relay where it was, not to the other stream", async () => {
+    const first = await open();
+    expect(first.url).toBe("aita-vga");
+    player.videoPlayer.value!.currentTime = 90;
+    first.emit(Events.ERROR, missingPlaylist());
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    const second = mocks.instances.at(-1)!;
+    expect(second.url).toBe("https://media.example/screen.m3u8");
+    expect(second.config.startPosition).toBe(90);
+    expect(player.selectedStream.value).toBe("vga");
+    expect(player.fallbackNotice.value).toBeNull();
+  });
+
+  it("drops a lookup that ends after the lecture was closed", async () => {
+    await open();
+    let finish!: (data: unknown) => void;
+    edition.playFromAita.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const opening = player.loadVideoStreams();
+    await settle();
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    const before = mocks.instances.length;
+    const shown = player.playbackData.value;
+    player.cleanup();
+    finish({ streams: {} });
+    await opening;
+    expect(player.playbackData.value).toBe(shown);
+    expect(player.error.value).toBeNull();
+    expect(mocks.instances.length).toBe(before);
+  });
+
+  it("never asks aita on the main site", async () => {
+    vi.stubGlobal("__WEBVPN__", false);
+    edition.playFromAita.mockClear();
+    expect((await open()).url).toBe("https://media.example/screen.m3u8");
+    expect(edition.playFromAita).not.toHaveBeenCalled();
   });
 });

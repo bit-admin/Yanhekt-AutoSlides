@@ -14,7 +14,7 @@ export default defineConfig({
   // frontend/src/demo/ — from the production bundle. featureFlags does the
   // same for Vue's and vue-i18n's own optional runtime paths (see
   // vite.flags.ts for what each one asserts about this app).
-  define: { __DEMO__: "false", ...featureFlags, ...buildPlacement() },
+  define: { __DEMO__: "false", __WEBVPN__: "false", ...featureFlags, ...buildPlacement() },
   build: {
     outDir: "../dist",
     emptyOutDir: true,

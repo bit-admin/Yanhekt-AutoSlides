@@ -126,7 +126,7 @@
 
         <!-- Saves first (as the lecture's folder), then post-processes it. -->
         <button
-          v-if="view === 'server' && serverState === 'ready' && serverSlides.length > 0"
+          v-if="extractionOffered && view === 'server' && serverState === 'ready' && serverSlides.length > 0"
           class="btn btn--sm btn-postprocess"
           :class="{ 'btn--primary': serverButton === 'idle', 'is-processing': serverButtonBusy }"
           :disabled="serverButton !== 'idle'"
@@ -191,6 +191,7 @@
              ask, and hidden while extraction runs: the view is then its gallery. -->
         <div v-else-if="serverState !== 'off' && serverState !== 'signed_out' && !enabled" class="mode-switch" role="group">
           <button
+            v-if="extractionOffered"
             type="button"
             :class="['mode-pill', { active: view === 'extraction' }]"
             :aria-pressed="view === 'extraction'"
@@ -394,6 +395,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const collapsed = ref(false)
+/** The WebVPN edition has the server's slides and transcript only. */
+const extractionOffered = !__WEBVPN__
 
 type View = 'extraction' | 'server' | 'transcript'
 const pickedView = ref<View | null>(null)
@@ -405,11 +408,12 @@ watch(
   },
 )
 const view = computed<View>(() => {
-  if (props.enabled || props.serverState === 'off' || props.serverState === 'signed_out') return 'extraction'
-  if (pickedView.value === 'transcript' && !props.transcriptAvailable) return 'extraction'
+  const base = extractionOffered ? 'extraction' : 'server'
+  if (props.enabled || props.serverState === 'off' || props.serverState === 'signed_out') return base
+  if (pickedView.value === 'transcript' && !props.transcriptAvailable) return base
   if (pickedView.value) return pickedView.value
   const hasServerSlides = props.serverState === 'loading' || (props.serverState === 'ready' && props.serverSlides.length > 0)
-  return hasServerSlides ? 'server' : 'extraction'
+  return hasServerSlides ? 'server' : base
 })
 const shownSlides = computed(() => {
   if (view.value === 'transcript') return []

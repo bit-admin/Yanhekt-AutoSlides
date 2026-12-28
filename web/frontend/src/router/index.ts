@@ -54,12 +54,17 @@ declare module "vue-router" {
   }
 }
 
+/** Not in the WebVPN edition yet: slide extraction does not run there, and Notes is untested. */
+const EDITION_LEFT_OUT = new Set(["slides", "slides-folder", "notes", "notes-detail", "image-comparison"]);
+
 export const router = createRouter({
   // The demo build is a plain static bundle under /demo/, where a deep link
   // has to resolve to one real file: Workers' SPA fallback serves the ROOT
   // index.html for anything it does not recognise, which would hand /demo/live
   // to the real app. Hash routes keep every URL pointing at /demo/index.html.
-  history: __DEMO__ ? createWebHashHistory(import.meta.env.BASE_URL) : createWebHistory(),
+  // The WebVPN edition is one file under /webvpn/ for the same reason; without a base
+  // it takes whatever address WebVPN gave the page.
+  history: __WEBVPN__ ? createWebHashHistory() : __DEMO__ ? createWebHashHistory(import.meta.env.BASE_URL) : createWebHistory(),
   routes: [
     {
       name: "home",
@@ -250,6 +255,10 @@ export const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
+
+if (__WEBVPN__) {
+  router.beforeEach((to) => (EDITION_LEFT_OUT.has(String(to.name)) ? { name: "home" } : true));
+}
 
 // Drives the top progress bar and ignores repeat clicks while a route loads.
 export const pendingNavigation = trackPendingNavigation(router);

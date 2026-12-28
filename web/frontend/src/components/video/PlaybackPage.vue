@@ -29,6 +29,7 @@
           <div v-else-if="playbackData" class="video-content">
             <div class="player-panel">
               <p v-if="fallbackMessage" class="empty-stream-notice" role="status">{{ fallbackMessage }}</p>
+              <p v-if="playbackData.otherRecordingOnYanhe2" class="empty-stream-notice" role="status">{{ $t('playback.otherRecordingOnYanhe2') }}</p>
               <p v-if="emptyStreamNotice" class="empty-stream-notice" role="status">{{ emptyStreamNotice }}</p>
               <!--
                 Classroom mic track. One element for BOTH modes, deliberately
@@ -571,7 +572,7 @@
         <!-- Slides panel. Recorded always shows it, so Server Slides are there
              even on camera-only; live stays screen/dual. -->
         <SlideExtractionPanel
-          v-if="playbackData && !loading && !error && (canExtract || props.mode === 'recorded')"
+          v-if="playbackData && !loading && !error && ((canExtract && !webvpnEdition) || props.mode === 'recorded')"
           :enabled="slideExtraction.isSlideExtractionEnabled.value"
           :status="slideExtraction.slideExtractionStatus.value"
           :slides="slideExtraction.extractedSlides.value"
@@ -722,6 +723,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+/** No slide extraction there. */
+const webvpnEdition = __WEBVPN__
 
 // Local UI state
 

@@ -10,7 +10,8 @@ import { attachPlaybackSignInRecheck, createPlaybackSignInRecheck } from "./play
 import { isMissingMedia, pickPlayableStream, type StreamFailureReason, type StreamFallbackNotice } from "./streamFallback";
 import { createMediaSyncLoop, syncFollower } from "./mediaSync";
 import { authStore } from "../../stores/authStore";
-import { getRecordedPlaybackData, getLivePlaybackData, type PlaybackData, type VideoStream } from "../../lib/streamUrls";
+import { getRecordedPlaybackData, getLivePlaybackData, returnToRelay, type PlaybackData, type VideoStream } from "../../lib/streamUrls";
+import { EditionLoader, onAitaFailing } from "../../lib/webvpn/loader";
 import { demoHooks } from "../../lib/demoRegistry";
 import type { Course } from "../useCourseList";
 import { courseTermKey, getMicAudioUrl, type CourseRef, type SessionData } from "../../lib/api";
@@ -138,6 +139,13 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   const fallBackFrom = (type: VideoStream["type"], reason: StreamFailureReason, message: string): boolean => {
     const streams = playbackData.value?.streams;
     if (!streams || (__DEMO__ && demoHooks.playback)) return false;
+    // The edition plays recordings from aita; the relay has them too.
+    if (__WEBVPN__ && returnToRelay(streams)) {
+      const position = getCurrentPlaybackTime() || resumeStartPosition() || lastPlaybackPosition;
+      console.warn(`aita's ${type} stream failed (${message}); using the relay`);
+      void switchStreamNow(position);
+      return true;
+    }
     failedStreams.set(type, reason);
     const next = pickPlayableStream(Object.values(streams).map((stream) => stream.type), failedStreams.keys());
     const key = next ? Object.keys(streams).find((key) => streams[key].type === next) : undefined;
@@ -228,7 +236,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
   // Mode-specific HLS configuration — copied verbatim from the desktop app.
   const getHlsConfig = (hlsMode: "live" | "recorded") => {
     const baseConfig = {
-      enableWorker: true,
+      enableWorker: !__WEBVPN__, // WebVPN rewrites hls.js's worker
       debug: false,
       startFragPrefetch: true,
       testBandwidth: false,
@@ -238,6 +246,7 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
       nudgeMaxRetry: 3,
       maxFragLookUpTolerance: 0.25,
       minAutoBitrate: 0,
+      ...(__WEBVPN__ ? { loader: EditionLoader } : {}),
     };
 
     if (hlsMode === "live") {
@@ -460,6 +469,18 @@ export function useVideoPlayer(options: UseVideoPlayerOptions) {
         const resumePromise = progressSync.resume();
         const resolvedMicUrl = await getMicAudioUrl(String(session.value.video_id), token, courseRef());
         result = getRecordedPlaybackData(session.value, resolvedMicUrl);
+        if (__WEBVPN__) {
+          const generation = playbackGeneration;
+          const { playFromAita } = await import("./webvpnRecording");
+          result = await playFromAita(result, course.value, session.value);
+          // Closed or reopened during the lookup: the next lecture's failure callback must stay.
+          if (generation !== playbackGeneration) return;
+          onAitaFailing(() => {
+            // hls.js may have reported the same failure already, and the relay be playing.
+            const onAita = Object.values(playbackData.value?.streams ?? {}).some((stream) => stream.relay_url);
+            if (onAita) fallBackFrom(currentStreamData.value?.type ?? "screen", "failed", "no answer");
+          });
+        }
         pendingResumeSeconds = await resumePromise;
         progressSync.start();
       } else {
