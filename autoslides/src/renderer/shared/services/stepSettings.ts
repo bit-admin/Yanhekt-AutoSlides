@@ -95,7 +95,7 @@ export async function readPostProcessingSettings(
 
   return {
     config: {
-      pHashThreshold: slide?.pHashThreshold || 10,
+      pHashThreshold: slide?.pHashThreshold ?? 10,
       // A folder without metadata says nothing about its rooms: the preset's own value.
       duplicateSSIMCheck: variant.aiOnly
         ? undefined

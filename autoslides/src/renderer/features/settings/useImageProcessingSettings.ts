@@ -188,7 +188,7 @@ export function useImageProcessingSettings() {
       savedSsimPreset.value = savedPresetMode
       ssimPreset.value = savedPresetMode
 
-      pHashThreshold.value = slideConfig.pHashThreshold || 10
+      pHashThreshold.value = slideConfig.pHashThreshold ?? 10
       tempPHashThreshold.value = pHashThreshold.value
 
       enableDuplicateRemoval.value = slideConfig.enableDuplicateRemoval !== undefined ? slideConfig.enableDuplicateRemoval : true
