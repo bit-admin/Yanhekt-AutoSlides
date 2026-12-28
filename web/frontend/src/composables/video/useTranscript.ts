@@ -83,7 +83,8 @@ export function useTranscript(opts: {
         {
           lines: lines.value,
           micUrl: toValue(opts.micUrl),
-          playlistUrl: playlist,
+          // Whole, since the segments are resolved against it and `/hls/…` is no base.
+          playlistUrl: playlist && new URL(playlist, window.location.href).href,
           signal: abort.signal,
           onProgress: (fraction) => {
             if (mine === generation) progress.value = fraction
