@@ -85,6 +85,7 @@ import {
   flushCliOutput,
   launchApp,
   parseCliInvocation,
+  removeCliSessionDir,
   runCli,
 } from '@main/cli';
 
@@ -104,7 +105,7 @@ const cliRun = launchDeepLink ? null : parseCliInvocation(process.argv);
 let cliSessionDir: string | null = null;
 const cliInterrupts = createCliInterrupts();
 const exitCli = (code: number): void => {
-  if (cliSessionDir) fs.rmSync(cliSessionDir, { recursive: true, force: true });
+  removeCliSessionDir(cliSessionDir);
   app.exit(code);
 };
 if (cliRun) {

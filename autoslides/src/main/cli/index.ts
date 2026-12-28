@@ -33,6 +33,7 @@ import { SCHEMA_SCHEMA } from './dataSchemas';
 
 export { parseCliInvocation, type CliInvocation } from './invocation';
 export { createCliInterrupts } from './interrupts';
+export { removeCliSessionDir } from './sessionDir';
 export { APP_COMMANDS } from './app';
 export { CliControlServer } from './control/server';
 export { RendererBridge } from './control/rendererBridge';
