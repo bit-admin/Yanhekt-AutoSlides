@@ -18,7 +18,7 @@ web/
 ├── frontend/               Vue 3 SPA (Vite)
 │   └── src/                App.vue, router/, stores/, composables/, lib/, workers/, i18n/, legal/, demo/
 ├── wrangler.example.jsonc
-├── vite.config.ts | vite.demo.config.ts
+├── vite.config.ts | vite.demo.config.ts | vite.webvpn.config.ts
 └── README.md
 ```
 
@@ -30,8 +30,9 @@ web/
 2. [Worker](#2-worker)
 3. [Frontend](#3-frontend)
 4. [Demo at `/demo/`](#4-demo-at-demo)
-5. [Differences from the desktop](#5-differences-from-the-desktop)
-6. [Gotchas](#6-gotchas)
+5. [WebVPN edition at `/webvpn/`](#5-webvpn-edition-at-webvpn)
+6. [Differences from the desktop](#6-differences-from-the-desktop)
+7. [Gotchas](#7-gotchas)
 
 ---
 
@@ -41,7 +42,7 @@ web/
 cd web
 cp wrangler.example.jsonc wrangler.jsonc
 npm run cf-typegen          # worker-configuration.d.ts (gitignored)
-npm run build               # Vite → dist/, THEN dist/demo/ (order matters)
+npm run build               # Vite → dist/, THEN dist/demo/ and dist/webvpn/ (order matters)
 npm run dev                 # wrangler dev :8787, serves dist/
 npm run dev:web             # Vite :5173, proxies /api /hls → :8787
 npm run demo                # static /demo/ only
@@ -50,7 +51,7 @@ npm run screenshots         # demo captures → web/docs/*.png (English UI)
 npm run deploy              # build + wrangler deploy
 ```
 
-`npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo build must run second.
+`npm run build` must run before `wrangler dev` / `deploy` (`assets.directory` is `./dist`). The root Vite build **empties** `dist/`; the demo and WebVPN builds must run after it.
 
 **Special modes** dress Home for an occasion, with a scene at its top. The words are in the scene, so the header greeting is hidden.
 
@@ -221,7 +222,23 @@ The demo makes **no API request, ever**: `demo/transport.ts` answers every `/api
 
 ---
 
-## 5. Differences from the desktop
+## 5. WebVPN edition at `/webvpn/`
+
+A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist/webvpn`), for people who open the site inside the school WebVPN. A small script in `index.html` sends them there, and the user menu links the two sides (**Open in WebVPN** / **Leave WebVPN**). Compile-time `__WEBVPN__` is `false` in the other builds.
+
+- **One script, shipped as text.** WebVPN rewrites scripts in a way that breaks modules, so the build makes one file without imports, named `.txt`, and the page loads it. A worker with its own script file does not run there.
+- **Addresses.** Hash routes and a relative base, since the path has a prefix inside WebVPN.
+- **Recorded video** plays from Yanhe 2.0 when the lecture is there, and from our own `/hls/` relay when it is not, or when it fails there. If the two platforms date a lecture differently, the relay plays it and the player shows a notice.
+- **Live** plays straight from Yanhekt's servers, through a small worker whose requests WebVPN does not touch. On campus Chrome first asks to allow local network access; without it live does not play.
+- **Watch progress** is saved once a minute while Yanhe 2.0 plays, and when a lecture is paused, closed or left. The relay's save with every segment only happens while the relay plays.
+- **Left out:** slide extraction and its settings, AI filtering, Slides, Notes, the Lab and the demo link. Server Slides and the transcript stay.
+- **Sign-in and storage** are the main site's.
+
+Its own modules are in `frontend/src/lib/webvpn/` and `composables/video/webvpnRecording.ts`.
+
+---
+
+## 6. Differences from the desktop
 
 These are the ones that cause bugs when porting a fix:
 
@@ -237,7 +254,7 @@ These are the ones that cause bugs when porting a fix:
 
 ---
 
-## 6. Gotchas
+## 7. Gotchas
 
 ### IndexedDB Blobs on WebKit
 
