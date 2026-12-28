@@ -233,8 +233,9 @@ A **third** static build of the same frontend (`vite.webvpn.config.ts` → `dist
 - **Live** plays straight from Yanhekt's servers, through a small worker whose requests WebVPN does not touch. On campus Chrome first asks to allow local network access; without it live does not play.
 - **Watch progress** is saved once a minute while Yanhe 2.0 plays, and when a lecture is paused, closed or left. The relay's save with every segment only happens while the relay plays.
 - **Course covers** are always the bundled one, because WebVPN refuses the server Yanhekt's covers are on.
-- **Slides:** extraction, duplicate and exclusion filtering, saving server slides, the Slides page, manual crop and PDF/ZIP export work as on the main site.
-- **Left out:** AI filtering and its settings, Auto Crop (its worker is 10 MB), Notes, the Lab and the demo link.
+- **Slides:** extraction, post-processing, saving server slides, the Slides page, cropping and PDF/ZIP export work as on the main site. Auto Crop's worker is 10 MB, so it is a second `.txt` file, downloaded when first used (`lib/webvpn/cropWorker.ts`).
+- **AI filtering** uses the built-in service only. A custom provider's key and images would pass through WebVPN instead of going straight to the provider.
+- **Left out:** Notes, the Lab and the demo link.
 - **Sign-in and storage** are the main site's, plus **Continue with WebVPN Sign-In**, which uses the campus session WebVPN's own sign-in leaves inside WebVPN: no password, no texted code (`lib/webvpn/sso.ts`). The page asks CAS for a Yanhekt ticket with `method=POST` (a redirect would end on a host WebVPN refuses, out of the page's sight) and our Worker trades it for the token. Yanhe 2.0 signs in entirely inside WebVPN, and its JWT is read from aita's `_token` cookie. The campus session itself is never read or sent.
 - **Keep Me Signed In** beside that button stores only the account (`autoslides.webvpnSignIn`). On a page load with no working Yanhekt token, or no Yanhe 2.0 session, the page then signs that account in again by itself, and nobody else: another person's WebVPN sign-in in the same browser is left alone. Signing out forgets it.
 
