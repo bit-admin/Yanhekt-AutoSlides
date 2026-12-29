@@ -189,17 +189,6 @@ export const togglePlaylistCourse = (playlist: CoursePlaylist, course: Subscribe
 export const removePlaylistCourse = (id: string, key: string): PlaylistProblem | null =>
   change((owner) => service.removeCourses(owner, id, [key]));
 
-/** Move to `index` among the shown courses, counted without the course itself. */
-export const movePlaylistCourse = (id: string, key: string, index: number): PlaylistProblem | null => {
-  const playlist = playlistById(id);
-  const rest = (playlist?.courses ?? []).filter((c) => c.id !== key);
-  const shown = shownCourses(playlist).filter((c) => c.id !== key);
-  const next = shown[Math.max(0, index)];
-  const last = shown[shown.length - 1];
-  const at = next ? rest.indexOf(next) : last ? rest.indexOf(last) + 1 : 0;
-  return change((owner) => service.moveCourse(owner, id, key, at));
-};
-
 export const deletePlaylist = (id: string): PlaylistProblem | null => {
   const playlist = playlistById(id);
   if (!playlist) return null;

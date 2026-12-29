@@ -17,7 +17,7 @@ vi.mock("./subscribedCourses", () => ({
 }));
 
 import {
-  createPlaylist, deletePlaylist, movePlaylistCourse, playlistCards, playlists, renamePlaylist, syncPlaylists, togglePlaylistCourse,
+  createPlaylist, deletePlaylist, playlistCards, playlists, removePlaylistCourse, renamePlaylist, syncPlaylists, togglePlaylistCourse,
 } from "./coursePlaylists";
 
 // Fabricated ids and names.
@@ -50,14 +50,12 @@ describe("coursePlaylists", () => {
     expect(cards(id)).toEqual([]);
   });
 
-  it("does not show Yanhe 2.0's own courses, and moves around them", () => {
+  it("does not show Yanhe 2.0's own courses, and keeps them when another is taken out", () => {
     const id = make("1", "yanhe2:9", "2", "3");
     expect(cards(id)).toEqual(["1", "2", "3"]);
-    for (const [key, index, want] of [["3", 0, "312"], ["3", 1, "132"], ["1", 2, "321"], ["2", 2, "312"], ["2", 0, "231"]] as const) {
-      expect(movePlaylistCourse(id, key, index)).toBeNull();
-      expect(cards(id).join("")).toBe(want);
-    }
-    expect(playlists.value[0].courses).toHaveLength(4);
+    expect(removePlaylistCourse(id, "2")).toBeNull();
+    expect(cards(id)).toEqual(["1", "3"]);
+    expect(playlists.value[0].courses).toHaveLength(3);
   });
 
   it("starts from what is stored, not from this tab's copy", () => {

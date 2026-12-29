@@ -1,7 +1,7 @@
 <template>
   <div class="course-page">
     <div class="header">
-      <PlaylistHeader v-if="playlist" v-model:editing="editing" v-model:problem="problem" :playlist="playlist" />
+      <PlaylistHeader v-if="playlist" v-model:problem="problem" :playlist="playlist" />
       <h2 v-else class="page-title">{{ pageTitle }}</h2>
     </div>
 
@@ -37,8 +37,6 @@
         :title="$t('playlists.noneTitle')"
         :hint="$t('playlists.emptyHint')"
       />
-
-      <PlaylistEditList v-else-if="playlist && editing" v-model:problem="problem" :playlist-id="playlist.id" :courses="courses" />
 
       <NoCoursesEmpty v-else-if="!errorMessage && hasFetched && courses.length === 0" />
 
@@ -94,6 +92,12 @@
                   <span v-if="mode === 'live' && course.subtitle"> · {{ course.subtitle }}</span>
                 </p>
               </div>
+              <button v-if="playlist" type="button" class="remove-btn" :title="$t('playlists.remove')" :aria-label="$t('playlists.remove')" @click.stop="problem = removePlaylistCourse(playlist.id, course.id)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+              <button v-else-if="mode === 'playlists'" type="button" class="remove-btn" :title="$t('playlists.delete')" :aria-label="$t('playlists.delete')" @click.stop="confirmDeletePlaylist({ id: course.id, name: course.title }, $t)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -121,7 +125,7 @@
 import { ref, toRef, onDeactivated, onMounted, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCourseList, type Course, type CourseListMode } from '../../composables/useCourseList'
-import { playlistById, shownCourses, type PlaylistProblem } from '../../composables/coursePlaylists'
+import { playlistById, removePlaylistCourse, shownCourses, type PlaylistProblem } from '../../composables/coursePlaylists'
 import { navigationStore } from '../../stores/navigationStore'
 import { authStore } from '../../stores/authStore'
 import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, getAvatarBg, getInitials } from '../../composables/courseCover'
@@ -129,8 +133,8 @@ import { courseDisplayTitle, academicTermLabel, courseTitleSizeClass } from '../
 import { useKeepScroll } from '../../composables/useKeepScroll'
 import { nearEnd } from '../../lib/listPager'
 import NoCoursesEmpty from './NoCoursesEmpty.vue'
-import PlaylistEditList from './PlaylistEditList.vue'
 import PlaylistHeader from './PlaylistHeader.vue'
+import { confirmDeletePlaylist } from './confirmDeletePlaylist'
 import { playlistProblemText } from './playlistProblemText'
 
 defineOptions({ name: 'CoursePage' })
@@ -165,10 +169,8 @@ const pageTitle = computed(() => {
 const isShown = computed(() => activeNav.value === props.mode && (props.mode !== 'playlist' || activePlaylist.value === props.playlistId))
 
 const playlist = computed(() => (props.mode === 'playlist' ? playlistById(props.playlistId ?? '') : null))
-const editing = ref(false)
 const problem = ref<PlaylistProblem | null>(null)
 onDeactivated(() => {
-  editing.value = false
   problem.value = null
 })
 
@@ -488,6 +490,28 @@ const getLiveBadgeClass = (status?: number) => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.remove-btn {
+  display: flex;
+  flex-shrink: 0;
+  align-self: flex-end;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.remove-btn:hover {
+  color: var(--text-primary);
+}
+
+.remove-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Pagination */

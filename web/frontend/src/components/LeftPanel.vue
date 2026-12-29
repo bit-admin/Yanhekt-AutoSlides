@@ -72,12 +72,24 @@
           <div v-if="playlists.length > 0" class="nav-items">
             <div v-for="p in playlists" :key="p.id" class="subscribed-row">
               <button
-                :class="['nav-item', 'subscribed-item', 'playlist-item', { active: activePlaylist === p.id }]"
+                :class="['nav-item', 'subscribed-item', { active: activePlaylist === p.id }]"
                 @click="openPlaylist(p.id)"
                 :title="p.name"
               >
                 <div class="subscribed-avatar" :style="{ backgroundColor: getAvatarBg(p.name) }">{{ getInitials(p.name) }}</div>
                 <span class="subscribed-label">{{ p.name }}</span>
+              </button>
+              <button
+                type="button"
+                class="subscribed-unpin"
+                @click.stop="confirmDeletePlaylist(p, $t)"
+                :title="$t('playlists.delete')"
+                :aria-label="$t('playlists.delete')"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
               </button>
             </div>
           </div>
@@ -291,6 +303,7 @@ import FeedbackModal from './FeedbackModal.vue'
 import LegalFinePrint from './LegalFinePrint.vue'
 import { navigationStore } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
+import { confirmDeletePlaylist } from './course/confirmDeletePlaylist'
 import { playlists } from '../composables/coursePlaylists'
 import { subscribedRecordedCourses, openSubscribedCourse, removeSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
@@ -444,11 +457,6 @@ const openGitHub = () => {
   min-width: 0;
 }
 
-/* No button to take a playlist off here, so the name may use its room. */
-.playlist-item {
-  padding-right: 0.75rem !important;
-}
-
 .subscribed-avatar {
   width: 1.5rem;
   height: 1.5rem;
@@ -483,7 +491,8 @@ const openGitHub = () => {
   z-index: 5;
 }
 
-.subscribed-row:hover .subscribed-unpin {
+.subscribed-row:hover .subscribed-unpin,
+.subscribed-unpin:focus-visible {
   opacity: 1;
 }
 
