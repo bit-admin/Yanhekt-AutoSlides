@@ -1544,15 +1544,18 @@
   "agent": {
     "choose": "AI 智能体",
     "claudeTooltip": "在本机运行 claude -p，使用你自己安装并登录的 Claude Code",
-    "codexTooltip": "将运行 codex exec，暂不支持。",
-    "notInstalled": "未在本机找到 Claude Code。\n请先安装，并在终端中登录一次，然后重新检查。",
+    "codexTooltip": "在本机运行 codex exec，使用你自己安装并登录的 Codex",
+    "notInstalled": {
+      "claude": "未在本机找到 Claude Code。\n请先安装，并在终端中登录一次，然后重新检查。",
+      "codex": "未在本机找到 Codex。\n请先安装 Codex 或 ChatGPT 应用并登录一次，然后重新检查。"
+    },
     "signedOut": "登录后即可使用 AI 智能体",
     "signedOutHint": "它会使用你的延河课堂账号搜索课程并保存课程清单。",
     "cliOff": "命令行控制已关闭，AI 智能体无法使用 AutoSlides。\n请在“设置 > 扩展 > 命令行”中开启“允许命令行控制”。",
     "installGuide": "安装指南",
     "checkAgain": "重新检查",
     "terminal": "改为在终端中使用 AI 智能体",
-    "terminalTooltip": "在终端中打开 Claude Code，AutoSlides 技能已就绪",
+    "terminalTooltip": "在终端中打开 {agent}，AutoSlides 技能已就绪",
     "terminalFailed": "无法打开终端。",
     "back": "返回",
     "stop": "停止",
@@ -1577,7 +1580,10 @@
       "yearSent": "年级",
       "notesSent": "其他要求",
       "start": "创建课程清单",
-      "hint": "使用你自己的 Claude Code 订阅或 API 密钥。"
+      "hint": {
+        "claude": "使用你自己的 Claude Code 订阅或 API 密钥。",
+        "codex": "使用你自己的 ChatGPT 订阅或 API 密钥。"
+      }
     },
     "step": {
       "skill": "阅读 AutoSlides 说明",

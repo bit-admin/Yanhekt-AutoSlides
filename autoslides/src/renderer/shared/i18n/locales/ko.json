@@ -1544,15 +1544,18 @@
   "agent": {
     "choose": "AI 에이전트",
     "claudeTooltip": "이 컴퓨터에서 claude -p를 실행합니다. 직접 설치하고 로그인한 Claude Code를 사용합니다",
-    "codexTooltip": "codex exec를 실행할 예정입니다. 아직 지원하지 않습니다.",
-    "notInstalled": "이 컴퓨터에서 Claude Code를 찾을 수 없습니다.\n설치하고 터미널에서 한 번 로그인한 다음 다시 확인하세요.",
+    "codexTooltip": "이 컴퓨터에서 codex exec를 실행합니다. 직접 설치하고 로그인한 Codex를 사용합니다",
+    "notInstalled": {
+      "claude": "이 컴퓨터에서 Claude Code를 찾을 수 없습니다.\n설치하고 터미널에서 한 번 로그인한 다음 다시 확인하세요.",
+      "codex": "이 컴퓨터에서 Codex를 찾을 수 없습니다.\nCodex 또는 ChatGPT 앱을 설치하고 한 번 로그인한 다음 다시 확인하세요."
+    },
     "signedOut": "로그인하면 AI 에이전트를 사용할 수 있습니다",
     "signedOutHint": "사용자의 Yanhekt 계정으로 강의를 검색하고 재생목록을 저장합니다.",
     "cliOff": "명령줄 제어가 꺼져 있어 AI 에이전트가 AutoSlides를 사용할 수 없습니다.\n설정 > 애드온 > 명령줄에서 켜세요.",
     "installGuide": "설치 안내",
     "checkAgain": "다시 확인",
     "terminal": "대신 터미널에서 AI 에이전트 사용",
-    "terminalTooltip": "AutoSlides 스킬이 준비된 상태로 터미널에서 Claude Code를 엽니다",
+    "terminalTooltip": "AutoSlides 스킬이 준비된 상태로 터미널에서 {agent}를 엽니다",
     "terminalFailed": "터미널을 열 수 없습니다.",
     "back": "뒤로",
     "stop": "중지",
@@ -1577,7 +1580,10 @@
       "yearSent": "학년",
       "notesSent": "기타 요청",
       "start": "재생목록 만들기",
-      "hint": "사용자의 Claude Code 요금제 또는 API 키를 사용합니다."
+      "hint": {
+        "claude": "사용자의 Claude Code 요금제 또는 API 키를 사용합니다.",
+        "codex": "사용자의 ChatGPT 요금제 또는 API 키를 사용합니다."
+      }
     },
     "step": {
       "skill": "AutoSlides 안내 읽기",

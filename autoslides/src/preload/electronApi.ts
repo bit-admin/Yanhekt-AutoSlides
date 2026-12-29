@@ -45,7 +45,7 @@ import type { ObsidianResult, ObsidianTargetInfo, ObsidianVaultProbe } from '../
 import type { NotionPageList, NotionResult, NotionTargetInfo } from '../shared/notionNotesTypes';
 import type { LogLevel, LogSource } from '../shared/logFormat';
 import type { CliInstallResult, CliInstallStatus } from '../shared/cliCommands';
-import type { AgentRun, AgentStatus, PlaylistAgentRequest } from '../shared/agent';
+import type { AgentKind, AgentRun, AgentStatus, PlaylistAgentRequest } from '../shared/agent';
 import type { CliControlRequest, CliControlResponse, CliDownloadUpdate, CliTaskUpdate } from '../shared/cliControl';
 import type { DeepLink } from '../shared/deepLink';
 import type { Yanhe2ProfileSummary, Yanhe2SessionState, Yanhe2SignInResult } from '../shared/yanhe2';
@@ -776,13 +776,13 @@ export interface ElectronAPI {
     /** `refresh` looks again, after an install. */
     getStatus: (refresh?: boolean) => Promise<AgentStatus>;
     getRun: () => Promise<AgentRun | null>;
-    startPlaylist: (request: PlaylistAgentRequest, locale: string) => Promise<void>;
+    startPlaylist: (agent: AgentKind, request: PlaylistAgentRequest, locale: string) => Promise<void>;
     /** Continue the conversation once a turn has ended. */
     reply: (text: string) => Promise<void>;
     stop: () => Promise<void>;
     clear: () => Promise<void>;
     /** Open the agent in the system's terminal; false when that failed. */
-    openTerminal: () => Promise<boolean>;
+    openTerminal: (agent: AgentKind) => Promise<boolean>;
     onRun: (callback: (run: AgentRun | null) => void) => () => void;
   };
 

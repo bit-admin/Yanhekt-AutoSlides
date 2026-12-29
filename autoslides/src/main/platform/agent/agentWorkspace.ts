@@ -2,7 +2,9 @@
 // holds the settings and the sign-in, and not the output folder, which can be
 // on an unplugged drive and is the user's. It has:
 //   .claude/skills/autoslides-cli  the skill, a copy: agents read it as a file
-//                                  of the project, which a link out of it is not
+//   .agents/skills/autoslides-cli  of the project, which a link out of it is not
+//                                  (the first is Claude Code's, the second Codex's)
+//   .codex/                        what Codex may run here, and its settings
 //   bin/                           the `autoslides` command of this very app,
 //                                  so it works without the Command Line install
 import fs from 'node:fs';
@@ -10,6 +12,7 @@ import path from 'node:path';
 import { CLI_WRAPPERS } from '@common/cliCommands';
 import { SKILL_NAME, syncSkill } from '../cliInstall/skillBundle';
 import { buildWrapperScript, wrapperFileName } from '../cliInstall/wrapperScript';
+import { CODEX_CONFIG, codexRules } from './playlistTask';
 
 export interface WorkspaceSource {
   /** What a wrapper starts: this app, and in a dev build the folder Electron runs. */
@@ -19,8 +22,12 @@ export interface WorkspaceSource {
   skillDir: string;
 }
 
-const writeProgram = (file: string, text: string): void => {
+const writeText = (file: string, text: string): void => {
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
+};
+
+const writeProgram = (file: string, text: string): void => {
+  writeText(file, text);
   if (process.platform !== 'win32') fs.chmodSync(file, 0o755);
 };
 
@@ -39,9 +46,15 @@ export function prepareWorkspace(dir: string, source: WorkspaceSource): void {
       buildWrapperScript(wrapper, source.exePath, platform, source.leadingArgs),
     );
   }
-  if (syncSkill(source.skillDir, path.join(dir, '.claude', 'skills', SKILL_NAME)) === 'missing') {
-    throw new Error(`this build carries no agent skill: ${source.skillDir}`);
+  for (const agentDir of ['.claude', '.agents']) {
+    if (syncSkill(source.skillDir, path.join(dir, agentDir, 'skills', SKILL_NAME)) === 'missing') {
+      throw new Error(`this build carries no agent skill: ${source.skillDir}`);
+    }
   }
+  const rulesDir = path.join(dir, '.codex', 'rules');
+  fs.mkdirSync(rulesDir, { recursive: true });
+  writeText(path.join(rulesDir, 'autoslides.rules'), codexRules());
+  writeText(path.join(dir, '.codex', 'config.toml'), CODEX_CONFIG);
 }
 
 /** A script that opens the agent in the folder, for the system's terminal to run. */

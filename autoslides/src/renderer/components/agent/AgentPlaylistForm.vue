@@ -23,7 +23,7 @@
     </label>
 
     <button type="submit" class="btn btn--primary" :disabled="disabled || starting || !subject.trim()">{{ $t('agent.playlist.start') }}</button>
-    <p class="playlist-form-hint">{{ $t('agent.playlist.hint') }}</p>
+    <p class="playlist-form-hint">{{ $t(`agent.playlist.hint.${agentStore.agent.value}`) }}</p>
   </form>
 </template>
 

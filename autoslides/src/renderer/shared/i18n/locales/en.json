@@ -1544,15 +1544,18 @@
   "agent": {
     "choose": "AI agent",
     "claudeTooltip": "Runs “claude -p” on this computer, with your own Claude Code and its sign-in",
-    "codexTooltip": "Would run “codex exec”. Not supported yet.",
-    "notInstalled": "Claude Code was not found on this computer.\nInstall it, sign in to it once in a terminal, then check again.",
+    "codexTooltip": "Runs “codex exec” on this computer, with your own Codex and its sign-in",
+    "notInstalled": {
+      "claude": "Claude Code was not found on this computer.\nInstall it, sign in to it once in a terminal, then check again.",
+      "codex": "Codex was not found on this computer.\nInstall Codex or the ChatGPT app, sign in to it once, then check again."
+    },
     "signedOut": "Sign in to use the AI agent",
     "signedOutHint": "It searches courses and saves playlists with your Yanhekt account.",
     "cliOff": "Command-line control is off, so the AI agent can’t use AutoSlides.\nTurn on Allow Command-Line Control in Settings > Add-ons > Command Line.",
     "installGuide": "Installation Guide",
     "checkAgain": "Check Again",
     "terminal": "Use AI agent in terminal instead",
-    "terminalTooltip": "Opens Claude Code in your terminal, with the AutoSlides skill ready",
+    "terminalTooltip": "Opens {agent} in your terminal, with the AutoSlides skill ready",
     "terminalFailed": "Couldn’t open a terminal.",
     "back": "Back",
     "stop": "Stop",
@@ -1577,7 +1580,10 @@
       "yearSent": "Year of Study",
       "notesSent": "Anything Else",
       "start": "Build Playlist",
-      "hint": "Uses your own Claude Code plan or API key."
+      "hint": {
+        "claude": "Uses your own Claude Code plan or API key.",
+        "codex": "Uses your own ChatGPT plan or API key."
+      }
     },
     "step": {
       "skill": "Read the AutoSlides guide",

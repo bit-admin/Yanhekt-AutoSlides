@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claudeArgs, playlistPrompt } from './playlistTask';
+import { claudeArgs, codexArgs, codexRules, playlistPrompt } from './playlistTask';
 
 const after = (args: string[], flag: string): string[] => {
   const rest = args.slice(args.indexOf(flag) + 1);
@@ -35,6 +35,45 @@ describe('claudeArgs', () => {
     const windows = claudeArgs(null, 'en', 'win32');
     expect(after(windows, '--allowedTools')).toContain('PowerShell(autoslides search *)');
     expect(after(windows, '--disallowedTools')).toContain('PowerShell(autoslides config *)');
+  });
+});
+
+describe('codexArgs', () => {
+  it('trusts only the agent’s folder, sandboxes, asks nothing, and turns the user’s MCP servers off', () => {
+    const args = codexArgs(null, 'zh', '/Users/a b/agent', ['context7', 'my.server']);
+    expect(args.slice(0, 2)).toEqual(['exec', '--json']);
+    expect(args).toEqual(expect.arrayContaining([
+      'projects={"/Users/a b/agent"={trust_level="trusted"}}',
+      'sandbox_mode="read-only"',
+      'approval_policy="never"',
+      'mcp_servers={"context7"={enabled=false},"my.server"={enabled=false}}',
+    ]));
+    expect(args.find((arg) => arg.startsWith('developer_instructions='))).toMatch(/Simplified Chinese.*Ask first|Ask first.*Simplified Chinese/);
+    expect(args.at(-1)).toBe('-');
+  });
+
+  it('is told to read the skill, which takes a command there and none in Claude Code', () => {
+    expect(codexArgs(null, 'en', '/agent', []).join(' ')).toContain('.agents/skills/autoslides-cli/SKILL.md');
+    expect(claudeArgs(null, 'en', 'darwin').join(' ')).not.toContain('.agents/');
+  });
+
+  it('continues a session under the same limits', () => {
+    const args = codexArgs('t1', 'en', '/agent', []);
+    expect(args.slice(0, 2)).toEqual(['exec', 'resume']);
+    expect(args.slice(-2)).toEqual(['t1', '-']);
+    expect(args).toContain('sandbox_mode="read-only"');
+    expect(args.some((arg) => arg.startsWith('mcp_servers'))).toBe(false);
+  });
+});
+
+describe('codexRules', () => {
+  it('allows and forbids the same commands as for Claude Code', () => {
+    const rules = codexRules().trim().split('\n');
+    expect(rules).toContain('prefix_rule(pattern=["autoslides","playlists","create"], decision="allow")');
+    expect(rules).toContain('prefix_rule(pattern=["autoslides","config"], decision="forbidden")');
+    // No rule wide enough to cover a command that is not listed.
+    expect(rules.filter((rule) => /\["autoslides"(,"playlists")?\]/.test(rule))).toEqual([]);
+    expect(rules.filter((rule) => rule.includes('"allow"') && /pins|config|download|extract|tasks|yanhe2/.test(rule))).toEqual([]);
   });
 });
 

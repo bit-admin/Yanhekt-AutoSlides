@@ -5,12 +5,19 @@
 
     <template v-else>
       <div class="mode-toggle" role="group" :aria-label="$t('agent.choose')">
-        <button type="button" class="mode-btn active" aria-pressed="true" :title="$t('agent.claudeTooltip')">Claude Code</button>
-        <button type="button" class="mode-btn" aria-pressed="false" disabled :title="$t('agent.codexTooltip')">Codex</button>
+        <button
+          v-for="(name, kind) in AGENT_NAMES"
+          :key="kind"
+          type="button"
+          :class="['mode-btn', { active: agent === kind }]"
+          :aria-pressed="agent === kind"
+          :title="$t(`agent.${kind}Tooltip`)"
+          @click="agentStore.pick(kind)"
+        >{{ name }}</button>
       </div>
 
       <div v-if="blocked" class="agent-notice">
-        <p class="selectable">{{ $t(`agent.${blocked}`) }}</p>
+        <p class="selectable">{{ blockedText }}</p>
         <div v-if="blocked === 'notInstalled'" class="agent-notice-actions">
           <button type="button" class="btn btn--sm" @click="openInstallPage">{{ $t('agent.installGuide') }}</button>
           <button type="button" class="btn btn--sm" :disabled="agentStore.checking.value" @click="agentStore.check(true)">{{ $t('agent.checkAgain') }}</button>
@@ -27,7 +34,7 @@
       </button>
 
       <div v-if="agentStore.agentPath.value" class="agent-footer">
-        <button type="button" class="agent-link" :title="$t('agent.terminalTooltip')" @click="openTerminal">{{ $t('agent.terminal') }}</button>
+        <button type="button" class="agent-link" :title="$t('agent.terminalTooltip', { agent: AGENT_NAMES[agent] })" @click="openTerminal">{{ $t('agent.terminal') }}</button>
       </div>
     </template>
   </div>
@@ -36,6 +43,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { AgentKind } from '@common/agent'
 import { agentStore } from '@features/agent/agentStore'
 import { useAuth } from '@features/platform/useAuth'
 import { configStore } from '@shared/services/configStore'
@@ -45,11 +53,16 @@ import PlaylistAddIcon from '@renderer/components/course/PlaylistAddIcon.vue'
 import AgentConversation from './AgentConversation.vue'
 import AgentPlaylistForm from './AgentPlaylistForm.vue'
 
-const INSTALL_URL = 'https://code.claude.com/docs/en/setup'
+const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex' }
+const INSTALL_URLS: Record<AgentKind, string> = {
+  claude: 'https://code.claude.com/docs/en/setup',
+  codex: 'https://developers.openai.com/codex/cli',
+}
 
 const { t } = useI18n()
 const { isLoggedIn } = useAuth()
 const formOpen = ref(false)
+const agent = agentStore.agent
 
 /** Why nothing can be started, as its message's key. */
 const blocked = computed(() => {
@@ -57,6 +70,8 @@ const blocked = computed(() => {
   if (configStore.allowCliControl === false) return 'cliOff'
   return null
 })
+const blockedText = computed(() =>
+  blocked.value === 'notInstalled' ? t(`agent.notInstalled.${agent.value}`) : blocked.value ? t(`agent.${blocked.value}`) : '')
 const ready = computed(() => !!agentStore.agentPath.value && !blocked.value)
 
 watch(() => rightPanelStore.currentTab === 'ai', (shown) => {
@@ -68,7 +83,7 @@ watch(agentStore.run, (run) => {
   if (run) formOpen.value = false
 })
 
-const openInstallPage = () => window.electronAPI.shell.openExternal(INSTALL_URL)
+const openInstallPage = () => window.electronAPI.shell.openExternal(INSTALL_URLS[agent.value])
 
 const openTerminal = async () => {
   if (await agentStore.openTerminal()) return
@@ -88,11 +103,6 @@ const openTerminal = async () => {
 
 .mode-toggle {
   flex-shrink: 0;
-}
-
-.mode-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .agent-notice {

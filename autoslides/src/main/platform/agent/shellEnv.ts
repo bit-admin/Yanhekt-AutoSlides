@@ -35,7 +35,10 @@ export function parseEnvOutput(stdout: string): Record<string, string> | null {
 }
 
 /** Set by an agent for what it starts; passed on, they make the new one think it is nested. */
-const NESTED = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'];
+const NESTED = [
+  'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT',
+  'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED', 'CODEX_THREAD_ID', 'CODEX_CI',
+];
 
 export function agentEnv(base: Env, shell: Env | null, binDir: string, platform: NodeJS.Platform): Env {
   const env: Env = { ...base, ...shell };
@@ -63,14 +66,23 @@ export function readShellEnv(): Promise<Env | null> {
   });
 }
 
-/** Where Claude Code's installers put it, for a PATH that does not name the folder. */
-function usualDirs(env: Env): string[] {
+/** Where the agents' installers put them, for a PATH that does not name the folder. */
+function usualDirs(name: string, env: Env): string[] {
   const home = os.homedir();
   if (process.platform === 'win32') {
-    const npm = path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm');
-    return [path.join(home, '.local', 'bin'), path.join(npm, 'node_modules', '@anthropic-ai', 'claude-code', 'bin')];
+    const modules = path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm', 'node_modules');
+    if (name !== 'codex') return [path.join(home, '.local', 'bin'), path.join(modules, '@anthropic-ai', 'claude-code', 'bin')];
+    const [arch, triple] = process.arch === 'arm64' ? ['arm64', 'aarch64'] : ['x64', 'x86_64'];
+    return [
+      path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Programs', 'OpenAI', 'Codex', 'bin'),
+      path.join(modules, '@openai', 'codex', 'node_modules', '@openai', `codex-win32-${arch}`, 'vendor', `${triple}-pc-windows-msvc`, 'bin'),
+    ];
   }
-  return [path.join(home, '.local', 'bin'), path.join(home, '.claude', 'local'), '/opt/homebrew/bin', '/usr/local/bin'];
+  const dirs = [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'];
+  if (name !== 'codex') return [path.join(home, '.claude', 'local'), ...dirs];
+  // The ChatGPT app carries Codex, and shares its sign-in with it.
+  const inChatGpt = 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin';
+  return process.platform === 'darwin' ? [...dirs, `/${inChatGpt}`, path.join(home, inChatGpt)] : dirs;
 }
 
 const isProgram = (file: string): boolean => {
@@ -87,7 +99,7 @@ const isProgram = (file: string): boolean => {
 export function findProgram(name: string, env: Env): string | null {
   const windows = process.platform === 'win32';
   const pathValue = env.PATH ?? env.Path ?? '';
-  const dirs = [...pathValue.split(path.delimiter).filter((dir) => path.isAbsolute(dir)), ...usualDirs(env)];
+  const dirs = [...pathValue.split(path.delimiter).filter((dir) => path.isAbsolute(dir)), ...usualDirs(name, env)];
   for (const dir of dirs) {
     const file = path.join(dir, windows ? `${name}.exe` : name);
     if (isProgram(file)) return file;

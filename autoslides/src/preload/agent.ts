@@ -6,11 +6,11 @@ import type { ElectronAPI } from './electronApi';
 export const agent: ElectronAPI['agent'] = {
   getStatus: (refresh) => invoke('agent:getStatus', refresh),
   getRun: () => invoke('agent:getRun'),
-  startPlaylist: (request, locale) => invoke('agent:startPlaylist', request, locale),
+  startPlaylist: (agent, request, locale) => invoke('agent:startPlaylist', agent, request, locale),
   reply: (text) => invoke('agent:reply', text),
   stop: () => invoke('agent:stop'),
   clear: () => invoke('agent:clear'),
-  openTerminal: () => invoke('agent:openTerminal'),
+  openTerminal: (agent) => invoke('agent:openTerminal', agent),
   onRun: (callback) => {
     const listener = (_event: IpcRendererEvent, run: AgentRun | null) => callback(run);
     ipcRenderer.on('agent:run', listener);

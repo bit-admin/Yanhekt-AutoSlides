@@ -1,29 +1,34 @@
-// Runs the user's own Claude Code for the AI tab, one conversation at a time.
+// Runs the user's own Claude Code or Codex for the AI tab, one conversation at a time.
 //
-// Each turn is one `claude -p` process: the prompt on stdin, events on stdout
-// (`claudeStream.ts`). A reply starts another that resumes the session. The
+// Each turn is one `claude -p` or `codex exec` process: the prompt on stdin,
+// events on stdout (`claudeStream.ts`, `codexStream.ts`). A reply starts
+// another that resumes the session. The
 // program is the user's, unmodified, with their own sign-in and settings; the
 // app never sees a credential. The conversation is kept here, so it survives a
 // window reload, and is gone when the app quits.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
 import readline from 'node:readline';
 import { shell } from 'electron';
-import type { AgentRun, AgentRunStatus, AgentStatus, PlaylistAgentRequest } from '@common/agent';
+import type { AgentKind, AgentRun, AgentRunStatus, AgentStatus, PlaylistAgentRequest } from '@common/agent';
 import { createLogger } from '@main/infra/logger';
 import { prepareWorkspace, workspaceBinDir, writeTerminalScript, type WorkspaceSource } from './agentWorkspace';
+import type { AgentStream } from './agentStream';
 import { ClaudeStream } from './claudeStream';
-import { claudeArgs, playlistPrompt } from './playlistTask';
+import { CodexStream } from './codexStream';
+import { claudeArgs, codexArgs, codexMcpListArgs, playlistPrompt } from './playlistTask';
 import { agentEnv, findProgram, readShellEnv, type Env } from './shellEnv';
 
 const log = createLogger('Agent');
 
-const PROGRAM = 'claude';
 /** After asking the agent to stop, how long until it is made to. */
 const STOP_GRACE_MS = 3000;
 const STDERR_KEPT = 2000;
+const MCP_LIST_TIMEOUT_MS = 10_000;
 
 interface Conversation {
-  stream: ClaudeStream;
+  agent: AgentKind;
+  stream: AgentStream;
   status: AgentRunStatus;
   error: string;
   locale: string;
@@ -49,13 +54,15 @@ export class AgentService {
   /** `refresh` asks the shell again, after an install. */
   async getStatus(refresh = false): Promise<AgentStatus> {
     if (refresh) this.env = null;
-    return { path: findProgram(PROGRAM, await this.getEnv()) };
+    const env = await this.getEnv();
+    return { claude: findProgram('claude', env), codex: findProgram('codex', env) };
   }
 
   getRun(): AgentRun | null {
     const c = this.conversation;
     if (!c) return null;
     return {
+      agent: c.agent,
       status: c.status,
       items: c.stream.items,
       playlistId: c.stream.playlistId,
@@ -65,11 +72,11 @@ export class AgentService {
   }
 
   /** Start building a playlist. Ignored while a conversation is running. */
-  async startPlaylist(request: PlaylistAgentRequest, locale: string): Promise<void> {
+  async startPlaylist(agent: AgentKind, request: PlaylistAgentRequest, locale: string): Promise<void> {
     if (this.conversation?.status === 'running' || !request.subject || !this.deps.signedIn()) return;
-    const stream = new ClaudeStream();
+    const stream = agent === 'codex' ? new CodexStream() : new ClaudeStream();
     stream.addUser([request.subject, request.year, request.notes].filter(Boolean).join('\n'), request);
-    this.conversation = { stream, status: 'running', error: '', locale, child: null };
+    this.conversation = { agent, stream, status: 'running', error: '', locale, child: null };
     await this.turn(this.conversation, playlistPrompt(request));
   }
 
@@ -103,10 +110,10 @@ export class AgentService {
   }
 
   /** Open the agent in the system's terminal, in its folder. */
-  async openTerminal(): Promise<boolean> {
+  async openTerminal(kind: AgentKind): Promise<boolean> {
     try {
       const env = await this.getEnv();
-      const agent = findProgram(PROGRAM, env);
+      const agent = findProgram(kind, env);
       if (!agent) return false;
       prepareWorkspace(this.deps.dir, this.deps.source());
       const script = writeTerminalScript(this.deps.dir, agent);
@@ -139,20 +146,43 @@ export class AgentService {
     this.changed(c);
     try {
       const env = await this.getEnv();
-      const agent = findProgram(PROGRAM, env);
+      const agent = findProgram(c.agent, env);
       // Stopped while the shell was being asked.
       if (c.status !== 'running') return;
       if (!agent) return this.finish(c, 'failed');
       prepareWorkspace(this.deps.dir, this.deps.source());
-      this.launch(c, agent, env, prompt);
+      const args = c.agent === 'codex'
+        ? await this.codexTurn(c, agent, env)
+        : claudeArgs(c.stream.sessionId, c.locale, process.platform);
+      if (c.status !== 'running') return;
+      this.launch(c, agent, args, env, prompt);
     } catch (error) {
       log.error('Failed to start the agent:', error);
       this.finish(c, 'failed', error instanceof Error ? error.message : String(error));
     }
   }
 
-  private launch(c: Conversation, agent: string, env: Env, prompt: string): void {
-    const child = spawn(agent, claudeArgs(c.stream.sessionId, c.locale, process.platform), {
+  /** Codex's arguments. Its MCP servers can only be turned off by name, so it is asked for them first. */
+  private async codexTurn(c: Conversation, agent: string, env: Env): Promise<string[]> {
+    // Codex knows the folder by its real path.
+    const dir = fs.realpathSync(this.deps.dir);
+    const servers = await new Promise<string[]>((resolve, reject) => {
+      const options = { cwd: dir, env: env as NodeJS.ProcessEnv, timeout: MCP_LIST_TIMEOUT_MS, windowsHide: true };
+      execFile(agent, codexMcpListArgs(dir), options, (error, stdout, stderr) => {
+        try {
+          if (error) throw new Error(stderr.trim().slice(-STDERR_KEPT) || error.message);
+          const list = JSON.parse(stdout) as { name: string; enabled?: boolean }[];
+          resolve(list.filter((server) => server.enabled !== false).map((server) => server.name));
+        } catch (reason) {
+          reject(reason);
+        }
+      });
+    });
+    return codexArgs(c.stream.sessionId, c.locale, dir, servers);
+  }
+
+  private launch(c: Conversation, agent: string, args: string[], env: Env, prompt: string): void {
+    const child = spawn(agent, args, {
       cwd: this.deps.dir,
       env: env as NodeJS.ProcessEnv,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -176,7 +206,7 @@ export class AgentService {
       if (!current()) return;
       const { result } = c.stream;
       if (result?.ok) this.finish(c, 'done');
-      else this.finish(c, 'failed', result?.error || stderr.trim() || (code ? `claude: exit ${code}` : ''));
+      else this.finish(c, 'failed', result?.error || stderr.trim() || (code ? `${c.agent}: exit ${code}` : ''));
     });
     // It may exit before reading the prompt; `close` says why.
     child.stdin.on('error', () => undefined);

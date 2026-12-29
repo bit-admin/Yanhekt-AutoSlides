@@ -2,6 +2,9 @@
 // started by main without a terminal (`@main/platform/agent`) and shown by the
 // renderer as a conversation. Both sides read these shapes.
 
+/** Claude Code, or Codex. */
+export type AgentKind = 'claude' | 'codex';
+
 /** What Build a Playlist asks. Free text; only `subject` is required. */
 export interface PlaylistAgentRequest {
   subject: string;
@@ -37,6 +40,7 @@ export type AgentItem =
 export type AgentRunStatus = 'running' | 'done' | 'stopped' | 'failed';
 
 export interface AgentRun {
+  agent: AgentKind;
   status: AgentRunStatus;
   items: AgentItem[];
   /** The playlist the run created, once it has. */
@@ -46,10 +50,8 @@ export interface AgentRun {
   error: string;
 }
 
-export interface AgentStatus {
-  /** Where the agent's command is on this computer; null when it was not found. */
-  path: string | null;
-}
+/** Where each agent's command is on this computer; null when it was not found. */
+export type AgentStatus = Record<AgentKind, string | null>;
 
 /** Text from the window, trimmed and cut to `max`. */
 export const agentText = (value: unknown, max: number): string =>

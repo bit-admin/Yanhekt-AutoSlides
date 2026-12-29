@@ -26,7 +26,7 @@ describe('agentEnv', () => {
   });
 
   it('does not tell the agent it runs inside another', () => {
-    const env = agentEnv({ CLAUDECODE: '1', CLAUDE_CODE_USE_BEDROCK: '1' }, null, '/app/bin', 'linux');
-    expect(env).toEqual({ CLAUDE_CODE_USE_BEDROCK: '1', PATH: '/app/bin', ...LIMITS });
+    const env = agentEnv({ CLAUDECODE: '1', CLAUDE_CODE_USE_BEDROCK: '1', CODEX_SANDBOX: 'seatbelt', CODEX_HOME: '/c' }, null, '/app/bin', 'linux');
+    expect(env).toEqual({ CLAUDE_CODE_USE_BEDROCK: '1', CODEX_HOME: '/c', PATH: '/app/bin', ...LIMITS });
   });
 });

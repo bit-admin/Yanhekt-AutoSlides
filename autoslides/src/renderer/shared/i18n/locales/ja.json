@@ -1544,15 +1544,18 @@
   "agent": {
     "choose": "AI エージェント",
     "claudeTooltip": "このコンピューターで claude -p を実行します。ご自身でサインインした Claude Code を使います",
-    "codexTooltip": "codex exec を実行する予定です。まだ対応していません。",
-    "notInstalled": "このコンピューターに Claude Code が見つかりません。\nインストールし、ターミナルで一度サインインしてから、もう一度確認してください。",
+    "codexTooltip": "このコンピューターで codex exec を実行します。ご自身でサインインした Codex を使います",
+    "notInstalled": {
+      "claude": "このコンピューターに Claude Code が見つかりません。\nインストールし、ターミナルで一度サインインしてから、もう一度確認してください。",
+      "codex": "このコンピューターに Codex が見つかりません。\nCodex または ChatGPT アプリをインストールし、一度サインインしてから、もう一度確認してください。"
+    },
     "signedOut": "サインインすると AI エージェントを使えます",
     "signedOutHint": "あなたの延河課堂アカウントで講義を検索し、プレイリストを保存します。",
     "cliOff": "コマンドラインからの操作がオフのため、AI エージェントは AutoSlides を使えません。\n設定 > アドオン > コマンドラインでオンにしてください。",
     "installGuide": "インストールガイド",
     "checkAgain": "もう一度確認",
     "terminal": "代わりにターミナルで AI エージェントを使う",
-    "terminalTooltip": "AutoSlides のスキルを使える状態で、ターミナルに Claude Code を開きます",
+    "terminalTooltip": "AutoSlides のスキルを使える状態で、ターミナルに {agent} を開きます",
     "terminalFailed": "ターミナルを開けませんでした。",
     "back": "戻る",
     "stop": "停止",
@@ -1577,7 +1580,10 @@
       "yearSent": "学年",
       "notesSent": "その他の希望",
       "start": "プレイリストを作成",
-      "hint": "ご自身の Claude Code のプランまたは API キーを使います。"
+      "hint": {
+        "claude": "ご自身の Claude Code のプランまたは API キーを使います。",
+        "codex": "ご自身の ChatGPT のプランまたは API キーを使います。"
+      }
     },
     "step": {
       "skill": "AutoSlides のガイドを読む",

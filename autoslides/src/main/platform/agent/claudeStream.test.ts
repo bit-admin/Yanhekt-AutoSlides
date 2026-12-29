@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClaudeStream, createdPlaylistId, describeCommand } from './claudeStream';
+import { ClaudeStream } from './claudeStream';
 
 const line = (value: unknown): string => JSON.stringify(value);
 const call = (id: string, command: string) =>
@@ -7,43 +7,6 @@ const call = (id: string, command: string) =>
 const answer = (id: string, content: unknown, is_error = false) =>
   line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
 
-describe('describeCommand', () => {
-  it('says what each allowed command does', () => {
-    expect(describeCommand('autoslides terms --json')).toEqual({ action: 'terms', detail: '' });
-    expect(describeCommand('autoslides search "线性 代数" --term 2026-2027-1 --json')).toEqual({ action: 'search', detail: '线性 代数' });
-    expect(describeCommand('autoslides search --each 代数 "线性 代数" --term 2026-2027-1 --term=2025-2026-2 --limit 60 --json'))
-      .toEqual({ action: 'searchEach', detail: '代数, 线性 代数', keywords: 2, terms: 2 });
-    expect(describeCommand('autoslides search 代数 几何 --each --json')).toMatchObject({ keywords: 2, terms: 1 });
-    expect(describeCommand('autoslides course 70101 --json')).toEqual({ action: 'course', detail: '70101' });
-    expect(describeCommand('autoslides playlists --json')).toEqual({ action: 'list', detail: '' });
-    expect(describeCommand("autoslides playlists create '数学专业' 70101 --dry-run --json")).toEqual({ action: 'check', detail: '数学专业' });
-    expect(describeCommand('autoslides playlists create 数学专业 70101 --json')).toEqual({ action: 'create', detail: '数学专业' });
-    expect(describeCommand('autoslides playlists add ab12 70101 --json')).toEqual({ action: 'add', detail: '' });
-    for (const action of ['remove', 'move', 'rename', 'delete']) {
-      expect(describeCommand(`autoslides playlists ${action} ab12 --json`)).toEqual({ action, detail: '' });
-    }
-  });
-
-  it('shows anything else as it was written', () => {
-    expect(describeCommand('ls -la')).toEqual({ action: 'other', detail: 'ls -la' });
-    expect(describeCommand('autoslides config --json')).toEqual({ action: 'other', detail: 'autoslides config --json' });
-  });
-});
-
-describe('createdPlaylistId', () => {
-  const output = (dry: boolean, id: string | null) =>
-    JSON.stringify({ ok: true, data: { action: 'create', dry_run: dry, playlist: { id, name: 'X', courses: [] } } });
-
-  it('reads a created playlist, also from an answer cut short', () => {
-    expect(createdPlaylistId(output(false, 'ab12'))).toBe('ab12');
-    expect(createdPlaylistId(`${output(false, 'ab12').slice(0, -12)}`)).toBe('ab12');
-  });
-
-  it('ignores a dry run and other commands', () => {
-    expect(createdPlaylistId(output(true, null))).toBeNull();
-    expect(createdPlaylistId(output(false, 'ab12').replace('"create"', '"add"'))).toBeNull();
-  });
-});
 
 describe('ClaudeStream', () => {
   it('builds the conversation, and settles each step by its answer', () => {
