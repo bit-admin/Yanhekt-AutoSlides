@@ -140,6 +140,13 @@
         "$ref": "#/definitions/PinnedCourse"
       }
     },
+    "coursePlaylists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CoursePlaylist"
+      },
+      "description": "Course playlists of every saved account. Main is the only writer (`PlaylistService`), in `autoslides-courses.json`."
+    },
     "enrolledCourses": {
       "type": "array",
       "items": {
@@ -702,6 +709,98 @@
           "description": "Badge of the account that pinned it. Pins of every saved account share this one list; earlier-term pins are local only, so this keeps them apart. Absent on pins from before, which go to the next account that syncs."
         }
       }
+    },
+    "CoursePlaylist": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Made here (`newPlaylistId`), the same on every device."
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "description": "Badge of the account it belongs to."
+        },
+        "courses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PlaylistCourse"
+          }
+        }
+      },
+      "description": "A named, ordered list of courses. Its courses are not pins: they are never sent to Yanhekt's subscriptions or Yanhe 2.0's bookmarks."
+    },
+    "PlaylistCourse": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The pin's key: the Yanhekt course id, or `yanhe2:<aita id>` for a course Yanhekt does not have (`@common/pins`). Read the Yanhekt id with `yanhektIdOf`, never from this field directly."
+        },
+        "yanhe2Id": {
+          "type": "string",
+          "description": "The same course's Yanhe 2.0 (aita) id, once found."
+        },
+        "title": {
+          "type": "string",
+          "description": "Chinese course name — canonical, feeds filenames once the pin is opened."
+        },
+        "titleEn": {
+          "type": "string",
+          "description": "English course name, when the API had one. Display only; absent on legacy pins."
+        },
+        "number": {
+          "type": "string",
+          "description": "Registrar course number (Yanhe 2.0 `kcwybm`); absent on older pins until reopened."
+        },
+        "instructor": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        },
+        "classrooms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "participant_count": {
+          "type": "number"
+        },
+        "college_name": {
+          "type": "string"
+        },
+        "professors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "school_year": {
+          "type": "string"
+        },
+        "semester": {
+          "type": "string"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Cover URL from Yanhekt list/detail; optional on legacy pins."
+        },
+        "position": {
+          "type": "number",
+          "description": "Ascending, with gaps; equal positions fall back to the course key."
+        }
+      },
+      "description": "A course in a playlist: a pin's snapshot (`id` is the same key) with its place in the list."
     },
     "EnrolledCourse": {
       "type": "object",

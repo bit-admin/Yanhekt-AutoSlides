@@ -277,6 +277,8 @@ export interface AppConfig {
   savedSearchesLive: string[];
   savedSearchesRecorded: string[];
   pinnedRecordedCourses: PinnedCourse[];
+  /** Course playlists of every saved account. Main is the only writer (`PlaylistService`), in `autoslides-courses.json`. */
+  coursePlaylists: CoursePlaylist[];
   /**
    * The Recorded page's enrolled courses, every term, newest term first. Main
    * is the only writer (`EnrolledCoursesService`): the current term from
@@ -423,6 +425,25 @@ export interface PinnedCourse {
    * on pins from before, which go to the next account that syncs.
    */
   owner?: string;
+}
+
+/** A course in a playlist: a pin's snapshot (`id` is the same key) with its place in the list. */
+export interface PlaylistCourse extends Omit<PinnedCourse, 'owner' | 'yanhe2MissingAt' | 'yanhektMissingAt'> {
+  /** Ascending, with gaps; equal positions fall back to the course key. */
+  position: number;
+}
+
+/**
+ * A named, ordered list of courses. Its courses are not pins: they are never
+ * sent to Yanhekt's subscriptions or Yanhe 2.0's bookmarks.
+ */
+export interface CoursePlaylist {
+  /** Made here (`newPlaylistId`), the same on every device. */
+  id: string;
+  name: string;
+  /** Badge of the account it belongs to. */
+  owner: string;
+  courses: PlaylistCourse[];
 }
 
 /**

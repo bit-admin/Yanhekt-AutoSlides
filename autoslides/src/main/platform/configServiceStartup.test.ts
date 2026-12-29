@@ -2,21 +2,27 @@
 // every stored value is repaired before the start-up steps that act on it.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const disk = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+// `data` is autoslides-config.json, `courses` autoslides-courses.json.
+const disk = vi.hoisted(() => ({ data: {} as Record<string, unknown>, courses: {} as Record<string, unknown> }));
 const effects = vi.hoisted(() => ({ outputDirs: [] as unknown[], themes: [] as unknown[] }));
 
 vi.mock('electron-store', () => ({
   default: class {
-    path = '/fake/autoslides-config.json';
-    constructor(options: { defaults: Record<string, unknown> }) {
-      disk.data = { ...structuredClone(options.defaults), ...disk.data };
+    path: string;
+    private readonly file: 'data' | 'courses';
+    constructor(options: { name: string; defaults?: Record<string, unknown> }) {
+      this.path = `/fake/${options.name}.json`;
+      this.file = options.name === 'autoslides-courses' ? 'courses' : 'data';
+      disk[this.file] = { ...structuredClone(options.defaults ?? {}), ...disk[this.file] };
     }
-    get store() { return disk.data; }
-    set store(value: Record<string, unknown>) { disk.data = value; }
-    get(key: string) { return disk.data[key]; }
-    set(key: string, value: unknown) { disk.data[key] = value; }
-    has(key: string) { return key in disk.data; }
-    delete(key: string) { delete disk.data[key]; }
+    get store() { return disk[this.file]; }
+    set store(value: Record<string, unknown>) { disk[this.file] = value; }
+    get(key: string) { return disk[this.file][key]; }
+    set(key: string | Record<string, unknown>, value?: unknown) {
+      Object.assign(disk[this.file], structuredClone(typeof key === 'string' ? { [key]: value } : key));
+    }
+    has(key: string) { return key in disk[this.file]; }
+    delete(key: string) { delete disk[this.file][key]; }
   },
 }));
 vi.mock('electron', () => ({ app: { getPath: () => '/fake', isPackaged: false }, dialog: {}, nativeTheme: { themeSource: 'system', shouldUseDarkColors: false, on() {} } }));
@@ -36,6 +42,7 @@ import { defaultConfig } from './config/defaults';
 
 beforeEach(() => {
   disk.data = {};
+  disk.courses = {};
   effects.outputDirs = [];
   effects.themes = [];
 });
@@ -114,5 +121,38 @@ describe('ConfigService at launch', () => {
     disk.data = { accounts, authToken: 'b'.repeat(32) };
     new ConfigService();
     expect(disk.data.accounts).toEqual(accounts);
+  });
+});
+
+describe('course lists file', () => {
+  const ME = 'S0001';
+  const playlist = (id: string) => ({ id, name: '数学', owner: ME, courses: [{ id: '101', title: '泛函分析', position: 1024 }] });
+  const base = { lists: [] };
+
+  it('keeps playlists and their sync record out of the config file', () => {
+    const service = new ConfigService();
+    expect(disk.courses).toEqual({});
+    service.setCoursePlaylists([playlist('tk0001abc')]);
+    service.setPlaylistSyncBase(ME, base);
+    expect(service.getConfig().coursePlaylists).toEqual([playlist('tk0001abc')]);
+    expect(disk.courses).toEqual({ coursePlaylists: [playlist('tk0001abc')], playlistSyncBase: { [ME]: base } });
+    expect(disk.data).not.toHaveProperty('coursePlaylists');
+    expect(disk.data).not.toHaveProperty('playlistSyncBase');
+  });
+
+  it('a repair that drops a playlist drops the sync record, so it is not deleted elsewhere', () => {
+    disk.courses = { coursePlaylists: [playlist('tk0001abc'), { id: 7 }], playlistSyncBase: { [ME]: base } };
+    const service = new ConfigService();
+    expect(service.getCoursePlaylists()).toEqual([playlist('tk0001abc')]);
+    expect(service.getPlaylistSyncBase(ME)).toBeNull();
+  });
+
+  it('forgetting an account clears its playlists only', () => {
+    const service = new ConfigService();
+    service.setCoursePlaylists([playlist('tk0001abc'), { ...playlist('tk0002abc'), owner: 'S0002' }]);
+    service.setPlaylistSyncBase(ME, base);
+    service.removeAccount(ME);
+    expect(service.getCoursePlaylists().map((p) => p.owner)).toEqual(['S0002']);
+    expect(service.getPlaylistSyncBase(ME)).toBeNull();
   });
 });

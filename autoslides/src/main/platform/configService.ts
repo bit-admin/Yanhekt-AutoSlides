@@ -5,6 +5,7 @@ import {
   type EarlierTermSearchSource,
 } from '@common/searchSources';
 import ElectronStore from 'electron-store';
+import { configFileDefaults, CourseListStore } from './config/courseListStore';
 import * as path from 'path';
 import { app, dialog } from 'electron';
 import { ThemeService, ThemeMode } from './themeService';
@@ -32,7 +33,7 @@ import {
   sanitizeSavedLogins,
   type SavedLoginRecord,
 } from './savedLogins';
-import { PROXY_MODES, YANHE2_CAPTION_OFFSET_DEFAULT, YANHE2_CAPTION_OFFSET_LIMIT, type ConnectionMode, type ProxyMode, type ProxySettings } from '@common/types';
+import { PROXY_MODES, YANHE2_CAPTION_OFFSET_DEFAULT, YANHE2_CAPTION_OFFSET_LIMIT, type ConnectionMode, type CoursePlaylist, type ProxyMode, type ProxySettings } from '@common/types';
 import type {
   AIClassifierMode,
   AIFilteringConfig,
@@ -136,6 +137,15 @@ export interface PinSyncBase {
   cloud?: string[] | null;
 }
 
+/** What one account's playlist notes (`ASplay`) held after its last sync. */
+export interface PlaylistSyncBase {
+  lists: Array<{
+    id: string;
+    name: string;
+    courses: Array<{ yanhektId: string; yanhe2Id: string; position: number }>;
+  }>;
+}
+
 /** What the enrolled list knows about one Yanhe 2.0 course's Yanhekt twin. */
 export interface EnrolledTwin {
   /** The Yanhekt course id, or null when Yanhekt has none. */
@@ -168,13 +178,16 @@ const textOr = (value: unknown): string => (typeof value === 'string' ? value : 
 
 export class ConfigService {
   private store: any; // Using any to bypass incorrect type definitions in electron-store v10+
+  /** Playlists, in their own file (config/courseListStore.ts). */
+  private readonly courseLists: CourseListStore;
   private themeService: ThemeService;
 
   constructor() {
     this.store = new ElectronStore({
-      defaults: defaultConfig,
+      defaults: configFileDefaults(),
       name: 'autoslides-config'
     });
+    this.courseLists = new CourseListStore();
 
     this.themeService = new ThemeService();
     // Order matters. The migrations read legacy shapes, which the repair would
@@ -302,6 +315,11 @@ export class ConfigService {
       const base = { ...((this.store.get('pinSyncBase') ?? {}) as Record<string, PinSyncBase>) };
       delete base[badge];
       this.store.set('pinSyncBase', base);
+      // Its playlists too (its notes keep theirs).
+      this.setCoursePlaylists(this.getCoursePlaylists().filter((p) => p.owner !== badge));
+      const playlists = { ...((this.courseLists.get('playlistSyncBase') ?? {}) as Record<string, PlaylistSyncBase>) };
+      delete playlists[badge];
+      this.courseLists.set('playlistSyncBase', playlists);
       // And its enrolled list.
       this.setEnrolledCourses(this.getEnrolledCourses().filter((c) => c.owner !== badge));
       const enrolled = { ...((this.store.get('enrolledSync') ?? {}) as Record<string, EnrolledSync>) };
@@ -354,6 +372,7 @@ export class ConfigService {
       savedSearchesLive: this.store.get('savedSearchesLive') ?? [],
       savedSearchesRecorded: this.store.get('savedSearchesRecorded') ?? [],
       pinnedRecordedCourses: this.store.get('pinnedRecordedCourses') ?? [],
+      coursePlaylists: this.getCoursePlaylists(),
       enrolledCourses: this.getEnrolledCourses(),
       onboardingCompleted: this.store.get('onboardingCompleted') ?? false,
       lastOnboardingVersion: this.store.get('lastOnboardingVersion') ?? null,
@@ -502,6 +521,28 @@ export class ConfigService {
   setPinSyncBase(badge: string, base: PinSyncBase): void {
     const all = (this.store.get('pinSyncBase') ?? {}) as Record<string, PinSyncBase>;
     this.store.set('pinSyncBase', { ...all, [badge]: base });
+  }
+
+  getCoursePlaylists(): CoursePlaylist[] {
+    const raw = this.courseLists.get('coursePlaylists');
+    return Array.isArray(raw) ? (raw as CoursePlaylist[]) : [];
+  }
+
+  setCoursePlaylists(playlists: CoursePlaylist[]): void {
+    this.courseLists.set('coursePlaylists', playlists);
+  }
+
+  // What the account's playlist notes held after its last sync (`PlaylistService`).
+  // Not part of AppConfig: sync state, not a setting.
+  getPlaylistSyncBase(badge: string): PlaylistSyncBase | null {
+    const all = this.courseLists.get('playlistSyncBase') as Record<string, PlaylistSyncBase> | undefined;
+    const raw = all && typeof all === 'object' ? all[badge] : undefined;
+    return raw && Array.isArray(raw.lists) ? raw : null;
+  }
+
+  setPlaylistSyncBase(badge: string, base: PlaylistSyncBase): void {
+    const all = (this.courseLists.get('playlistSyncBase') ?? {}) as Record<string, PlaylistSyncBase>;
+    this.courseLists.set('playlistSyncBase', { ...all, [badge]: base });
   }
 
   getEnrolledCourses(): EnrolledCourse[] {

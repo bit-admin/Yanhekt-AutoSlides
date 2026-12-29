@@ -150,6 +150,7 @@ export const SETTING_TIMING: TimingOf<Required<Omit<AppConfig, Nested>>> & {
   savedSearchesLive: 'notASetting',
   savedSearchesRecorded: 'notASetting',
   pinnedRecordedCourses: 'notASetting',
+  coursePlaylists: 'notASetting',
   enrolledCourses: 'notASetting',
   onboardingCompleted: 'notASetting',
   lastOnboardingVersion: 'notASetting',

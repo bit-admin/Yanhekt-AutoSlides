@@ -199,6 +199,7 @@ export const defaultConfig: AppConfig = {
   savedSearchesLive: [],
   savedSearchesRecorded: [],
   pinnedRecordedCourses: [],
+  coursePlaylists: [],
   enrolledCourses: [],
   onboardingCompleted: false,
   lastOnboardingVersion: null,
