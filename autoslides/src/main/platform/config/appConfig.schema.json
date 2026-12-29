@@ -138,14 +138,15 @@
       "type": "array",
       "items": {
         "$ref": "#/definitions/PinnedCourse"
-      }
+      },
+      "description": "Kept in `autoslides-courses.json`, like the two lists below."
     },
     "coursePlaylists": {
       "type": "array",
       "items": {
         "$ref": "#/definitions/CoursePlaylist"
       },
-      "description": "Course playlists of every saved account. Main is the only writer (`PlaylistService`), in `autoslides-courses.json`."
+      "description": "Course playlists of every saved account. Main is the only writer (`PlaylistService`)."
     },
     "enrolledCourses": {
       "type": "array",

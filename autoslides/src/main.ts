@@ -149,7 +149,7 @@ if (!cliRun && app.isPackaged && !app.requestSingleInstanceLock()) {
 // Where the running app listens for `autoslides` commands; both ends compute it.
 const cliSocketPath = controlSocketPath(app.getPath('userData'), { dev: !app.isPackaged });
 
-const configService = new ConfigService();
+const configService = new ConfigService({ moveCourseLists: !cliRun });
 slideExtractionService.setOutputRoot(() => configService.getConfig().outputDirectory);
 
 // Proxy settings: main-process requests follow them from here on. The app also

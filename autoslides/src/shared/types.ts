@@ -276,8 +276,9 @@ export interface AppConfig {
   lastGreetingId: string;
   savedSearchesLive: string[];
   savedSearchesRecorded: string[];
+  /** Kept in `autoslides-courses.json`, like the two lists below. */
   pinnedRecordedCourses: PinnedCourse[];
-  /** Course playlists of every saved account. Main is the only writer (`PlaylistService`), in `autoslides-courses.json`. */
+  /** Course playlists of every saved account. Main is the only writer (`PlaylistService`). */
   coursePlaylists: CoursePlaylist[];
   /**
    * The Recorded page's enrolled courses, every term, newest term first. Main

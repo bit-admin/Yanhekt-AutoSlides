@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // `data` is autoslides-config.json, `courses` autoslides-courses.json.
-const disk = vi.hoisted(() => ({ data: {} as Record<string, unknown>, courses: {} as Record<string, unknown> }));
+const disk = vi.hoisted(() => ({ data: {} as Record<string, unknown>, courses: {} as Record<string, unknown>, failCourses: false }));
 const effects = vi.hoisted(() => ({ outputDirs: [] as unknown[], themes: [] as unknown[] }));
 
 vi.mock('electron-store', () => ({
@@ -19,6 +19,7 @@ vi.mock('electron-store', () => ({
     set store(value: Record<string, unknown>) { disk[this.file] = value; }
     get(key: string) { return disk[this.file][key]; }
     set(key: string | Record<string, unknown>, value?: unknown) {
+      if (this.file === 'courses' && disk.failCourses) throw new Error('disk full');
       Object.assign(disk[this.file], structuredClone(typeof key === 'string' ? { [key]: value } : key));
     }
     has(key: string) { return key in disk[this.file]; }
@@ -43,6 +44,7 @@ import { defaultConfig } from './config/defaults';
 beforeEach(() => {
   disk.data = {};
   disk.courses = {};
+  disk.failCourses = false;
   effects.outputDirs = [];
   effects.themes = [];
 });
@@ -154,5 +156,63 @@ describe('course lists file', () => {
     service.removeAccount(ME);
     expect(service.getCoursePlaylists().map((p) => p.owner)).toEqual(['S0002']);
     expect(service.getPlaylistSyncBase(ME)).toBeNull();
+  });
+
+  const pin = (id: string, title = '课程') => ({ id, title, owner: ME });
+  const row = (id: string) => ({ id, title: '课程', owner: ME, school_year: '2026-2027', semester: '1' });
+  const old = () => ({
+    outputDirectory: '/fake/out',
+    authToken: 'a'.repeat(32),
+    pinnedRecordedCourses: [pin('101')],
+    enrolledCourses: [row('201')],
+    pinSyncBase: { [ME]: { yanhekt: ['101'], yanhe2: null } },
+    enrolledSync: { [ME]: { aitaReadAt: 5, aitaReadTerm: '', twins: {} } },
+  });
+  const LISTS = ['pinnedRecordedCourses', 'enrolledCourses', 'pinSyncBase', 'enrolledSync'];
+
+  it('moves pins, enrolled courses and their records out of the config file, and nothing else', () => {
+    const { outputDirectory, authToken, ...lists } = old();
+    disk.data = old();
+    const service = new ConfigService();
+    expect(disk.courses).toEqual(lists);
+    for (const key of LISTS) expect(disk.data).not.toHaveProperty(key);
+    expect(disk.data).toMatchObject({ outputDirectory, authToken });
+    expect(service.getPinnedRecordedCourses()).toEqual([pin('101')]);
+    expect(service.getConfig().enrolledCourses).toEqual([row('201')]);
+
+    const after = structuredClone(disk);
+    new ConfigService();
+    expect(disk).toEqual(after);
+  });
+
+  it('a command-line run moves nothing and reads the lists where they are', () => {
+    disk.data = old();
+    const service = new ConfigService({ moveCourseLists: false });
+    expect(service.getEnrolledCourses()).toEqual([row('201')]);
+    expect(service.getPinSyncBase(ME)).toMatchObject({ yanhekt: ['101'] });
+    expect(disk.courses).toEqual({});
+    expect(disk.data).toMatchObject(old());
+  });
+
+  it('after an older version ran, adds its entries and keeps what is here', () => {
+    disk.courses = { pinnedRecordedCourses: [pin('101', '这里')], pinSyncBase: { [ME]: { yanhekt: ['101'], yanhe2: null } } };
+    disk.data = {
+      pinnedRecordedCourses: [pin('101', '旧'), pin('102')],
+      enrolledCourses: [],
+      pinSyncBase: { [ME]: { yanhekt: ['102'], yanhe2: null }, S0002: { yanhekt: null, yanhe2: null } },
+    };
+    const service = new ConfigService();
+    expect(service.getPinnedRecordedCourses()).toEqual([pin('101', '这里'), pin('102')]);
+    expect(service.getPinSyncBase(ME)?.yanhekt).toEqual(['101']);
+    expect(service.getPinSyncBase('S0002')).not.toBeNull();
+    expect(disk.data).not.toHaveProperty('pinnedRecordedCourses');
+  });
+
+  it('keeps the lists in the config file when the new file cannot be written', () => {
+    disk.data = old();
+    disk.failCourses = true;
+    const service = new ConfigService();
+    expect(disk.data).toMatchObject(old());
+    expect(service.getPinnedRecordedCourses()).toEqual([pin('101')]);
   });
 });

@@ -178,16 +178,16 @@ const textOr = (value: unknown): string => (typeof value === 'string' ? value : 
 
 export class ConfigService {
   private store: any; // Using any to bypass incorrect type definitions in electron-store v10+
-  /** Playlists, in their own file (config/courseListStore.ts). */
+  /** Pins, enrolled courses and playlists, in their own file (config/courseListStore.ts). */
   private readonly courseLists: CourseListStore;
   private themeService: ThemeService;
 
-  constructor() {
+  /** `moveCourseLists: false` for a command-line run (config/courseListStore.ts). */
+  constructor({ moveCourseLists = true }: { moveCourseLists?: boolean } = {}) {
     this.store = new ElectronStore({
       defaults: configFileDefaults(),
       name: 'autoslides-config'
     });
-    this.courseLists = new CourseListStore();
 
     this.themeService = new ThemeService();
     // Order matters. The migrations read legacy shapes, which the repair would
@@ -199,6 +199,8 @@ export class ConfigService {
     this.migrateWatchNotes();
     this.dropRetiredKeys();
     this.repairInvalidValues();
+    // After the repair, which also checks the lists still in the config file.
+    this.courseLists = new CourseListStore(this.store, { move: moveCourseLists });
     this.ensureOutputDirectoryExists();
     this.initializeTheme();
     this.installSchemaFile();
@@ -312,9 +314,9 @@ export class ConfigService {
     // So do its pins and their sync state (the sites keep theirs).
     if (badge) {
       this.setPinnedRecordedCourses(this.getPinnedRecordedCourses().filter((p) => p.owner !== badge));
-      const base = { ...((this.store.get('pinSyncBase') ?? {}) as Record<string, PinSyncBase>) };
+      const base = { ...((this.courseLists.get('pinSyncBase') ?? {}) as Record<string, PinSyncBase>) };
       delete base[badge];
-      this.store.set('pinSyncBase', base);
+      this.courseLists.set('pinSyncBase', base);
       // Its playlists too (its notes keep theirs).
       this.setCoursePlaylists(this.getCoursePlaylists().filter((p) => p.owner !== badge));
       const playlists = { ...((this.courseLists.get('playlistSyncBase') ?? {}) as Record<string, PlaylistSyncBase>) };
@@ -322,9 +324,9 @@ export class ConfigService {
       this.courseLists.set('playlistSyncBase', playlists);
       // And its enrolled list.
       this.setEnrolledCourses(this.getEnrolledCourses().filter((c) => c.owner !== badge));
-      const enrolled = { ...((this.store.get('enrolledSync') ?? {}) as Record<string, EnrolledSync>) };
+      const enrolled = { ...((this.courseLists.get('enrolledSync') ?? {}) as Record<string, EnrolledSync>) };
       delete enrolled[badge];
-      this.store.set('enrolledSync', enrolled);
+      this.courseLists.set('enrolledSync', enrolled);
     }
   }
 
@@ -371,7 +373,7 @@ export class ConfigService {
       lastGreetingId: this.store.get('lastGreetingId') ?? '',
       savedSearchesLive: this.store.get('savedSearchesLive') ?? [],
       savedSearchesRecorded: this.store.get('savedSearchesRecorded') ?? [],
-      pinnedRecordedCourses: this.store.get('pinnedRecordedCourses') ?? [],
+      pinnedRecordedCourses: this.getPinnedRecordedCourses(),
       coursePlaylists: this.getCoursePlaylists(),
       enrolledCourses: this.getEnrolledCourses(),
       onboardingCompleted: this.store.get('onboardingCompleted') ?? false,
@@ -495,18 +497,18 @@ export class ConfigService {
   }
 
   getPinnedRecordedCourses(): PinnedCourse[] {
-    const raw = this.store.get('pinnedRecordedCourses');
+    const raw = this.courseLists.get('pinnedRecordedCourses');
     return Array.isArray(raw) ? (raw as PinnedCourse[]) : [];
   }
 
   setPinnedRecordedCourses(courses: PinnedCourse[]): void {
-    this.store.set('pinnedRecordedCourses', courses);
+    this.courseLists.set('pinnedRecordedCourses', courses);
   }
 
   // What each site held after an account's last pin sync (`PinSyncService`).
   // Standalone key, not part of AppConfig: sync state, not a setting.
   getPinSyncBase(badge: string): PinSyncBase | null {
-    const all = this.store.get('pinSyncBase') as Record<string, Partial<PinSyncBase>> | undefined;
+    const all = this.courseLists.get('pinSyncBase') as Record<string, Partial<PinSyncBase>> | undefined;
     const raw = all && typeof all === 'object' ? all[badge] : undefined;
     if (!raw || typeof raw !== 'object') return null;
     const ids = (value: unknown): string[] | null =>
@@ -519,8 +521,8 @@ export class ConfigService {
   }
 
   setPinSyncBase(badge: string, base: PinSyncBase): void {
-    const all = (this.store.get('pinSyncBase') ?? {}) as Record<string, PinSyncBase>;
-    this.store.set('pinSyncBase', { ...all, [badge]: base });
+    const all = (this.courseLists.get('pinSyncBase') ?? {}) as Record<string, PinSyncBase>;
+    this.courseLists.set('pinSyncBase', { ...all, [badge]: base });
   }
 
   getCoursePlaylists(): CoursePlaylist[] {
@@ -546,18 +548,18 @@ export class ConfigService {
   }
 
   getEnrolledCourses(): EnrolledCourse[] {
-    const raw = this.store.get('enrolledCourses');
+    const raw = this.courseLists.get('enrolledCourses');
     return Array.isArray(raw) ? (raw as EnrolledCourse[]) : [];
   }
 
   setEnrolledCourses(courses: EnrolledCourse[]): void {
-    this.store.set('enrolledCourses', courses);
+    this.courseLists.set('enrolledCourses', courses);
   }
 
   // How each account's enrolled list was built (`EnrolledCoursesService`).
   // Standalone key, not part of AppConfig: lookup state, not a setting.
   getEnrolledSync(badge: string): EnrolledSync {
-    const all = this.store.get('enrolledSync') as Record<string, Partial<EnrolledSync>> | undefined;
+    const all = this.courseLists.get('enrolledSync') as Record<string, Partial<EnrolledSync>> | undefined;
     const raw = all && typeof all === 'object' ? all[badge] : undefined;
     const twins: Record<string, EnrolledTwin> = {};
     if (raw && raw.twins && typeof raw.twins === 'object') {
@@ -575,8 +577,8 @@ export class ConfigService {
   }
 
   setEnrolledSync(badge: string, sync: EnrolledSync): void {
-    const all = (this.store.get('enrolledSync') ?? {}) as Record<string, EnrolledSync>;
-    this.store.set('enrolledSync', { ...all, [badge]: sync });
+    const all = (this.courseLists.get('enrolledSync') ?? {}) as Record<string, EnrolledSync>;
+    this.courseLists.set('enrolledSync', { ...all, [badge]: sync });
   }
 
   /** The badge of the account signed in now (the one holding `authToken`), or null. */
