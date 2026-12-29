@@ -10,6 +10,7 @@ import { update, extractorHelper } from './update';
 import { guestView } from './guestView';
 import { intranet } from './intranet';
 import { cli } from './cli';
+import { agent } from './agent';
 import { deepLink } from './deepLink';
 import { cloudNotes, notionNotes, obsidianNotes } from './notes';
 import { lectures } from './lectures';
@@ -29,6 +30,7 @@ const electronAPI: ElectronAPI = {
   enrolled,
   intranet,
   cli,
+  agent,
   deepLink,
   video,
   slideVideo,

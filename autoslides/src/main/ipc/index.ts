@@ -34,6 +34,7 @@ import { registerUpdateIpcHandlers } from './updateIpc';
 import { registerQtExtractorIpcHandlers } from './qtExtractorIpc';
 import { registerExtractorHelperIpcHandlers } from './extractorHelperIpc';
 import { registerCliIpcHandlers } from './cliIpc';
+import { registerAgentIpcHandlers } from './agentIpc';
 import { registerDeepLinkIpcHandlers } from './deepLinkIpc';
 import type { IpcServices } from './types';
 
@@ -74,6 +75,7 @@ export function registerAllIpcHandlers(services: IpcServices): void {
   registerQtExtractorIpcHandlers(services);
   registerExtractorHelperIpcHandlers(services);
   registerCliIpcHandlers(services);
+  registerAgentIpcHandlers(services);
   registerDeepLinkIpcHandlers(services);
 }
 

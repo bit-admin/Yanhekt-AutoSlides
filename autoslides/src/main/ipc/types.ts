@@ -43,6 +43,7 @@ import type { YanhektCatalogStore } from '@main/platform/yanhektCatalog';
 import type { ShareService } from '@main/platform/shareService';
 import type { ObsidianNotesService } from '@main/export/obsidianNotesService';
 import type { NotionNotesService } from '@main/export/notionNotesService';
+import type { AgentService } from '@main/platform/agent/agentService';
 import type { CliInstallService } from '@main/platform/cliInstall/cliInstallService';
 import type { CliControlServer, RendererBridge } from '@main/cli';
 import type { DeepLinkRouter } from '@main/platform/deepLinkRouter';
@@ -111,6 +112,8 @@ export interface IpcServices {
   obsidianNotesService: ObsidianNotesService;
   notionNotesService: NotionNotesService;
   cliInstallService: CliInstallService;
+  /** The AI tab: the user's own AI agent, run without a terminal. */
+  agentService: AgentService;
   /** `autoslides` commands: the socket, and the renderer's side of them. */
   cliControlServer: CliControlServer;
   cliControlBridge: RendererBridge;

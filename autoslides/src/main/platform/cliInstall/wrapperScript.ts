@@ -27,7 +27,8 @@ function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-function posixScript(wrapper: CliWrapper, exePath: string): string {
+function posixScript(wrapper: CliWrapper, exePath: string, leadingArgs: string[]): string {
+  const start = ['exec "$APP"', ...leadingArgs.map(shQuote)].join(' ');
   const lines = [
     '#!/bin/sh',
     `# ${WRAPPER_MARKER}: installed by AutoSlides (Settings > Add-ons > Command Line).`,
@@ -40,9 +41,9 @@ function posixScript(wrapper: CliWrapper, exePath: string): string {
   ];
   if (wrapper.drivesApp) {
     // With no arguments, open the app, like `code`.
-    lines.push('if [ "$#" -eq 0 ]; then', '  exec "$APP"', 'fi');
+    lines.push('if [ "$#" -eq 0 ]; then', `  ${start}`, 'fi');
   }
-  lines.push(`exec "$APP" --cli=${wrapper.name} -- "$@"`);
+  lines.push(`${start} --cli=${wrapper.name} -- "$@"`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -51,7 +52,8 @@ function cmdEscape(value: string): string {
   return value.replace(/%/g, '%%');
 }
 
-function windowsScript(wrapper: CliWrapper, exePath: string): string {
+function windowsScript(wrapper: CliWrapper, exePath: string, leadingArgs: string[]): string {
+  const start = ['"%APP%"', ...leadingArgs.map((arg) => `"${cmdEscape(arg)}"`)].join(' ');
   const lines = [
     '@echo off',
     `rem ${WRAPPER_MARKER}: installed by AutoSlides (Settings ^> Add-ons ^> Command Line).`,
@@ -64,16 +66,22 @@ function windowsScript(wrapper: CliWrapper, exePath: string): string {
     ')',
   ];
   if (wrapper.drivesApp) {
-    lines.push('if "%~1"=="" (', '  start "" "%APP%"', '  exit /b 0', ')');
+    lines.push('if "%~1"=="" (', `  start "" ${start}`, '  exit /b 0', ')');
   }
-  lines.push(`"%APP%" --cli=${wrapper.name} -- %*`);
+  lines.push(`${start} --cli=${wrapper.name} -- %*`);
   lines.push('exit /b %ERRORLEVEL%');
   // Batch files want CRLF; cmd.exe mis-parses labels and blocks with bare LF.
   return `${lines.join('\r\n')}\r\n`;
 }
 
-export function buildWrapperScript(wrapper: CliWrapper, exePath: string, platform: WrapperPlatform): string {
-  return platform === 'win32' ? windowsScript(wrapper, exePath) : posixScript(wrapper, exePath);
+/** `leadingArgs` go before `--cli`: a dev build's Electron needs the app folder there. */
+export function buildWrapperScript(
+  wrapper: CliWrapper,
+  exePath: string,
+  platform: WrapperPlatform,
+  leadingArgs: string[] = [],
+): string {
+  return platform === 'win32' ? windowsScript(wrapper, exePath, leadingArgs) : posixScript(wrapper, exePath, leadingArgs);
 }
 
 /**

@@ -74,6 +74,7 @@ import { applyDemoUserData, isDemoLaunch, demoWebPreferences } from '@main/demo/
 import { initLogFile, setLogVerbose, flushLogFile, getLogDir } from '@main/infra/logFile';
 import { YanhektCatalogStore } from '@main/platform/yanhektCatalog';
 import { createLogger, setLoggerConsoleMode } from '@main/infra/logger';
+import { AgentService } from '@main/platform/agent/agentService';
 import { CliInstallService } from '@main/platform/cliInstall/cliInstallService';
 import { DeepLinkRouter } from '@main/platform/deepLinkRouter';
 import { findDeepLinkArg } from '@common/deepLink';
@@ -527,6 +528,24 @@ const lectureOutputs = new LectureOutputs({
 const obsidianNotesService = new ObsidianNotesService(configService);
 const notionNotesService = new NotionNotesService(configService);
 const cliInstallService = new CliInstallService();
+const agentService = new AgentService({
+  // A dev build shares userData with the installed app; its commands start this build, so it has its own folder.
+  dir: path.join(app.getPath('userData'), app.isPackaged ? 'agent' : 'agent-dev'),
+  source: () => ({
+    exePath: cliInstallService.getExecutablePath(),
+    leadingArgs: app.isPackaged ? [] : [app.getAppPath()],
+    skillDir: cliInstallService.getBundledSkillDir(),
+  }),
+  signedIn: () => !!configService.getAuthToken(),
+  onRun: (run) => {
+    const win = mainWindowRef;
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('agent:run', run);
+  },
+});
+// Signed out, its commands can only fail: end the run rather than let the agent find out.
+configService.onAuthTokenChange((token) => {
+  if (!token) agentService.stop();
+});
 const cliControlBridge = new RendererBridge(
   () => mainWindowRef,
   () => {
@@ -645,6 +664,7 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   powerManagementService.cleanup();
   trayService.destroy();
+  agentService.dispose();
   if (!cliRun) cliControlServer.stop();
   yanhektCatalogStore.flushSync();
   flushLogFile();
@@ -701,6 +721,7 @@ if (!cliRun) registerAllIpcHandlers({
   obsidianNotesService,
   notionNotesService,
   cliInstallService,
+  agentService,
   cliControlServer,
   cliControlBridge,
   deepLinkRouter,

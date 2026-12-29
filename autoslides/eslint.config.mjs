@@ -16,7 +16,7 @@ const DEMO_IMPORT_BAN = {
 // than `self` and explicitly-allowed cross-domain edges (plus the demo ban).
 // Must match the directories under src/renderer/features/ exactly — a domain
 // missing here is silently unlinted.
-const FEATURE_DOMAINS = ['ai', 'cloudNotes', 'course', 'developer', 'download', 'export', 'lectures', 'platform', 'results', 'settings', 'video', 'webCapture', 'yanhe2'];
+const FEATURE_DOMAINS = ['agent', 'ai', 'cloudNotes', 'course', 'developer', 'download', 'export', 'lectures', 'platform', 'results', 'settings', 'video', 'webCapture', 'yanhe2'];
 function featureBoundaryRule(self, allowed = []) {
   const allow = new Set([self, ...allowed]);
   const forbidden = FEATURE_DOMAINS.filter(d => !allow.has(d));
@@ -198,6 +198,7 @@ export default tseslint.config(
   { files: ['src/renderer/features/results/**/*.{ts,vue}'],   rules: featureBoundaryRule('results') },
   { files: ['src/renderer/features/developer/**/*.{ts,vue}'], rules: featureBoundaryRule('developer') },
   { files: ['src/renderer/features/download/**/*.{ts,vue}'],  rules: featureBoundaryRule('download',  ['video', 'course', 'ai']) },
+  { files: ['src/renderer/features/agent/**/*.{ts,vue}'],     rules: featureBoundaryRule('agent') },
   { files: ['src/renderer/features/ai/**/*.{ts,vue}'],        rules: featureBoundaryRule('ai') },
   { files: ['src/renderer/features/export/**/*.{ts,vue}'],    rules: featureBoundaryRule('export') },
   { files: ['src/renderer/features/course/**/*.{ts,vue}'],    rules: featureBoundaryRule('course') },

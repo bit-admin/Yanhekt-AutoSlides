@@ -56,7 +56,7 @@ export class CliInstallService {
   }
 
   /** The path a wrapper should start. An AppImage's own `exe` is a temp mount. */
-  private getExecutablePath(): string {
+  getExecutablePath(): string {
     if (process.platform === 'linux' && process.env.APPIMAGE) return process.env.APPIMAGE;
     return app.getPath('exe');
   }
@@ -119,7 +119,7 @@ export class CliInstallService {
   }
 
   /** Where this build carries the skill. */
-  private getBundledSkillDir(): string {
+  getBundledSkillDir(): string {
     return app.isPackaged
       ? path.join(process.resourcesPath, 'skills', SKILL_NAME)
       : path.join(app.getAppPath(), '..', 'skills', SKILL_NAME);

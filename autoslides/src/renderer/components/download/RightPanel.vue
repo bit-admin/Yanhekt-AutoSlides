@@ -22,6 +22,14 @@
       </div>
 
       <div
+        :class="['tab-container', 'custom-scrollbar', { 'tab-hidden': rightPanelStore.currentTab !== 'ai' }]"
+        :inert="rightPanelStore.currentTab !== 'ai'"
+        data-tab="ai"
+      >
+        <AgentPanel />
+      </div>
+
+      <div
         :class="['tab-container', { 'tab-hidden': rightPanelStore.currentTab !== 'notes' }]"
         :inert="rightPanelStore.currentTab !== 'notes'"
         data-tab="notes"
@@ -33,10 +41,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { watchNotesStore } from '@features/cloudNotes/watchNotesStore'
 import { rightPanelStore } from '@shared/services/rightPanelStore'
 import TaskQueuePanel from './TaskQueuePanel.vue'
 import DownloadQueuePanel from './DownloadQueuePanel.vue'
+import AgentPanel from '@renderer/components/agent/AgentPanel.vue'
 import WatchNotesPanel from './WatchNotesPanel.vue'
 
 type Tab = 'task' | 'download'
@@ -123,6 +133,19 @@ const handleDownloadSwitch = (event: Event) => {
 const handleTaskSwitch = (event: Event) => {
   switchToTask(getSwitchItemId(event, 'taskId'))
 }
+
+// Notes takes the AI tab's place in the title bar. A conversation goes on
+// meanwhile, and its tab comes back when Notes goes, unless another was chosen.
+let returnToAi = false
+watch(watchNotesStore.notesTabAvailable, (available) => {
+  if (available) {
+    returnToAi = rightPanelStore.currentTab === 'ai'
+    if (returnToAi) rightPanelStore.currentTab = 'task'
+  } else if (returnToAi) {
+    returnToAi = false
+    if (rightPanelStore.currentTab !== 'download') rightPanelStore.currentTab = 'ai'
+  }
+})
 
 onMounted(() => {
   window.addEventListener('switchToDownload', handleDownloadSwitch)

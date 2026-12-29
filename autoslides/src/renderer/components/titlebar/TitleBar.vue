@@ -266,6 +266,20 @@
         </svg>
         <span v-if="!iconOnly('download')">{{ $t('navigation.download') }}</span>
       </button>
+      <!-- AI gives its place to Notes: there is no room for four. -->
+      <button
+        v-if="aiTabAvailable"
+        :class="['view-tab', { active: rightPanelStore.currentTab === 'ai', 'icon-only': iconOnly('ai') }]"
+        :title="iconOnly('ai') ? $t('navigation.ai') : undefined"
+        :aria-label="$t('navigation.ai')"
+        @click="setRightPanelTab('ai')"
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9z"/>
+          <path d="M19 16v5M16.5 18.5h5"/>
+        </svg>
+        <span v-if="!iconOnly('ai')">{{ $t('navigation.ai') }}</span>
+      </button>
       <!-- Notes: only while watching a playback tab with watch-sync enabled. -->
       <button
         v-if="watchNotesStore.notesTabAvailable.value"
@@ -289,7 +303,7 @@
       aria-hidden="true"
     >
       <span
-        v-for="tab in (['task', 'download', 'notes'] as const)"
+        v-for="tab in (['task', 'download', 'ai', 'notes'] as const)"
         :key="tab"
         class="view-tab active"
         :data-tab="tab"
@@ -355,6 +369,7 @@ import { isPlaybackTabClosable } from '@features/video/tabClosable';
 import UpdateManager from './UpdateManager.vue';
 import { rightPanelStore, setRightPanelTab } from '@shared/services/rightPanelStore';
 import { watchNotesStore } from '@features/cloudNotes/watchNotesStore';
+import { isDemoMode } from '@shared/services/runtimeEnv';
 import { layoutStore, toggleLeftPanel, toggleRightPanel } from '@shared/services/layoutStore';
 import { tabStore, type PlaybackTab } from '@features/course/tabStore';
 import { navigationStore } from '@features/course/navigationStore';
@@ -423,10 +438,12 @@ const { isBrowserLoginActive } = useAuth();
 // hidden copy of the labelled tabs (.view-switcher-ghost), so the visible row
 // only re-renders when the mode actually changes — no trial renders to flash.
 type SwitcherMode = 'full' | 'active' | 'icons';
-type SwitcherTab = 'task' | 'download' | 'notes';
+type SwitcherTab = 'task' | 'download' | 'ai' | 'notes';
 const SWITCHER_PADDING = 16; // .view-switcher padding 0 8px
 const SWITCHER_GAP = 2;      // .view-switcher gap
 const ICON_TAB_WIDTH = 29;   // .view-tab.icon-only: 15px icon + 2 × 7px
+// Demo mode has no command socket for the agent to use.
+const aiTabAvailable = computed(() => !watchNotesStore.notesTabAvailable.value && !isDemoMode());
 const switcherRef = ref<HTMLElement | null>(null);
 const switcherGhostRef = ref<HTMLElement | null>(null);
 const switcherMode = ref<SwitcherMode>('full');
@@ -439,9 +456,9 @@ const fitSwitcher = () => {
   const el = switcherRef.value;
   const ghost = switcherGhostRef.value;
   if (!el || !ghost) return;
-  const tabs: SwitcherTab[] = watchNotesStore.notesTabAvailable.value
-    ? ['task', 'download', 'notes']
-    : ['task', 'download'];
+  const tabs: SwitcherTab[] = ['task', 'download'];
+  if (watchNotesStore.notesTabAvailable.value) tabs.push('notes');
+  else if (aiTabAvailable.value) tabs.push('ai');
   const labelled = (tab: SwitcherTab) =>
     ghost.querySelector<HTMLElement>(`[data-tab="${tab}"]`)?.offsetWidth ?? 0;
   const available = el.clientWidth - SWITCHER_PADDING - SWITCHER_GAP * (tabs.length - 1);
