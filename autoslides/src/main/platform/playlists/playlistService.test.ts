@@ -5,6 +5,7 @@ vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug: vi.fn(), in
 import { decodePlaylistNote } from '@common/coursePlaylists';
 import type { CoursePlaylist, PinnedCourse } from '@common/types';
 import type { PlaylistSyncBase } from '../configService';
+import { CourseCloudStore } from '../courseCloud/courseCloudStore';
 import { PlaylistNoteStore } from './playlistNoteStore';
 import { PlaylistService } from './playlistService';
 
@@ -71,9 +72,12 @@ function computer(server: ReturnType<typeof account>, opts: { sync?: boolean } =
   const onChange = vi.fn();
   const svc = new PlaylistService(
     config as never, api as never, { isSignedIn: () => false } as never,
-    new PlaylistNoteStore(config, { send } as never), onChange,
+    new PlaylistNoteStore(config, { send } as never, new CourseCloudStore(config, { send } as never)), onChange,
   );
   function send(request: never) { return server.send(request); }
+  // Syncs a minute apart: closer ones share a read of the notes.
+  const sync = svc.sync.bind(svc);
+  svc.sync = (owner) => { vi.setSystemTime(Date.now() + 61_000); return sync(owner); };
   const ids = (name?: string) =>
     svc.list(ME).find((p) => !name || p.name === name)?.courses.map((c) => c.id);
   return { w, svc, api, onChange, ids };

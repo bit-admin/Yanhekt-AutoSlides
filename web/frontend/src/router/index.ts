@@ -100,6 +100,22 @@ export const router = createRouter({
       },
     },
     {
+      // Every course playlist: the same grid, a card per playlist.
+      name: "playlists",
+      path: "/playlists",
+      component: CoursePage,
+      props: { mode: "playlists" },
+      meta: { nav: "playlists", keepAlive: true, titleKey: "navigation.playlists" },
+    },
+    {
+      // A course playlist: the Subscriptions grid with one playlist's courses.
+      name: "playlist",
+      path: "/playlist/:playlistId",
+      component: CoursePage,
+      props: (route) => ({ mode: "playlist", playlistId: String(route.params.playlistId) }),
+      meta: { nav: "playlist", keepAlive: true, titleKey: "navigation.playlist" },
+    },
+    {
       name: "recorded-course",
       path: "/recorded/:courseId",
       component: RecordedCourseRoute,

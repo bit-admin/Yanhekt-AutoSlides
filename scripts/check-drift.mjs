@@ -63,6 +63,10 @@ const GROUPS = [
   pair('pinSyncPlan', 'autoslides/src/main/platform/pins/pinSyncPlan.ts', 'web/frontend/src/lib/subscriptionSyncPlan.ts'),
   pair('pinSync', 'autoslides/src/main/platform/pins/pinSyncService.ts', 'web/frontend/src/lib/subscriptionRefresh.ts'),
   pair('pinSnapshots', 'autoslides/src/main/platform/pins/pinSnapshots.ts', 'web/frontend/src/lib/subscribedList.ts'),
+  pair('coursePlaylists', 'autoslides/src/shared/coursePlaylists.ts', 'web/frontend/src/lib/coursePlaylists.ts'),
+  pair('playlistMerge', 'autoslides/src/main/platform/playlists/playlistMerge.ts', 'web/frontend/src/lib/playlistMerge.ts'),
+  pair('playlistNoteStore', 'autoslides/src/main/platform/playlists/playlistNoteStore.ts', 'web/frontend/src/lib/playlistNoteStore.ts'),
+  pair('playlistService', 'autoslides/src/main/platform/playlists/playlistService.ts', 'web/frontend/src/lib/playlistService.ts'),
   pair('yanhe2Bookmarks', 'autoslides/src/main/platform/yanhe2/yanhe2Bookmarks.ts', 'web/frontend/src/lib/yanhe2Bookmarks.ts'),
   pair('yanhe2Slides', 'autoslides/src/main/platform/yanhe2/yanhe2Slides.ts', 'web/frontend/src/lib/yanhe2Slides.ts'),
   {

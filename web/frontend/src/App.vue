@@ -121,7 +121,7 @@ const isMobile = ref(false)
 
 // Destinations that live behind the bottom bar's More tab, so the tab still
 // reads as selected while one of them is open.
-const MORE_NAVS: NavTarget[] = ['slides', 'notes', 'settings', 'subscriptions']
+const MORE_NAVS: NavTarget[] = ['slides', 'notes', 'settings', 'subscriptions', 'playlists', 'playlist']
 const moreOpen = ref(false)
 
 const route = useRoute()

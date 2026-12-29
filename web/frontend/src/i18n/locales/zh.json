@@ -197,7 +197,9 @@
     "notes": "笔记",
     "back": "返回",
     "clearSearch": "清除搜索",
-    "toggleSearch": "切换搜索"
+    "toggleSearch": "切换搜索",
+    "playlist": "课程清单",
+    "playlists": "课程清单"
   },
   "notice": {
     "accept": "知道了",
@@ -942,5 +944,26 @@
       "badRequest": "消息未被接受。请检查主题和内容后重试。",
       "sendFailed": "消息发送失败。请稍后再试，或发邮件到 {email}。"
     }
+  },
+  "playlists": {
+    "add": "添加到课程清单",
+    "newPlaceholder": "新课程清单的名称",
+    "create": "新建",
+    "done": "完成",
+    "edit": "编辑",
+    "name": "课程清单名称",
+    "delete": "删除课程清单",
+    "deleteTitle": "删除课程清单？",
+    "deleteHelp": "“{name}”将从你的所有设备上删除，无法恢复。已订阅和已选课程不受影响。",
+    "courseCount": "{count} 门课程",
+    "emptyTitle": "暂无课程",
+    "noneTitle": "暂无课程清单",
+    "emptyHint": "在课程页面或搜索结果中使用“添加到课程清单”。",
+    "reorderHint": "拖动以调整顺序",
+    "remove": "从课程清单中移除",
+    "nameTaken": "已有同名的课程清单。",
+    "nameTooLong": "名称最多 {max} 个字符。",
+    "full": "一个课程清单最多包含 {max} 门课程。",
+    "failed": "未能保存更改，请重试。"
   }
 }

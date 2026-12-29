@@ -55,12 +55,46 @@
 
           <div class="nav-divider"></div>
 
+          <!-- Course playlists: a section like Subscriptions, whose heading opens them all. -->
+          <button
+            type="button"
+            :class="['nav-group-title', 'nav-group-title--icon', 'nav-group-title-btn', { active: activeNav === 'playlists' }]"
+            @click="navigate('playlists')"
+          >
+            <svg class="nav-item-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18M3 12h10M3 18h10M17 13v7l5-3.5z"/>
+            </svg>
+            <span>{{ $t('navigation.playlists') }}</span>
+            <svg class="nav-group-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+          <div v-if="playlists.length > 0" class="nav-items">
+            <div v-for="p in playlists" :key="p.id" class="subscribed-row">
+              <button
+                :class="['nav-item', 'subscribed-item', 'playlist-item', { active: activePlaylist === p.id }]"
+                @click="openPlaylist(p.id)"
+                :title="p.name"
+              >
+                <div class="subscribed-avatar" :style="{ backgroundColor: getAvatarBg(p.name) }">{{ getInitials(p.name) }}</div>
+                <span class="subscribed-label">{{ p.name }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="nav-divider"></div>
+
           <!-- YouTube-style: "Subscriptions >" always opens the full grid page. -->
           <button
             type="button"
-            :class="['nav-group-title', 'nav-group-title-btn', { active: activeNav === 'subscriptions' }]"
+            :class="['nav-group-title', 'nav-group-title--icon', 'nav-group-title-btn', { active: activeNav === 'subscriptions' }]"
             @click="navigate('subscriptions')"
           >
+            <svg class="nav-item-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 2h10M5 6h14"/>
+              <rect x="3" y="10" width="18" height="12" rx="2"/>
+              <path d="M10.5 13.5v5l4-2.5z" fill="currentColor"/>
+            </svg>
             <span>{{ $t('navigation.subscriptions') }}</span>
             <svg class="nav-group-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6"/>
@@ -257,12 +291,13 @@ import FeedbackModal from './FeedbackModal.vue'
 import LegalFinePrint from './LegalFinePrint.vue'
 import { navigationStore } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
+import { playlists } from '../composables/coursePlaylists'
 import { subscribedRecordedCourses, openSubscribedCourse, removeSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
 import { openOutsideWebvpn } from '../lib/webvpn/leave'
 
-const { activeNav, activeSubscribed, navigate, isSidebarCollapsed } = navigationStore
+const { activeNav, activePlaylist, activeSubscribed, navigate, openPlaylist, isSidebarCollapsed } = navigationStore
 
 const showFeedback = ref(false)
 
@@ -373,6 +408,11 @@ const openGitHub = () => {
   transition: background-color 0.15s;
 }
 
+/* The icon and text line up with the entries above. */
+.nav-group-title--icon > .nav-item-icon {
+  margin-right: 1rem;
+}
+
 .nav-group-title-btn:hover,
 .nav-group-title-btn.active {
   background-color: var(--bg-hover);
@@ -402,6 +442,11 @@ const openGitHub = () => {
   margin: 0 !important;
   flex: 1;
   min-width: 0;
+}
+
+/* No button to take a playlist off here, so the name may use its room. */
+.playlist-item {
+  padding-right: 0.75rem !important;
 }
 
 .subscribed-avatar {

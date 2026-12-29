@@ -21,11 +21,7 @@ import {
 import { courseCloudKey, type CloudCourse } from '@common/courseCloud';
 import type { CoursePlaylist, PlaylistCourse } from '@common/types';
 import type { PlaylistSyncBase } from '../configService';
-
-export interface RawNote {
-  id: number;
-  title: string;
-}
+import type { RawNote } from '../courseCloud/courseCloudStore';
 
 interface RemoteCourse {
   noteId: number;

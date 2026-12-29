@@ -197,7 +197,9 @@
     "notes": "Notes",
     "back": "Back",
     "clearSearch": "Clear search",
-    "toggleSearch": "Toggle search"
+    "toggleSearch": "Toggle search",
+    "playlist": "Playlist",
+    "playlists": "Playlists"
   },
   "notice": {
     "accept": "Got it",
@@ -942,5 +944,26 @@
       "badRequest": "The message wasn't accepted. Check the subject and message, then try again.",
       "sendFailed": "Your message couldn't be sent. Try again in a moment, or email us at {email}."
     }
+  },
+  "playlists": {
+    "add": "Add to Playlist",
+    "newPlaceholder": "New playlist name",
+    "create": "Create",
+    "done": "Done",
+    "edit": "Edit",
+    "name": "Playlist name",
+    "delete": "Delete Playlist",
+    "deleteTitle": "Delete Playlist?",
+    "deleteHelp": "“{name}” will be deleted on all your devices. This can’t be undone. Your subscribed and enrolled courses stay as they are.",
+    "courseCount": "{count} course | {count} courses",
+    "emptyTitle": "No Courses",
+    "noneTitle": "No Playlists",
+    "emptyHint": "Use Add to Playlist on a course page or a search result.",
+    "reorderHint": "Drag to reorder",
+    "remove": "Remove from playlist",
+    "nameTaken": "You already have a playlist with this name.",
+    "nameTooLong": "A name can have at most {max} characters.",
+    "full": "A playlist can hold at most {max} courses.",
+    "failed": "Couldn’t save the change. Try again."
   }
 }

@@ -75,4 +75,26 @@ describe('CourseCloudStore walks', () => {
     await store.read('t', 'enrolled');
     expect(calls).toEqual(['GET https://cbiz.yanhekt.cn/v1/note/group/list', 'GET https://cbiz.yanhekt.cn/v1/note/list']);
   });
+
+  it('reads the playlists in the same walk, and again after they are written', async () => {
+    const calls: string[] = [];
+    const send = vi.fn(async ({ url }: { url: string }) => {
+      calls.push(url);
+      const ok = (data: unknown) => ({ status: 200, data: { code: 0, data } });
+      if (url.includes('/group/list')) return ok([{ id: 9, name: 'ASsubs' }, { id: 7, name: 'ASplay' }]);
+      return ok({ data: [
+        { id: 1, title: encodeCourseTitle(c('10')) as string, note_group_id: 9 },
+        { id: 2, title: 'ASP1|L|abc123|数学', note_group_id: 7 },
+        { id: 3, title: '我自己的笔记', note_group_id: 7 },
+      ], last_page: 1 });
+    });
+    const store = new CourseCloudStore({ getCourseCloudSync: () => true }, { send } as never);
+    const [subscribed, all] = await Promise.all([store.read('t', 'subscribed'), store.readAll('t')]);
+    expect(subscribed.notes.map((n) => n.id)).toEqual([1]);
+    expect(all.playlists).toEqual({ groupId: 7, notes: [{ id: 2, title: 'ASP1|L|abc123|数学' }] });
+    expect(calls).toHaveLength(2);
+    store.forget('t');
+    await store.readAll('t');
+    expect(calls).toHaveLength(4);
+  });
 });

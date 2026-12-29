@@ -478,7 +478,7 @@ const playlistService = new PlaylistService(
   configService,
   apiClient,
   yanhe2Service,
-  new PlaylistNoteStore(configService, apiTransport),
+  new PlaylistNoteStore(configService, apiTransport, courseCloudStore),
   () => broadcastConfig(configService),
 );
 const enrolledCoursesService = new EnrolledCoursesService(

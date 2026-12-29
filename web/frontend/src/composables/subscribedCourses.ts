@@ -89,7 +89,7 @@ const writeSync = (owner: string, sync: SubscribedSync): void =>
   writeJSON(SYNC_KEY, { v: 1, accounts: { ...readSyncAll(), [owner]: sync } } satisfies StoredSync);
 
 /** The account the list is shown for: the verified badge, else the stored session's. */
-const viewer = (): string => authStore.userId.value || (authStore.token.value ? readYanhektAccount() : "");
+export const viewer = (): string => authStore.userId.value || (authStore.token.value ? readYanhektAccount() : "");
 
 /** The account's subscriptions that have something to show. */
 export const subscribedRecordedCourses = computed<SubscribedCourse[]>(() =>
@@ -105,7 +105,7 @@ export const mapSubscriptionRowToSubscribedCourse = (row: SubscriptionCourseRow)
 
 // Rebuild a plain, JSON-safe snapshot (drops reactive proxies and any extra
 // Course fields not stored).
-const snapshotOf = (course: SubscribedCourse | Course): SubscribedCourse =>
+export const courseSnapshotOf = (course: SubscribedCourse | Course): SubscribedCourse =>
   plainSubscribed({
     id: String(course.id),
     title: course.title,
@@ -122,7 +122,7 @@ const snapshotOf = (course: SubscribedCourse | Course): SubscribedCourse =>
     imageUrl: course.imageUrl,
   });
 
-/** The courseCloudStore (the account's course notes), shared with the enrolled list. */
+/** The courseCloudStore (the account's course notes), shared with the enrolled list and the playlists. */
 export const courseCloudStore = new CourseCloudStore(sendYanhektRequest);
 
 async function fetchSubscriptions(token: string): Promise<SubscribedCourse[] | null> {
@@ -253,7 +253,7 @@ export const toggleSubscribedCourse = async (course: SubscribedCourse | Course):
   const id = String(course.id);
   const owner = viewer();
   const mine = ownRows(owner);
-  writeOwnRows(owner, mine.some((c) => c.id === id) ? mine.filter((c) => c.id !== id) : [...mine, snapshotOf(course)]);
+  writeOwnRows(owner, mine.some((c) => c.id === id) ? mine.filter((c) => c.id !== id) : [...mine, courseSnapshotOf(course)]);
   scheduleSettle();
 };
 
@@ -278,7 +278,7 @@ export const upgradeSubscribedCourse = (course: SubscribedCourse | Course): void
   const index = mine.findIndex((c) => c.id === String(course.id));
   if (index < 0) return;
   const next = [...mine];
-  next[index] = plainSubscribed({ ...mergeSubscribed(mine[index], snapshotOf(course)), id: mine[index].id, owner: mine[index].owner });
+  next[index] = plainSubscribed({ ...mergeSubscribed(mine[index], courseSnapshotOf(course)), id: mine[index].id, owner: mine[index].owner });
   writeOwnRows(owner, next);
 };
 

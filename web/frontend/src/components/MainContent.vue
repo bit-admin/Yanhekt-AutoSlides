@@ -22,11 +22,14 @@
         />
       </RouterView>
     </div>
+    <AddToPlaylistDialog v-if="addingToPlaylist" :course="addingToPlaylist" />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
+import { addingToPlaylist } from '../composables/coursePlaylists'
+import AddToPlaylistDialog from './course/AddToPlaylistDialog.vue'
 
 // Component names eligible for the KeepAlive cache (each cached SFC declares
 // its name via defineOptions so include-matching survives production builds).
@@ -40,10 +43,10 @@ const CACHE_NAMES = [
 ]
 
 // One cached instance per nav target; /live and /recorded share CoursePage but
-// get independent instances via distinct keys, and each recorded course keeps
-// its own sessions-list instance (LRU-bounded by :max above).
+// get independent instances via distinct keys, and each recorded course and
+// each playlist keeps its own instance (LRU-bounded by :max above).
 const cacheKey = (route: RouteLocationNormalizedLoaded) =>
-  route.name === 'recorded-course' ? route.fullPath : String(route.name)
+  route.name === 'recorded-course' || route.name === 'playlist' ? route.fullPath : String(route.name)
 </script>
 
 <style scoped>

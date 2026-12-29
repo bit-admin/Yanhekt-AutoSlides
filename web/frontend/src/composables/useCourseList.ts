@@ -1,4 +1,4 @@
-import { ref, computed, type Ref, type ComputedRef } from "vue";
+import { ref, computed, watch, type Ref, type ComputedRef } from "vue";
 import {
   getPersonalLiveList,
   type LiveStream,
@@ -8,6 +8,7 @@ import { appendNew, createListPager } from "../lib/listPager";
 import { authStore } from "../stores/authStore";
 import { openCourse } from "./courseSelection";
 import { localeTag } from "../i18n";
+import { fillPlaylistDetails, playlistById, playlistCards, playlistOverview, syncPlaylists } from "./coursePlaylists";
 import { refreshEnrolledCourses, storedEnrolledCourses } from "./enrolledCourses";
 import {
   getSubscribedCourse,
@@ -159,10 +160,12 @@ export const getCourseStatusText = (status: number | undefined, t: (key: string)
   }
 };
 
-export type CourseListMode = "live" | "recorded" | "subscriptions";
+export type CourseListMode = "live" | "recorded" | "subscriptions" | "playlists" | "playlist";
 
 export interface UseCourseListOptions {
   mode: Ref<CourseListMode>;
+  /** The playlist shown, in `playlist` mode. */
+  playlistId?: Ref<string | undefined>;
   t: (key: string) => string;
 }
 
@@ -189,6 +192,18 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
   const errorMessage = ref("");
 
   const paginatedCourses = computed(() => courses.value);
+
+  // Playlists show what is stored, as they are edited, synced and filled in.
+  watch(
+    () => {
+      if (mode.value === "playlists") return playlistOverview();
+      return mode.value === "playlist" ? playlistCards(options.playlistId?.value ?? "") : null;
+    },
+    (cards) => {
+      if (cards) courses.value = cards;
+    },
+    { immediate: true },
+  );
 
   const fetchPersonalCourses = async (resetPage = true) => {
     // Re-entrancy guard: infinite scroll and the activeNav watcher can both
@@ -225,6 +240,16 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
         if (authStore.token.value !== token) return;
         courses.value = shown();
         if (!ok && !courses.value.length) throw new Error("Failed to fetch subscriptions");
+      } else if (mode.value === "playlists") {
+        const ok = await syncPlaylists({ maxAgeMs: REFRESH_MAX_AGE_MS });
+        if (authStore.token.value !== token) return;
+        if (!ok && !courses.value.length) throw new Error("Failed to fetch playlists");
+      } else if (mode.value === "playlist") {
+        const id = options.playlistId?.value ?? "";
+        const ok = await syncPlaylists({ maxAgeMs: REFRESH_MAX_AGE_MS });
+        if (authStore.token.value !== token) return;
+        if (!ok && !playlistById(id)) throw new Error("Failed to fetch playlist");
+        fillPlaylistDetails(id);
       } else {
         // Every term at once: the stored list first, then the refreshed one.
         const owner = authStore.userId.value;
@@ -262,8 +287,8 @@ export function useCourseList(options: UseCourseListOptions): UseCourseListRetur
   const getStatusText = (status?: number): string => getCourseStatusText(status, t);
 
   const selectCourse = (course: Course) => {
-    // Subscriptions are always recorded courses.
-    openCourse(mode.value === "subscriptions" ? "recorded" : mode.value, course);
+    // Subscriptions and playlists hold recorded courses.
+    openCourse(mode.value === "live" ? "live" : "recorded", course);
   };
 
   return {

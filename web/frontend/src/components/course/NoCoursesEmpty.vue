@@ -6,9 +6,14 @@
         <line x1="6" y1="18" x2="18" y2="6" />
       </g>
     </svg>
-    <span class="no-courses-empty-title">{{ $t('courses.noResults') }}</span>
+    <span class="no-courses-empty-title">{{ title ?? $t('courses.noResults') }}</span>
+    <span v-if="hint" class="no-courses-empty-hint">{{ hint }}</span>
   </div>
 </template>
+
+<script setup lang="ts">
+defineProps<{ title?: string; hint?: string }>()
+</script>
 
 <style scoped>
 .no-courses-empty {
@@ -25,5 +30,12 @@
 
 .no-courses-empty-title {
   font-size: 0.875rem;
+}
+
+.no-courses-empty-hint {
+  margin-top: -0.5rem;
+  font-size: 0.8125rem;
+  text-align: center;
+  color: var(--text-muted);
 }
 </style>

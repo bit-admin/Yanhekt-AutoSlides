@@ -8,6 +8,7 @@ vi.mock("./courseSelection", () => ({ openCourse: vi.fn() }));
 vi.mock("../i18n", () => ({ localeTag: () => "en-US" }));
 vi.mock("./enrolledCourses", () => ({ refreshEnrolledCourses: vi.fn(), storedEnrolledCourses: vi.fn() }));
 vi.mock("./subscribedCourses", () => ({}));
+vi.mock("./coursePlaylists", () => ({}));
 
 import { RETRY_AFTER_MS } from "../lib/listPager";
 import { useCourseList } from "./useCourseList";

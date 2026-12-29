@@ -11,6 +11,8 @@ export type NavTarget =
   | "live"
   | "recorded"
   | "subscriptions"
+  | "playlists"
+  | "playlist"
   | "search"
   | "slides"
   | "notes"
@@ -32,7 +34,18 @@ const activeSubscribed = computed<string | null>(() => {
     : null;
 });
 
-const navigate = (target: NavTarget) => {
+/** The playlist whose page is open. */
+const activePlaylist = computed<string | null>(() => {
+  const route = router.currentRoute.value;
+  return route.name === "playlist" ? String(route.params.playlistId) : null;
+});
+
+const openPlaylist = (playlistId: string) => {
+  void router.push({ name: "playlist", params: { playlistId } });
+};
+
+/** A playlist needs its id: `openPlaylist`. */
+const navigate = (target: Exclude<NavTarget, "playlist">) => {
   void router.push({ name: target });
 };
 
@@ -48,6 +61,8 @@ const toggleSidebar = () => {
 export const navigationStore = {
   activeNav,
   activeSubscribed,
+  activePlaylist,
+  openPlaylist,
   isSidebarCollapsed,
   navigate,
   toggleSidebar,

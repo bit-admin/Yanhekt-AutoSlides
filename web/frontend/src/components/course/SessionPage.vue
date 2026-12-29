@@ -37,6 +37,16 @@
                 <span>{{ subscribed ? $t('navigation.pinned') : $t('sessions.subscribe') }}</span>
               </button>
               <button
+                v-if="playlistsAvailable"
+                @click="addToPlaylist"
+                class="btn index-search-btn"
+                :disabled="!courseDetails?.title"
+                :title="$t('playlists.add')"
+                :aria-label="$t('playlists.add')"
+              >
+                <PlaylistAddIcon />
+              </button>
+              <button
                 @click="searchInIndex"
                 class="btn index-search-btn"
                 :title="$t('sessions.searchInIndex')"
@@ -157,7 +167,10 @@ import { computed, onMounted, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSessionPage, type SessionCourse, type Session } from '../../composables/useSessionPage'
 import { isSubscribed, toggleSubscribedCourse } from '../../composables/subscribedCourses'
+import { openAddToPlaylist, playlistsAvailable } from '../../composables/coursePlaylists'
+import PlaylistAddIcon from './PlaylistAddIcon.vue'
 import { resolveCourseCover, getOverlayTextStyle } from '../../composables/courseCover'
+import type { Course } from '../../composables/useCourseList'
 import { courseDisplayTitle, academicTermLabel } from '../../i18n/displayNames'
 import { useKeepScroll } from '../../composables/useKeepScroll'
 import { SHARE_ORIGIN } from '../../lib/notes/shareLink'
@@ -206,6 +219,10 @@ const toggleSubscribe = () => {
   const c = courseDetails.value
   if (!c?.id) return
   toggleSubscribedCourse(c)
+}
+
+const addToPlaylist = () => {
+  if (courseDetails.value) openAddToPlaylist(courseDetails.value as Course)
 }
 
 // Open Public Index pre-searched by course id (an id matches in every term).
@@ -343,7 +360,7 @@ onMounted(() => {
   filter: brightness(0.9);
 }
 
-/* Compact Public Index search icon — secondary to Subscribe */
+/* Compact icons (Add to Playlist, Public Index search), secondary to Subscribe */
 .index-search-btn {
   width: var(--control-height);
   height: var(--control-height);

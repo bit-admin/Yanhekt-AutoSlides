@@ -42,13 +42,47 @@
 
         <div class="mms-divider"></div>
 
+        <!-- Course playlists, a section of their own as in the desktop rail -->
+        <button
+          type="button"
+          :class="['mms-item', 'mms-item--header', { active: activeNav === 'playlists' }]"
+          @click="go('playlists')"
+        >
+          <svg class="mms-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18M3 12h10M3 18h10M17 13v7l5-3.5z"/>
+          </svg>
+          <span class="mms-heading-label">{{ $t('navigation.playlists') }}</span>
+          <svg class="mms-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </button>
+        <div v-if="playlists.length > 0" class="mms-group">
+          <button
+            v-for="p in playlists"
+            :key="p.id"
+            type="button"
+            :class="['mms-item', 'mms-item--sub', { active: activePlaylist === p.id }]"
+            @click="goPlaylist(p.id)"
+          >
+            <span class="mms-avatar" :style="{ backgroundColor: getAvatarBg(p.name) }">{{ getInitials(p.name) }}</span>
+            <span class="mms-sub-label">{{ p.name }}</span>
+          </button>
+        </div>
+
+        <div class="mms-divider"></div>
+
         <!-- Subscribed courses: the desktop rail's list, condensed -->
         <button
           type="button"
           :class="['mms-item', 'mms-item--header', { active: activeNav === 'subscriptions' }]"
           @click="go('subscriptions')"
         >
-          <span>{{ $t('navigation.subscriptions') }}</span>
+          <svg class="mms-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 2h10M5 6h14"/>
+            <rect x="3" y="10" width="18" height="12" rx="2"/>
+            <path d="M10.5 13.5v5l4-2.5z" fill="currentColor"/>
+          </svg>
+          <span class="mms-heading-label">{{ $t('navigation.subscriptions') }}</span>
           <svg class="mms-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"/>
           </svg>
@@ -151,6 +185,7 @@ import FeedbackModal from './FeedbackModal.vue'
 import LegalFinePrint from './LegalFinePrint.vue'
 import { navigationStore, type NavTarget } from '../stores/navigationStore'
 import { authStore } from '../stores/authStore'
+import { playlists } from '../composables/coursePlaylists'
 import { subscribedRecordedCourses, openSubscribedCourse } from '../composables/subscribedCourses'
 import { getAvatarBg, getInitials } from '../composables/courseCover'
 import { courseDisplayTitle } from '../i18n/displayNames'
@@ -159,12 +194,12 @@ import type { SubscribedCourse } from '../composables/subscribedCourses'
 
 const emit = defineEmits<{ close: [] }>()
 
-const { activeNav, navigate } = navigationStore
+const { activeNav, activePlaylist, navigate, openPlaylist } = navigationStore
 const router = useRouter()
 const showFeedback = ref(false)
 
 /** The three destinations the bottom bar hands off to this sheet. */
-const WORKSPACE_ITEMS: { nav: NavTarget; labelKey: string }[] = [
+const WORKSPACE_ITEMS: { nav: 'slides' | 'notes' | 'settings'; labelKey: string }[] = [
   { nav: 'slides', labelKey: 'navigation.slidesReview' },
   // Not in the WebVPN edition.
   ...(__WEBVPN__ ? [] : [{ nav: 'notes' as const, labelKey: 'navigation.notes' }]),
@@ -185,8 +220,13 @@ const FOOTER_LINKS = computed(() => [
   { href: 'https://pay.yanhekt.org', labelKey: 'footerLinks.canteenPay' },
 ])
 
-const go = (nav: NavTarget) => {
+const go = (nav: Exclude<NavTarget, 'playlist'>) => {
   navigate(nav)
+  emit('close')
+}
+
+const goPlaylist = (id: string) => {
+  openPlaylist(id)
   emit('close')
 }
 
@@ -328,8 +368,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .mms-item--header {
   font-size: 1rem;
   font-weight: 500;
-  justify-content: space-between;
-  gap: 0.25rem;
 }
 
 .mms-icon,
@@ -350,6 +388,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keeps the chevron at the right end. */
+.mms-heading-label {
+  flex: 1;
 }
 
 .mms-avatar {

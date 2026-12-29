@@ -81,6 +81,16 @@
                 {{ getCourseStatusText(course.status, t) }}
               </span>
               <span v-else class="video-badge badge-id">#{{ course.id }}</span>
+              <button
+                v-if="mode === 'recorded' && playlistsAvailable"
+                type="button"
+                class="btn card-playlist-btn"
+                :title="$t('playlists.add')"
+                :aria-label="$t('playlists.add')"
+                @click.stop="openAddToPlaylist(course)"
+              >
+                <PlaylistAddIcon />
+              </button>
             </div>
 
             <!-- Description Row -->
@@ -127,6 +137,8 @@ import { useRoute } from 'vue-router'
 import { useSearchPage } from '../../composables/useSearchPage'
 import { getCourseStatusText } from '../../composables/useCourseList'
 import { nearEnd } from '../../lib/listPager'
+import { openAddToPlaylist, playlistsAvailable } from '../../composables/coursePlaylists'
+import PlaylistAddIcon from './PlaylistAddIcon.vue'
 import SemesterSelect from './SemesterSelect.vue'
 import NoCoursesEmpty from './NoCoursesEmpty.vue'
 import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, getAvatarBg, getInitials } from '../../composables/courseCover'
@@ -176,6 +188,28 @@ const getLiveBadgeClass = (status?: number) => {
 </script>
 
 <style scoped>
+/* Shown on hover or keyboard focus; by touch, the course page has it. */
+.card-playlist-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.video-card:hover .card-playlist-btn,
+.card-playlist-btn:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .card-playlist-btn { display: none; }
+}
+
 .search-page {
   display: flex;
   flex-direction: column;

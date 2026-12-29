@@ -1,7 +1,8 @@
 <template>
   <div class="course-page">
     <div class="header">
-      <h2 class="page-title">{{ pageTitle }}</h2>
+      <PlaylistHeader v-if="playlist" v-model:editing="editing" v-model:problem="problem" :playlist="playlist" />
+      <h2 v-else class="page-title">{{ pageTitle }}</h2>
     </div>
 
     <div ref="contentEl" class="content custom-scrollbar" @scroll="handleScroll">
@@ -14,6 +15,8 @@
         <span>{{ errorMessage }}</span>
       </div>
 
+      <p v-if="problem" class="playlist-problem" role="alert">{{ playlistProblemText(problem, $t) }}</p>
+
       <div v-if="!isLoggedIn" class="signin-state">
         <p>{{ $t('courses.signInToLoad') }}</p>
       </div>
@@ -23,6 +26,20 @@
         <p>{{ $t('courses.loading') }}</p>
       </div>
 
+      <NoCoursesEmpty
+        v-else-if="playlist && courses.length === 0"
+        :title="$t('playlists.emptyTitle')"
+        :hint="$t('playlists.emptyHint')"
+      />
+
+      <NoCoursesEmpty
+        v-else-if="mode === 'playlists' && !errorMessage && hasFetched && courses.length === 0"
+        :title="$t('playlists.noneTitle')"
+        :hint="$t('playlists.emptyHint')"
+      />
+
+      <PlaylistEditList v-else-if="playlist && editing" v-model:problem="problem" :playlist-id="playlist.id" :courses="courses" />
+
       <NoCoursesEmpty v-else-if="!errorMessage && hasFetched && courses.length === 0" />
 
       <template v-else-if="courses.length > 0">
@@ -31,7 +48,7 @@
             v-for="course in paginatedCourses"
             :key="course.id"
             class="video-card"
-            @click="selectCourse(course)"
+            @click="open(course)"
           >
             <!-- 16:9 Thumbnail -->
             <div class="video-thumbnail-container">
@@ -58,6 +75,7 @@
                 <span v-if="course.status === 1" class="pulse-dot"></span>
                 {{ getStatusText(course.status) }}
               </span>
+              <span v-else-if="mode === 'playlists'" class="video-badge badge-id">{{ $t('playlists.courseCount', { count: coursesIn(course.id).length }, coursesIn(course.id).length) }}</span>
               <span v-else class="video-badge badge-id">#{{ course.id }}</span>
             </div>
 
@@ -68,10 +86,11 @@
               </div>
               <div class="video-meta">
                 <h3 class="video-title" :class="courseTitleSizeClass(courseDisplayTitle(course))" :title="courseDisplayTitle(course)">{{ courseDisplayTitle(course) }}</h3>
-                <p class="video-instructor">{{ course.instructor }}</p>
-                <p class="video-stats">
+                <p v-if="mode === 'playlists'" class="video-instructor">{{ coursesIn(course.id).slice(0, 5).map(c => courseDisplayTitle(c)).join(', ') }}</p>
+                <p v-else class="video-instructor">{{ course.instructor }}</p>
+                <p v-if="mode !== 'playlists'" class="video-stats">
                   {{ academicTermLabel(course.school_year, course.semester, course.time) }}
-                  <span v-if="(mode === 'recorded' || mode === 'subscriptions') && course.classrooms"> · {{ course.classrooms.map(c => c.name).join(', ') }}</span>
+                  <span v-if="mode !== 'live' && course.classrooms"> · {{ course.classrooms.map(c => c.name).join(', ') }}</span>
                   <span v-if="mode === 'live' && course.subtitle"> · {{ course.subtitle }}</span>
                 </p>
               </div>
@@ -99,9 +118,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, toRef, onMounted, watch, computed } from 'vue'
+import { ref, toRef, onDeactivated, onMounted, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useCourseList } from '../../composables/useCourseList'
+import { useCourseList, type Course, type CourseListMode } from '../../composables/useCourseList'
+import { playlistById, shownCourses, type PlaylistProblem } from '../../composables/coursePlaylists'
 import { navigationStore } from '../../stores/navigationStore'
 import { authStore } from '../../stores/authStore'
 import { resolveCourseCover, coverFailed, markCoverFailed, getOverlayTextStyle, getAvatarBg, getInitials } from '../../composables/courseCover'
@@ -109,11 +129,16 @@ import { courseDisplayTitle, academicTermLabel, courseTitleSizeClass } from '../
 import { useKeepScroll } from '../../composables/useKeepScroll'
 import { nearEnd } from '../../lib/listPager'
 import NoCoursesEmpty from './NoCoursesEmpty.vue'
+import PlaylistEditList from './PlaylistEditList.vue'
+import PlaylistHeader from './PlaylistHeader.vue'
+import { playlistProblemText } from './playlistProblemText'
 
 defineOptions({ name: 'CoursePage' })
 
 const props = defineProps<{
-  mode: 'live' | 'recorded' | 'subscriptions'
+  mode: CourseListMode
+  /** The playlist shown, in `playlist` mode. */
+  playlistId?: string
 }>()
 
 const contentEl = ref<HTMLElement | null>(null)
@@ -124,13 +149,27 @@ useKeepScroll(contentEl)
 const hasFetched = ref(false)
 
 const { t } = useI18n()
-const { activeNav } = navigationStore
+const { activeNav, activePlaylist, navigate, openPlaylist } = navigationStore
 const { isLoggedIn, userId } = authStore
 
 const pageTitle = computed(() => {
   if (props.mode === 'live') return t('courses.title.liveStreams')
   if (props.mode === 'subscriptions') return t('courses.title.subscriptions')
+  if (props.mode === 'playlists') return t('navigation.playlists')
+  if (props.mode === 'playlist') return ''
   return t('courses.title.recordings')
+})
+
+// Every playlist keeps a page of its own, so the nav entry alone does not say
+// that this one is showing.
+const isShown = computed(() => activeNav.value === props.mode && (props.mode !== 'playlist' || activePlaylist.value === props.playlistId))
+
+const playlist = computed(() => (props.mode === 'playlist' ? playlistById(props.playlistId ?? '') : null))
+const editing = ref(false)
+const problem = ref<PlaylistProblem | null>(null)
+onDeactivated(() => {
+  editing.value = false
+  problem.value = null
 })
 
 const {
@@ -144,8 +183,16 @@ const {
   getStatusText
 } = useCourseList({
   mode: toRef(props, 'mode'),
+  playlistId: toRef(props, 'playlistId'),
   t
 })
+
+const coursesIn = (id: string) => shownCourses(playlistById(id))
+
+const open = (course: Course) => {
+  if (props.mode === 'playlists') openPlaylist(course.id)
+  else selectCourse(course)
+}
 
 const handleScroll = (event: Event) => {
   const target = event.target as HTMLElement
@@ -161,19 +208,26 @@ const refresh = () => {
 }
 
 onMounted(() => {
-  if (activeNav.value === props.mode) {
+  if (isShown.value) {
     refresh()
   }
 })
 
-watch(activeNav, (nav) => {
-  if (nav === props.mode) {
+watch(isShown, (shown) => {
+  if (shown) {
     refresh()
+  }
+})
+
+// Deleted here, in another tab or on another device, or not this account's.
+watch([isShown, playlist, hasFetched, isLoading], ([shown, current, fetched, loading]) => {
+  if (props.mode === 'playlist' && shown && !current && fetched && !loading && isLoggedIn.value && !errorMessage.value) {
+    navigate('playlists')
   }
 })
 
 watch([isLoggedIn, userId], ([loggedIn]) => {
-  if (loggedIn && activeNav.value === props.mode) {
+  if (loggedIn && isShown.value) {
     refresh()
   }
 })
@@ -228,6 +282,12 @@ const getLiveBadgeClass = (status?: number) => {
   color: var(--danger-bright);
   font-size: 0.875rem;
   flex-shrink: 0;
+}
+
+.playlist-problem {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--danger);
 }
 
 .signin-state {
