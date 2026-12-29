@@ -150,6 +150,7 @@ export function buildSchema(commands: CommandTable, program: string, version: st
             ...(o.short ? { short: `-${o.short}` } : {}),
             ...(o.value ? { value: o.value } : {}),
             ...(o.choices ? { choices: o.choices } : {}),
+            ...(o.repeatable ? { repeatable: true } : {}),
             description: o.description,
           })),
         examples: c.examples.map((e) => `${program} ${fill(e, program)}`),

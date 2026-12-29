@@ -55,15 +55,29 @@ const appAccount = orNull(obj({ name: str, badge: str }));
 /** `yhdl`: where the token came from. */
 const terminalAuth = obj({ source: str, account: strOrNull });
 
-export const SEARCH_SCHEMA = obj({
+const searchSource = oneOfStrings('yanhekt', 'local', 'online');
+const searchPage = obj({
   keyword: str,
   term: strOrNull,
-  source: oneOfStrings('yanhekt', 'local', 'online'),
+  source: searchSource,
   page: int,
   last_page: int,
   total: int,
   courses: list(courseRow),
 });
+/** `search --each`. */
+const searchEach = obj({
+  searches: list(obj({ keyword: str, term: strOrNull, source: searchSource, total: int, returned: int })),
+  failed: list(obj({ keyword: str, term: strOrNull, code: str, message: str })),
+  terms: list(obj({
+    term: strOrNull,
+    courses: list(obj(
+      { id: str, title: str, professors: list(str), college: str, participants: num, matched: list(str) },
+      ['college', 'participants'],
+    )),
+  })),
+});
+export const SEARCH_SCHEMA: JsonSchema = { anyOf: [searchPage, searchEach] };
 
 const mineFields = { page: int, last_page: int, total: int, courses: list(courseRow), note: str };
 export const MINE_SCHEMA_TERMINAL = obj({ ...mineFields, auth: terminalAuth }, ['note']);

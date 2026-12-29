@@ -223,7 +223,7 @@
       "cliArgKeyword": "关键词",
       "cliArgCourse": "课程链接或 ID",
       "cliArgToken": "令牌",
-      "cliUsageSearch": "按课程名称、教师或课程 ID 查找课程：默认当前学期，用 --term 可查 2023 年秋季以来的任一学期。无需登录。",
+      "cliUsageSearch": "按课程名称、教师或课程 ID 查找课程：默认当前学期，用 --term 可查 2023 年秋季以来的任一学期。用 --each 可一次搜索多个关键词。无需登录。",
       "cliUsageMine": "列出你选修的课程。会使用你在 AutoSlides 中的登录。",
       "cliUsageCourse": "显示课程并列出其课时。列出课时会使用你在 AutoSlides 中的登录。",
       "cliUsageSession": "显示单个课时及其录像，无需登录。",

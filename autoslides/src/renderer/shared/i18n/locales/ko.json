@@ -223,7 +223,7 @@
       "cliArgKeyword": "키워드",
       "cliArgCourse": "강의 링크 또는 ID",
       "cliArgToken": "토큰",
-      "cliUsageSearch": "코스 이름, 교수, 코스 ID로 코스를 찾습니다. 기본은 현재 학기이며 --term으로 2023년 가을 이후 어느 학기든 지정할 수 있습니다. 로그인할 필요가 없습니다.",
+      "cliUsageSearch": "코스 이름, 교수, 코스 ID로 코스를 찾습니다. 기본은 현재 학기이며 --term으로 2023년 가을 이후 어느 학기든 지정할 수 있습니다. --each로 여러 키워드를 한 번에 검색합니다. 로그인할 필요가 없습니다.",
       "cliUsageMine": "수강 중인 강의를 나열합니다. AutoSlides 로그인을 사용합니다.",
       "cliUsageCourse": "강의를 표시하고 세션 목록을 보여 줍니다. 세션 목록에는 AutoSlides 로그인을 사용합니다.",
       "cliUsageSession": "세션 하나와 그 녹화를 표시합니다. 로그인이 필요 없습니다.",

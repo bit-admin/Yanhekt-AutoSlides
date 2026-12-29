@@ -7,6 +7,7 @@ import type { CliContext, CommandInput } from '../types';
 import { mineCommand } from './mine';
 import { expectMatchesSchema } from '../dataSchemas.testkit';
 
+vi.mock('@main/infra/logger', () => ({ createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
 vi.mock('../terminal', () => ({ info: vi.fn() }));
 
 const TOKEN = 'a'.repeat(32);

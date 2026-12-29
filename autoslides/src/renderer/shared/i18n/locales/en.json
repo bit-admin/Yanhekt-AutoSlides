@@ -223,7 +223,7 @@
       "cliArgKeyword": "keyword",
       "cliArgCourse": "course link or id",
       "cliArgToken": "token",
-      "cliUsageSearch": "Find courses by name, teacher or course ID, in the current term or, with --term, any term since Fall 2023. No sign-in needed.",
+      "cliUsageSearch": "Find courses by name, teacher or course ID, in the current term or, with --term, any term since Fall 2023. --each searches several keywords at once. No sign-in needed.",
       "cliUsageMine": "List the courses you are enrolled in. Uses your AutoSlides sign-in.",
       "cliUsageCourse": "Show a course and list its sessions. Listing sessions uses your AutoSlides sign-in.",
       "cliUsageSession": "Show one session and which recordings it has. No sign-in needed.",

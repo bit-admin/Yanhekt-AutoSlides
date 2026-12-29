@@ -30,7 +30,7 @@ Progress and notices go to stderr; ignore them or show them to the user. Branch 
 | Exit | `error.code` | What to do |
 |---|---|---|
 | 0 | — | done |
-| 1 | `failed`, `extraction_failed`, `output_folder_busy`, `caption_timing_unknown`, `already_exists` | read the message; `already_exists`: a playlist has that name, so add to it or ask for another name; for downloads, `data.items` says which failed. `extraction_failed`: a slide extraction or its post-processing failed or was cancelled (with `download --wait-extraction` the video files are fine; `items[]` says which and why). `caption_timing_unknown`: the Yanhe 2.0 transcript could not be matched to the recording, so no subtitles were written; retrying gives the same answer. Ask the user before rerunning with `--fallback-delay`, which writes them with a fixed, guessed delay. `output_folder_busy`: `output_dir` was not changed because downloads, extractions, tasks, post-processing or Lectures slide videos are still running; wait for them (`autoslides downloads wait`) or ask the user before cancelling anything |
+| 1 | `failed`, `extraction_failed`, `output_folder_busy`, `caption_timing_unknown`, `already_exists` | read the message; `already_exists`: a playlist has that name, so add to it or ask for another name; for downloads, `data.items` says which failed. `search --each` with some searches failed: `data` still has the courses the others found, and `data.failed` says which to run again. `extraction_failed`: a slide extraction or its post-processing failed or was cancelled (with `download --wait-extraction` the video files are fine; `items[]` says which and why). `caption_timing_unknown`: the Yanhe 2.0 transcript could not be matched to the recording, so no subtitles were written; retrying gives the same answer. Ask the user before rerunning with `--fallback-delay`, which writes them with a fixed, guessed delay. `output_folder_busy`: `output_dir` was not changed because downloads, extractions, tasks, post-processing or Lectures slide videos are still running; wait for them (`autoslides downloads wait`) or ask the user before cancelling anything |
 | 2 | `usage` | the command line was wrong and nothing ran; fix the arguments (see `--help`) |
 | 3 | `not_found`, `no_recording`, `no_transcript`, `no_server_slides`, `expired`, `term_unavailable` | wrong id, the session has no recording yet (or, for subtitles, no transcript), an earlier-term session that the course index on this computer or its course's session list cannot supply, or the course index does not hold that term; do not retry unchanged |
 | 4 | `sign_in_required` (autoslides), `auth_required` (yhdl), `yanhe2_sign_in_required` (`autoslides yanhe2`) | ask the user to sign in to Yanhekt, or for the last code to Yanhe 2.0, in the AutoSlides window, then run it again |
@@ -51,6 +51,8 @@ Progress and notices go to stderr; ignore them or show them to the user. Branch 
 ```bash
 # Find a course, then list its sessions
 autoslides search 微积分 --json
+# Several keywords, in several terms, in one run
+autoslides search --each 代数 几何 概率 --term 2026-2027-1 --term 2025-2026-2 --json
 autoslides course 70101 --json
 
 # Download one lecture into the Download panel and wait until it finishes
@@ -118,7 +120,7 @@ A finished download's `path` is the absolute path of the `.mp4` (`.aac` for audi
 A playlist is a named, ordered list of courses, such as another major's. It does not pin or subscribe to its courses. When asked to suggest or build one:
 
 1. **Plan the subjects from what you know**, in the order they are studied. Tell the user this order is general knowledge, not the school's official plan.
-2. **Search this term and the last one** (`terms`, then `search --term`): some courses run only in autumn or only in spring. Use a few broad keywords (`代数`, `微分方程`) with `--limit 60` rather than one search per course, one at a time.
+2. **Search this term and the last one** (`terms`, then `search --term`): some courses run only in autumn or only in spring. Search all the keywords in one run: `search --each 代数 几何 微分方程 概率 --term <this> --term <last> --json`. Use broad keywords, one per subject area, not one per course. It paces its requests, so it can take a minute or two. `searches` shows where `total` is more than `returned`: that keyword was too broad, so search a narrower one.
 3. **Choose one class per subject.** Prefer classes of the major's own school: `college` says so for the current term. Earlier terms have no `college`, but one school's classes tend to have neighbouring ids, so compare with ones you are sure of. The same name may be taught to other majors, or to postgraduates.
 4. **Check the choice.** `playlists create <name> <ids…> --dry-run --json` reports each current-term course's `level` (`本科` / `研究生`). For the main courses, `course <id> --json` shows whether the sessions have recordings; keep this to about 15 courses.
 5. **Show the list and what you were unsure of, then create it** once the user agrees: the same command without `--dry-run`.

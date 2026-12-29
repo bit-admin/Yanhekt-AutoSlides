@@ -10,12 +10,14 @@ export interface OptionSpec {
   /** Placeholder when the option takes a value (`dir` → `--output <dir>`); absent for a switch. */
   value?: string;
   choices?: readonly string[];
+  /** May be given more than once: the values arrive joined with commas, which may also be typed. */
+  repeatable?: boolean;
   description: string;
 }
 
 export interface ParsedArgs {
   positionals: string[];
-  /** Keyed by `long`. A switch is `true`; the last of a repeated option wins. */
+  /** Keyed by `long`. A switch is `true`; the last of a repeated option wins, unless it is `repeatable`. */
   options: Record<string, string | true>;
 }
 
@@ -61,7 +63,8 @@ export function parseArgs(args: readonly string[], specs: readonly OptionSpec[])
     if (spec.choices && !spec.choices.includes(value)) {
       return { ok: false, message: `${name} must be one of: ${spec.choices.join(', ')}` };
     }
-    options[spec.long] = value;
+    const before = options[spec.long];
+    options[spec.long] = spec.repeatable && typeof before === 'string' ? `${before},${value}` : value;
   }
 
   return { ok: true, parsed: { positionals, options } };
