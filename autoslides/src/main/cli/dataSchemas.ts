@@ -70,7 +70,7 @@ export const MINE_SCHEMA_TERMINAL = obj({ ...mineFields, auth: terminalAuth }, [
 export const MINE_SCHEMA_APP = obj({ ...mineFields, account: appAccount }, ['note']);
 
 const courseFields = {
-  course: obj({ id: str, title: str, title_en: strOrNull, professors: list(str), college: strOrNull, term: strOrNull }),
+  course: obj({ id: str, title: str, title_en: strOrNull, professors: list(str), college: strOrNull, level: strOrNull, term: strOrNull }),
   sessions: orNull(list(sessionRow)),
   note: str,
 };
@@ -98,6 +98,39 @@ export const TERMS_SCHEMA = obj({
 
 export const WHOAMI_SCHEMA_TERMINAL = obj({ source: oneOfStrings('flag', 'account', 'env', 'app'), account: strOrNull, badge: strOrNull });
 export const WHOAMI_SCHEMA_APP = obj({ signed_in: { const: true }, account: strOrNull, badge: strOrNull });
+
+/** A pinned course or one in a playlist (`app/courseRefs.ts`). */
+const storedCourse = {
+  id: str,
+  yanhe2_id: strOrNull,
+  title: str,
+  title_en: strOrNull,
+  professors: list(str),
+  college: strOrNull,
+  term: strOrNull,
+};
+const addedCourses = list(obj({ ...storedCourse, level: strOrNull, changed: bool }));
+const removedCourses = list(obj({ ...storedCourse, changed: bool }));
+
+export const PINS_SCHEMA = {
+  anyOf: [
+    obj({ pins: list(obj(storedCourse)), account: appAccount }),
+    obj({ action: { const: 'add' }, items: addedCourses, account: appAccount }),
+    obj({ action: { const: 'remove' }, items: removedCourses, account: appAccount }),
+  ],
+};
+
+const playlist = obj({ id: strOrNull, name: str, courses: list(obj(storedCourse)) });
+/** One shape per `playlists` action; `show` answers without `action`. */
+export const PLAYLISTS_SCHEMA = {
+  anyOf: [
+    obj({ playlists: list(obj({ id: str, name: str, course_count: int })), account: appAccount }),
+    obj({ action: oneOfStrings('create', 'add'), dry_run: bool, playlist, items: addedCourses, account: appAccount }),
+    obj({ action: { const: 'remove' }, playlist, items: removedCourses, account: appAccount }),
+    obj({ action: oneOfStrings('move', 'rename', 'delete'), playlist, account: appAccount }),
+    obj({ playlist, account: appAccount }),
+  ],
+};
 
 /** Post-processing after an extraction or a task (`app/extraction.ts`). */
 const postProcessing = orNull(

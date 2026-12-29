@@ -25,6 +25,7 @@ export function courseJson(c: Omit<CourseInfoResponse, 'videos'>) {
     title_en: englishTitle(c.title_en),
     professors: c.professors ?? [],
     college: c.college_name || null,
+    level: c.level ?? null,
     term: termKey(c.school_year, c.semester) || null,
   };
 }
@@ -110,7 +111,7 @@ async function run(input: CommandInput, ctx: CliContext): Promise<CommandResult>
 }
 
 export const COURSE_DATA =
-  '{ course: { id, title, title_en, professors, college, term }, sessions: [{ id, title, week, day, started_at, ended_at, duration (s), streams: { screen, camera } }] | null, note?: string';
+  '{ course: { id, title, title_en, professors, college, level: "本科"|"研究生"|null, term }, sessions: [{ id, title, week, day, started_at, ended_at, duration (s), streams: { screen, camera } }] | null, note?: string';
 
 export const courseCommand: CliCommand = {
   summary: 'Show a course and list its sessions (the list needs sign-in)',

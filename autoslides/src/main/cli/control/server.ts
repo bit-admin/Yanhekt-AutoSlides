@@ -12,6 +12,8 @@ import type { ApiClient } from '@main/platform/apiClient';
 import type { CourseLookup } from '@main/platform/courseIndex/courseLookup';
 import type { ConfigService } from '@main/platform/configService';
 import type { EnrolledCoursesService } from '@main/platform/enrolled/enrolledCoursesService';
+import type { PinSyncService } from '@main/platform/pins/pinSyncService';
+import type { PlaylistService } from '@main/platform/playlists/playlistService';
 import type { Yanhe2Service } from '@main/platform/yanhe2/yanhe2Service';
 import type { Yanhe2DownloadService } from '@main/video/yanhe2DownloadService';
 import type { Yanhe2SubtitleService } from '@main/video/yanhe2SubtitleService';
@@ -35,6 +37,8 @@ export interface CliControlServerDeps {
   apiClient: ApiClient;
   courseLookup: CourseLookup;
   enrolledCoursesService: EnrolledCoursesService;
+  pinSyncService: PinSyncService;
+  playlistService: PlaylistService;
   yanhe2Service: Yanhe2Service;
   yanhe2DownloadService: Yanhe2DownloadService;
   yanhe2SubtitleService: Yanhe2SubtitleService;
@@ -190,6 +194,8 @@ export class CliControlServer {
       apiClient: this.deps.apiClient,
       courseLookup: this.deps.courseLookup,
       enrolledCoursesService: this.deps.enrolledCoursesService,
+      pinSyncService: this.deps.pinSyncService,
+      playlistService: this.deps.playlistService,
       yanhe2Service: this.deps.yanhe2Service,
       yanhe2DownloadService: this.deps.yanhe2DownloadService,
       yanhe2SubtitleService: this.deps.yanhe2SubtitleService,

@@ -6,6 +6,8 @@ import { appDownloadCommand } from './download';
 import { appDownloadsCommand } from './downloads';
 import { appExtractCommand } from './extract';
 import { appCourseCommand, appMineCommand, appSessionCommand, appTermsCommand, appWhoamiCommand } from './lookups';
+import { appPinsCommand } from './pins';
+import { appPlaylistsCommand } from './playlists';
 import { appSearchCommand } from './search';
 import { appTasksCommand } from './tasks';
 import type { AppCommand } from './types';
@@ -20,6 +22,8 @@ export const APP_COMMANDS: Record<Exclude<CliAppCommandId, 'schema'>, AppCommand
   downloads: appDownloadsCommand,
   extract: appExtractCommand,
   tasks: appTasksCommand,
+  pins: appPinsCommand,
+  playlists: appPlaylistsCommand,
   terms: appTermsCommand,
   whoami: appWhoamiCommand,
   config: appConfigCommand,

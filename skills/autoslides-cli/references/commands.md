@@ -16,6 +16,8 @@ Every command takes `--json` and `-h/--help`. `autoslides schema` and `yhdl sche
 | `downloads [action] [row…]` | actions `list` (default), `wait`, `cancel`, `retry`, `clear`; `--all` with cancel or retry; `--wait-extraction` with wait; `--extraction` or `--ai-filter` with cancel | only `retry` | see below |
 | `extract <session…\|->` | `--course <id or link>`, `--dry-run`, `--no-wait`, `--no-start` | yes | `{ output_dir, dry_run, started, waited, items: [ExtractItem] }` |
 | `tasks [action] [task…]` | actions `list` (default), `wait`, `start`, `pause`, `remove`, `cancel --ai-filter`, `clear`; `--all` with remove or cancel | only `start` | see below |
+| `pins [action] [course…]` | actions `list` (default), `add`, `remove` | yes | see below |
+| `playlists [action] …` | actions `list` (default), `show`, `create`, `add`, `remove`, `move`, `rename`, `delete`; `--dry-run` with create or add; `--to <n>` with move | yes | see below |
 | `config [key [value]]` | — | no | see below |
 | `yanhe2 <action>` | see "`yanhe2`" below | yes, plus a Yanhe 2.0 session | by action |
 | `schema` | — | no | the full contract |
@@ -104,6 +106,30 @@ Yanhe 2.0 as the account signed in to the app. That account needs a Yanhe 2.0 se
 `--stream subtitles` saves the session's transcript as a SubRip `.srt` with the same stem as the screen file (`screen_….srt`), so players load it with the video. Its times carry the delay the app's captions use: the fixed one when the user set Yanhe 2.0 captions to a fixed delay, otherwise one measured for that lecture against the recording's audio. The first measurement of a lecture reads minutes of audio, so expect a wait before the row is queued; after that (or once the player has shown captions for it) it is instant. A lecture whose delay cannot be measured is `failed` with `caption_timing_unknown` (exit 1) and no file is written; one with no transcript is `failed` with `no_transcript` (exit 3). `--dry-run` measures nothing. With `--fallback-delay` (subtitles only), a lecture whose delay cannot be measured is written anyway with the fixed delay (`yanhe2_caption_delay`); its times may be early or late, so use it only when the user accepts that. A queued subtitles item carries `delay: { seconds, source }`, `source` being `measured`, `fixed` (`yanhe2_caption_mode` is `offset`) or `fallback`. Subtitle rows appear in `downloads` with `kind: "subtitles"`.
 
 `extract` adds each lecture as the Curriculum list's Add to Tasks does: when Yanhe 2.0 has server slides for it, they are saved into the same lecture's Yanhekt slides folder (`method: "server_slides"`, no playback, no Start needed); otherwise a task plays the screen recording in the Yanhe 2.0 player and extracts its slides (`method: "playback"`). `--server-only` is the player's Save Slides: a lecture without server slides is `failed` with `no_server_slides` (exit 3). A lecture whose folder already holds slides is `skipped`. `--dry-run` asks whether each has server slides and says which way it would go (with `slides_dir` for server slides). Unlike Yanhekt `extract`, an already-extracted lecture is not looked up first, as in the app.
+
+### `pins`
+
+The account's pinned courses (its Yanhekt subscriptions). `add` and `remove` take course ids or links; `remove` also takes `yanhe2:<id>`, the id `list` prints for a course only Yanhe 2.0 has.
+
+- `list`: `{ pins: [StoredCourse], account }`
+- `add`: `{ action, items: [StoredCourse & { level, changed }], account }`. A course already pinned stays pinned (`changed: false`).
+- `remove`: `{ action, items: [StoredCourse & { changed }], account }`. A course that is not pinned is `changed: false` with an empty title.
+
+`StoredCourse = { id, yanhe2_id, title, title_en, professors, college, term }`. `level` is `本科`, `研究生` or null: Yanhekt gives it for current-term courses only. `course <id> --no-sessions` reports it too.
+
+### `playlists`
+
+Named, ordered lists of courses, at most 100 courses each and 40 characters in a name. Name a playlist by its `id` or its exact name.
+
+- `list`: `{ playlists: [{ id, name, course_count }], account }`
+- `show <playlist>`: `{ playlist: Playlist, account }`
+- `create <name> [course…]`, `add <playlist> <course…>`: `{ action, dry_run, playlist, items: [StoredCourse & { level, changed }], account }`. Courses go in the order given; `add` appends, and a course already there keeps its place. `create` with a name in use is `already_exists` (exit 1).
+- `remove <playlist> <course…>`: `{ action, playlist, items: [StoredCourse & { changed }], account }`
+- `move <playlist> <course> --to <n>` (1 = first), `rename <playlist> <new name>`, `delete <playlist>`: `{ action, playlist, account }`
+
+`Playlist = { id, name, courses: [StoredCourse] }`; `id` is null for a `create --dry-run`.
+
+For both commands, `add` and `create` look every course up first; if one does not exist, the answer is `not_found` with the wrong ids and nothing is saved. An earlier term's course must be in the course index on this computer. The answer comes once the change is saved in the app; sending it to Yanhekt and the account's other devices follows in the background.
 
 ### `config`
 

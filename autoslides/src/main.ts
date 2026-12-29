@@ -52,6 +52,8 @@ import { slideExtractionService } from '@main/extraction/slideExtractionService'
 import { Yanhe2SlideImportService } from '@main/extraction/yanhe2SlideImportService';
 import { Yanhe2TwinResolver } from '@main/platform/yanhe2/yanhe2TwinResolver';
 import { PinSyncService } from '@main/platform/pins/pinSyncService';
+import { PlaylistNoteStore } from '@main/platform/playlists/playlistNoteStore';
+import { PlaylistService } from '@main/platform/playlists/playlistService';
 import { CourseCloudStore } from '@main/platform/courseCloud/courseCloudStore';
 import { EnrolledCoursesService } from '@main/platform/enrolled/enrolledCoursesService';
 import { broadcastConfig } from '@main/ipc/broadcastConfig';
@@ -472,6 +474,13 @@ const pinSyncService = new PinSyncService(
   () => broadcastConfig(configService),
   courseCloudStore,
 );
+const playlistService = new PlaylistService(
+  configService,
+  apiClient,
+  yanhe2Service,
+  new PlaylistNoteStore(configService, apiTransport),
+  () => broadcastConfig(configService),
+);
 const enrolledCoursesService = new EnrolledCoursesService(
   configService,
   apiClient,
@@ -531,6 +540,8 @@ const cliControlServer = new CliControlServer({
   apiClient,
   courseLookup,
   enrolledCoursesService,
+  pinSyncService,
+  playlistService,
   yanhe2Service,
   yanhe2DownloadService,
   yanhe2SubtitleService,
@@ -680,6 +691,7 @@ if (!cliRun) registerAllIpcHandlers({
   yanhe2TwinResolver,
   yanhe2CaptionSyncService,
   pinSyncService,
+  playlistService,
   enrolledCoursesService,
   cacheManagementService,
   yanhektCatalogStore,

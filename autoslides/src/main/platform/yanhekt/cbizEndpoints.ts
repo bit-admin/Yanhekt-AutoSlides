@@ -81,6 +81,8 @@ export interface CourseBody extends CbizBody {
     college_name?: string;
     college?: { name?: string; image_url?: string };
     image_url?: string;
+    /** `param: 'degrees'` names the level (本科 / 研究生). */
+    tags?: Array<{ param?: string; name?: string }>;
   };
 }
 

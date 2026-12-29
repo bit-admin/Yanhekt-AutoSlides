@@ -208,6 +208,8 @@ export interface CourseInfoResponse {
   /** Registrar course number (Yanhe 2.0 `kcwybm`), when Yanhekt has one; it goes into metadata.json. */
   number?: string;
   college_name?: string;
+  /** Yanhekt's level tag, 本科 or 研究生, when it gives one. */
+  level?: string;
   school_year?: string;
   semester?: number | string;
   /** Cover from /v1/course; empty string treated as missing by callers. */

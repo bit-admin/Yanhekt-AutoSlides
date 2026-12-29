@@ -126,6 +126,7 @@ export class LectureSource {
       professors: professorNames,
       number: d.number ? String(d.number) : undefined,
       college_name: d.college_name,
+      level: d.tags?.find((t) => t?.param === 'degrees')?.name || undefined,
       school_year: d.school_year,
       semester: d.semester,
       image_url: d.image_url || d.college?.image_url || undefined,

@@ -229,6 +229,8 @@ const USAGE_ROWS: UsageRow[] = [
   { code: 'autoslides downloads', arg: 'wait|cancel|retry|clear', descriptionKey: 'advanced.addons.cliUsageAppDownloads' },
   { code: 'autoslides extract', argKey: 'advanced.addons.cliArgSession', descriptionKey: 'advanced.addons.cliUsageAppExtract' },
   { code: 'autoslides tasks', arg: 'wait|start|pause|remove|cancel|clear', descriptionKey: 'advanced.addons.cliUsageAppTasks' },
+  { code: 'autoslides pins', arg: 'add|remove', descriptionKey: 'advanced.addons.cliUsageAppPins' },
+  { code: 'autoslides playlists', arg: 'show|create|add|remove|move|rename|delete', descriptionKey: 'advanced.addons.cliUsageAppPlaylists' },
   { code: 'autoslides config', argKey: 'advanced.addons.cliArgSettingKey', descriptionKey: 'advanced.addons.cliUsageAppConfig' },
   { code: 'autoslides yanhe2', arg: 'status|terms|search|mine|course|session|calendar|download|extract', descriptionKey: 'advanced.addons.cliUsageAppYanhe2' },
 ]

@@ -2,6 +2,7 @@ import type { MainAuthService } from '@main/platform/authService';
 import type { Yanhe2Service } from '@main/platform/yanhe2/yanhe2Service';
 import type { Yanhe2TwinResolver } from '@main/platform/yanhe2/yanhe2TwinResolver';
 import type { PinSyncService } from '@main/platform/pins/pinSyncService';
+import type { PlaylistService } from '@main/platform/playlists/playlistService';
 import type { EnrolledCoursesService } from '@main/platform/enrolled/enrolledCoursesService';
 import type { ApiClient } from '@main/platform/apiClient';
 import type { ApiCredentialService } from '@main/platform/apiCredential';
@@ -57,6 +58,7 @@ export interface IpcServices {
   yanhe2TwinResolver: Yanhe2TwinResolver;
   /** Pinned courses: the only writer of the stored list, and its sync with both sites. */
   pinSyncService: PinSyncService;
+  playlistService: PlaylistService;
   /** The Recorded page's enrolled courses, every term: the only writer of the stored list. */
   enrolledCoursesService: EnrolledCoursesService;
   apiClient: ApiClient;
