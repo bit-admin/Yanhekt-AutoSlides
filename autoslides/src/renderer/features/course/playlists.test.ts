@@ -7,7 +7,7 @@ vi.mock('./tabStore', () => ({ activateTab: vi.fn(), tabStore: { state: { active
 
 import type { Course } from './useCourseList'
 import { navigationStore, playlistNavKey } from './navigationStore'
-import { addingToPlaylist, createPlaylist, openAddToPlaylist, playlistHas, playlists, renamePlaylist, togglePlaylistCourse } from './playlists'
+import { addingToPlaylist, createPlaylist, openAddToPlaylist, openYanhe2AddToPlaylist, playlistHas, playlists, renamePlaylist, togglePlaylistCourse } from './playlists'
 
 // Fabricated ids and names.
 const ME = 'S0001'
@@ -40,6 +40,20 @@ describe('playlists', () => {
     expect(await createPlaylist('化学', held)).toBeNull()
     expect(api.create).toHaveBeenCalledWith(ME, '化学', [expect.objectContaining({ id: '102', classrooms: [{ name: '示例教室' }] })])
     expect(await togglePlaylistCourse(playlists.value[0], held)).toBe('too_many_courses')
+  })
+
+  it('files a Yanhe 2.0 course under its Yanhekt course, or as its own without one', async () => {
+    const row = { courseId: '9001', title: '泛函分析', teacher: '沈墨白', college: '', term: '', schoolYear: '2026-2027', semester: '1', courseCode: 'X1' }
+    openYanhe2AddToPlaylist(row, { ...course, id: '101' } as Course)
+    expect(addingToPlaylist.value).toMatchObject({ id: '101', yanhe2Id: '9001' })
+    // Already there from Yanhekt: the same course, not a second one.
+    expect(playlistHas(playlists.value[0], addingToPlaylist.value!)).toBe(true)
+
+    openYanhe2AddToPlaylist(row, null)
+    const own = addingToPlaylist.value!
+    expect(own).toMatchObject({ id: 'yanhe2:9001', yanhe2Id: '9001', instructor: '沈墨白', number: 'X1' })
+    expect(playlistHas(playlists.value[0], own)).toBe(false)
+    expect(await createPlaylist('实验', own)).toBeNull()
   })
 
   it('shows this account only, and takes a course out when it is in', async () => {

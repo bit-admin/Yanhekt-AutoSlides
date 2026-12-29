@@ -86,6 +86,10 @@ const yanhe2RequestOf = (course: Yanhe2Course): PinRequest => ({
   semester: course.semester || undefined,
 })
 
+/** The same for a Yanhe 2.0 course: under its Yanhekt course's id when that is known. */
+export const yanhe2PinSnapshotOf = (course: Yanhe2Course, twin: Course | null): PinnedCourse =>
+  pinSnapshotOf(twin ? { ...twin, yanhe2Id: course.courseId } : yanhe2RequestOf(course))
+
 /**
  * Sync the account's pins with both sites. Called after login / token verify /
  * account switch with that account's badge. Soft-fails offline.

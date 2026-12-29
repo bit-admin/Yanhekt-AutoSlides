@@ -2,9 +2,10 @@ import { computed, ref } from 'vue'
 import { cleanPlaylistName, playlistCloudCourse, sameCourseIds } from '@common/coursePlaylists'
 import type { PlaylistRefusal, PlaylistResult } from '@common/coursePlaylists'
 import type { CoursePlaylist, PinnedCourse } from '@common/types'
+import type { Yanhe2Course } from '@common/yanhe2Curriculum'
 import { configStore } from '@shared/services/configStore'
 import { createLogger } from '@shared/utils/logger'
-import { currentPinOwner, pinSnapshotOf } from './pinnedCourses'
+import { currentPinOwner, pinSnapshotOf, yanhe2PinSnapshotOf } from './pinnedCourses'
 import type { Course } from './useCourseList'
 
 const log = createLogger('playlists')
@@ -93,5 +94,9 @@ const adding = ref<PinnedCourse | null>(null)
 export const addingToPlaylist = computed(() => adding.value)
 export const openAddToPlaylist = (course: Course): void => {
   if (course.id) adding.value = pinSnapshotOf(course)
+}
+/** The same for a Yanhe 2.0 course, with its Yanhekt course when one was found. */
+export const openYanhe2AddToPlaylist = (course: Yanhe2Course, twin: Course | null): void => {
+  if (course.courseId) adding.value = yanhe2PinSnapshotOf(course, twin)
 }
 export const closeAddToPlaylist = (): void => { adding.value = null }

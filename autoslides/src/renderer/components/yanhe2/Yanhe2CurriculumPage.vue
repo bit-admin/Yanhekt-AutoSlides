@@ -14,7 +14,7 @@
          Back + the course title over its sessions. -->
     <div v-if="selected" class="header header--course">
       <div class="header-main">
-        <button type="button" class="btn back-btn" @click="backToCourses">
+        <button type="button" class="btn back-btn" @click="goBack">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <polyline points="15,18 9,12 15,6"/>
           </svg>
@@ -47,6 +47,18 @@
             <path d="M12 17v5"/>
             <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
           </svg>
+        </button>
+        <button
+          v-if="playlistsAvailable"
+          type="button"
+          class="btn expand-btn"
+          :title="$t('playlists.add')"
+          :aria-label="$t('playlists.add')"
+          :disabled="!!preparingPlaylistCourse"
+          @click="addToPlaylist"
+        >
+          <span v-if="preparingPlaylistCourse === selected.courseId" class="spinning-ring" aria-hidden="true"></span>
+          <PlaylistAddIcon v-else />
         </button>
         <button type="button" class="btn expand-btn" :aria-expanded="showDetails" @click="showDetails = !showDetails">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :class="{ rotated: showDetails }" aria-hidden="true">
@@ -385,6 +397,7 @@ import type { Yanhe2DownloadKind } from '@common/yanhe2Download'
 import { isYanhe2Playable } from '@common/yanhe2Playback'
 import { navigationStore } from '@features/course/navigationStore'
 import { isYanhe2Pinned, toggleYanhe2Pin } from '@features/course/pinnedCourses'
+import { playlistsAvailable } from '@features/course/playlists'
 import {
   requestYanhe2SsoSignIn,
   yanhe2ActiveBadge,
@@ -411,9 +424,11 @@ import {
   isPreparingYanhe2Subtitles,
 } from '@features/yanhe2/yanhe2SubtitleDownload'
 import { academicTermLabel } from '@shared/i18n/displayNames'
+import PlaylistAddIcon from '../course/PlaylistAddIcon.vue'
 import EmptySetState from '../shell/EmptySetState.vue'
 import PageBanner from '../shell/PageBanner.vue'
 import SignedOutPanel from '../shell/SignedOutPanel.vue'
+import { addYanhe2ToPlaylist, preparingPlaylistCourse } from './addYanhe2ToPlaylist'
 import { openYanhektTwin } from './openCourseTwin'
 import { openYanhe2Session } from './openYanhe2Session'
 
@@ -471,6 +486,23 @@ const pinned = computed(() => !!selected.value && isYanhe2Pinned(selected.value.
 // The request is built field by field, so the reactive row never crosses IPC.
 const togglePin = () => {
   if (selected.value) void toggleYanhe2Pin(selected.value)
+}
+
+// To the playlist the course was opened from, else to the course grid. The
+// playlist first: this page then is not active and does not load its grid.
+const goBack = () => {
+  navigationStore.returnToPlaylist()
+  backToCourses()
+}
+
+const addToPlaylist = () => {
+  const course = selected.value
+  const account = yanhe2ActiveBadge.value
+  if (!course || !account) return
+  void addYanhe2ToPlaylist(account, course, () =>
+    yanhe2ActiveBadge.value === account &&
+    selected.value?.courseId === course.courseId &&
+    navigationStore.activeNav.value === 'yanhe2-curriculum')
 }
 
 const findingTwin = ref(false)

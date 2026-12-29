@@ -125,6 +125,33 @@
             <p class="course-time">{{ academicTermLabel(course.schoolYear, course.semester, course.term) }}</p>
             <p class="course-section" v-if="course.college">{{ course.college }}</p>
           </div>
+          <!-- The course page's Pin and Add to Playlist. -->
+          <div class="card-actions" :class="{ busy: preparingPlaylistCourse === course.courseId }">
+            <button
+              type="button"
+              class="btn card-action-btn"
+              :title="isYanhe2Pinned(course.courseId) ? $t('sessions.unpin') : $t('sessions.pin')"
+              :aria-label="isYanhe2Pinned(course.courseId) ? $t('sessions.unpin') : $t('sessions.pin')"
+              @click.stop="toggleYanhe2Pin(course)"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" :fill="isYanhe2Pinned(course.courseId) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 17v5"/>
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+              </svg>
+            </button>
+            <button
+              v-if="playlistsAvailable"
+              type="button"
+              class="btn card-action-btn"
+              :title="$t('playlists.add')"
+              :aria-label="$t('playlists.add')"
+              :disabled="!!preparingPlaylistCourse"
+              @click.stop="addYanhe2Course(course)"
+            >
+              <span v-if="preparingPlaylistCourse === course.courseId" class="spinner spinner--sm" aria-hidden="true"></span>
+              <PlaylistAddIcon v-else />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -263,7 +290,7 @@ import { useI18n } from 'vue-i18n'
 import type { Yanhe2Course } from '@common/yanhe2Curriculum'
 import { navigationStore } from '@features/course/navigationStore'
 import { useSearchPage, type IndexNotice } from '@features/course/useSearchPage'
-import { isPinned, togglePinnedCourse } from '@features/course/pinnedCourses'
+import { isPinned, isYanhe2Pinned, togglePinnedCourse, toggleYanhe2Pin } from '@features/course/pinnedCourses'
 import { openAddToPlaylist, playlistsAvailable } from '@features/course/playlists'
 import { useOpenById } from '@features/course/useOpenById'
 import { getCourseStatusClass, getCourseStatusText } from '@features/course/useCourseList'
@@ -280,6 +307,7 @@ import {
 import { requestYanhe2CourseOpen } from '@features/yanhe2/useYanhe2Curriculum'
 import { useYanhe2Search } from '@features/yanhe2/useYanhe2Search'
 import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked'
+import { addYanhe2ToPlaylist, preparingPlaylistCourse } from '../yanhe2/addYanhe2ToPlaylist'
 import PlaylistAddIcon from './PlaylistAddIcon.vue'
 import SemesterSelect from './SemesterSelect.vue'
 import EmptySetState from '../shell/EmptySetState.vue'
@@ -378,6 +406,15 @@ const openYanhe2Course = (course: Yanhe2Course) => {
   requestYanhe2CourseOpen(course)
   navigationStore.navigate('yanhe2-curriculum')
 }
+
+const addYanhe2Course = (course: Yanhe2Course) => {
+  const account = yanhe2ActiveBadge.value
+  if (!account) return
+  void addYanhe2ToPlaylist(account, course, () =>
+    yanhe2ActiveBadge.value === account &&
+    mode.value === 'yanhe2' &&
+    navigationStore.activeNav.value === 'search')
+}
 </script>
 
 <style scoped>
@@ -400,7 +437,8 @@ const openYanhe2Course = (course: Yanhe2Course) => {
 }
 
 .course-card:hover .card-actions,
-.course-card:focus-within .card-actions {
+.course-card:focus-within .card-actions,
+.card-actions.busy {
   opacity: 1;
 }
 
@@ -540,6 +578,12 @@ const openYanhe2Course = (course: Yanhe2Course) => {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+}
+
+.spinner--sm {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
 }
 
 @keyframes spin {
