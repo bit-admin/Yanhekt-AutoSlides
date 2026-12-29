@@ -5,7 +5,7 @@ import { video, slideVideo, download } from './video';
 import { slideExtraction, trash, crop, slideMetadata, slideTimeline, autoCrop, mlClassifier, qtExtractor } from './extraction';
 import { ai, copilot } from './ai';
 import { pdfmaker, yuketang } from './export';
-import { api, enrolled, pins } from './course';
+import { api, enrolled, pins, playlists } from './course';
 import { update, extractorHelper } from './update';
 import { guestView } from './guestView';
 import { intranet } from './intranet';
@@ -25,6 +25,7 @@ const electronAPI: ElectronAPI = {
   config,
   api,
   pins,
+  playlists,
   enrolled,
   intranet,
   cli,

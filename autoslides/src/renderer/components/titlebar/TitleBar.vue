@@ -376,6 +376,8 @@ const infoTabLabel = computed(() => {
       return $t('tabs.home');
     case 'search':
       return $t('tabs.search');
+    case 'playlist':
+      return $t('tabs.playlist');
     case 'live':
       return $t('tabs.live');
     case 'recorded':

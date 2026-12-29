@@ -15,7 +15,7 @@
  * one, is what tells other computers to delete their copy.
  */
 import { cloudCourseOf, COURSE_CLOUD_TITLE_MAX, decodeCourseTitle, encodeCourseTitle, type CloudCourse } from './courseCloud';
-import type { PlaylistCourse } from './types';
+import type { CoursePlaylist, PlaylistCourse } from './types';
 
 /** At most `COURSE_CLOUD_GROUP_MAX` characters. */
 export const PLAYLIST_GROUP = 'ASplay';
@@ -29,6 +29,17 @@ const SEPARATOR = '|';
 const COURSE_PREFIX = 'AS1|';
 const PLAYLIST_ID = /^[0-9a-z]{6,12}$/;
 const POSITION = /^[0-9a-z]{1,8}$/;
+
+/** Why a change was not made. */
+export type PlaylistRefusal =
+  | 'no_account'
+  | 'not_found'
+  | 'name_empty'
+  | 'name_too_long'
+  | 'invalid_course'
+  | 'too_many_courses';
+
+export type PlaylistResult = { ok: true; playlist: CoursePlaylist } | { ok: false; reason: PlaylistRefusal };
 
 export type PlaylistNote =
   | { kind: 'list'; playlistId: string; name: string }

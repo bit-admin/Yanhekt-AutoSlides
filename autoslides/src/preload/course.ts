@@ -42,6 +42,16 @@ export const pins: ElectronAPI['pins'] = {
   upgrade: (owner, request) => invoke('pins:upgrade', owner, request),
 };
 
+export const playlists: ElectronAPI['playlists'] = {
+  create: (owner, name, courses) => invoke('playlists:create', owner, name, courses),
+  rename: (owner, id, name) => invoke('playlists:rename', owner, id, name),
+  addCourse: (owner, id, course) => invoke('playlists:addCourse', owner, id, course),
+  removeCourse: (owner, id, key) => invoke('playlists:removeCourse', owner, id, key),
+  moveCourse: (owner, id, key, index) => invoke('playlists:moveCourse', owner, id, key, index),
+  remove: (owner, id) => invoke('playlists:remove', owner, id),
+  fillDetails: (owner, id) => invoke('playlists:fillDetails', owner, id),
+};
+
 export const enrolled: ElectronAPI['enrolled'] = {
   refresh: (owner) => invoke('enrolled:refresh', owner),
 };

@@ -36,6 +36,17 @@
             <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
           </svg>
         </button>
+        <button
+          v-if="playlistsAvailable"
+          type="button"
+          class="btn pin-btn"
+          :title="$t('playlists.add')"
+          :aria-label="$t('playlists.add')"
+          :disabled="!courseDetails?.title"
+          @click="addToPlaylist"
+        >
+          <PlaylistAddIcon />
+        </button>
         <button @click="toggleCourseDetails" class="btn expand-btn" :aria-expanded="showCourseDetails" :aria-label="$t('sessions.courseDetails')" :title="$t('sessions.courseDetails')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :class="{ 'rotated': showCourseDetails }">
             <polyline points="6,9 12,15 18,9"/>
@@ -250,6 +261,8 @@ import { computed, onMounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSessionPage, type SessionCourse, type Session } from '@features/course/useSessionPage'
 import { isPinned, togglePinnedCourse } from '@features/course/pinnedCourses'
+import { openAddToPlaylist, playlistsAvailable } from '@features/course/playlists'
+import PlaylistAddIcon from './PlaylistAddIcon.vue'
 import { courseDisplayTitle, academicTermLabel } from '@shared/i18n/displayNames'
 import { participantCount } from '@shared/i18n/participantCount'
 import { useAuth } from '@features/platform/useAuth'
@@ -320,6 +333,10 @@ const togglePin = () => {
   const c = courseDetails.value
   if (!c?.id) return
   togglePinnedCourse(c)
+}
+
+const addToPlaylist = () => {
+  if (courseDetails.value) openAddToPlaylist(courseDetails.value)
 }
 
 // Only the id is sent: main reads the course's number itself, so a course

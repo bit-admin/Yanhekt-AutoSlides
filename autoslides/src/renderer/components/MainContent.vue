@@ -26,6 +26,15 @@
           <SearchPage />
         </div>
 
+        <!-- One course playlist (sidebar → Pinned) -->
+        <div
+          :class="['mode-container', { 'mode-hidden': activeNav !== 'playlist' }]"
+          :inert="activeNav !== 'playlist'"
+          data-mode="playlist"
+        >
+          <PlaylistPage v-if="playlistMounted" />
+        </div>
+
         <!-- Yanhe 2.0 → Calendar (browsing page, three-panel like Live/Recorded).
              Lazily mounted; it reads aita only while it is the active page. -->
         <div
@@ -170,6 +179,7 @@
         />
       </div>
     </div>
+    <AddToPlaylistDialog v-if="addingToPlaylist" :course="addingToPlaylist" />
   </div>
 </template>
 
@@ -186,6 +196,8 @@ import HomePage from '@renderer/components/course/HomePage.vue'
 import Yanhe2CalendarPage from '@renderer/components/yanhe2/Yanhe2CalendarPage.vue'
 import Yanhe2CurriculumPage from '@renderer/components/yanhe2/Yanhe2CurriculumPage.vue'
 import Yanhe2PlaybackPage from '@renderer/components/yanhe2/Yanhe2PlaybackPage.vue'
+import PlaylistPage from '@renderer/components/course/PlaylistPage.vue'
+import AddToPlaylistDialog from '@renderer/components/course/AddToPlaylistDialog.vue'
 import SearchPage from '@renderer/components/course/SearchPage.vue'
 import ResultsWindow from '@renderer/components/results/ResultsWindow.vue'
 import LecturesPage from '@renderer/components/lectures/LecturesPage.vue'
@@ -197,6 +209,7 @@ import type { Course, Session } from '@features/video/useSlideExtraction'
 import { TaskCoordinator, type TaskContext } from '@shared/orchestration/taskCoordinator'
 import { taskQueueState } from '@shared/services/taskQueueService'
 import { navigationStore } from '@features/course/navigationStore'
+import { addingToPlaylist } from '@features/course/playlists'
 import { tabStore, openPlaybackTab, yanhe2TabKey } from '@features/course/tabStore'
 import type { SessionCourse } from '@features/course/useSessionPage'
 import type { SessionSnapshot } from '@shared/services/sessionSnapshot'
@@ -219,6 +232,15 @@ watch(
   activeNav,
   (nav) => {
     if (nav === 'lectures') lecturesMounted.value = true
+  },
+  { immediate: true }
+)
+
+const playlistMounted = ref(false)
+watch(
+  activeNav,
+  (nav) => {
+    if (nav === 'playlist') playlistMounted.value = true
   },
   { immediate: true }
 )
@@ -353,6 +375,7 @@ const handleSessionSelected = (session: any, merged: SessionCourse | null) => {
 const backToCourses = () => {
   recordedState.value.page = 'courses'
   recordedState.value.selectedCourse = null
+  if (navigationStore.returnToPlaylist()) return
   // Returning to the course grid is recorded browsing again — drop any pinned
   // highlight so the "Recorded" navigator entry lights up instead.
   navigationStore.setActivePinned(null)

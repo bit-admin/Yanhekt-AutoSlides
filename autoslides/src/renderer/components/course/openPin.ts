@@ -4,7 +4,7 @@
 // imports both course domains, like `components/yanhe2/openCourseTwin.ts`.
 import { yanhektIdOf } from '@common/pins'
 import type { PinnedCourse } from '@common/types'
-import { navigationStore } from '@features/course/navigationStore'
+import { navigationStore, playlistNavKey } from '@features/course/navigationStore'
 import { openPinnedCourse } from '@features/course/pinnedCourses'
 import { requestYanhe2CourseOpen } from '@features/yanhe2/useYanhe2Curriculum'
 
@@ -25,6 +25,12 @@ export function openPin(pin: PinnedCourse): void {
   })
   navigationStore.navigate('yanhe2-curriculum')
   navigationStore.setActivePinned(pin.id)
+}
+
+/** Open a playlist's course as a pin opens, with the playlist's row highlighted. */
+export function openPlaylistCourse(playlistId: string, course: PinnedCourse): void {
+  openPin(course)
+  navigationStore.setActivePinned(playlistNavKey(playlistId))
 }
 
 /** Whether a pin opens on Yanhe 2.0 (no Yanhekt course). */

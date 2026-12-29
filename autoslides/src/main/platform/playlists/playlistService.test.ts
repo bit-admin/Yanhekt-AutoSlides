@@ -58,7 +58,16 @@ function computer(server: ReturnType<typeof account>, opts: { sync?: boolean } =
     getAccountToken: () => w.token,
     getCourseCloudSync: () => w.sync,
   };
-  const api = { getCourseDetailOrIndex: vi.fn(async () => ({ title: '补上的标题', professors: ['沈墨白'] })) };
+  const api = {
+    getCourseDetailOrIndex: vi.fn(async () => ({ title: '补上的标题', professors: ['沈墨白'] })),
+    getAvailableSemesters: vi.fn(async () => [{ schoolYear: 2026, semester: 1 }]),
+    // The keyword matches digits too: a longer id comes back first. Course 3 is not listed.
+    getCourseList: vi.fn(async (_token: string, { keyword }: { keyword: string }) => ({
+      data: [`${keyword}0`, ...(keyword === '3' ? [] : [keyword])].map((id) => ({
+        id: Number(id), name_zh: `列表${id}`, professors: ['周子衿'], classrooms: [{ name: `教室${id}` }], college_name: '数学与统计学院', participant_count: 12, school_year: '2026-2027', semester: '1',
+      })),
+    })),
+  };
   const onChange = vi.fn();
   const svc = new PlaylistService(
     config as never, api as never, { isSignedIn: () => false } as never,
@@ -265,6 +274,30 @@ describe('PlaylistService between computers', () => {
     expect(server.notes.some((n) => n.id === 999)).toBe(true);
   });
 
+  it('fills in thin courses for the playlist page, asks once, and sends nothing', async () => {
+    const { server, b, id } = await pair();
+    b.svc.addCourses(ME, id, [
+      course('4', { school_year: '2025-2026', semester: '2' }),
+      course('5', { school_year: '2025-2026', semester: '2', professors: ['沈墨白'] }),
+      course('6', { professors: ['沈墨白'], classrooms: [{ name: '示例教室' }] }),
+    ]);
+    await b.svc.sync(ME);
+    const writes = server.state.writes;
+    await b.svc.fillDetails(ME, id);
+    await b.svc.fillDetails(ME, id);
+
+    // The current term on the list; not listed, or an earlier term's, by id. 5 and 6 lack nothing to be had.
+    expect(b.api.getCourseList.mock.calls.map(([, q]) => q.keyword)).toEqual(['1', '2', '3']);
+    expect(b.api.getCourseDetailOrIndex.mock.calls.map(([c]: unknown[]) => c)).toEqual(['3', '4']);
+    const [first, , third] = b.svc.list(ME)[0].courses;
+    expect(first).toMatchObject({ id: '1', title: '课程1', instructor: '周子衿', classrooms: [{ name: '教室1' }], participant_count: 12 });
+    expect(third).toMatchObject({ id: '3', instructor: '沈墨白' });
+    expect(b.ids()).toEqual(['1', '2', '3', '4', '5', '6']);
+
+    await b.svc.sync(ME);
+    expect(server.state.writes).toBe(writes);
+  });
+
   it('fills in a title that did not fit its note', async () => {
     const server = account();
     const a = computer(server);
@@ -272,6 +305,6 @@ describe('PlaylistService between computers', () => {
     await a.svc.sync(ME);
     const b = computer(server);
     await b.svc.sync(ME);
-    expect(b.svc.list(ME)[0].courses[0]).toMatchObject({ title: '补上的标题', professors: ['沈墨白'] });
+    expect(b.svc.list(ME)[0].courses[0]).toMatchObject({ title: '列表1', professors: ['周子衿'] });
   });
 });

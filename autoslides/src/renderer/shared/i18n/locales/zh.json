@@ -1540,7 +1540,28 @@
     "indexOnlineSignInTitle": "AutoSlides 索引未接受你的登录",
     "indexOnlineSignInHint": "请退出登录后重新登录，然后再搜索。"
   },
+  "playlists": {
+    "add": "添加到课程清单",
+    "newPlaceholder": "新课程清单的名称",
+    "create": "新建",
+    "done": "完成",
+    "edit": "编辑",
+    "name": "课程清单名称",
+    "delete": "删除课程清单",
+    "deleteTitle": "删除课程清单？",
+    "deleteHelp": "“{name}”将从你的所有设备上删除，无法恢复。置顶课程和已选课程不受影响。",
+    "courseCount": "{count} 门课程",
+    "emptyTitle": "暂无课程",
+    "emptyHint": "在课程页面或搜索结果中使用“添加到课程清单”。",
+    "reorderHint": "拖动以调整顺序",
+    "remove": "从课程清单中移除",
+    "nameTaken": "已有同名的课程清单。",
+    "nameTooLong": "名称最多 {max} 个字符。",
+    "full": "一个课程清单最多包含 {max} 门课程。",
+    "failed": "未能保存更改，请重试。"
+  },
   "tabs": {
+    "playlist": "课程清单",
     "info": "课程信息",
     "home": "主页",
     "search": "搜索",

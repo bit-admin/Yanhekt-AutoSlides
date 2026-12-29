@@ -23,7 +23,8 @@ const log = createLogger('pinnedCourses')
 // switch). Before the first sync, the most recently used saved account.
 const syncedOwner = ref<string | null>(null)
 
-const currentOwner = (): string | null => {
+/** The account whose pins (and playlists) show: its badge, or null when none is known. */
+export const currentPinOwner = (): string | null => {
   if (syncedOwner.value) return syncedOwner.value
   const accounts = configStore.accounts ?? []
   let latest: (typeof accounts)[number] | null = null
@@ -33,7 +34,7 @@ const currentOwner = (): string | null => {
 
 export const pinnedRecordedCourses = computed<PinnedCourse[]>(() => {
   if (overrides.pinnedRecordedCourses) return overrides.pinnedRecordedCourses()
-  const owner = currentOwner()
+  const owner = currentPinOwner()
   return (configStore.pinnedRecordedCourses ?? []).filter(p => belongsTo(p, owner))
 })
 
@@ -67,6 +68,12 @@ const requestOf = (course: PinnedCourse | Course): PinRequest => ({
   imageUrl: course.imageUrl,
 })
 
+/** The course as main stores it in a playlist, keyed as a pin is. Plain JSON. */
+export const pinSnapshotOf = (course: PinnedCourse | Course): PinnedCourse => {
+  const request = requestOf(course)
+  return { ...request, id: request.id || yanhe2PinKey(request.yanhe2Id ?? '') }
+}
+
 const yanhe2RequestOf = (course: Yanhe2Course): PinRequest => ({
   id: '',
   yanhe2Id: course.courseId,
@@ -96,7 +103,7 @@ export async function syncPinnedCoursesFromServer(owner: string): Promise<void> 
 const toggle = async (request: PinRequest): Promise<void> => {
   if (skip()) return
   try {
-    await window.electronAPI.pins.toggle(currentOwner() ?? '', request)
+    await window.electronAPI.pins.toggle(currentPinOwner() ?? '', request)
   } catch (error) {
     log.warn('Pin toggle failed:', error)
   }
@@ -122,7 +129,7 @@ export const toggleYanhe2Pin = async (course: Yanhe2Course): Promise<void> => {
 export const upgradePinnedCourse = (course: PinnedCourse | Course): void => {
   if (!course.id || skip()) return
   if (!isPinned(String(course.id))) return
-  window.electronAPI.pins.upgrade(currentOwner() ?? '', requestOf(course)).catch((error: unknown) => {
+  window.electronAPI.pins.upgrade(currentPinOwner() ?? '', requestOf(course)).catch((error: unknown) => {
     log.warn('Pin upgrade failed:', error)
   })
 }
@@ -131,7 +138,7 @@ export const upgradePinnedCourse = (course: PinnedCourse | Course): void => {
 export const removePinnedCourse = async (key: string): Promise<void> => {
   if (!key || skip()) return
   try {
-    await window.electronAPI.pins.remove(currentOwner() ?? '', key)
+    await window.electronAPI.pins.remove(currentPinOwner() ?? '', key)
   } catch (error) {
     log.warn('Unpin failed:', error)
   }

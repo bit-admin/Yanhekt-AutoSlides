@@ -1,9 +1,8 @@
 // `autoslides playlists`: the signed-in account's course playlists. The app
 // syncs them through the account's notes in the background, so a command
 // answers as soon as the change is saved here.
-import { cleanPlaylistName, PLAYLIST_COURSES_MAX, PLAYLIST_NAME_MAX } from '@common/coursePlaylists';
+import { cleanPlaylistName, PLAYLIST_COURSES_MAX, PLAYLIST_NAME_MAX, type PlaylistRefusal, type PlaylistResult } from '@common/coursePlaylists';
 import type { CoursePlaylist } from '@common/types';
-import type { PlaylistRefusal, PlaylistResult } from '@main/platform/playlists/playlistService';
 import { intOption } from '../args';
 import { PLAYLISTS_SCHEMA } from '../dataSchemas';
 import { CliError } from '../errors';

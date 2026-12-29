@@ -199,6 +199,31 @@
               {{ $t('courses.info.participants', { count: participantCount(course.participant_count) ?? 0 }) }}
             </p>
           </div>
+          <!-- The course page's Pin and Add to Playlist. -->
+          <div v-if="mode === 'recorded'" class="card-actions">
+            <button
+              type="button"
+              class="btn card-action-btn"
+              :title="isPinned(course.id) ? $t('sessions.unpin') : $t('sessions.pin')"
+              :aria-label="isPinned(course.id) ? $t('sessions.unpin') : $t('sessions.pin')"
+              @click.stop="togglePinnedCourse(course)"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" :fill="isPinned(course.id) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 17v5"/>
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+              </svg>
+            </button>
+            <button
+              v-if="playlistsAvailable"
+              type="button"
+              class="btn card-action-btn"
+              :title="$t('playlists.add')"
+              :aria-label="$t('playlists.add')"
+              @click.stop="openAddToPlaylist(course)"
+            >
+              <PlaylistAddIcon />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -238,6 +263,8 @@ import { useI18n } from 'vue-i18n'
 import type { Yanhe2Course } from '@common/yanhe2Curriculum'
 import { navigationStore } from '@features/course/navigationStore'
 import { useSearchPage, type IndexNotice } from '@features/course/useSearchPage'
+import { isPinned, togglePinnedCourse } from '@features/course/pinnedCourses'
+import { openAddToPlaylist, playlistsAvailable } from '@features/course/playlists'
 import { useOpenById } from '@features/course/useOpenById'
 import { getCourseStatusClass, getCourseStatusText } from '@features/course/useCourseList'
 import { courseDisplayTitle, academicTermLabel, courseTitleSizeClass } from '@shared/i18n/displayNames'
@@ -253,6 +280,7 @@ import {
 import { requestYanhe2CourseOpen } from '@features/yanhe2/useYanhe2Curriculum'
 import { useYanhe2Search } from '@features/yanhe2/useYanhe2Search'
 import { ACCOUNT_BLOCKED_TEXT } from '@common/accountBlocked'
+import PlaylistAddIcon from './PlaylistAddIcon.vue'
 import SemesterSelect from './SemesterSelect.vue'
 import EmptySetState from '../shell/EmptySetState.vue'
 import PageBanner from '../shell/PageBanner.vue'
@@ -353,6 +381,29 @@ const openYanhe2Course = (course: Yanhe2Course) => {
 </script>
 
 <style scoped>
+/* Shown on hover or keyboard focus, like the sidebar's unpin. */
+.card-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.card-action-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.course-card:hover .card-actions,
+.course-card:focus-within .card-actions {
+  opacity: 1;
+}
+
 .search-page {
   display: flex;
   flex-direction: column;

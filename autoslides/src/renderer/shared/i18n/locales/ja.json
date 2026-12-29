@@ -1540,7 +1540,28 @@
     "indexOnlineSignInTitle": "AutoSlides 索引がサインインを受け付けませんでした",
     "indexOnlineSignInHint": "サインアウトしてからもう一度サインインし、再度検索してください。"
   },
+  "playlists": {
+    "add": "プレイリストに追加",
+    "newPlaceholder": "新しいプレイリストの名前",
+    "create": "作成",
+    "done": "完了",
+    "edit": "編集",
+    "name": "プレイリスト名",
+    "delete": "プレイリストを削除",
+    "deleteTitle": "プレイリストを削除しますか？",
+    "deleteHelp": "「{name}」はすべてのデバイスから削除され、元に戻せません。ピン留めしたコースと履修中のコースには影響しません。",
+    "courseCount": "{count} コース",
+    "emptyTitle": "コースがありません",
+    "emptyHint": "コースのページまたは検索結果で「プレイリストに追加」を使ってください。",
+    "reorderHint": "ドラッグして並べ替え",
+    "remove": "プレイリストから削除",
+    "nameTaken": "同じ名前のプレイリストがすでにあります。",
+    "nameTooLong": "名前は {max} 文字までです。",
+    "full": "プレイリストに入れられるコースは {max} 件までです。",
+    "failed": "変更を保存できませんでした。もう一度お試しください。"
+  },
   "tabs": {
+    "playlist": "プレイリスト",
     "info": "情報",
     "home": "ホーム",
     "search": "検索",

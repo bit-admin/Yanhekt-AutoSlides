@@ -13,11 +13,12 @@
  */
 import type { GuestEvent, GuestKind, GuestMenuState, GuestRect } from '@common/guestView';
 import type { PinRequest } from '@common/pins';
+import type { PlaylistResult } from '@common/coursePlaylists';
 import type { LectureFileMenuLabels } from '@common/lectureFileMenu';
 import type { DevApiRequest, DevApiResponse } from '@common/devApi';
 import type { DevDownloadPrepared, DevPlaybackResult } from '@common/devPlayback';
 import type { DevSsoControl, DevSsoSnapshot, DevSsoStartRequest } from '@common/devSso';
-import type { EnrolledRefreshResult } from '@common/types';
+import type { EnrolledRefreshResult, PinnedCourse } from '@common/types';
 import type { SlideVideoOptions } from '@common/slideVideo';
 import type { MlClassifierModelInfo } from '@common/onnxModelInfo';
 import type {
@@ -457,6 +458,24 @@ export interface ElectronAPI {
     remove: (owner: string, key: string) => Promise<void>;
     /** Fill a pinned course's stored details from an opened course. No-op when not pinned. */
     upgrade: (owner: string, request: PinRequest) => Promise<void>;
+  };
+  /**
+   * Course playlists (config `coursePlaylists`). Main is the only writer: it
+   * broadcasts config after each change and syncs them with the account's
+   * notes. `owner` is the signed-in account's badge, `key` a course's `id`.
+   */
+  playlists: {
+    create: (owner: string, name: string, courses: PinnedCourse[]) => Promise<PlaylistResult>;
+    rename: (owner: string, id: string, name: string) => Promise<PlaylistResult>;
+    /** Add at the end; a course already there keeps its place. */
+    addCourse: (owner: string, id: string, course: PinnedCourse) => Promise<PlaylistResult>;
+    removeCourse: (owner: string, id: string, key: string) => Promise<PlaylistResult>;
+    /** Move to `index` (0 = first), counted without the course itself. */
+    moveCourse: (owner: string, id: string, key: string, index: number) => Promise<PlaylistResult>;
+    /** Delete the playlist, on every device. */
+    remove: (owner: string, id: string) => Promise<boolean>;
+    /** Look up teachers and colleges its courses lack. */
+    fillDetails: (owner: string, id: string) => Promise<void>;
   };
   /**
    * The Recorded page's enrolled courses (config `enrolledCourses`). Main is

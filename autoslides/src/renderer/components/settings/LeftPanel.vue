@@ -123,9 +123,23 @@
           </nav>
         </template>
 
-        <template v-if="pinnedRecordedCourses.length > 0">
+        <template v-if="pinnedRecordedCourses.length > 0 || playlists.length > 0">
           <div class="nav-group-title nav-group-title--spaced">{{ $t('navigation.pinned') }}</div>
           <div class="nav-items">
+            <!-- A playlist is deleted on its page, never from its row. -->
+            <button
+              v-for="p in playlists"
+              :key="p.id"
+              :class="['nav-item', { active: activePinnedId === playlistNavKey(p.id) }]"
+              :aria-current="activePinnedId === playlistNavKey(p.id) ? 'page' : undefined"
+              :title="p.name"
+              @click="navigationStore.openPlaylist(p.id)"
+            >
+              <svg class="nav-item-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+              </svg>
+              <span>{{ p.name }}</span>
+            </button>
             <div v-for="c in pinnedRecordedCourses" :key="c.id" class="pinned-row">
               <button :class="['nav-item', 'pinned-item', { active: activePinnedId === c.id }]" :aria-current="activePinnedId === c.id ? 'page' : undefined" @click="openPin(c)" :title="courseDisplayTitle(c)">
                 <svg class="nav-item-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -324,7 +338,7 @@ const log = createLogger('LeftPanel');
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { usePinyinName } from '@features/platform/usePinyinName'
 import { useSettingsContext } from '@features/settings/settingsContext'
-import { navigationStore } from '@features/course/navigationStore'
+import { navigationStore, playlistNavKey } from '@features/course/navigationStore'
 import { courseDisplayTitle } from '@shared/i18n/displayNames'
 import { settingsLauncher } from '@features/settings/settingsLauncher'
 import { useSearchPage } from '@features/course/useSearchPage'
@@ -333,6 +347,7 @@ import {
   removePinnedCourse,
   syncPinnedCoursesFromServer,
 } from '@features/course/pinnedCourses'
+import { playlists } from '@features/course/playlists'
 import { openPin } from '../course/openPin'
 import ExtractorInstallModal from './ExtractorInstallModal.vue'
 import UserMenuLinks from './UserMenuLinks.vue'

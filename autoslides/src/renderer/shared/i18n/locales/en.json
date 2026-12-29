@@ -1540,7 +1540,28 @@
     "indexOnlineSignInTitle": "The AutoSlides Index did not accept your sign-in",
     "indexOnlineSignInHint": "Sign out and sign in again, then search again."
   },
+  "playlists": {
+    "add": "Add to Playlist",
+    "newPlaceholder": "New playlist name",
+    "create": "Create",
+    "done": "Done",
+    "edit": "Edit",
+    "name": "Playlist name",
+    "delete": "Delete Playlist",
+    "deleteTitle": "Delete Playlist?",
+    "deleteHelp": "“{name}” will be deleted on all your devices. This can’t be undone. Your pinned and enrolled courses stay as they are.",
+    "courseCount": "{count} course | {count} courses",
+    "emptyTitle": "No Courses",
+    "emptyHint": "Use Add to Playlist on a course page or a search result.",
+    "reorderHint": "Drag to reorder",
+    "remove": "Remove from playlist",
+    "nameTaken": "You already have a playlist with this name.",
+    "nameTooLong": "A name can have at most {max} characters.",
+    "full": "A playlist can hold at most {max} courses.",
+    "failed": "Couldn’t save the change. Try again."
+  },
   "tabs": {
+    "playlist": "Playlist",
     "info": "Info",
     "home": "Home",
     "search": "Search",

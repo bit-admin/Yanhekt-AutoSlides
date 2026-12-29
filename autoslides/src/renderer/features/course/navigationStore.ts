@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import { activateTab, tabStore } from './tabStore'
 import type { Course } from './useCourseList'
 
-export type NavTarget = 'home' | 'live' | 'recorded' | 'search' | 'yanhe2-calendar' | 'yanhe2-curriculum' | 'slides-review' | 'lectures' | 'developer' | 'webcapture' | 'yuketang' | 'settings'
+export type NavTarget = 'home' | 'live' | 'recorded' | 'search' | 'playlist' | 'yanhe2-calendar' | 'yanhe2-curriculum' | 'slides-review' | 'lectures' | 'developer' | 'webcapture' | 'yuketang' | 'settings'
 
 // Workspace and Tools use the full width beside the left panel. Settings and
 // the browsing pages keep the normal three-panel layout.
@@ -29,6 +29,10 @@ const courseOpenRequest = ref<CourseOpenRequest | null>(null)
 // the active highlight instead of the "Recorded" navigator entry. Cleared the
 // moment the user navigates anywhere else or opens a course from another surface.
 const activePinnedId = ref<string | null>(null)
+// The playlist the 'playlist' page shows. Its sidebar row is highlighted through
+// activePinnedId, also while one of its courses is open.
+const activePlaylistId = ref<string | null>(null)
+export const playlistNavKey = (id: string): string => `playlist:${id}`
 // Bumps only when the user clicks "Recorded" while a pinned item was the active
 // highlight. MainContent watches it to return to the course grid — otherwise the
 // content (already in recorded mode) would look unchanged. A normal "Recorded"
@@ -75,6 +79,21 @@ const setActivePinned = (id: string | null) => {
   activePinnedId.value = id
 }
 
+const openPlaylist = (id: string) => {
+  activePlaylistId.value = id
+  navigate('playlist')
+  setActivePinned(playlistNavKey(id))
+}
+
+// Back from a course that was opened from a playlist goes to that playlist.
+// False when it was not, and the caller goes back as usual.
+const returnToPlaylist = (): boolean => {
+  const id = activePlaylistId.value
+  if (!id || activePinnedId.value !== playlistNavKey(id)) return false
+  openPlaylist(id)
+  return true
+}
+
 export const navigationStore = {
   activeNav,
   recordedOnSessions,
@@ -82,9 +101,12 @@ export const navigationStore = {
   isFullWidthPage,
   courseOpenRequest,
   activePinnedId,
+  activePlaylistId,
   recordedGridResetTick,
   navigate,
   openSettings,
   requestCourseOpen,
-  setActivePinned
+  setActivePinned,
+  openPlaylist,
+  returnToPlaylist
 }

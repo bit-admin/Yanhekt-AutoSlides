@@ -15,15 +15,17 @@ import {
   PLAYLIST_NAME_MAX,
   POSITION_STEP,
   sameCourseIds,
+  type PlaylistRefusal,
+  type PlaylistResult,
 } from '@common/coursePlaylists';
 import { encodeCourseTitle } from '@common/courseCloud';
 import { yanhektIdOf } from '@common/pins';
-import { courseTermKey } from '@common/searchSources';
+import { courseTermKey, termKeyOf } from '@common/searchSources';
 import type { CoursePlaylist, PinnedCourse, PlaylistCourse } from '@common/types';
 import { createLogger } from '@main/infra/logger';
 import type { ApiClient } from '../apiClient';
 import type { ConfigService } from '../configService';
-import { plainPin } from '../pins/pinSnapshots';
+import { mergePin, pinFromCourseData, pinFromYanhe2Course, plainPin } from '../pins/pinSnapshots';
 import type { Yanhe2Service } from '../yanhe2/yanhe2Service';
 import { baseOfNotes, mergePlaylists, planPlaylistWrites, readPlaylistNotes, sortCourses } from './playlistMerge';
 import type { PlaylistNoteStore } from './playlistNoteStore';
@@ -34,16 +36,6 @@ const log = createLogger('Playlists');
 const SETTLE_MS = 1500;
 /** Courses from the notes without a title, filled in per sync. */
 const MAX_TITLE_LOOKUPS = 12;
-
-export type PlaylistRefusal =
-  | 'no_account'
-  | 'not_found'
-  | 'name_empty'
-  | 'name_too_long'
-  | 'invalid_course'
-  | 'too_many_courses';
-
-export type PlaylistResult = { ok: true; playlist: CoursePlaylist } | { ok: false; reason: PlaylistRefusal };
 
 const refuse = (reason: PlaylistRefusal): { ok: false; reason: PlaylistRefusal } => ({ ok: false, reason });
 
@@ -60,6 +52,8 @@ const respaced = (courses: PlaylistCourse[]): PlaylistCourse[] =>
 
 export class PlaylistService {
   private readonly running = new Map<string, { promise: Promise<void>; again: boolean }>();
+  /** Courses `fillDetails` asked about in this run. */
+  private readonly askedFor = new Set<string>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(
@@ -198,39 +192,89 @@ export class PlaylistService {
     return result.pending && !result.failed;
   }
 
+  /**
+   * Fills in what a course added by id (the command line) or on another device
+   * arrives without: its teachers and college, and the classrooms and headcount
+   * only Yanhekt's course list gives. An earlier term's course is on no list,
+   * so it is asked for only when it lacks its teachers. For the playlist page;
+   * each course is asked for once per run of the app.
+   */
+  async fillDetails(owner: string, id: string): Promise<void> {
+    const token = this.configService.getAccountToken(owner);
+    if (!token) return;
+    const thin = (): PlaylistCourse[] =>
+      (this.list(owner).find((p) => p.id === id)?.courses ?? [])
+        .filter((c) => (!c.professors?.length || !c.classrooms?.length) && !this.askedFor.has(`${owner}:${c.id}`));
+    if (!thin().length) return;
+    const term = await this.currentTerm();
+    const missing = thin().filter((c) => !c.professors?.length || (!!term && courseTermKey(c) === term));
+    missing.forEach((c) => this.askedFor.add(`${owner}:${c.id}`));
+    await this.fillCourses(owner, token, missing.map((course) => ({ playlistId: id, course })), term);
+  }
+
   /** A title too long for its note comes from the course's own detail. */
   private async fillTitles(owner: string, token: string): Promise<void> {
     const missing = this.list(owner)
       .flatMap((p) => p.courses.filter((c) => !c.title).map((course) => ({ playlistId: p.id, course })))
       .slice(0, MAX_TITLE_LOOKUPS);
+    if (missing.length) await this.fillCourses(owner, token, missing, await this.currentTerm());
+  }
+
+  /** One lookup at a time. Only fills gaps, so it sends nothing to the notes. */
+  private async fillCourses(
+    owner: string,
+    token: string,
+    missing: Array<{ playlistId: string; course: PlaylistCourse }>,
+    currentTerm: string | null,
+  ): Promise<void> {
     for (const { playlistId, course } of missing) {
-      const found = await this.lookUp(owner, token, course).catch(() => null);
-      if (!found?.title) continue;
+      const found = await this.lookUp(owner, token, course, currentTerm).catch(() => null);
+      if (!found) {
+        this.askedFor.delete(`${owner}:${course.id}`);
+        continue;
+      }
       // Read again: the playlist may have changed during the lookup.
       const all = this.stored();
       const target = all
         .find((p) => p.owner === owner && p.id === playlistId)
         ?.courses.find((c) => c.id === course.id);
-      if (!target || target.title) continue;
-      target.title = found.title;
-      if (!target.professors?.length && found.professors.length) {
-        target.professors = found.professors;
-        target.instructor = found.professors.join(', ');
-      }
-      this.write(all);
+      if (!target) continue;
+      const before = JSON.stringify(target);
+      // What is stored wins; the answer only fills gaps.
+      Object.assign(target, mergePin(found, target));
+      if (JSON.stringify(target) !== before) this.write(all);
     }
   }
 
-  private async lookUp(owner: string, token: string, course: PlaylistCourse): Promise<{ title: string; professors: string[] } | null> {
+  private async lookUp(owner: string, token: string, course: PlaylistCourse, currentTerm: string | null): Promise<PinnedCourse | null> {
     const id = yanhektIdOf(course);
     if (id) {
+      if (currentTerm && courseTermKey(course) === currentTerm) {
+        // The keyword also takes a course id; other courses can match its digits.
+        const list = await this.apiClient.getCourseList(token, { keyword: id, semesters: [], page: 1, pageSize: 20 });
+        const row = (list.data ?? []).find((c) => String(c.id) === id);
+        if (row) return pinFromCourseData(row);
+      }
       const detail = await this.apiClient.getCourseDetailOrIndex(id, token, courseTermKey(course));
-      return { title: detail.title, professors: detail.professors ?? [] };
+      const professors = detail.professors ?? [];
+      return {
+        id,
+        title: detail.title,
+        titleEn: detail.title_en,
+        college_name: detail.college_name,
+        imageUrl: detail.image_url,
+        professors,
+        instructor: professors.join(', '),
+      };
     }
     if (!course.yanhe2Id || !this.yanhe2Service.isSignedIn(owner)) return null;
     const detail = await this.yanhe2Service.getCourseDetail(owner, { courseId: course.yanhe2Id });
-    if (detail.kind !== 'ok') return null;
-    return { title: detail.data.title, professors: detail.data.teacher ? [detail.data.teacher] : [] };
+    return detail.kind === 'ok' ? pinFromYanhe2Course(detail.data) : null;
+  }
+
+  private async currentTerm(): Promise<string | null> {
+    const [current] = await this.apiClient.getAvailableSemesters().catch(() => []);
+    return current ? termKeyOf(current.schoolYear, current.semester) : null;
   }
 
   private schedule(owner: string): void {
