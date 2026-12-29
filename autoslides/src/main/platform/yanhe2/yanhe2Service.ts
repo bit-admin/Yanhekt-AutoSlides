@@ -28,6 +28,7 @@ import type { Yanhe2Slide } from '@common/yanhe2Slides';
 import type { Yanhe2TranscriptLine } from '@common/yanhe2Transcript';
 import type { ConfigService } from '../configService';
 import { fetchYanhe2Profile } from './yanhe2Api';
+import { readAlone, type ShareRead } from './yanhe2BatchReads';
 import { fetchYanhe2Bookmarks, setYanhe2Bookmark, type Yanhe2Bookmark } from './yanhe2Bookmarks';
 import { fetchYanhe2Day, fetchYanhe2Week, type Yanhe2Fetched } from './yanhe2Calendar';
 import { fetchYanhe2CourseDetail, fetchYanhe2Courses } from './yanhe2Curriculum';
@@ -249,15 +250,20 @@ export class Yanhe2Service {
    * and the scheduled start. Both come from the course detail (the session
    * rows a tab is opened from do not always carry the number); a session the
    * detail does not list takes its start from `get-sub-info`. Main only.
+   * `share` lets the lectures of one batch read the course detail once.
    */
-  async getTwinKey(account: string, query: unknown): Promise<Yanhe2ReadResult<Yanhe2TwinKey>> {
+  async getTwinKey(account: string, query: unknown, share: ShareRead = readAlone): Promise<Yanhe2ReadResult<Yanhe2TwinKey>> {
     const { courseId, subId } = (query && typeof query === 'object' ? query : {}) as Partial<Yanhe2PlaybackQuery>;
     if (typeof courseId !== 'string' || typeof subId !== 'string') return { kind: 'failed' };
     if (!/^\d{1,12}$/.test(courseId) || !/^\d{1,12}$/.test(subId)) return { kind: 'failed' };
     const stored = this.liveSession(account);
     if (!stored) return { kind: 'signed_out' };
 
-    const detail = this.settle(account, stored.jwt, await fetchYanhe2CourseDetail(stored.jwt, courseId));
+    const detail = await share(
+      `detail:${account}:${courseId}`,
+      async () => this.settle(account, stored.jwt, await fetchYanhe2CourseDetail(stored.jwt, courseId)),
+      (answer) => answer.kind === 'ok',
+    );
     if (detail.kind !== 'ok') return detail;
     const courseCode = detail.data.courseCode;
     const row = detail.data.sessions.find((candidate) => candidate.subId === subId);

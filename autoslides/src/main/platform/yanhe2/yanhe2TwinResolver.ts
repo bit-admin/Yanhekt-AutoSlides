@@ -32,6 +32,7 @@ import type { ConfigService } from '../configService';
 import type { CourseLookup } from '../courseIndex/courseLookup';
 import { courseTermKey, termKeyOf } from '@common/searchSources';
 import { createLogger } from '@main/infra/logger';
+import { Yanhe2BatchReads } from './yanhe2BatchReads';
 import type { Yanhe2Service } from './yanhe2Service';
 import { pickTwinLive, pickTwinSession } from './yanhe2Twin';
 
@@ -114,6 +115,7 @@ export class Yanhe2TwinResolver {
    * on in the folder it began.
    */
   private readonly broadcasts = new Map<string, TwinBroadcast>();
+  private readonly batchReads = new Yanhe2BatchReads();
 
   constructor(
     private readonly yanhe2Service: Yanhe2Service,
@@ -122,9 +124,15 @@ export class Yanhe2TwinResolver {
     private readonly courseLookup: CourseLookup,
   ) {}
 
-  /** `query` is the renderer's `{ courseId, subId }` (aita ids), checked by the service. */
+  /**
+   * `query` is the renderer's `{ courseId, subId }` (aita ids), checked by the
+   * service. With a `batch` too, the lectures of that batch share the
+   * course-level reads; a lookup that found nothing is not shared, since a
+   * failed one can look the same.
+   */
   async find(account: string, query: unknown): Promise<Yanhe2TwinFound> {
-    const key = await this.yanhe2Service.getTwinKey(account, query);
+    const share = this.batchReads.of(query);
+    const key = await this.yanhe2Service.getTwinKey(account, query, share);
     if (key.kind !== 'ok') return { kind: key.kind };
     const { courseCode, startAt, term } = key.data;
 
@@ -134,9 +142,19 @@ export class Yanhe2TwinResolver {
     const token = this.configService.getAuthToken();
     if (courseCode) {
       try {
-        course = await this.courseLookup.findCourse({ number: courseCode }, term, token);
-        if (course && startAt && token) {
-          session = pickTwinSession(await this.apiClient.getCourseSessions(String(course.id), token, courseTermKey(course) ?? term), startAt);
+        const found = await share(
+          `course:${token}:${courseCode}:${term}`,
+          () => this.courseLookup.findCourse({ number: courseCode }, term, token),
+          (answer) => answer !== null,
+        );
+        course = found;
+        if (found && startAt && token) {
+          const sessions = await share(
+            `sessions:${token}:${found.id}`,
+            () => this.apiClient.getCourseSessions(String(found.id), token, courseTermKey(found) ?? term),
+            (answer) => answer.length > 0,
+          );
+          session = pickTwinSession(sessions, startAt);
         }
       } catch (error) {
         if (isHttpError(error) && !error.response) return { kind: 'network' };

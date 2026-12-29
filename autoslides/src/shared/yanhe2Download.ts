@@ -16,6 +16,8 @@ export interface Yanhe2DownloadQuery {
   courseId: string;
   /** aita session id (`sub_id`). */
   subId: string;
+  /** Names the batch this lecture is asked about in, new for each batch; its lectures share the course-level lookups. */
+  batch?: string;
 }
 
 /** The Yanhekt lecture a download is filed under (same shape as the subtitles'). */

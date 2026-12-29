@@ -90,15 +90,16 @@ export function queueYanhe2Stream(request: CliYanhe2Queue): DownloadQueueAddResu
 
 /**
  * Check one lecture and add a download row for each stream asked for that it
- * has. A stream it lacks is skipped; none at all is `no_recording`.
+ * has. A stream it lacks is skipped; none at all is `no_recording`. Lectures
+ * asked about with the same `batch` share the course-level lookups.
  */
-async function ask(request: Yanhe2DownloadRequest, kinds: Yanhe2DownloadKind[]): Promise<Asked> {
+async function ask(request: Yanhe2DownloadRequest, kinds: Yanhe2DownloadKind[], batch?: string): Promise<Asked> {
   const { account, subId } = request
   if (asking.has(subId)) return { kind: 'busy' }
   asking.set(subId, [...kinds])
   try {
     // Plain strings only: nothing reactive crosses the bridge.
-    const prepared = await yanhe2Bridge().prepareDownload(account, { courseId: request.courseId, subId })
+    const prepared = await yanhe2Bridge().prepareDownload(account, { courseId: request.courseId, subId, batch })
     if (prepared.kind !== 'ok') return { kind: prepared.kind }
     const wanted = kinds.filter((kind) => prepared.streams.includes(kind))
     if (wanted.length === 0) return { kind: 'no_recording' }
@@ -137,12 +138,13 @@ export async function downloadYanhe2Recording(request: Yanhe2DownloadRequest, ki
 export async function downloadAllYanhe2Recordings(requests: Yanhe2DownloadRequest[], kind: Yanhe2DownloadKind): Promise<void> {
   if (addingAll.value || requests.length === 0) return
   addingAll.value = kind
+  const batch = String(Date.now())
   let added = 0
   let queued = 0
   let stopped: Yanhe2DownloadRefusal | null = null
   try {
     for (const request of requests) {
-      const asked = await ask(request, [kind])
+      const asked = await ask(request, [kind], batch)
       if (asked.kind === 'added') {
         if (added === 0) showDownload()
         added++
